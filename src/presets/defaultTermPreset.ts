@@ -1034,6 +1034,8 @@ export function createDemoSnapshot(): AppSnapshot {
         uploadedAt: nowIso,
       },
     ],
+    driveFolders: [],
+    driveFolderPermissions: [],
     rotationSchedules: [],
   };
 }

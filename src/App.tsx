@@ -22,6 +22,8 @@ import {
   COLOR_PALETTE,
   ColorToken,
   DriveFileItem,
+  DriveFolderAccessRole,
+  DriveFolderItem,
   DriveQuotaInfo,
   EventItem,
   EventOperationMode,
@@ -40,13 +42,17 @@ import {
 import { LocalDemoRepository } from './repositories/LocalDemoRepository';
 import { SupabaseRepository } from './repositories/SupabaseRepository';
 import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
-import { ROLE_TERMS } from './constants/terminology';
+import {
+  DRIVE_ACCESS_ROLE_LABELS,
+  ROLE_TERMS,
+} from './constants/terminology';
 import { buildRotationNotificationContent } from './utils/rotationEngine';
 import {
   buildDefaultTermPreset,
   cloneTermStructure,
 } from './presets/defaultTermPreset';
 import {
+  canManageEventDriveAccess,
   getMemberEffectiveCapabilities,
   getMemberStandingRoles,
 } from './utils/permissions';
@@ -264,6 +270,8 @@ export default function App() {
 
   const handleUploadDriveFile = async (params: {
     eventId: string;
+    folderId?: string;
+    parentDriveFolderId?: string;
     taskId?: string;
     file: File;
     sharePublic: boolean;
@@ -280,6 +288,8 @@ export default function App() {
       termName: activeTerm.name,
       eventId: event.id,
       eventTitle: event.title,
+      folderId: params.folderId,
+      parentDriveFolderId: params.parentDriveFolderId,
       taskId: params.taskId,
       rootFolderName:
         snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
@@ -295,11 +305,18 @@ export default function App() {
       workspace: result.rootFolderUrl
         ? { ...prev.workspace, driveRootFolderUrl: result.rootFolderUrl }
         : prev.workspace,
-      events: result.eventFolderUrl
-        ? prev.events.map((e) =>
-            e.id === event.id ? { ...e, driveFolderUrl: result.eventFolderUrl } : e
-          )
-        : prev.events,
+      events:
+        result.eventFolderUrl || result.eventFolderId
+          ? prev.events.map((e) =>
+              e.id === event.id
+                ? {
+                    ...e,
+                    driveFolderId: result.eventFolderId || e.driveFolderId,
+                    driveFolderUrl: result.eventFolderUrl || e.driveFolderUrl,
+                  }
+                : e
+            )
+          : prev.events,
       driveFiles: [result.fileItem, ...(prev.driveFiles || [])],
     }));
 
@@ -309,6 +326,302 @@ export default function App() {
         : `"${result.fileItem.name}" 업로드 완료`
     );
     return result.fileItem;
+  };
+
+  const handleCreateDriveSubfolder = async (params: {
+    eventId: string;
+    parentFolderId?: string;
+    parentDriveFolderId?: string;
+    folderName: string;
+  }): Promise<DriveFolderItem | null> => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return null;
+    const event = latest.events.find((e) => e.id === params.eventId);
+    if (!event) return null;
+
+    try {
+      const result = await fileHub.createSubfolder({
+        workspaceId: latest.workspace.id,
+        termId: activeTerm.id,
+        termName: activeTerm.name,
+        eventId: event.id,
+        eventTitle: event.title,
+        rootFolderName:
+          latest.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+        parentFolderId: params.parentFolderId,
+        parentDriveFolderId: params.parentDriveFolderId,
+        folderName: params.folderName,
+        createdByMemberId: currentMember.id,
+      });
+
+      commitSnapshot((prev) => ({
+        ...prev,
+        workspace: result.rootFolderUrl
+          ? { ...prev.workspace, driveRootFolderUrl: result.rootFolderUrl }
+          : prev.workspace,
+        events:
+          result.eventFolderUrl || result.eventFolderId
+            ? prev.events.map((e) =>
+                e.id === event.id
+                  ? {
+                      ...e,
+                      driveFolderId: result.eventFolderId || e.driveFolderId,
+                      driveFolderUrl: result.eventFolderUrl || e.driveFolderUrl,
+                    }
+                  : e
+              )
+            : prev.events,
+        driveFolders: [...(prev.driveFolders || []), result.folder],
+      }));
+
+      showToast(`"${result.folder.name}" 하위 폴더를 생성했습니다.`);
+      return result.folder;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '폴더 생성에 실패했습니다.');
+      return null;
+    }
+  };
+
+  const handleSyncDriveFolderContents = async (params: {
+    eventId: string;
+    parentFolderId?: string;
+    parentDriveFolderId?: string;
+  }): Promise<void> => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return;
+    const event = latest.events.find((e) => e.id === params.eventId);
+    if (!event) return;
+
+    try {
+      const result = await fileHub.listFolderContents({
+        workspaceId: latest.workspace.id,
+        termId: activeTerm.id,
+        termName: activeTerm.name,
+        eventId: event.id,
+        eventTitle: event.title,
+        rootFolderName:
+          latest.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+        parentFolderId: params.parentFolderId,
+        parentDriveFolderId: params.parentDriveFolderId,
+        existingFolders: latest.driveFolders || [],
+        existingFiles: latest.driveFiles || [],
+        fallbackUploaderMemberId: currentMember.id,
+      });
+
+      if (result.syncedFromRemote) {
+        commitSnapshot((prev) => {
+          const otherFolders = (prev.driveFolders || []).filter(
+            (f) =>
+              !(
+                f.eventId === event.id &&
+                (f.parentFolderId || undefined) === (params.parentFolderId || undefined)
+              )
+          );
+          const otherFiles = (prev.driveFiles || []).filter(
+            (f) =>
+              !(
+                f.eventId === event.id &&
+                (f.folderId || undefined) === (params.parentFolderId || undefined)
+              )
+          );
+          return {
+            ...prev,
+            events: prev.events.map((e) =>
+              e.id === event.id
+                ? {
+                    ...e,
+                    driveFolderId: result.eventFolderId || e.driveFolderId,
+                    driveFolderUrl: result.eventFolderUrl || e.driveFolderUrl,
+                  }
+                : e
+            ),
+            driveFolders: [...otherFolders, ...result.folders],
+            driveFiles: [...result.files, ...otherFiles],
+          };
+        });
+        showToast(
+          `Google Drive에서 폴더 ${result.folders.length}개 · 파일 ${result.files.length}개를 동기화했습니다.`
+        );
+      } else {
+        showToast(
+          `현재 폴더 목록을 확인했습니다. (폴더 ${result.folders.length}개 · 파일 ${result.files.length}개)`
+        );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '폴더 목록 동기화에 실패했습니다.');
+    }
+  };
+
+  const handleUpdateDriveFolderPermission = async (params: {
+    eventId: string;
+    memberId: string;
+    role: DriveFolderAccessRole;
+  }): Promise<void> => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return;
+    if (
+      !canManageEventDriveAccess(latest, activeTerm.id, params.eventId, currentMember.id)
+    ) {
+      showToast('이 행사 폴더의 접근 권한을 변경할 권한이 없습니다.');
+      return;
+    }
+
+    const event = latest.events.find((e) => e.id === params.eventId);
+    const targetMember = latest.members.find((m) => m.id === params.memberId);
+    if (!event || !targetMember) return;
+
+    const existingPerm = (latest.driveFolderPermissions || []).find(
+      (p) => p.eventId === params.eventId && p.memberId === params.memberId
+    );
+
+    try {
+      const synced = await fileHub.syncFolderPermission({
+        rootFolderName:
+          latest.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+        termName: activeTerm.name,
+        eventId: event.id,
+        eventTitle: event.title,
+        eventDriveFolderId: event.driveFolderId,
+        memberId: targetMember.id,
+        memberEmail: targetMember.email,
+        role: params.role,
+        existingDrivePermissionId: existingPerm?.drivePermissionId,
+      });
+
+      const nowIso = new Date().toISOString();
+      commitSnapshot((prev) => {
+        const rest = (prev.driveFolderPermissions || []).filter(
+          (p) => !(p.eventId === params.eventId && p.memberId === params.memberId)
+        );
+        return {
+          ...prev,
+          events:
+            synced.eventFolderId || synced.eventFolderUrl
+              ? prev.events.map((e) =>
+                  e.id === event.id
+                    ? {
+                        ...e,
+                        driveFolderId: synced.eventFolderId || e.driveFolderId,
+                        driveFolderUrl: synced.eventFolderUrl || e.driveFolderUrl,
+                      }
+                    : e
+                )
+              : prev.events,
+          driveFolderPermissions: [
+            ...rest,
+            {
+              id: existingPerm?.id || createId('dfperm'),
+              workspaceId: prev.workspace.id,
+              eventId: params.eventId,
+              memberId: params.memberId,
+              role: params.role,
+              drivePermissionId: synced.drivePermissionId,
+              updatedByMemberId: currentMember.id,
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      });
+
+      showToast(
+        `${targetMember.name}님의 폴더 접근 권한을 "${DRIVE_ACCESS_ROLE_LABELS[params.role]}"(으)로 설정했습니다.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '폴더 권한 변경에 실패했습니다.');
+    }
+  };
+
+  const handleBulkUpdateDriveFolderPermissions = async (params: {
+    eventId: string;
+    updates: Array<{ memberId: string; role: DriveFolderAccessRole }>;
+  }): Promise<void> => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return;
+    if (
+      !canManageEventDriveAccess(latest, activeTerm.id, params.eventId, currentMember.id)
+    ) {
+      showToast('이 행사 폴더의 접근 권한을 변경할 권한이 없습니다.');
+      return;
+    }
+    const event = latest.events.find((e) => e.id === params.eventId);
+    if (!event || params.updates.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const results: Array<{
+      memberId: string;
+      role: DriveFolderAccessRole;
+      drivePermissionId?: string;
+    }> = [];
+    let nextFolderId = event.driveFolderId;
+    let nextFolderUrl = event.driveFolderUrl;
+
+    try {
+      for (const item of params.updates) {
+        const targetMember = latest.members.find((m) => m.id === item.memberId);
+        if (!targetMember) continue;
+        const existingPerm = (latest.driveFolderPermissions || []).find(
+          (p) => p.eventId === params.eventId && p.memberId === item.memberId
+        );
+        const synced = await fileHub.syncFolderPermission({
+          rootFolderName:
+            latest.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+          termName: activeTerm.name,
+          eventId: event.id,
+          eventTitle: event.title,
+          eventDriveFolderId: nextFolderId,
+          memberId: targetMember.id,
+          memberEmail: targetMember.email,
+          role: item.role,
+          existingDrivePermissionId: existingPerm?.drivePermissionId,
+        });
+        if (synced.eventFolderId) nextFolderId = synced.eventFolderId;
+        if (synced.eventFolderUrl) nextFolderUrl = synced.eventFolderUrl;
+        results.push({
+          memberId: item.memberId,
+          role: item.role,
+          drivePermissionId: synced.drivePermissionId,
+        });
+      }
+
+      const updatedMemberIds = new Set(results.map((r) => r.memberId));
+      commitSnapshot((prev) => {
+        const existingMap = new Map(
+          (prev.driveFolderPermissions || [])
+            .filter((p) => p.eventId === params.eventId)
+            .map((p) => [p.memberId, p])
+        );
+        const retained = (prev.driveFolderPermissions || []).filter(
+          (p) => !(p.eventId === params.eventId && updatedMemberIds.has(p.memberId))
+        );
+        const upserted = results.map((r) => ({
+          id: existingMap.get(r.memberId)?.id || createId('dfperm'),
+          workspaceId: prev.workspace.id,
+          eventId: params.eventId,
+          memberId: r.memberId,
+          role: r.role,
+          drivePermissionId: r.drivePermissionId,
+          updatedByMemberId: currentMember.id,
+          updatedAt: nowIso,
+        }));
+        return {
+          ...prev,
+          events: prev.events.map((e) =>
+            e.id === event.id
+              ? {
+                  ...e,
+                  driveFolderId: nextFolderId || e.driveFolderId,
+                  driveFolderUrl: nextFolderUrl || e.driveFolderUrl,
+                }
+              : e
+          ),
+          driveFolderPermissions: [...retained, ...upserted],
+        };
+      });
+
+      showToast(`${results.length}명의 폴더 접근 권한을 일괄 반영했습니다.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '일괄 권한 변경에 실패했습니다.');
+    }
   };
 
   const handleDownloadDriveFile = async (fileItem: DriveFileItem) => {
@@ -684,14 +997,14 @@ export default function App() {
   };
 
   const handleSendManualReminder = async (params: {
-    eventId: string;
+    eventId?: string;
     recipientMemberIds: string[];
     title: string;
     body: string;
   }) => {
     if (!snapshot || !activeTerm || !currentMember) return;
     if (params.recipientMemberIds.length === 0) {
-      showToast('선택한 역할에 배정된 멤버가 없습니다.');
+      showToast('알림을 받을 대상을 1명 이상 선택해 주세요.');
       return;
     }
     const sentCount = await enqueueRepoOperation(async () => {
@@ -709,7 +1022,7 @@ export default function App() {
       applySnapshotState(refreshed);
       return res.sentCount;
     });
-    showToast(`${sentCount}명에게 역할별 준비 알림을 발송했습니다.`);
+    showToast(`${sentCount}명에게 알림 · 웹 푸시를 발송했습니다.`);
   };
 
   const handleSendRotationReminders = async (
@@ -1236,6 +1549,10 @@ export default function App() {
               onSendManualReminder={handleSendManualReminder}
               driveQuota={driveQuota}
               onUploadDriveFile={handleUploadDriveFile}
+              onCreateDriveSubfolder={handleCreateDriveSubfolder}
+              onSyncDriveFolderContents={handleSyncDriveFolderContents}
+              onUpdateDriveFolderPermission={handleUpdateDriveFolderPermission}
+              onBulkUpdateDriveFolderPermissions={handleBulkUpdateDriveFolderPermissions}
               onDownloadDriveFile={handleDownloadDriveFile}
               onPreviewDriveFile={handlePreviewDriveFile}
               onToggleDriveSharing={handleToggleDriveSharing}
@@ -1259,6 +1576,12 @@ export default function App() {
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
+              canSendCustomReminder={
+                capabilities.canSendReminders ||
+                capabilities.canManageAllEvents ||
+                capabilities.canManageTerm
+              }
+              onSendCustomReminder={handleSendManualReminder}
               onMarkAllRead={() =>
                 commitSnapshot((prev) => ({
                   ...prev,

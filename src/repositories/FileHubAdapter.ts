@@ -1,5 +1,10 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { DriveFileItem, DriveQuotaInfo } from '../types/domain';
+import {
+  DriveFileItem,
+  DriveFolderAccessRole,
+  DriveFolderItem,
+  DriveQuotaInfo,
+} from '../types/domain';
 import { classifyDriveFileCategory } from '../utils/fileFormatters';
 import { createId } from '../utils/scheduleEngine';
 import { getSupabaseEnvConfig } from './DataRepository';
@@ -13,6 +18,10 @@ export interface UploadDriveFileParams {
   termName: string;
   eventId: string;
   eventTitle: string;
+  /** 앱 내부 하위 폴더 ID (없으면 행사 루트) */
+  folderId?: string;
+  /** Google Drive 상위 폴더 ID (있으면 해당 하위 폴더에 직접 업로드) */
+  parentDriveFolderId?: string;
   taskId?: string;
   rootFolderName: string;
   file: File;
@@ -24,6 +33,70 @@ export interface UploadDriveFileParams {
 
 export interface UploadDriveFileResult {
   fileItem: DriveFileItem;
+  eventFolderId?: string;
+  eventFolderUrl?: string;
+  rootFolderUrl?: string;
+}
+
+export interface CreateSubfolderParams {
+  workspaceId: string;
+  termId: string;
+  termName: string;
+  eventId: string;
+  eventTitle: string;
+  rootFolderName: string;
+  parentFolderId?: string;
+  parentDriveFolderId?: string;
+  folderName: string;
+  createdByMemberId: string;
+}
+
+export interface CreateSubfolderResult {
+  folder: DriveFolderItem;
+  eventFolderId?: string;
+  eventFolderUrl?: string;
+  rootFolderUrl?: string;
+}
+
+export interface ListFolderContentsParams {
+  workspaceId: string;
+  termId: string;
+  termName: string;
+  eventId: string;
+  eventTitle: string;
+  rootFolderName: string;
+  parentFolderId?: string;
+  parentDriveFolderId?: string;
+  existingFolders: DriveFolderItem[];
+  existingFiles: DriveFileItem[];
+  fallbackUploaderMemberId: string;
+}
+
+export interface ListFolderContentsResult {
+  folders: DriveFolderItem[];
+  files: DriveFileItem[];
+  eventFolderId?: string;
+  eventFolderUrl?: string;
+  rootFolderUrl?: string;
+  syncedFromRemote: boolean;
+}
+
+export interface SyncFolderPermissionParams {
+  rootFolderName: string;
+  termName: string;
+  eventId: string;
+  eventTitle: string;
+  eventDriveFolderId?: string;
+  memberId: string;
+  memberEmail: string;
+  role: DriveFolderAccessRole;
+  existingDrivePermissionId?: string;
+}
+
+export interface SyncFolderPermissionResult {
+  role: DriveFolderAccessRole;
+  drivePermissionId?: string;
+  eventFolderId?: string;
   eventFolderUrl?: string;
   rootFolderUrl?: string;
 }
@@ -31,6 +104,11 @@ export interface UploadDriveFileResult {
 export interface FileHubAdapter {
   readonly mode: 'google_drive' | 'local_demo';
   uploadFile(params: UploadDriveFileParams): Promise<UploadDriveFileResult>;
+  createSubfolder(params: CreateSubfolderParams): Promise<CreateSubfolderResult>;
+  listFolderContents(params: ListFolderContentsParams): Promise<ListFolderContentsResult>;
+  syncFolderPermission(
+    params: SyncFolderPermissionParams
+  ): Promise<SyncFolderPermissionResult>;
   downloadFile(fileItem: DriveFileItem): Promise<void>;
   openPreview(fileItem: DriveFileItem): Promise<void>;
   setPublicSharing(
@@ -124,6 +202,7 @@ export class LocalDemoFileHubAdapter implements FileHubAdapter {
       workspaceId: params.workspaceId,
       termId: params.termId,
       eventId: params.eventId,
+      folderId: params.folderId,
       taskId: params.taskId,
       driveFileId,
       name: params.file.name,
@@ -138,9 +217,78 @@ export class LocalDemoFileHubAdapter implements FileHubAdapter {
       uploadedAt: new Date().toISOString(),
     };
 
+    const eventFolderId = `demo-folder-${params.eventId}`;
     return {
       fileItem,
-      eventFolderUrl: `https://drive.google.com/drive/folders/demo-${params.eventId}`,
+      eventFolderId,
+      eventFolderUrl: `https://drive.google.com/drive/folders/${eventFolderId}`,
+      rootFolderUrl: 'https://drive.google.com/drive/my-drive',
+    };
+  }
+
+  async createSubfolder(params: CreateSubfolderParams): Promise<CreateSubfolderResult> {
+    const cleanName = params.folderName.trim();
+    if (!cleanName) {
+      throw new Error('폴더 이름을 입력해 주세요.');
+    }
+    const driveFolderId = createId('localfolder');
+    const eventFolderId = `demo-folder-${params.eventId}`;
+    const folder: DriveFolderItem = {
+      id: createId('dfold'),
+      workspaceId: params.workspaceId,
+      termId: params.termId,
+      eventId: params.eventId,
+      parentFolderId: params.parentFolderId,
+      driveFolderId,
+      name: cleanName,
+      webViewLink: `https://drive.google.com/drive/folders/${driveFolderId}`,
+      createdByMemberId: params.createdByMemberId,
+      createdAt: new Date().toISOString(),
+    };
+    return {
+      folder,
+      eventFolderId,
+      eventFolderUrl: `https://drive.google.com/drive/folders/${eventFolderId}`,
+      rootFolderUrl: 'https://drive.google.com/drive/my-drive',
+    };
+  }
+
+  async listFolderContents(
+    params: ListFolderContentsParams
+  ): Promise<ListFolderContentsResult> {
+    const eventFolderId = `demo-folder-${params.eventId}`;
+    const folders = params.existingFolders.filter(
+      (f) =>
+        f.eventId === params.eventId &&
+        (f.parentFolderId || undefined) === (params.parentFolderId || undefined)
+    );
+    const files = params.existingFiles.filter(
+      (f) =>
+        f.eventId === params.eventId &&
+        (f.folderId || undefined) === (params.parentFolderId || undefined)
+    );
+    return {
+      folders,
+      files,
+      eventFolderId,
+      eventFolderUrl: `https://drive.google.com/drive/folders/${eventFolderId}`,
+      rootFolderUrl: 'https://drive.google.com/drive/my-drive',
+      syncedFromRemote: false,
+    };
+  }
+
+  async syncFolderPermission(
+    params: SyncFolderPermissionParams
+  ): Promise<SyncFolderPermissionResult> {
+    const eventFolderId = params.eventDriveFolderId || `demo-folder-${params.eventId}`;
+    return {
+      role: params.role,
+      drivePermissionId:
+        params.role === 'none'
+          ? undefined
+          : params.existingDrivePermissionId || createId('demoperm'),
+      eventFolderId,
+      eventFolderUrl: `https://drive.google.com/drive/folders/${eventFolderId}`,
       rootFolderUrl: 'https://drive.google.com/drive/my-drive',
     };
   }
@@ -293,6 +441,7 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
           rootFolderName: params.rootFolderName,
           termName: params.termName,
           eventTitle: params.eventTitle,
+          parentDriveFolderId: params.parentDriveFolderId,
           fileName: params.file.name,
           mimeType,
           sizeBytes: params.file.size,
@@ -385,6 +534,7 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
       workspaceId: params.workspaceId,
       termId: params.termId,
       eventId: params.eventId,
+      folderId: params.folderId,
       taskId: params.taskId,
       driveFileId: uploadedGoogleFile.id,
       name: finData.name || params.file.name,
@@ -405,8 +555,185 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
 
     return {
       fileItem,
+      eventFolderId: initData.eventFolderId,
       eventFolderUrl: initData.eventFolderUrl,
       rootFolderUrl: initData.rootFolderUrl,
+    };
+  }
+
+  async createSubfolder(params: CreateSubfolderParams): Promise<CreateSubfolderResult> {
+    const cleanName = params.folderName.trim();
+    if (!cleanName) {
+      throw new Error('폴더 이름을 입력해 주세요.');
+    }
+    const { data, error } = await this.client.functions.invoke('drive-hub', {
+      body: {
+        action: 'create_subfolder',
+        rootFolderName: params.rootFolderName,
+        termName: params.termName,
+        eventTitle: params.eventTitle,
+        parentDriveFolderId: params.parentDriveFolderId,
+        folderName: cleanName,
+      },
+    });
+    if (error || !data?.ok || !data.driveFolderId) {
+      throw new Error(error?.message || data?.error || '하위 폴더 생성에 실패했습니다.');
+    }
+
+    const folder: DriveFolderItem = {
+      id: createId('dfold'),
+      workspaceId: params.workspaceId,
+      termId: params.termId,
+      eventId: params.eventId,
+      parentFolderId: params.parentFolderId,
+      driveFolderId: data.driveFolderId,
+      name: data.name || cleanName,
+      webViewLink:
+        data.webViewLink ||
+        `https://drive.google.com/drive/folders/${data.driveFolderId}`,
+      createdByMemberId: params.createdByMemberId,
+      createdAt: new Date().toISOString(),
+    };
+
+    return {
+      folder,
+      eventFolderId: data.eventFolderId,
+      eventFolderUrl: data.eventFolderUrl,
+      rootFolderUrl: data.rootFolderUrl,
+    };
+  }
+
+  async listFolderContents(
+    params: ListFolderContentsParams
+  ): Promise<ListFolderContentsResult> {
+    const { data, error } = await this.client.functions.invoke('drive-hub', {
+      body: {
+        action: 'list_folder_files',
+        rootFolderName: params.rootFolderName,
+        termName: params.termName,
+        eventTitle: params.eventTitle,
+        parentDriveFolderId: params.parentDriveFolderId,
+      },
+    });
+    if (error || !data?.ok) {
+      throw new Error(
+        error?.message || data?.error || 'Google Drive 폴더 목록 조회에 실패했습니다.'
+      );
+    }
+
+    const existingFolderByDriveId = new Map(
+      params.existingFolders
+        .filter((f) => f.eventId === params.eventId)
+        .map((f) => [f.driveFolderId, f])
+    );
+    const existingFileByDriveId = new Map(
+      params.existingFiles
+        .filter((f) => f.eventId === params.eventId)
+        .map((f) => [f.driveFileId, f])
+    );
+
+    const folders: DriveFolderItem[] = (Array.isArray(data.folders) ? data.folders : []).map(
+      (rf: { id: string; name: string; webViewLink?: string; createdTime?: string }) => {
+        const prev = existingFolderByDriveId.get(rf.id);
+        return {
+          id: prev?.id || createId('dfold'),
+          workspaceId: params.workspaceId,
+          termId: params.termId,
+          eventId: params.eventId,
+          parentFolderId: params.parentFolderId,
+          driveFolderId: rf.id,
+          name: rf.name,
+          webViewLink:
+            rf.webViewLink || `https://drive.google.com/drive/folders/${rf.id}`,
+          createdByMemberId: prev?.createdByMemberId || params.fallbackUploaderMemberId,
+          createdAt: prev?.createdAt || rf.createdTime || new Date().toISOString(),
+        };
+      }
+    );
+
+    const files: DriveFileItem[] = (Array.isArray(data.files) ? data.files : []).map(
+      (rf: {
+        id: string;
+        name: string;
+        mimeType?: string;
+        size?: string | number;
+        webViewLink?: string;
+        webContentLink?: string;
+        modifiedTime?: string;
+        createdTime?: string;
+      }) => {
+        const prev = existingFileByDriveId.get(rf.id);
+        const mimeType = rf.mimeType || prev?.mimeType || 'application/octet-stream';
+        return {
+          id: prev?.id || createId('dfile'),
+          workspaceId: params.workspaceId,
+          termId: params.termId,
+          eventId: params.eventId,
+          folderId: params.parentFolderId,
+          taskId: prev?.taskId,
+          driveFileId: rf.id,
+          name: rf.name,
+          mimeType,
+          sizeBytes: Number(rf.size ?? prev?.sizeBytes ?? 0),
+          category: classifyDriveFileCategory(rf.name, mimeType),
+          webViewLink:
+            rf.webViewLink ||
+            prev?.webViewLink ||
+            `https://drive.google.com/file/d/${rf.id}/view`,
+          downloadLink:
+            rf.webContentLink ||
+            prev?.downloadLink ||
+            `https://drive.google.com/uc?export=download&id=${rf.id}`,
+          isPublicShared: prev?.isPublicShared ?? false,
+          storageBackend: 'google_drive',
+          uploadedByMemberId: prev?.uploadedByMemberId || params.fallbackUploaderMemberId,
+          uploadedAt:
+            prev?.uploadedAt ||
+            rf.modifiedTime ||
+            rf.createdTime ||
+            new Date().toISOString(),
+        };
+      }
+    );
+
+    return {
+      folders,
+      files,
+      eventFolderId: data.eventFolderId,
+      eventFolderUrl: data.eventFolderUrl,
+      rootFolderUrl: data.rootFolderUrl,
+      syncedFromRemote: true,
+    };
+  }
+
+  async syncFolderPermission(
+    params: SyncFolderPermissionParams
+  ): Promise<SyncFolderPermissionResult> {
+    const { data, error } = await this.client.functions.invoke('drive-hub', {
+      body: {
+        action: 'sync_folder_permission',
+        rootFolderName: params.rootFolderName,
+        termName: params.termName,
+        eventId: params.eventId,
+        eventTitle: params.eventTitle,
+        eventDriveFolderId: params.eventDriveFolderId,
+        memberEmail: params.memberEmail,
+        role: params.role,
+        existingDrivePermissionId: params.existingDrivePermissionId,
+      },
+    });
+    if (error || !data?.ok) {
+      throw new Error(
+        error?.message || data?.error || 'Google Drive 폴더 권한 동기화에 실패했습니다.'
+      );
+    }
+
+    return {
+      role: params.role,
+      drivePermissionId: data.drivePermissionId || undefined,
+      eventFolderId: data.eventFolderId,
+      eventFolderUrl: data.eventFolderUrl,
+      rootFolderUrl: data.rootFolderUrl,
     };
   }
 

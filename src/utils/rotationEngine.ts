@@ -51,6 +51,9 @@ export function removeMembersFromSnapshot(
     notificationLogs: snapshot.notificationLogs.filter(
       (log) => !removeSet.has(log.recipientMemberId)
     ),
+    driveFolderPermissions: (snapshot.driveFolderPermissions || []).filter(
+      (perm) => !removeSet.has(perm.memberId)
+    ),
     tasks: snapshot.tasks.map((task) =>
       task.assigneeMemberId && removeSet.has(task.assigneeMemberId)
         ? { ...task, assigneeMemberId: undefined }

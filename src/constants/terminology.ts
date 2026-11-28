@@ -1,4 +1,8 @@
-import { NotificationRule, TaskOwnerKind } from '../types/domain';
+import {
+  DriveFolderAccessRole,
+  NotificationRule,
+  TaskOwnerKind,
+} from '../types/domain';
 
 /**
  * 앱 전역에서 사용하는 역할·담당 주체 UI 용어 SSOT.
@@ -40,4 +44,11 @@ export const MANUAL_REMINDER_TARGET_LABELS = {
   ALL_TF: '이 행사 TF 멤버 전원',
   TF_ROLE: `이 행사의 특정 ${ROLE_TERMS.tfRole}`,
   STANDING_ROLE: `특정 ${ROLE_TERMS.standing}`,
+  SELECTED_MEMBERS: '특정 인원 직접 선택',
 } as const;
+
+export const DRIVE_ACCESS_ROLE_LABELS: Record<DriveFolderAccessRole, string> = {
+  none: '접근 없음',
+  reader: '보기',
+  writer: '편집',
+};

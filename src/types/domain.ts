@@ -161,6 +161,8 @@ export interface EventItem {
   advisoryTfCapacity?: number;
   /** 연간계획안 메타데이터 */
   planMeta?: EventPlanMeta;
+  /** 자동 생성된 행사 Google Drive 폴더 ID (실연동 권한·탐색용, 선택) */
+  driveFolderId?: string;
   /** 자동 생성된 행사 Google Drive 폴더 URL (선택) */
   driveFolderUrl?: string;
   status: EventStatus;
@@ -204,11 +206,42 @@ export interface TaskAttachmentLink {
 
 export type DriveFileCategory = 'video' | 'slide' | 'image' | 'document' | 'etc';
 
+export type DriveFolderAccessRole = 'none' | 'reader' | 'writer';
+
+export interface DriveFolderItem {
+  id: string;
+  workspaceId: string;
+  termId: string;
+  eventId: string;
+  /** 상위 하위폴더 ID (없으면 행사 루트 폴더 바로 아래) */
+  parentFolderId?: string;
+  /** Google Drive 폴더 ID */
+  driveFolderId: string;
+  name: string;
+  webViewLink: string;
+  createdByMemberId: string;
+  createdAt: string;
+}
+
+export interface DriveFolderPermission {
+  id: string;
+  workspaceId: string;
+  eventId: string;
+  memberId: string;
+  role: DriveFolderAccessRole;
+  /** Google Drive Permission ID (실연동 시 수정·회수용) */
+  drivePermissionId?: string;
+  updatedByMemberId: string;
+  updatedAt: string;
+}
+
 export interface DriveFileItem {
   id: string;
   workspaceId: string;
   termId: string;
   eventId: string;
+  /** 속한 하위 폴더 ID (없으면 행사 루트 폴더) */
+  folderId?: string;
   taskId?: string;
   driveFileId: string;
   name: string;
@@ -399,6 +432,8 @@ export interface AppSnapshot {
   notificationLogs: NotificationLog[];
   eventTemplates: EventTemplate[];
   driveFiles: DriveFileItem[];
+  driveFolders: DriveFolderItem[];
+  driveFolderPermissions: DriveFolderPermission[];
   rotationSchedules: RotationSchedule[];
 }
 

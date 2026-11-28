@@ -20,6 +20,8 @@ import {
   COLOR_PALETTE,
   ColorToken,
   DriveFileItem,
+  DriveFolderAccessRole,
+  DriveFolderItem,
   DriveQuotaInfo,
   EventItem,
   EventOperationMode,
@@ -60,6 +62,7 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { DriveFilesPanel } from '../components/DriveFilesPanel';
+import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
 import { TdsModal } from '../components/TdsModal';
 import {
   ColorTokenPicker,
@@ -104,12 +107,34 @@ interface EventWorkspaceViewProps {
   driveQuota: DriveQuotaInfo | null;
   onUploadDriveFile: (params: {
     eventId: string;
+    folderId?: string;
+    parentDriveFolderId?: string;
     taskId?: string;
     file: File;
     sharePublic: boolean;
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<DriveFileItem | null>;
+  onCreateDriveSubfolder: (params: {
+    eventId: string;
+    parentFolderId?: string;
+    parentDriveFolderId?: string;
+    folderName: string;
+  }) => Promise<DriveFolderItem | null>;
+  onSyncDriveFolderContents: (params: {
+    eventId: string;
+    parentFolderId?: string;
+    parentDriveFolderId?: string;
+  }) => Promise<void>;
+  onUpdateDriveFolderPermission: (params: {
+    eventId: string;
+    memberId: string;
+    role: DriveFolderAccessRole;
+  }) => Promise<void>;
+  onBulkUpdateDriveFolderPermissions: (params: {
+    eventId: string;
+    updates: Array<{ memberId: string; role: DriveFolderAccessRole }>;
+  }) => Promise<void>;
   onDownloadDriveFile: (fileItem: DriveFileItem) => Promise<void>;
   onPreviewDriveFile: (fileItem: DriveFileItem) => Promise<void>;
   onToggleDriveSharing: (fileItem: DriveFileItem, isPublic: boolean) => Promise<void>;
@@ -133,6 +158,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onSendManualReminder,
   driveQuota,
   onUploadDriveFile,
+  onCreateDriveSubfolder,
+  onSyncDriveFolderContents,
+  onUpdateDriveFolderPermission,
+  onBulkUpdateDriveFolderPermissions,
   onDownloadDriveFile,
   onPreviewDriveFile,
   onToggleDriveSharing,
@@ -244,9 +273,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [newTaskDue, setNewTaskDue] = useState('');
   const [newTaskHandoff, setNewTaskHandoff] = useState(false);
 
-  // 수동 역할별 알림 발송 상태
-  const [remTargetType, setRemTargetType] = useState<'ALL_TF' | 'TF_ROLE' | 'STANDING_ROLE'>('ALL_TF');
+  // 수동 역할별 · 특정 인원 알림 발송 상태
+  const [remTargetType, setRemTargetType] = useState<
+    'ALL_TF' | 'TF_ROLE' | 'STANDING_ROLE' | 'SELECTED_MEMBERS'
+  >('ALL_TF');
   const [remRoleId, setRemRoleId] = useState('');
+  const [remSelectedMemberIds, setRemSelectedMemberIds] = useState<string[]>([]);
   const [remTitle, setRemTitle] = useState('');
   const [remBody, setRemBody] = useState('');
 
@@ -408,32 +440,66 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setQuickAddTitle('');
   };
 
+  const resolvedReminderRecipients = useMemo(() => {
+    if (!activeEvent) return [];
+    if (remTargetType === 'SELECTED_MEMBERS') {
+      return Array.from(new Set(remSelectedMemberIds));
+    }
+    if (remTargetType === 'ALL_TF') {
+      return Array.from(new Set(eventAssignments.map((a) => a.memberId)));
+    }
+    if (remTargetType === 'TF_ROLE') {
+      const targetTfId = remRoleId || tfRoles[0]?.id;
+      return Array.from(
+        new Set(
+          eventAssignments
+            .filter((a) => a.tfRoleId === targetTfId)
+            .map((a) => a.memberId)
+        )
+      );
+    }
+    const targetSrId = remRoleId || standingRoles[0]?.id;
+    return Array.from(
+      new Set(
+        snapshot.memberStandingRoles
+          .filter((msr) => msr.termId === activeTerm.id && msr.standingRoleId === targetSrId)
+          .map((msr) => msr.memberId)
+      )
+    );
+  }, [
+    activeEvent,
+    remTargetType,
+    remSelectedMemberIds,
+    eventAssignments,
+    remRoleId,
+    tfRoles,
+    standingRoles,
+    snapshot.memberStandingRoles,
+    activeTerm.id,
+  ]);
+
   const handleSendManualReminderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeEvent || !remTitle.trim() || !remBody.trim()) return;
 
-    let recipientIds: string[] = [];
-    if (remTargetType === 'ALL_TF') {
-      recipientIds = eventAssignments.map((a) => a.memberId);
-    } else if (remTargetType === 'TF_ROLE') {
-      recipientIds = eventAssignments
-        .filter((a) => a.tfRoleId === (remRoleId || tfRoles[0]?.id))
-        .map((a) => a.memberId);
-    } else {
-      const targetSrId = remRoleId || standingRoles[0]?.id;
-      recipientIds = snapshot.memberStandingRoles
-        .filter((msr) => msr.termId === activeTerm.id && msr.standingRoleId === targetSrId)
-        .map((msr) => msr.memberId);
+    if (resolvedReminderRecipients.length === 0) {
+      onToast(
+        remTargetType === 'SELECTED_MEMBERS'
+          ? '알림을 받을 리더를 1명 이상 선택해 주세요.'
+          : '선택한 역할에 배정된 멤버가 없습니다.'
+      );
+      return;
     }
 
     await onSendManualReminder({
       eventId: activeEvent.id,
-      recipientMemberIds: Array.from(new Set(recipientIds)),
+      recipientMemberIds: resolvedReminderRecipients,
       title: `[${activeEvent.title}] ${remTitle.trim()}`,
       body: remBody.trim(),
     });
     setRemTitle('');
     setRemBody('');
+    setRemSelectedMemberIds([]);
     setReminderModalOpen(false);
   };
 
@@ -1291,6 +1357,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               quota={driveQuota}
               canDeleteAny={canManage}
               onUploadFile={onUploadDriveFile}
+              onCreateSubfolder={onCreateDriveSubfolder}
+              onSyncFolderContents={onSyncDriveFolderContents}
+              onUpdateFolderPermission={onUpdateDriveFolderPermission}
+              onBulkUpdateFolderPermissions={onBulkUpdateDriveFolderPermissions}
               onDownloadFile={onDownloadDriveFile}
               onPreviewFile={onPreviewDriveFile}
               onToggleSharing={onToggleDriveSharing}
@@ -1301,11 +1371,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </>
       )}
 
-      {/* 역할별 수동 알림 발송 모달 (별도 탭 대신 작업실 시트로 통합) */}
+      {/* 역할별 · 특정 인원 지정 수동 알림 발송 모달 */}
       <TdsModal
         open={reminderModalOpen}
         onClose={() => setReminderModalOpen(false)}
-        title="역할별 준비 알림 보내기"
+        title="준비 알림 · 푸시 보내기"
         subtitle={activeEvent?.title}
       >
         <form
@@ -1313,7 +1383,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           className="space-y-3.5"
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="min-w-0">
+            <div
+              className={`min-w-0 ${
+                remTargetType === 'ALL_TF' || remTargetType === 'SELECTED_MEMBERS'
+                  ? 'sm:col-span-2'
+                  : ''
+              }`}
+            >
               <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
                 수신 대상 유형
               </label>
@@ -1323,7 +1399,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   const next = e.target.value as
                     | 'ALL_TF'
                     | 'TF_ROLE'
-                    | 'STANDING_ROLE';
+                    | 'STANDING_ROLE'
+                    | 'SELECTED_MEMBERS';
                   setRemTargetType(next);
                   setRemRoleId(
                     next === 'TF_ROLE'
@@ -1340,10 +1417,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 <option value="STANDING_ROLE">
                   {MANUAL_REMINDER_TARGET_LABELS.STANDING_ROLE}
                 </option>
+                <option value="SELECTED_MEMBERS">
+                  {MANUAL_REMINDER_TARGET_LABELS.SELECTED_MEMBERS}
+                </option>
               </select>
             </div>
 
-            {remTargetType !== 'ALL_TF' && (
+            {(remTargetType === 'TF_ROLE' || remTargetType === 'STANDING_ROLE') && (
               <div className="min-w-0">
                 <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
                   대상 역할 선택
@@ -1368,6 +1448,16 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               </div>
             )}
           </div>
+
+          {remTargetType === 'SELECTED_MEMBERS' && (
+            <MemberMultiSelectPicker
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              eventId={activeEvent?.id}
+              selectedMemberIds={remSelectedMemberIds}
+              onChangeSelectedIds={setRemSelectedMemberIds}
+            />
+          )}
 
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
@@ -1398,10 +1488,15 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
           <button
             type="submit"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+            disabled={resolvedReminderRecipients.length === 0}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1]"
           >
             <Send className="h-4 w-4" />
-            <span>지금 알림 보내기</span>
+            <span>
+              {resolvedReminderRecipients.length > 0
+                ? `${resolvedReminderRecipients.length}명에게 알림 · 푸시 보내기`
+                : '수신 대상을 선택해 주세요'}
+            </span>
           </button>
         </form>
       </TdsModal>

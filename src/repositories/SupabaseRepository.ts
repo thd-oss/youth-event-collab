@@ -110,6 +110,10 @@ export class SupabaseRepository implements DataRepository {
           raw.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
       },
       driveFiles: Array.isArray(raw.driveFiles) ? raw.driveFiles : [],
+      driveFolders: Array.isArray(raw.driveFolders) ? raw.driveFolders : [],
+      driveFolderPermissions: Array.isArray(raw.driveFolderPermissions)
+        ? raw.driveFolderPermissions
+        : [],
       rotationSchedules: Array.isArray(raw.rotationSchedules)
         ? raw.rotationSchedules
         : [],

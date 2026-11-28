@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   RefreshCw,
+  Send,
   Smartphone,
 } from 'lucide-react';
 import {
@@ -27,6 +28,8 @@ import {
   requestAndSubscribeWebPush,
   triggerLocalTestNotification,
 } from '../utils/webPushClient';
+import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
+import { TdsModal } from '../components/TdsModal';
 import {
   EmptyStateCard,
   KpiTile,
@@ -38,6 +41,13 @@ interface NotificationsViewProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   currentMember: Member;
+  canSendCustomReminder: boolean;
+  onSendCustomReminder: (params: {
+    eventId?: string;
+    recipientMemberIds: string[];
+    title: string;
+    body: string;
+  }) => Promise<void>;
   onMarkAllRead: () => void;
   onMarkOneRead: (logId: string) => void;
   onOpenFromLog: (eventId?: string, taskId?: string) => void;
@@ -74,6 +84,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   snapshot,
   activeTerm,
   currentMember,
+  canSendCustomReminder,
+  onSendCustomReminder,
   onMarkAllRead,
   onMarkOneRead,
   onOpenFromLog,
@@ -85,6 +97,13 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   const [pushBusy, setPushBusy] = useState(false);
   const [logFilter, setLogFilter] = useState<LogFilter>('all');
   const [mobilePanel, setMobilePanel] = useState<'inbox' | 'settings'>('inbox');
+
+  // 특정 인원 지정 푸시 발송 모달 상태
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [composeTitle, setComposeTitle] = useState('');
+  const [composeBody, setComposeBody] = useState('');
+  const [composeSending, setComposeSending] = useState(false);
 
   const myLogs = useMemo(
     () =>
@@ -164,6 +183,29 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     onToast(`${title} (.ics) 파일을 다운로드했습니다.`);
   };
 
+  const handleComposeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!composeTitle.trim() || !composeBody.trim()) return;
+    if (selectedIds.length === 0) {
+      onToast('알림을 받을 리더를 1명 이상 선택해 주세요.');
+      return;
+    }
+    setComposeSending(true);
+    try {
+      await onSendCustomReminder({
+        recipientMemberIds: selectedIds,
+        title: composeTitle.trim(),
+        body: composeBody.trim(),
+      });
+      setComposeTitle('');
+      setComposeBody('');
+      setSelectedIds([]);
+      setComposeOpen(false);
+    } finally {
+      setComposeSending(false);
+    }
+  };
+
   return (
     <div className="space-y-2 md:space-y-5">
       {/* 모바일: 상단 밑줄 탭 (Line Tabs) */}
@@ -207,13 +249,25 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
       {/* 데스크톱: L1 상단 타이틀 + 요약 KPI 스트립 */}
       <section className="hidden space-y-3.5 md:block">
-        <div>
-          <h2 className="text-[22px] font-bold tracking-tight text-[#191F28] break-keep">
-            알림 · 개인 캘린더
-          </h2>
-          <p className="mt-0.5 text-[13px] text-[#6B7684] break-keep">
-            업무 리마인더와 지원 요청을 확인하고 개인 캘린더를 연동하세요.
-          </p>
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-[22px] font-bold tracking-tight text-[#191F28] break-keep">
+              알림 · 개인 캘린더
+            </h2>
+            <p className="mt-0.5 text-[13px] text-[#6B7684] break-keep">
+              업무 리마인더와 지원 요청을 확인하고 개인 캘린더를 연동하세요.
+            </p>
+          </div>
+          {canSendCustomReminder && (
+            <button
+              type="button"
+              onClick={() => setComposeOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA]"
+            >
+              <Send className="h-3.5 w-3.5 shrink-0" />
+              <span>특정 인원 알림 보내기</span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
@@ -284,6 +338,22 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                 ) : null
               }
             />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 lg:hidden">
+            <span className="text-[12.5px] font-semibold text-[#6B7684] tabular-nums">
+              수신 알림 {filteredLogs.length}건
+            </span>
+            {canSendCustomReminder && (
+              <button
+                type="button"
+                onClick={() => setComposeOpen(true)}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition active:bg-[#DCEBFF]"
+              >
+                <Send className="h-3 w-3 shrink-0" />
+                <span>특정 인원 알림</span>
+              </button>
+            )}
           </div>
 
           <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 no-scrollbar sm:mx-0 sm:flex-wrap sm:px-0">
@@ -539,6 +609,65 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           </section>
         </aside>
       </div>
+
+      {/* 특정 인원 N명 직접 지정 푸시·알림 발송 모달 */}
+      <TdsModal
+        open={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        title="특정 인원 알림 · 푸시 보내기"
+        subtitle="선택한 리더의 인앱 알림함과 연결된 기기 웹 푸시로만 발송됩니다."
+      >
+        <form onSubmit={(e) => void handleComposeSubmit(e)} className="space-y-3.5">
+          <MemberMultiSelectPicker
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            selectedMemberIds={selectedIds}
+            onChangeSelectedIds={setSelectedIds}
+          />
+
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+              알림 제목
+            </label>
+            <input
+              type="text"
+              required
+              value={composeTitle}
+              onChange={(e) => setComposeTitle(e.target.value)}
+              placeholder="예: 오늘 저녁 8시 리더 회의 사전 안건 확인 부탁드립니다"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] outline-none focus:border-[#3182F6] focus:bg-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+              상세 내용
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={composeBody}
+              onChange={(e) => setComposeBody(e.target.value)}
+              placeholder="선택된 분들에게만 전달할 내용을 입력해 주세요."
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={composeSending || selectedIds.length === 0}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1]"
+          >
+            <Send className="h-4 w-4" />
+            <span>
+              {composeSending
+                ? '발송 중...'
+                : selectedIds.length > 0
+                ? `${selectedIds.length}명에게 알림 · 푸시 보내기`
+                : '수신 인원을 선택해 주세요'}
+            </span>
+          </button>
+        </form>
+      </TdsModal>
     </div>
   );
 };

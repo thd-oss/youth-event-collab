@@ -207,6 +207,177 @@ async function fetchFileLinks(accessToken: string, driveFileId: string) {
   };
 }
 
+/**
+ * 워크스페이스 스냅샷을 기반으로 호출자가 해당 행사 폴더 권한 관리 자격을 갖는지 검증한다.
+ * (회기 구조 관리자, 전 행사 관리자, 또는 해당 행사 TF 업무 관리 권한 보유자)
+ */
+async function canMemberManageEventDrive(
+  adminClient: ReturnType<typeof createClient>,
+  workspaceId: string,
+  memberId: string,
+  eventId?: string
+): Promise<boolean> {
+  const { data } = await adminClient
+    .from('workspace_snapshots')
+    .select('snapshot')
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+
+  const snap = data?.snapshot;
+  if (!snap || typeof snap !== 'object') return false;
+
+  const events = Array.isArray(snap.events) ? snap.events : [];
+  const targetEvent = eventId
+    ? events.find((e: any) => e?.id === eventId)
+    : undefined;
+  const activeTerm =
+    (targetEvent && Array.isArray(snap.terms)
+      ? snap.terms.find((t: any) => t?.id === targetEvent.termId)
+      : undefined) ||
+    (Array.isArray(snap.terms)
+      ? snap.terms.find((t: any) => t?.isActive) || snap.terms[0]
+      : undefined);
+
+  const termId = activeTerm?.id;
+  const memberRoleIds = new Set(
+    (Array.isArray(snap.memberStandingRoles) ? snap.memberStandingRoles : [])
+      .filter(
+        (msr: any) =>
+          msr?.memberId === memberId && (!termId || msr?.termId === termId)
+      )
+      .map((msr: any) => msr.standingRoleId)
+  );
+
+  const hasStandingManager = (
+    Array.isArray(snap.standingRoles) ? snap.standingRoles : []
+  ).some(
+    (r: any) =>
+      memberRoleIds.has(r?.id) &&
+      (Boolean(r?.capabilities?.canManageTerm) ||
+        Boolean(r?.capabilities?.canManageAllEvents))
+  );
+  if (hasStandingManager) return true;
+
+  if (eventId) {
+    const tfAssignments = Array.isArray(snap.tfAssignments)
+      ? snap.tfAssignments
+      : [];
+    const tfRoles = Array.isArray(snap.tfRoles) ? snap.tfRoles : [];
+    const assignment = tfAssignments.find(
+      (a: any) => a?.eventId === eventId && a?.memberId === memberId
+    );
+    if (assignment) {
+      const role = tfRoles.find((r: any) => r?.id === assignment.tfRoleId);
+      if (role?.capabilities?.canManageEventTasks) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Google Drive API v3 Permissions를 이용해 특정 행사 폴더의 이메일별 접근 권한을 동기화한다.
+ * - role === 'none': 기존 이메일 권한 회수 (DELETE)
+ * - role === 'reader' | 'writer': 기존 권한 갱신 (PATCH) 또는 신규 부여 (POST)
+ */
+async function syncUserEmailFolderPermission(
+  accessToken: string,
+  folderId: string,
+  memberEmail: string,
+  role: 'none' | 'reader' | 'writer',
+  existingPermissionId?: string
+): Promise<string | null> {
+  const normalizedEmail = memberEmail.trim().toLowerCase();
+  if (!normalizedEmail) {
+    throw new Error('권한을 설정할 멤버의 Google 이메일 주소가 필요합니다.');
+  }
+
+  const listResp = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(
+      folderId
+    )}/permissions?fields=permissions(id,type,role,emailAddress)`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  const listJson = await listResp.json().catch(() => ({}));
+  const permissions = Array.isArray(listJson.permissions) ? listJson.permissions : [];
+
+  const matched = permissions.find(
+    (p: any) =>
+      (existingPermissionId && p?.id === existingPermissionId) ||
+      (p?.type === 'user' &&
+        typeof p?.emailAddress === 'string' &&
+        p.emailAddress.toLowerCase() === normalizedEmail)
+  );
+
+  if (role === 'none') {
+    if (matched?.id) {
+      const delResp = await fetch(
+        `${DRIVE_API_BASE}/files/${encodeURIComponent(
+          folderId
+        )}/permissions/${encodeURIComponent(matched.id)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
+      );
+      if (!delResp.ok && delResp.status !== 404) {
+        const err = await delResp.json().catch(() => ({}));
+        throw new Error(`폴더 권한 회수 실패: ${err.error?.message || delResp.status}`);
+      }
+    }
+    return null;
+  }
+
+  if (matched?.id) {
+    if (matched.role === role) {
+      return matched.id as string;
+    }
+    const patchResp = await fetch(
+      `${DRIVE_API_BASE}/files/${encodeURIComponent(
+        folderId
+      )}/permissions/${encodeURIComponent(matched.id)}?fields=id,role`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ role }),
+      }
+    );
+    const patched = await patchResp.json().catch(() => ({}));
+    if (!patchResp.ok) {
+      throw new Error(`폴더 권한 변경 실패: ${patched.error?.message || patchResp.status}`);
+    }
+    return (patched.id || matched.id) as string;
+  }
+
+  const createResp = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(
+      folderId
+    )}/permissions?sendNotificationEmail=false&fields=id,role`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        type: 'user',
+        role,
+        emailAddress: normalizedEmail,
+      }),
+    }
+  );
+  const created = await createResp.json().catch(() => ({}));
+  if (!createResp.ok || !created.id) {
+    throw new Error(`폴더 권한 부여 실패: ${created.error?.message || createResp.status}`);
+  }
+  return created.id as string;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
@@ -268,6 +439,11 @@ Deno.serve(async (req: Request) => {
         initHeaders['Origin'] = clientOrigin;
       }
 
+      const targetParentId =
+        typeof body.parentDriveFolderId === 'string' && body.parentDriveFolderId.trim()
+          ? body.parentDriveFolderId.trim()
+          : eventFolder.id;
+
       const initResp = await fetch(
         `${DRIVE_UPLOAD_BASE}/files?uploadType=resumable&fields=id,name,mimeType,size`,
         {
@@ -275,7 +451,7 @@ Deno.serve(async (req: Request) => {
           headers: initHeaders,
           body: JSON.stringify({
             name: body.fileName || 'unnamed',
-            parents: [eventFolder.id],
+            parents: [targetParentId],
           }),
         }
       );
@@ -292,8 +468,138 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({
         ok: true,
         uploadUrl,
+        eventFolderId: eventFolder.id,
         rootFolderUrl: rootFolder.webViewLink,
         eventFolderUrl: eventFolder.webViewLink,
+      });
+    }
+
+    // Action 1B: Create subfolder inside event folder (or nested subfolder)
+    if (body.action === 'create_subfolder') {
+      const { rootFolder, eventFolder } = await ensureEventFolderHierarchy(
+        accessToken,
+        body.rootFolderName,
+        body.termName,
+        body.eventTitle
+      );
+      const parentId =
+        typeof body.parentDriveFolderId === 'string' && body.parentDriveFolderId.trim()
+          ? body.parentDriveFolderId.trim()
+          : eventFolder.id;
+      const created = await findOrCreateFolder(
+        accessToken,
+        String(body.folderName || '').trim(),
+        parentId
+      );
+      return jsonResponse({
+        ok: true,
+        driveFolderId: created.id,
+        name: String(body.folderName || '').trim(),
+        webViewLink: created.webViewLink,
+        eventFolderId: eventFolder.id,
+        eventFolderUrl: eventFolder.webViewLink,
+        rootFolderUrl: rootFolder.webViewLink,
+      });
+    }
+
+    // Action 1C: List subfolders and files inside the event folder (or selected subfolder)
+    if (body.action === 'list_folder_files') {
+      const { rootFolder, eventFolder } = await ensureEventFolderHierarchy(
+        accessToken,
+        body.rootFolderName,
+        body.termName,
+        body.eventTitle
+      );
+      const targetFolderId =
+        typeof body.parentDriveFolderId === 'string' && body.parentDriveFolderId.trim()
+          ? body.parentDriveFolderId.trim()
+          : eventFolder.id;
+
+      const q = `'${escapeDriveQuery(targetFolderId)}' in parents and trashed=false`;
+      const listResp = await fetch(
+        `${DRIVE_API_BASE}/files?q=${encodeURIComponent(
+          q
+        )}&fields=files(id,name,mimeType,size,webViewLink,webContentLink,createdTime,modifiedTime)&pageSize=200&orderBy=folder,name_natural`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
+      );
+      const listJson = await listResp.json().catch(() => ({}));
+      if (!listResp.ok) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: `폴더 내용 조회 실패: ${listJson.error?.message || listResp.status}`,
+          },
+          500
+        );
+      }
+
+      const rawItems = Array.isArray(listJson.files) ? listJson.files : [];
+      const folders = rawItems.filter((item: any) => item.mimeType === FOLDER_MIME);
+      const files = rawItems.filter((item: any) => item.mimeType !== FOLDER_MIME);
+
+      return jsonResponse({
+        ok: true,
+        folders,
+        files,
+        eventFolderId: eventFolder.id,
+        eventFolderUrl: eventFolder.webViewLink,
+        rootFolderUrl: rootFolder.webViewLink,
+      });
+    }
+
+    // Action 1D: Manage per-leader email access permission on the event TF folder
+    if (body.action === 'sync_folder_permission') {
+      const allowed = await canMemberManageEventDrive(
+        adminClient,
+        member.workspace_id,
+        member.id,
+        body.eventId
+      );
+      if (!allowed) {
+        return jsonResponse(
+          { ok: false, error: '이 행사 폴더의 접근 권한을 관리할 권한이 없습니다.' },
+          403
+        );
+      }
+
+      const targetRole =
+        body.role === 'writer' || body.role === 'reader' || body.role === 'none'
+          ? body.role
+          : null;
+      if (!targetRole) {
+        return jsonResponse({ ok: false, error: '올바른 권한 값이 아닙니다.' }, 400);
+      }
+
+      const { rootFolder, eventFolder } = await ensureEventFolderHierarchy(
+        accessToken,
+        body.rootFolderName,
+        body.termName,
+        body.eventTitle
+      );
+      const targetFolderId =
+        typeof body.eventDriveFolderId === 'string' && body.eventDriveFolderId.trim()
+          ? body.eventDriveFolderId.trim()
+          : eventFolder.id;
+
+      const drivePermissionId = await syncUserEmailFolderPermission(
+        accessToken,
+        targetFolderId,
+        String(body.memberEmail || ''),
+        targetRole,
+        typeof body.existingDrivePermissionId === 'string'
+          ? body.existingDrivePermissionId
+          : undefined
+      );
+
+      return jsonResponse({
+        ok: true,
+        role: targetRole,
+        drivePermissionId,
+        eventFolderId: targetFolderId,
+        eventFolderUrl: `https://drive.google.com/drive/folders/${targetFolderId}`,
+        rootFolderUrl: rootFolder.webViewLink,
       });
     }
 
