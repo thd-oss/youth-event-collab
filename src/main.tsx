@@ -5,13 +5,8 @@ import './index.css';
 import { ensureTemporalReady } from './utils/temporalBridge';
 
 async function bootstrap() {
-  // Conditional polyfills per modern-web-guidance (loaded only when native support is missing)
-  const polyfills: Promise<unknown>[] = [ensureTemporalReady()];
-  if (typeof HTMLInputElement !== 'undefined' && !('switch' in HTMLInputElement.prototype)) {
-    polyfills.push(import('input-switch-polyfill'));
-    polyfills.push(import('input-switch-polyfill/input-switch-polyfill.css'));
-  }
-  await Promise.all(polyfills);
+  // Conditional Temporal polyfill (loaded only when native Temporal is missing)
+  await ensureTemporalReady();
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

@@ -150,6 +150,7 @@ export const TdsSwitch: React.FC<{
       <input
         id={id}
         type="checkbox"
+        role="switch"
         {...({ switch: '' } as Record<string, unknown>)}
         checked={checked}
         disabled={disabled}

@@ -5,9 +5,6 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
-  optimizeDeps: {
-    exclude: ['input-switch-polyfill'],
-  },
   build: {
     rollupOptions: {
       output: {

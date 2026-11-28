@@ -61,18 +61,52 @@
   }
 }
 
-/* Accessible native switch control + polyfill progressive styling */
+/* Accessible switch control — pure CSS (zero runtime fetch / no stylesheet pollution) */
 input[type="checkbox"][switch] {
-  accent-color: var(--accent-color, #3182F6);
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-block;
   margin: 0;
+  inline-size: 44px;
+  block-size: 26px;
+  border-radius: 9999px;
+  background-color: #D1D6DB;
   cursor: pointer;
-  inline-size: 2.5rem;
-  block-size: 1.45rem;
+  transition: background-color 180ms ease;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+input[type="checkbox"][switch]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(25, 31, 40, 0.22);
+  transition: transform 180ms ease;
+}
+
+input[type="checkbox"][switch]:checked {
+  background-color: var(--accent-color, #3182F6);
+}
+
+input[type="checkbox"][switch]:checked::before {
+  transform: translateX(18px);
+}
+
+input[type="checkbox"][switch]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 input[type="checkbox"][switch]:focus-visible {
   outline: 3px solid var(--focus-color, #1B64DA);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 /* Modal dialog & bottom sheet with pure-CSS scroll containment (modern-web-guidance) */
