@@ -1,0 +1,1701 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bell,
+  CalendarRange,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  FolderKanban,
+  Home,
+  Layers,
+  LogOut,
+  Plus,
+  RotateCcw,
+  Sliders,
+  Users,
+} from 'lucide-react';
+import {
+  ActiveTab,
+  AppSnapshot,
+  COLOR_PALETTE,
+  ColorToken,
+  DriveFileItem,
+  DriveQuotaInfo,
+  EventItem,
+  EventOperationMode,
+  EventPlanMeta,
+  HandoffStatus,
+  RotationSchedule,
+  RotationSlot,
+  TaskItem,
+  TfAssignmentMode,
+} from './types/domain';
+import {
+  AuthSession,
+  DataRepository,
+  getSupabaseEnvConfig,
+} from './repositories/DataRepository';
+import { LocalDemoRepository } from './repositories/LocalDemoRepository';
+import { SupabaseRepository } from './repositories/SupabaseRepository';
+import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
+import { ROLE_TERMS } from './constants/terminology';
+import { buildRotationNotificationContent } from './utils/rotationEngine';
+import {
+  buildDefaultTermPreset,
+  cloneTermStructure,
+} from './presets/defaultTermPreset';
+import {
+  getMemberEffectiveCapabilities,
+  getMemberStandingRoles,
+} from './utils/permissions';
+import {
+  cascadeRecalculateTaskDates,
+  createId,
+  getEventProgress,
+  instantiateFromTemplate,
+  resolveTaskOwnerMembers,
+} from './utils/scheduleEngine';
+import {
+  compareIsoDates,
+  formatDDayLabel,
+  todayPlainDateIso,
+} from './utils/temporalBridge';
+import { OnboardingView } from './views/OnboardingView';
+import { MyHubView } from './views/MyHubView';
+import { AnnualPlanView } from './views/AnnualPlanView';
+import { TimelineView } from './views/TimelineView';
+import { EventWorkspaceView } from './views/EventWorkspaceView';
+import { TfRosterView } from './views/TfRosterView';
+import { NotificationsView } from './views/NotificationsView';
+import { TermStudioView } from './views/TermStudioView';
+import { TaskDetailModal } from './components/TaskDetailModal';
+import { TdsModal } from './components/TdsModal';
+import { MemberAvatar } from './components/UiPrimitives';
+
+function createRepository(): DataRepository {
+  const cfg = getSupabaseEnvConfig();
+  if (cfg.isConfigured) {
+    return new SupabaseRepository();
+  }
+  return new LocalDemoRepository();
+}
+
+export default function App() {
+  const repoRef = useRef<DataRepository | null>(null);
+  if (!repoRef.current) {
+    repoRef.current = createRepository();
+  }
+  const repo = repoRef.current;
+
+  const fileHubRef = useRef<FileHubAdapter | null>(null);
+  if (!fileHubRef.current) {
+    fileHubRef.current = createFileHubAdapter();
+  }
+  const fileHub = fileHubRef.current;
+
+  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const snapshotRef = useRef<AppSnapshot | null>(null);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const [driveQuota, setDriveQuota] = useState<DriveQuotaInfo | null>(null);
+  const [activeTermId, setActiveTermId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('hub');
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [eventSwitcherOpen, setEventSwitcherOpen] = useState(false);
+  const [createEventSignal, setCreateEventSignal] = useState(0);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === message ? null : prev));
+    }, 3200);
+  }, []);
+
+  const applySnapshotState = useCallback((next: AppSnapshot) => {
+    snapshotRef.current = next;
+    setSnapshot(next);
+  }, []);
+
+  const enqueueRepoOperation = useCallback(
+    <T,>(operation: () => Promise<T>): Promise<T> => {
+      const result = writeQueueRef.current.catch(() => undefined).then(operation);
+      writeQueueRef.current = result.then(
+        () => undefined,
+        () => undefined
+      );
+      return result;
+    },
+    []
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    async function init() {
+      try {
+        const [loadedSnapshot, currentSession] = await Promise.all([
+          repo.loadSnapshot(),
+          repo.getCurrentSession(),
+        ]);
+        if (cancelled) return;
+        applySnapshotState(loadedSnapshot);
+        const defaultTerm =
+          loadedSnapshot.terms.find((t) => t.isActive) || loadedSnapshot.terms[0];
+        if (defaultTerm) setActiveTermId(defaultTerm.id);
+        setSession(currentSession);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [repo, applySnapshotState]);
+
+  const commitSnapshot = useCallback(
+    (updater: (prev: AppSnapshot) => AppSnapshot): Promise<AppSnapshot | null> => {
+      const base = snapshotRef.current;
+      if (!base) return Promise.resolve(null);
+      const next = updater(base);
+      applySnapshotState(next);
+      return enqueueRepoOperation(async () => {
+        try {
+          await repo.saveSnapshot(next);
+        } catch {
+          showToast('클라우드 저장 중 오류가 발생했습니다.');
+        }
+        return next;
+      });
+    },
+    [repo, showToast, applySnapshotState, enqueueRepoOperation]
+  );
+
+  const activeTerm = useMemo(() => {
+    if (!snapshot) return null;
+    return (
+      snapshot.terms.find((t) => t.id === activeTermId) ||
+      snapshot.terms.find((t) => t.isActive) ||
+      snapshot.terms[0] ||
+      null
+    );
+  }, [snapshot, activeTermId]);
+
+  const currentMember = useMemo(() => {
+    if (!snapshot || !session) return null;
+    return (
+      snapshot.members.find((m) => m.id === session.memberId) ||
+      snapshot.members[0] ||
+      null
+    );
+  }, [snapshot, session]);
+
+  const capabilities = useMemo(() => {
+    if (!snapshot || !activeTerm || !currentMember) return null;
+    return getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id);
+  }, [snapshot, activeTerm, currentMember]);
+
+  const unreadCount = useMemo(() => {
+    if (!snapshot || !currentMember) return 0;
+    return snapshot.notificationLogs.filter(
+      (n) => n.recipientMemberId === currentMember.id && !n.isRead
+    ).length;
+  }, [snapshot, currentMember]);
+
+  const openTask = useMemo(
+    () =>
+      snapshot && openTaskId
+        ? snapshot.tasks.find((t) => t.id === openTaskId) || null
+        : null,
+    [snapshot, openTaskId]
+  );
+
+  /** 모든 화면(알림·허브·타임라인·작업실)에서 업무 클릭 시 해당 행사의 작업실로 일원화 진입 */
+  const openTaskInWorkspace = useCallback(
+    (taskId: string, fallbackEventId?: string) => {
+      const targetTask = snapshot?.tasks.find((t) => t.id === taskId);
+      const targetEventId = targetTask?.eventId || fallbackEventId;
+      if (targetEventId) {
+        setSelectedEventId(targetEventId);
+      }
+      setActiveTab('workspace');
+      setOpenTaskId(taskId);
+    },
+    [snapshot?.tasks]
+  );
+
+  const termEvents = useMemo(() => {
+    if (!snapshot || !activeTerm) return [];
+    return snapshot.events
+      .filter((e) => e.termId === activeTerm.id)
+      .sort((a, b) => compareIsoDates(a.startDate, b.startDate));
+  }, [snapshot, activeTerm]);
+
+  const activeWorkspaceEvent = useMemo(
+    () => termEvents.find((e) => e.id === selectedEventId) || termEvents[0] || null,
+    [termEvents, selectedEventId]
+  );
+
+  const refreshDriveQuota = useCallback(
+    async (snap: AppSnapshot) => {
+      try {
+        const q = await fileHub.getQuota(
+          snap.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+          snap.driveFiles || []
+        );
+        setDriveQuota(q);
+      } catch {
+        // Non-blocking quota probe
+      }
+    },
+    [fileHub]
+  );
+
+  useEffect(() => {
+    if (snapshot && session) {
+      void refreshDriveQuota(snapshot);
+    }
+  }, [snapshot?.driveFiles?.length, session?.memberId, refreshDriveQuota]);
+
+  const handleUploadDriveFile = async (params: {
+    eventId: string;
+    taskId?: string;
+    file: File;
+    sharePublic: boolean;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }): Promise<DriveFileItem | null> => {
+    if (!snapshot || !activeTerm || !currentMember) return null;
+    const event = snapshot.events.find((e) => e.id === params.eventId);
+    if (!event) return null;
+
+    const result = await fileHub.uploadFile({
+      workspaceId: snapshot.workspace.id,
+      termId: activeTerm.id,
+      termName: activeTerm.name,
+      eventId: event.id,
+      eventTitle: event.title,
+      taskId: params.taskId,
+      rootFolderName:
+        snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+      file: params.file,
+      sharePublic: params.sharePublic,
+      uploadedByMemberId: currentMember.id,
+      onProgress: params.onProgress,
+      signal: params.signal,
+    });
+
+    commitSnapshot((prev) => ({
+      ...prev,
+      workspace: result.rootFolderUrl
+        ? { ...prev.workspace, driveRootFolderUrl: result.rootFolderUrl }
+        : prev.workspace,
+      events: result.eventFolderUrl
+        ? prev.events.map((e) =>
+            e.id === event.id ? { ...e, driveFolderUrl: result.eventFolderUrl } : e
+          )
+        : prev.events,
+      driveFiles: [result.fileItem, ...(prev.driveFiles || [])],
+    }));
+
+    showToast(
+      result.fileItem.isPublicShared
+        ? `"${result.fileItem.name}" 업로드 완료 (외부 링크 공유 활성화됨)`
+        : `"${result.fileItem.name}" 업로드 완료`
+    );
+    return result.fileItem;
+  };
+
+  const handleDownloadDriveFile = async (fileItem: DriveFileItem) => {
+    try {
+      await fileHub.downloadFile(fileItem);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '파일 다운로드에 실패했습니다.');
+    }
+  };
+
+  const handlePreviewDriveFile = async (fileItem: DriveFileItem) => {
+    try {
+      await fileHub.openPreview(fileItem);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '미리보기를 열 수 없습니다.');
+    }
+  };
+
+  const handleToggleDriveSharing = async (
+    fileItem: DriveFileItem,
+    isPublic: boolean
+  ) => {
+    try {
+      const updated = await fileHub.setPublicSharing(fileItem, isPublic);
+      commitSnapshot((prev) => ({
+        ...prev,
+        driveFiles: (prev.driveFiles || []).map((f) =>
+          f.id === fileItem.id
+            ? {
+                ...f,
+                isPublicShared: updated.isPublicShared,
+                webViewLink: updated.webViewLink,
+                downloadLink: updated.downloadLink,
+              }
+            : f
+        ),
+      }));
+      showToast(
+        updated.isPublicShared
+          ? `"${fileItem.name}" 외부 링크 공유를 켰습니다.`
+          : `"${fileItem.name}" 외부 링크 공유를 껐습니다.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '공유 설정 변경에 실패했습니다.');
+    }
+  };
+
+  const handleDeleteDriveFile = async (fileItem: DriveFileItem) => {
+    try {
+      await fileHub.deleteFile(fileItem);
+      commitSnapshot((prev) => ({
+        ...prev,
+        driveFiles: (prev.driveFiles || []).filter((f) => f.id !== fileItem.id),
+      }));
+      showToast(`"${fileItem.name}" 파일을 삭제했습니다.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '파일 삭제에 실패했습니다.');
+    }
+  };
+
+  // 핸들러들
+  const handleGoogleLogin = async () => {
+    await repo.signInWithGoogle();
+    const nextSession = await repo.getCurrentSession();
+    const nextSnap = await enqueueRepoOperation(() => repo.loadSnapshot());
+    applySnapshotState(nextSnap);
+    setSession(nextSession);
+    if (nextSession) {
+      showToast(`${nextSession.name}님으로 로그인했습니다.`);
+    }
+  };
+
+  const handleJoinInvite = async (params: {
+    inviteCode: string;
+    name: string;
+    email: string;
+  }) => {
+    const res = await enqueueRepoOperation(() => repo.joinWithInviteCode(params));
+    if (res.ok && res.member) {
+      const nextSnap = await enqueueRepoOperation(() => repo.loadSnapshot());
+      applySnapshotState(nextSnap);
+      setSession({
+        mode: repo.mode,
+        memberId: res.member.id,
+        email: res.member.email,
+        name: res.member.name,
+      });
+      showToast(`${res.member.name}님, 청년부 협업 허브에 오신 것을 환영합니다!`);
+    }
+    return res;
+  };
+
+  const handleDemoSwitchMember = async (memberId: string) => {
+    if (!repo.switchDemoMember) return;
+    const nextSession = await repo.switchDemoMember(memberId);
+    setSession(nextSession);
+    showToast(`${nextSession.name}님 시점으로 전환했습니다.`);
+  };
+
+  const handleSignOut = async () => {
+    await repo.signOut();
+    setSession(null);
+  };
+
+  const handleResetDemo = async () => {
+    if (!repo.resetDemoData) return;
+    const fresh = await enqueueRepoOperation(() => repo.resetDemoData!());
+    applySnapshotState(fresh);
+    setActiveTermId(fresh.terms[0]?.id || '');
+    const nextSession = await repo.getCurrentSession();
+    setSession(nextSession);
+    showToast('데모 데이터를 초기 상태로 복원했습니다.');
+  };
+
+  const handleToggleTaskDone = (taskId: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const nextStatus = t.status === 'DONE' ? 'TODO' : 'DONE';
+        return {
+          ...t,
+          status: nextStatus,
+          handoffStatus:
+            t.requiresHandoff && nextStatus === 'DONE'
+              ? 'COMPLETED'
+              : t.handoffStatus,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  };
+
+  const handleHandoffTransition = async (
+    task: TaskItem,
+    nextStatus: HandoffStatus
+  ) => {
+    if (!snapshotRef.current || !activeTerm || !currentMember) return;
+
+    const committed = await commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              handoffStatus: nextStatus,
+              status:
+                nextStatus === 'COMPLETED'
+                  ? 'DONE'
+                  : nextStatus === 'REQUESTED'
+                  ? 'IN_PROGRESS'
+                  : t.status,
+              updatedAt: new Date().toISOString(),
+            }
+          : t
+      ),
+    }));
+    const latest = committed || snapshotRef.current;
+    if (!latest) return;
+    const event = latest.events.find((e) => e.id === task.eventId);
+
+    // 알림 대상 결정: 요청 시 → 임원 보유자, 완료/보완요청 시 → 행사 TF장(관리 권한자)
+    let recipients: string[] = [];
+    let title = '';
+    let body = '';
+
+    if (nextStatus === 'REQUESTED') {
+      recipients = resolveTaskOwnerMembers(latest, activeTerm.id, task).map(
+        (m) => m.id
+      );
+      title = `[${event?.title || '행사'}] 지원 요청 도착`;
+      body = `${currentMember.name}님이 "${task.title}" 지원을 요청했습니다.`;
+    } else {
+      const leadRoleIds = new Set(
+        latest.tfRoles
+          .filter(
+            (r) => r.termId === activeTerm.id && r.capabilities.canManageEventTasks
+          )
+          .map((r) => r.id)
+      );
+      recipients = latest.tfAssignments
+        .filter((a) => a.eventId === task.eventId && leadRoleIds.has(a.tfRoleId))
+        .map((a) => a.memberId);
+      title =
+        nextStatus === 'COMPLETED'
+          ? `[${event?.title || '행사'}] 임원 지원 완료`
+          : `[${event?.title || '행사'}] 자료 보완 요청`;
+      body = `${currentMember.name}님이 "${task.title}" 상태를 ${
+        nextStatus === 'COMPLETED' ? '지원 완료' : '보완 필요'
+      }(으)로 변경했습니다.`;
+    }
+
+    if (recipients.length > 0) {
+      await enqueueRepoOperation(async () => {
+        await repo.dispatchReminder({
+          workspaceId: latest.workspace.id,
+          termId: activeTerm.id,
+          eventId: task.eventId,
+          taskId: task.id,
+          recipientMemberIds: recipients,
+          senderMemberId: currentMember.id,
+          kind: 'HANDOFF',
+          title,
+          body,
+        });
+        const refreshed = await repo.loadSnapshot();
+        applySnapshotState(refreshed);
+      });
+    }
+
+    showToast(
+      nextStatus === 'REQUESTED'
+        ? `담당 ${ROLE_TERMS.standing}에게 지원 요청을 보냈습니다.`
+        : nextStatus === 'COMPLETED'
+        ? '지원 완료 처리 및 TF 알림을 보냈습니다.'
+        : '보완 요청 알림을 TF에 보냈습니다.'
+    );
+  };
+
+  const handleQuickHandoffFromHub = (
+    taskId: string,
+    nextStatus: 'COMPLETED' | 'REVISION_NEEDED'
+  ) => {
+    const task = snapshot?.tasks.find((t) => t.id === taskId);
+    if (task) {
+      void handleHandoffTransition(task, nextStatus);
+    }
+  };
+
+  const handleCreateEvent = (params: {
+    title: string;
+    description: string;
+    location: string;
+    startDate: string;
+    endDate: string;
+    colorToken: ColorToken;
+    operationMode?: EventOperationMode;
+    isRecruitingTf: boolean;
+    advisoryTfCapacity?: number;
+    planMeta?: EventPlanMeta;
+    templateId?: string;
+    stayOnCurrentTab?: boolean;
+  }) => {
+    if (!snapshot || !activeTerm || !currentMember) return;
+    const operationMode: EventOperationMode = params.operationMode || 'TF_LED';
+    const isExecOnly = operationMode === 'EXEC_ONLY';
+
+    const newEvent: EventItem = {
+      id: createId('evt'),
+      termId: activeTerm.id,
+      title: params.title,
+      description: params.description,
+      location: params.location,
+      colorToken: params.colorToken,
+      startDate: params.startDate,
+      endDate: params.endDate,
+      operationMode,
+      isRecruitingTf: isExecOnly ? false : params.isRecruitingTf,
+      advisoryTfCapacity: isExecOnly ? undefined : params.advisoryTfCapacity,
+      planMeta: params.planMeta,
+      status: 'PLANNING',
+      createdByMemberId: currentMember.id,
+      createdAt: new Date().toISOString(),
+    };
+
+    const template =
+      !isExecOnly && params.templateId
+        ? snapshot.eventTemplates.find((t) => t.id === params.templateId)
+        : undefined;
+    const fallbackPhase =
+      snapshot.phases.find((p) => p.termId === activeTerm.id)?.id || '';
+    const instantiated = template
+      ? instantiateFromTemplate(newEvent, template, fallbackPhase)
+      : { tasks: [], rules: [] };
+
+    commitSnapshot((prev) => ({
+      ...prev,
+      events: [...prev.events, newEvent],
+      tasks: [...prev.tasks, ...instantiated.tasks],
+      notificationRules: [...prev.notificationRules, ...instantiated.rules],
+    }));
+
+    setSelectedEventId(newEvent.id);
+    if (!params.stayOnCurrentTab) {
+      setActiveTab('workspace');
+    }
+    showToast(
+      template
+        ? `"${newEvent.title}" 행사와 표준 업무 ${instantiated.tasks.length}건을 생성했습니다.`
+        : isExecOnly
+        ? `"${newEvent.title}" 임원 주관 행사를 등록했습니다.`
+        : `"${newEvent.title}" 행사를 생성했습니다.`
+    );
+  };
+
+  const handleUpdateTermPlanHeader = (
+    termId: string,
+    patch: { themeTitle: string; annualGoal: string; planAuthorLabel: string }
+  ) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      terms: prev.terms.map((t) => (t.id === termId ? { ...t, ...patch } : t)),
+    }));
+    showToast('연간계획안 표어와 목표를 저장했습니다.');
+  };
+
+  const handleUpdateEvent = (updated: EventItem, cascadeTaskDates: boolean) => {
+    commitSnapshot((prev) => {
+      const old = prev.events.find((e) => e.id === updated.id);
+      const dateChanged = old && old.startDate !== updated.startDate;
+      return {
+        ...prev,
+        events: prev.events.map((e) => (e.id === updated.id ? updated : e)),
+        tasks:
+          cascadeTaskDates && dateChanged
+            ? cascadeRecalculateTaskDates(prev.tasks, updated.id, updated.startDate)
+            : prev.tasks,
+      };
+    });
+    showToast(
+      cascadeTaskDates
+        ? '행사 일정과 하위 상대 일정(D-N)을 자동 업데이트했습니다.'
+        : '행사 정보를 저장했습니다.'
+    );
+  };
+
+  const handleAssignTf = (params: {
+    eventId: string;
+    memberId: string;
+    tfRoleId: string;
+    mode: TfAssignmentMode;
+  }) => {
+    commitSnapshot((prev) => {
+      const existing = prev.tfAssignments.find(
+        (a) => a.eventId === params.eventId && a.memberId === params.memberId
+      );
+      if (existing) {
+        return {
+          ...prev,
+          tfAssignments: prev.tfAssignments.map((a) =>
+            a.id === existing.id
+              ? { ...a, tfRoleId: params.tfRoleId, assignedByMode: params.mode }
+              : a
+          ),
+        };
+      }
+      return {
+        ...prev,
+        tfAssignments: [
+          ...prev.tfAssignments,
+          {
+            id: createId('tfa'),
+            eventId: params.eventId,
+            memberId: params.memberId,
+            tfRoleId: params.tfRoleId,
+            assignedByMode: params.mode,
+            joinedAt: new Date().toISOString(),
+          },
+        ],
+      };
+    });
+    showToast('TF 참여 역할을 저장했습니다.');
+  };
+
+  const handleRemoveTf = (eventId: string, memberId: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tfAssignments: prev.tfAssignments.filter(
+        (a) => !(a.eventId === eventId && a.memberId === memberId)
+      ),
+    }));
+    showToast('TF 참여를 해제했습니다.');
+  };
+
+  const handleSendManualReminder = async (params: {
+    eventId: string;
+    recipientMemberIds: string[];
+    title: string;
+    body: string;
+  }) => {
+    if (!snapshot || !activeTerm || !currentMember) return;
+    if (params.recipientMemberIds.length === 0) {
+      showToast('선택한 역할에 배정된 멤버가 없습니다.');
+      return;
+    }
+    const sentCount = await enqueueRepoOperation(async () => {
+      const res = await repo.dispatchReminder({
+        workspaceId: snapshot.workspace.id,
+        termId: activeTerm.id,
+        eventId: params.eventId,
+        recipientMemberIds: params.recipientMemberIds,
+        senderMemberId: currentMember.id,
+        kind: 'MANUAL_REMINDER',
+        title: params.title,
+        body: params.body,
+      });
+      const refreshed = await repo.loadSnapshot();
+      applySnapshotState(refreshed);
+      return res.sentCount;
+    });
+    showToast(`${sentCount}명에게 역할별 준비 알림을 발송했습니다.`);
+  };
+
+  const handleSendRotationReminders = async (
+    schedule: RotationSchedule,
+    slots: RotationSlot[]
+  ) => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return;
+
+    const payloads = slots
+      .map((slot) =>
+        buildRotationNotificationContent(schedule, slot, latest.members)
+      )
+      .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+    if (payloads.length === 0) {
+      showToast('알림을 받을 리더 또는 전달 목자가 지정되지 않았습니다.');
+      return;
+    }
+
+    let directCount = 0;
+    let relayCount = 0;
+
+    await enqueueRepoOperation(async () => {
+      for (const item of payloads) {
+        await repo.dispatchReminder({
+          workspaceId: latest.workspace.id,
+          termId: activeTerm.id,
+          recipientMemberIds: [item.recipientMemberId],
+          senderMemberId: currentMember.id,
+          kind: 'MANUAL_REMINDER',
+          title: item.title,
+          body: item.body,
+        });
+        if (item.viaLeaderRelay) relayCount += 1;
+        else directCount += 1;
+      }
+      const refreshed = await repo.loadSnapshot();
+      applySnapshotState(refreshed);
+    });
+
+    const summary =
+      relayCount > 0 && directCount > 0
+        ? `리더 ${directCount}건 · 목자 전달 ${relayCount}건의 순번 알림을 보냈습니다.`
+        : relayCount > 0
+        ? `목원 담당 순서 ${relayCount}건을 해당 목자에게 전달 알림으로 보냈습니다.`
+        : `${directCount}건의 순번 사전 알림을 보냈습니다.`;
+    showToast(summary);
+  };
+
+  const handleCreateNewTerm = (params: {
+    name: string;
+    startDate: string;
+    endDate: string;
+    advisoryTfCount: number;
+    cloneFromTermId?: string;
+  }) => {
+    if (!snapshot) return;
+    const newTermId = createId('term');
+    const bundle = params.cloneFromTermId
+      ? cloneTermStructure(snapshot, params.cloneFromTermId, newTermId)
+      : buildDefaultTermPreset(newTermId);
+
+    commitSnapshot((prev) => {
+      // 새 회기 생성자는 자동으로 구조 관리 권한 직책에 연결해 잠김 방지
+      const adminRole = bundle.standingRoles.find((r) => r.capabilities.canManageTerm);
+      const extraMsr =
+        adminRole && currentMember
+          ? [
+              {
+                id: createId('msr'),
+                termId: newTermId,
+                memberId: currentMember.id,
+                standingRoleId: adminRole.id,
+              },
+            ]
+          : [];
+
+      return {
+        ...prev,
+        terms: [
+          ...prev.terms.map((t) => ({ ...t, isActive: false })),
+          {
+            id: newTermId,
+            workspaceId: prev.workspace.id,
+            name: params.name,
+            startDate: params.startDate,
+            endDate: params.endDate,
+            advisoryTfCount: params.advisoryTfCount,
+            isActive: true,
+          },
+        ],
+        standingRoles: [...prev.standingRoles, ...bundle.standingRoles],
+        tfRoles: [...prev.tfRoles, ...bundle.tfRoles],
+        phases: [...prev.phases, ...bundle.phases],
+        eventTemplates: [...prev.eventTemplates, ...bundle.eventTemplates],
+        memberStandingRoles: [...prev.memberStandingRoles, ...extraMsr],
+      };
+    });
+    setActiveTermId(newTermId);
+    showToast(`"${params.name}" 회기를 생성하고 전환했습니다.`);
+  };
+
+  if (loading || !snapshot || !activeTerm) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#F2F4F6]">
+        <div className="rounded-3xl bg-white px-6 py-5 text-[14px] font-bold text-[#4E5968] shadow-xs">
+          청년부 행사 협업 허브를 불러오는 중...
+        </div>
+      </div>
+    );
+  }
+
+  if (!session || !currentMember || !capabilities) {
+    return (
+      <OnboardingView
+        mode={repo.mode}
+        snapshot={snapshot}
+        activeTermId={activeTerm.id}
+        onGoogleLogin={handleGoogleLogin}
+        onJoinInvite={handleJoinInvite}
+        onDemoEnterAsMember={
+          repo.mode === 'local_demo' ? handleDemoSwitchMember : undefined
+        }
+      />
+    );
+  }
+
+  const navGroups: Array<{
+    groupLabel: string;
+    items: Array<{
+      id: ActiveTab;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      badge?: number;
+    }>;
+  }> = [
+    {
+      groupLabel: '개인 실행',
+      items: [
+        { id: 'hub', label: '내 허브', icon: Home },
+        { id: 'notifications', label: '알림·달력', icon: Bell, badge: unreadCount },
+      ],
+    },
+    {
+      groupLabel: '병렬 행사 협업',
+      items: [
+        { id: 'annual_plan', label: '연간 계획', icon: ClipboardList },
+        { id: 'timeline', label: '병렬 타임라인', icon: CalendarRange },
+        { id: 'workspace', label: '행사 작업실', icon: FolderKanban },
+        { id: 'roster', label: 'TF 자원·매칭', icon: Users },
+      ],
+    },
+    ...(capabilities.canManageTerm
+      ? [
+          {
+            groupLabel: '조직 구조 운영',
+            items: [{ id: 'studio' as const, label: '맞춤 설정', icon: Sliders }],
+          },
+        ]
+      : []),
+  ];
+
+  const mobileNavItems = [
+    { id: 'hub' as const, label: '홈', icon: Home },
+    { id: 'annual_plan' as const, label: '연간계획', icon: ClipboardList },
+    { id: 'timeline' as const, label: '일정', icon: CalendarRange },
+    { id: 'workspace' as const, label: '작업실', icon: FolderKanban },
+    { id: 'roster' as const, label: 'TF', icon: Users },
+  ];
+
+  const todayIso = todayPlainDateIso();
+  const myTermTfCount = snapshot.tfAssignments.filter(
+    (a) =>
+      a.memberId === currentMember.id &&
+      snapshot.events.some((e) => e.id === a.eventId && e.termId === activeTerm.id)
+  ).length;
+
+  const activeWorkspacePalette = activeWorkspaceEvent
+    ? COLOR_PALETTE[activeWorkspaceEvent.colorToken] || COLOR_PALETTE.blue
+    : COLOR_PALETTE.blue;
+
+  const mobilePageTitleMap: Record<ActiveTab, string> = {
+    hub: '내 허브',
+    annual_plan: '연간계획안',
+    timeline: '병렬 일정',
+    workspace: activeWorkspaceEvent?.title || '행사 작업실',
+    roster: 'TF 자원',
+    notifications: '알림 · 캘린더',
+    studio: '맞춤 설정',
+  };
+
+  const isSecondaryMobilePage =
+    activeTab === 'notifications' || activeTab === 'studio';
+
+  return (
+    <div className="min-h-dvh bg-[#F2F4F6] pb-20 md:pb-8">
+      {/* 상단 고정 헤더 (모바일 52px 단일 행 / 데스크톱 1행 바) */}
+      <header className="sticky top-0 z-30 border-b border-[#F2F4F6] bg-white/95 backdrop-blur-md safe-area-top md:border-[#E5E8EB]">
+        {/* 모바일 52px 단일 상단 바 */}
+        <div className="flex h-[52px] items-center justify-between gap-2 px-4 md:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {isSecondaryMobilePage ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('hub')}
+                  aria-label="내 허브로 돌아가기"
+                  className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <h1 className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
+                  {mobilePageTitleMap[activeTab]}
+                </h1>
+              </>
+            ) : activeTab === 'workspace' ? (
+              <button
+                type="button"
+                onClick={() => setEventSwitcherOpen(true)}
+                aria-label="행사 전환"
+                className="flex min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 text-left transition active:bg-[#F2F4F6]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: activeWorkspacePalette.bg }}
+                />
+                <span className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
+                  {mobilePageTitleMap.workspace}
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#6B7684]" />
+              </button>
+            ) : (
+              <h1 className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
+                {mobilePageTitleMap[activeTab]}
+              </h1>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('notifications')}
+              aria-label={
+                unreadCount > 0
+                  ? `알림 및 캘린더 (안 읽은 알림 ${unreadCount}건)`
+                  : '알림 및 캘린더'
+              }
+              className={`relative flex h-9 w-9 items-center justify-center rounded-full transition active:bg-[#F2F4F6] ${
+                activeTab === 'notifications'
+                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                  : 'text-[#333D4B]'
+              }`}
+            >
+              <Bell className="h-[20px] w-[20px]" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 flex h-2 w-2 rounded-full bg-[#F04452] ring-2 ring-white" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setProfileSheetOpen(true)}
+              aria-label="프로필, 회기 및 맞춤 설정 열기"
+              className="flex h-9 w-9 items-center justify-center rounded-full transition active:bg-[#F2F4F6]"
+            >
+              <MemberAvatar
+                name={currentMember.name}
+                colorToken={currentMember.avatarColor}
+                size="xs"
+              />
+            </button>
+          </div>
+        </div>
+
+        {/* 데스크톱 상단 바 */}
+        <div className="mx-auto hidden max-w-7xl items-center justify-between gap-3 px-6 py-2.5 md:flex">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
+              <Layers className="h-4 w-4" />
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-[15px] font-bold tracking-tight text-[#191F28]">
+                {snapshot.workspace.name}
+              </h1>
+              <span className="text-[#D1D6DB]">/</span>
+              <select
+                aria-label="회기 선택"
+                value={activeTerm.id}
+                onChange={(e) => setActiveTermId(e.target.value)}
+                className="rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6]"
+              >
+                {snapshot.terms.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              {repo.mode === 'local_demo' && (
+                <span className="hidden rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] lg:inline">
+                  데모
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 우측: 데스크톱 시점 전환 + 프로필/액션 */}
+          <div className="flex shrink-0 items-center gap-2">
+            {repo.mode === 'local_demo' && (
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
+                <span className="text-[11px] font-medium text-[#6B7684] whitespace-nowrap">
+                  시점
+                </span>
+                <select
+                  aria-label="데모 사용자 시점 전환"
+                  value={currentMember.id}
+                  onChange={(e) => void handleDemoSwitchMember(e.target.value)}
+                  className="max-w-[168px] bg-transparent text-[12px] font-semibold text-[#191F28] outline-none"
+                >
+                  {snapshot.members.map((m) => {
+                    const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id);
+                    const suffix = roles.length
+                      ? ` (${roles.map((r) => r.name).join('·')})`
+                      : ' (리더)';
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                        {suffix}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
+
+            <MemberAvatar
+              name={currentMember.name}
+              colorToken={currentMember.avatarColor}
+              size="xs"
+            />
+
+            {repo.mode === 'local_demo' && (
+              <button
+                type="button"
+                onClick={() => void handleResetDemo()}
+                title="데모 데이터 초기화"
+                aria-label="데모 데이터 초기화"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              title="로그아웃"
+              aria-label="로그아웃"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* 메인 레이아웃: 모바일 풀블리드 / PC 3그룹 계열 사이드바 + 컨텐츠 */}
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:grid-cols-[224px_minmax(0,1fr)] md:gap-6 md:px-6 md:pt-5">
+        {/* PC 좌측 계열형 네비게이션 */}
+        <aside className="hidden md:block">
+          <div className="sticky top-[68px] space-y-3">
+            <nav
+              aria-label="주요 메뉴"
+              className="space-y-4 rounded-2xl border border-[#E5E8EB] bg-white p-3"
+            >
+              {navGroups.map((group) => (
+                <div key={group.groupLabel}>
+                  <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-[#8B95A1]">
+                    {group.groupLabel}
+                  </p>
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setActiveTab(item.id)}
+                          aria-current={active ? 'page' : undefined}
+                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13.5px] transition ${
+                            active
+                              ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
+                              : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 whitespace-nowrap">
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <span>{item.label}</span>
+                          </span>
+                          {item.badge ? (
+                            <span className="rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                              {item.badge}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </nav>
+
+            {/* L0 내 신분 컨텍스트 요약 카드 */}
+            <div className="rounded-2xl border border-[#E5E8EB] bg-white p-3.5">
+              <div className="flex items-center gap-2.5">
+                <MemberAvatar
+                  name={currentMember.name}
+                  colorToken={currentMember.avatarColor}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-bold text-[#191F28]">
+                    {currentMember.name}
+                  </p>
+                  <p className="truncate text-[11.5px] font-medium text-[#6B7684]">
+                    {capabilities.standingRoles.length > 0
+                      ? capabilities.standingRoles.map((r) => r.name).join(' · ')
+                      : '청년부 리더십'}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-[#F9FAFB] px-2.5 py-1.5 text-[11.5px]">
+                <span className="font-medium text-[#6B7684]">참여 TF</span>
+                <span className="font-bold text-[#191F28] tabular-nums">
+                  {
+                    snapshot.tfAssignments.filter(
+                      (a) =>
+                        a.memberId === currentMember.id &&
+                        snapshot.events.some(
+                          (e) => e.id === a.eventId && e.termId === activeTerm.id
+                        )
+                    ).length
+                  }
+                  개 / 권장 {activeTerm.advisoryTfCount}개
+                </span>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* 컨텐츠 영역 */}
+        <main className="min-w-0">
+          {activeTab === 'hub' && (
+            <MyHubView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              onSelectEvent={(evtId) => {
+                setSelectedEventId(evtId);
+                setActiveTab('workspace');
+              }}
+              onOpenTask={(tId) => openTaskInWorkspace(tId)}
+              onToggleTaskDone={handleToggleTaskDone}
+              onQuickHandoffAction={handleQuickHandoffFromHub}
+              onNavigateTab={setActiveTab}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'annual_plan' && (
+            <AnnualPlanView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              onSelectEvent={(evtId) => {
+                setSelectedEventId(evtId);
+                setActiveTab('workspace');
+              }}
+              onOpenRoster={() => setActiveTab('roster')}
+              onCreateEvent={handleCreateEvent}
+              onUpdateEvent={handleUpdateEvent}
+              onUpdateTermHeader={handleUpdateTermPlanHeader}
+              onUpdateSnapshot={commitSnapshot}
+              onSendRotationReminders={handleSendRotationReminders}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'timeline' && (
+            <TimelineView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              onSelectEvent={(evtId) => {
+                setSelectedEventId(evtId);
+                setActiveTab('workspace');
+              }}
+              onOpenTask={(tId) => openTaskInWorkspace(tId)}
+            />
+          )}
+
+          {activeTab === 'workspace' && (
+            <EventWorkspaceView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              selectedEventId={selectedEventId}
+              openCreateSignal={createEventSignal}
+              onSelectEvent={setSelectedEventId}
+              onOpenAnnualPlan={() => setActiveTab('annual_plan')}
+              onCreateEvent={handleCreateEvent}
+              onUpdateEvent={handleUpdateEvent}
+              onCreateTask={(newTask) => {
+                commitSnapshot((prev) => ({
+                  ...prev,
+                  tasks: [...prev.tasks, newTask],
+                }));
+                showToast('새 업무 스텝을 등록했습니다.');
+              }}
+              onToggleTaskDone={handleToggleTaskDone}
+              onOpenTask={(tId) => setOpenTaskId(tId)}
+              onSendManualReminder={handleSendManualReminder}
+              driveQuota={driveQuota}
+              onUploadDriveFile={handleUploadDriveFile}
+              onDownloadDriveFile={handleDownloadDriveFile}
+              onPreviewDriveFile={handlePreviewDriveFile}
+              onToggleDriveSharing={handleToggleDriveSharing}
+              onDeleteDriveFile={handleDeleteDriveFile}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'roster' && (
+            <TfRosterView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              onAssignTf={handleAssignTf}
+              onRemoveTf={handleRemoveTf}
+            />
+          )}
+
+          {activeTab === 'notifications' && (
+            <NotificationsView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              onMarkAllRead={() =>
+                commitSnapshot((prev) => ({
+                  ...prev,
+                  notificationLogs: prev.notificationLogs.map((l) =>
+                    l.recipientMemberId === currentMember.id
+                      ? { ...l, isRead: true }
+                      : l
+                  ),
+                }))
+              }
+              onMarkOneRead={(logId) =>
+                commitSnapshot((prev) => ({
+                  ...prev,
+                  notificationLogs: prev.notificationLogs.map((l) =>
+                    l.id === logId ? { ...l, isRead: true } : l
+                  ),
+                }))
+              }
+              onOpenFromLog={(eventId, taskId) => {
+                if (taskId) {
+                  openTaskInWorkspace(taskId, eventId);
+                } else if (eventId) {
+                  setSelectedEventId(eventId);
+                  setActiveTab('workspace');
+                } else {
+                  setActiveTab('annual_plan');
+                }
+              }}
+              onSavePushSubscription={async (sub) => {
+                if (sub) {
+                  await enqueueRepoOperation(() =>
+                    repo.savePushSubscription(currentMember.id, sub)
+                  );
+                }
+                await commitSnapshot((prev) => ({
+                  ...prev,
+                  members: prev.members.map((m) =>
+                    m.id === currentMember.id ? { ...m, pushEnabled: true } : m
+                  ),
+                }));
+              }}
+              onRegenerateIcalToken={() => {
+                commitSnapshot((prev) => ({
+                  ...prev,
+                  members: prev.members.map((m) =>
+                    m.id === currentMember.id
+                      ? { ...m, icalToken: `ical_${createId('tok')}` }
+                      : m
+                  ),
+                }));
+                showToast('개인 캘린더 구독 토큰을 새로 발급했습니다.');
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'studio' && (
+            <TermStudioView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMemberId={currentMember.id}
+              canManageTerm={capabilities.canManageTerm}
+              driveQuota={driveQuota}
+              onUpdateSnapshot={commitSnapshot}
+              onCreateNewTerm={handleCreateNewTerm}
+              onSwitchTerm={(id) => {
+                setActiveTermId(id);
+                showToast('회기를 전환했습니다.');
+              }}
+              onToast={showToast}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* 모바일 하단 네비게이션 (5탭 컴팩트 바) */}
+      <nav
+        aria-label="모바일 하단 메뉴"
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md md:hidden safe-area-bottom"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5 px-1 pt-1">
+          {mobileNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+                  active
+                    ? 'font-bold text-[#191F28]'
+                    : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
+                }`}
+              >
+                <Icon className="h-[20px] w-[20px]" />
+                <span className="truncate whitespace-nowrap tracking-tight">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* 모바일 프로필 · 회기 · 시점 전환 · 맞춤 설정 바텀시트 */}
+      <TdsModal
+        open={profileSheetOpen}
+        onClose={() => setProfileSheetOpen(false)}
+        title={currentMember.name}
+        subtitle={
+          capabilities.standingRoles.length > 0
+            ? `${capabilities.standingRoles.map((r) => r.name).join(' · ')} · 참여 TF ${myTermTfCount}/${activeTerm.advisoryTfCount}`
+            : `청년부 리더십 · 참여 TF ${myTermTfCount}/${activeTerm.advisoryTfCount}`
+        }
+      >
+        <div className="space-y-5">
+          {/* 회기 선택 */}
+          <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">회기 선택</p>
+            <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD]">
+              {snapshot.terms.map((term) => {
+                const selected = term.id === activeTerm.id;
+                return (
+                  <button
+                    key={term.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTermId(term.id);
+                      setProfileSheetOpen(false);
+                      showToast(`${term.name} 회기로 전환했습니다.`);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-[#F2F4F6]"
+                  >
+                    <span
+                      className={
+                        selected
+                          ? 'font-bold text-[#191F28]'
+                          : 'font-medium text-[#4E5968]'
+                      }
+                    >
+                      {term.name}
+                    </span>
+                    {selected && <Check className="h-4 w-4 text-[#3182F6]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 데모 사용자 시점 전환 */}
+          {repo.mode === 'local_demo' && (
+            <div className="space-y-2">
+              <p className="text-[12px] font-semibold text-[#8B95A1]">
+                데모 사용자 시점 전환
+              </p>
+              <div className="max-h-52 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD]">
+                {snapshot.members.map((m) => {
+                  const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id);
+                  const selected = m.id === currentMember.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        void handleDemoSwitchMember(m.id);
+                        setProfileSheetOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition active:bg-[#F2F4F6]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <MemberAvatar
+                          name={m.name}
+                          colorToken={m.avatarColor}
+                          size="xs"
+                        />
+                        <div className="min-w-0">
+                          <p
+                            className={`truncate text-[13.5px] ${
+                              selected
+                                ? 'font-bold text-[#191F28]'
+                                : 'font-medium text-[#333D4B]'
+                            }`}
+                          >
+                            {m.name}
+                          </p>
+                          <p className="truncate text-[11.5px] text-[#8B95A1]">
+                            {roles.length
+                              ? roles.map((r) => r.name).join(' · ')
+                              : '청년부 리더'}
+                          </p>
+                        </div>
+                      </div>
+                      {selected && (
+                        <Check className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 바로가기 및 계정 */}
+          <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">관리 및 계정</p>
+            <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6] bg-white">
+              {capabilities.canManageTerm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('studio');
+                    setProfileSheetOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Sliders className="h-4 w-4 text-[#4E5968]" />
+                    <span>맞춤 설정</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[#B0B8C1]" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('notifications');
+                  setProfileSheetOpen(false);
+                }}
+                className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Bell className="h-4 w-4 text-[#4E5968]" />
+                  <span>알림 · 개인 캘린더</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  {unreadCount > 0 && (
+                    <span className="rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
+                  <ChevronRight className="h-4 w-4 text-[#B0B8C1]" />
+                </span>
+              </button>
+
+              {repo.mode === 'local_demo' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileSheetOpen(false);
+                    void handleResetDemo();
+                  }}
+                  className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-medium text-[#4E5968] transition active:bg-[#F2F4F6]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <RotateCcw className="h-4 w-4 text-[#8B95A1]" />
+                    <span>데모 데이터 초기화</span>
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileSheetOpen(false);
+                  void handleSignOut();
+                }}
+                className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <LogOut className="h-4 w-4" />
+                  <span>로그아웃</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </TdsModal>
+
+      {/* 모바일 행사 전환 바텀시트 */}
+      <TdsModal
+        open={eventSwitcherOpen}
+        onClose={() => setEventSwitcherOpen(false)}
+        title="작업실 행사 전환"
+        subtitle={`${activeTerm.name} · ${termEvents.length}개 행사`}
+        footer={
+          capabilities.canManageAllEvents || capabilities.canManageTerm ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEventSwitcherOpen(false);
+                setActiveTab('workspace');
+                setCreateEventSignal((n) => n + 1);
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#3182F6] py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>새 행사 만들기</span>
+            </button>
+          ) : undefined
+        }
+      >
+        {termEvents.length === 0 ? (
+          <p className="py-6 text-center text-[13px] text-[#8B95A1]">
+            등록된 행사가 없습니다.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#F2F4F6]">
+            {termEvents.map((evt) => {
+              const selected = activeWorkspaceEvent?.id === evt.id;
+              const palette = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+              const prog = getEventProgress(snapshot, evt.id);
+              return (
+                <button
+                  key={evt.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedEventId(evt.id);
+                    setEventSwitcherOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition active:bg-[#F9FAFB]"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: palette.bg }}
+                    />
+                    <div className="min-w-0">
+                      <p
+                        className={`truncate text-[15px] ${
+                          selected
+                            ? 'font-bold text-[#191F28]'
+                            : 'font-semibold text-[#333D4B]'
+                        }`}
+                      >
+                        {evt.title}
+                      </p>
+                      <p className="mt-0.5 text-[12px] text-[#6B7684] tabular-nums">
+                        {formatDDayLabel(evt.startDate, todayIso)} · 진척 {prog.percent}%
+                        ({prog.done}/{prog.total})
+                      </p>
+                    </div>
+                  </div>
+                  {selected && (
+                    <Check className="h-4.5 w-4.5 shrink-0 text-[#3182F6]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </TdsModal>
+
+      {/* 공용 업무 상세 · 핸드오프 · 알림 규칙 모달 */}
+      <TaskDetailModal
+        open={Boolean(openTask)}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        currentMember={currentMember}
+        task={openTask}
+        onClose={() => setOpenTaskId(null)}
+        onUpdateTask={(updated) =>
+          commitSnapshot((prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)),
+          }))
+        }
+        onDeleteTask={(taskId) => {
+          commitSnapshot((prev) => ({
+            ...prev,
+            tasks: prev.tasks.filter((t) => t.id !== taskId),
+            notificationRules: prev.notificationRules.filter(
+              (r) => r.taskId !== taskId
+            ),
+            taskComments: prev.taskComments.filter((c) => c.taskId !== taskId),
+          }));
+          showToast('업무를 삭제했습니다.');
+        }}
+        onAddComment={(taskId, body) =>
+          commitSnapshot((prev) => ({
+            ...prev,
+            taskComments: [
+              ...prev.taskComments,
+              {
+                id: createId('cmt'),
+                taskId,
+                authorMemberId: currentMember.id,
+                body,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          }))
+        }
+        onHandoffTransition={(task, nextStatus) => {
+          void handleHandoffTransition(task, nextStatus);
+        }}
+        onSaveTaskRules={(taskId, rules) =>
+          commitSnapshot((prev) => ({
+            ...prev,
+            notificationRules: [
+              ...prev.notificationRules.filter((r) => r.taskId !== taskId),
+              ...rules,
+            ],
+          }))
+        }
+        onSendQuickReminder={(task) => {
+          const recipients = resolveTaskOwnerMembers(snapshot, activeTerm.id, task).map(
+            (m) => m.id
+          );
+          const evt = snapshot.events.find((e) => e.id === task.eventId);
+          void handleSendManualReminder({
+            eventId: task.eventId,
+            recipientMemberIds: recipients,
+            title: `[${evt?.title || '행사'}] 준비 리마인더`,
+            body: `"${task.title}" 마감일(${task.dueDate})을 확인해 주세요.`,
+          });
+        }}
+        onUploadTaskFile={handleUploadDriveFile}
+        onDownloadDriveFile={handleDownloadDriveFile}
+        onPreviewDriveFile={handlePreviewDriveFile}
+        onDeleteDriveFile={handleDeleteDriveFile}
+        onToast={showToast}
+      />
+
+      {/* 토스트 배너 */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-full bg-[#191F28] px-4 py-2.5 text-center text-[13px] font-semibold text-white shadow-lg break-keep md:bottom-6"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

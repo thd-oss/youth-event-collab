@@ -1,0 +1,482 @@
+export type ColorToken =
+  | 'blue'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'violet'
+  | 'cyan'
+  | 'orange'
+  | 'slate';
+
+export interface Workspace {
+  id: string;
+  name: string;
+  subtitle: string;
+  /** 공용 Google Drive 허브 루트 폴더명 */
+  driveRootFolderName?: string;
+  driveRootFolderUrl?: string;
+  createdAt: string;
+}
+
+export interface Member {
+  id: string;
+  workspaceId: string;
+  name: string;
+  email: string;
+  avatarColor: ColorToken;
+  icalToken: string;
+  pushEnabled: boolean;
+  joinedAt: string;
+}
+
+export interface InviteCode {
+  id: string;
+  workspaceId: string;
+  code: string;
+  label: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+/** 회기(연도) 메타데이터 — 모든 직책·역할·단계·템플릿의 스코프 단위 */
+export interface FiscalTerm {
+  id: string;
+  workspaceId: string;
+  name: string; // 예: "2027 회기"
+  startDate: string; // YYYY-MM-DD (PlainDate)
+  endDate: string; // YYYY-MM-DD (PlainDate)
+  /** 소프트 권장 TF 참여 수 (시스템 차단 없이 안내 배지 용도로만 사용) */
+  advisoryTfCount: number;
+  /** 연간계획안 표어 / 주제 말씀 (선택) */
+  themeTitle?: string;
+  /** 연간 사역 핵심 목표 (선택) */
+  annualGoal?: string;
+  /** 연간계획안 작성 주체 표기 (선택) */
+  planAuthorLabel?: string;
+  isActive: boolean;
+}
+
+/** 상시 직책(임원)의 Capability 권한 플래그 (직책명 하드코딩 금지) */
+export interface StandingRoleCapabilities {
+  /** 회기 설정, 상시 직책, TF 역할, 업무 단계, 행사 템플릿 편집 권한 */
+  canManageTerm: boolean;
+  /** 전 행사 일정 및 TF 매칭 관리 권한 */
+  canManageAllEvents: boolean;
+  /** TF로부터 경량 핸드오프(지원 요청)를 수신·처리할 수 있는 직책 여부 */
+  canReceiveHandoff: boolean;
+  /** 전 행사 대상 역할별 수동 알림 발송 권한 */
+  canSendReminders: boolean;
+}
+
+/** 회기별 커스텀 상시 직책(임원) 정의 */
+export interface StandingRoleDef {
+  id: string;
+  termId: string;
+  name: string;
+  description: string;
+  colorToken: ColorToken;
+  sortOrder: number;
+  capabilities: StandingRoleCapabilities;
+}
+
+/** 행사별 TF 역할의 Capability 권한 플래그 */
+export interface TfRoleCapabilities {
+  /** 해당 행사의 일정·업무·알림 규칙 편집 권한 */
+  canManageEventTasks: boolean;
+  /** 해당 행사 TF 내부 및 관련 역할에 수동 알림 발송 권한 */
+  canSendTfReminders: boolean;
+}
+
+/** 회기별 커스텀 TF 세부 역할 정의 */
+export interface TfRoleDef {
+  id: string;
+  termId: string;
+  name: string;
+  description: string;
+  colorToken: ColorToken;
+  sortOrder: number;
+  capabilities: TfRoleCapabilities;
+}
+
+/** 회기별 커스텀 업무 단계 정의 */
+export interface PhaseDef {
+  id: string;
+  termId: string;
+  name: string;
+  colorToken: ColorToken;
+  sortOrder: number;
+}
+
+/** 멤버 ↔ 회기별 상시 직책 매핑 (1인이 복수 직책 겸임도 유연하게 지원) */
+export interface MemberStandingRole {
+  id: string;
+  termId: string;
+  memberId: string;
+  standingRoleId: string;
+}
+
+export type EventStatus = 'PLANNING' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+
+/** 행사 운영 방식: TF 모집·협업형 vs 별도 TF 없이 임원단 직접 주관형 */
+export type EventOperationMode = 'TF_LED' | 'EXEC_ONLY';
+
+/** 연간계획안 행사 분류 */
+export type EventCategory =
+  | 'WORSHIP'
+  | 'RETREAT'
+  | 'FELLOWSHIP'
+  | 'MISSION'
+  | 'LEADERSHIP'
+  | 'EDUCATION'
+  | 'ETC';
+
+/** 연간계획안 서식화 및 기획 메타데이터 (EventItem SSOT 확장) */
+export interface EventPlanMeta {
+  category: EventCategory;
+  purpose: string;
+  targetAudience: string;
+  expectedHeadcount?: number;
+  estimatedBudgetKrw?: number;
+  notes?: string;
+  /** 사용자가 추가한 보조 태그 (# 없이 저장) */
+  customTags?: string[];
+  /** EXEC_ONLY(임원 주관) 행사일 때 주관 상시 직책 ID 목록 */
+  leadStandingRoleIds?: string[];
+}
+
+export interface EventItem {
+  id: string;
+  termId: string;
+  title: string;
+  description: string;
+  location: string;
+  colorToken: ColorToken;
+  startDate: string; // YYYY-MM-DD (D-Day 시작일)
+  endDate: string; // YYYY-MM-DD (종료일)
+  /** 행사 운영 방식 (기본값: 'TF_LED') */
+  operationMode?: EventOperationMode;
+  /** 리더십 직접 자원 신청 오픈 여부 (TF_LED 행사에서 사용) */
+  isRecruitingTf: boolean;
+  /** 선택적 권장 TF 인원 수 (소프트 가이드, 차단 없음) */
+  advisoryTfCapacity?: number;
+  /** 연간계획안 메타데이터 */
+  planMeta?: EventPlanMeta;
+  /** 자동 생성된 행사 Google Drive 폴더 URL (선택) */
+  driveFolderUrl?: string;
+  status: EventStatus;
+  createdByMemberId: string;
+  createdAt: string;
+}
+
+export type TfAssignmentMode = 'SELF_VOLUNTEER' | 'ADMIN_ASSIGNED';
+
+export interface TfAssignment {
+  id: string;
+  eventId: string;
+  memberId: string;
+  tfRoleId: string;
+  assignedByMode: TfAssignmentMode;
+  joinedAt: string;
+}
+
+export type TaskOwnerKind = 'TF_ROLE' | 'STANDING_ROLE' | 'INDIVIDUAL';
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE';
+export type HandoffStatus =
+  | 'NONE'
+  | 'DRAFT'
+  | 'REQUESTED'
+  | 'REVISION_NEEDED'
+  | 'COMPLETED';
+
+export interface TaskChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface TaskAttachmentLink {
+  id: string;
+  label: string;
+  url: string;
+  /** Drive 파일 허브(DriveFileItem)와 연결된 경우 ID 참조 */
+  driveFileItemId?: string;
+}
+
+export type DriveFileCategory = 'video' | 'slide' | 'image' | 'document' | 'etc';
+
+export interface DriveFileItem {
+  id: string;
+  workspaceId: string;
+  termId: string;
+  eventId: string;
+  taskId?: string;
+  driveFileId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  category: DriveFileCategory;
+  webViewLink: string;
+  downloadLink: string;
+  isPublicShared: boolean;
+  storageBackend: 'google_drive' | 'local_indexeddb' | 'demo_sample';
+  uploadedByMemberId: string;
+  uploadedAt: string;
+}
+
+export interface DriveQuotaInfo {
+  usedBytes: number;
+  limitBytes: number;
+  source: 'google_drive' | 'local_demo';
+  connectedEmail?: string;
+  rootFolderUrl?: string;
+}
+
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  authorMemberId: string;
+  body: string;
+  createdAt: string;
+}
+
+/** 단일 업무 SSOT — TF 일정표와 상시 직책 인박스가 동일 레코드를 공유 */
+export interface TaskItem {
+  id: string;
+  eventId: string;
+  phaseId: string;
+  title: string;
+  description: string;
+  ownerKind: TaskOwnerKind;
+  targetStandingRoleId?: string;
+  targetTfRoleId?: string;
+  assigneeMemberId?: string;
+  /** 행사 시작일 기준 상대 일수 (예: -21, -7, 0, +7). null이면 수동 날짜 */
+  offsetDaysFromEvent: number | null;
+  dueDate: string; // YYYY-MM-DD
+  /** true이면 행사 D-Day 변경 시 자동 재계산에서 제외 */
+  isDatePinned: boolean;
+  status: TaskStatus;
+  /** 경량 핸드오프 활성화 여부 */
+  requiresHandoff: boolean;
+  handoffStatus: HandoffStatus;
+  checklist: TaskChecklistItem[];
+  attachments: TaskAttachmentLink[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type NotificationTriggerKind =
+  | 'BEFORE_DUE'
+  | 'ON_DUE'
+  | 'OVERDUE'
+  | 'ON_HANDOFF_EVENT';
+
+export type NotificationRecipientMode =
+  | 'TASK_OWNER'
+  | 'CUSTOM_STANDING_ROLE'
+  | 'TF_LEADS'
+  | 'ALL_TF';
+
+export interface NotificationRule {
+  id: string;
+  taskId: string;
+  triggerKind: NotificationTriggerKind;
+  /** 마감일 기준 오프셋 (예: -7, -3, -1, 0, +1) */
+  offsetDays: number;
+  /** 발송 시각 (HH:MM, Asia/Seoul 기준) */
+  sendTimeKst: string;
+  recipientMode: NotificationRecipientMode;
+  customStandingRoleId?: string;
+  customMessage?: string;
+  isEnabled: boolean;
+}
+
+export interface NotificationLog {
+  id: string;
+  workspaceId: string;
+  termId: string;
+  eventId?: string;
+  taskId?: string;
+  recipientMemberId: string;
+  senderMemberId?: string;
+  channel: 'IN_APP' | 'WEB_PUSH';
+  kind: 'AUTO_SCHEDULE' | 'HANDOFF' | 'MANUAL_REMINDER';
+  title: string;
+  body: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface TemplateRuleSeed {
+  triggerKind: NotificationTriggerKind;
+  offsetDays: number;
+  sendTimeKst: string;
+  recipientMode: NotificationRecipientMode;
+  customStandingRoleId?: string;
+}
+
+export interface TemplateTaskDef {
+  id: string;
+  phaseId: string;
+  title: string;
+  description: string;
+  ownerKind: Exclude<TaskOwnerKind, 'INDIVIDUAL'>;
+  targetStandingRoleId?: string;
+  targetTfRoleId?: string;
+  offsetDaysFromEvent: number;
+  requiresHandoff: boolean;
+  defaultChecklist: string[];
+  defaultRules: TemplateRuleSeed[];
+}
+
+export interface EventTemplate {
+  id: string;
+  termId: string;
+  name: string;
+  description: string;
+  colorToken: ColorToken;
+  tasks: TemplateTaskDef[];
+}
+
+export type CalendarScope = 'my_tasks' | 'my_tfs' | 'all_events';
+
+export type RotationCadence = 'MONTHLY' | 'WEEKLY' | 'CUSTOM';
+
+/** 정기 순번표 단일 슬롯 (리더 직접 담당 또는 허브 미가입 목원 + 전달 목자 지정) */
+export interface RotationSlot {
+  id: string;
+  /** 표시 시기 라벨 (예: "1월", "1/4", "12/13") */
+  label: string;
+  /** 기준 날짜 (YYYY-MM-DD, 다가오는 순번 판별 및 알림 기준) */
+  dateIso?: string;
+  /** 허브 가입 리더가 직접 담당할 경우 멤버 ID */
+  memberId?: string;
+  /** 표시 이름 (리더명 또는 허브 미가입 목원명, 휴회 시 "-") */
+  assigneeName: string;
+  /** 허브 미가입 목원이 담당일 때 대신 알림을 수신·전달할 목자(리더) ID */
+  notifyLeaderMemberId?: string;
+  /** 비고 (예: 휴회, 순서 변경 등) */
+  note?: string;
+}
+
+/** 회기별 정기 순번표 (월말 기도회 · 주일 대표기도 · 간증 순서 등) */
+export interface RotationSchedule {
+  id: string;
+  termId: string;
+  title: string;
+  cadence: RotationCadence;
+  description: string;
+  colorToken: ColorToken;
+  slots: RotationSlot[];
+  sortOrder: number;
+}
+
+export type ActiveTab =
+  | 'hub'
+  | 'annual_plan'
+  | 'timeline'
+  | 'workspace'
+  | 'roster'
+  | 'notifications'
+  | 'studio';
+
+/** 앱 전체 상태 스냅샷 (LocalDemo & Supabase 어댑터 공통 계약) */
+export interface AppSnapshot {
+  workspace: Workspace;
+  members: Member[];
+  inviteCodes: InviteCode[];
+  terms: FiscalTerm[];
+  standingRoles: StandingRoleDef[];
+  tfRoles: TfRoleDef[];
+  phases: PhaseDef[];
+  memberStandingRoles: MemberStandingRole[];
+  events: EventItem[];
+  tfAssignments: TfAssignment[];
+  tasks: TaskItem[];
+  taskComments: TaskComment[];
+  notificationRules: NotificationRule[];
+  notificationLogs: NotificationLog[];
+  eventTemplates: EventTemplate[];
+  driveFiles: DriveFileItem[];
+  rotationSchedules: RotationSchedule[];
+}
+
+export const COLOR_PALETTE: Record<
+  ColorToken,
+  {
+    label: string;
+    bg: string;
+    softBg: string;
+    text: string;
+    border: string;
+    dot: string;
+  }
+> = {
+  blue: {
+    label: '블루',
+    bg: '#3182F6',
+    softBg: '#E8F3FF',
+    text: '#1B64DA',
+    border: '#BFDBFE',
+    dot: '#3182F6',
+  },
+  emerald: {
+    label: '에메랄드',
+    bg: '#00A870',
+    softBg: '#E6F9F1',
+    text: '#007A52',
+    border: '#A7F3D0',
+    dot: '#00A870',
+  },
+  amber: {
+    label: '앰버',
+    bg: '#F59E0B',
+    softBg: '#FEF3C7',
+    text: '#B45309',
+    border: '#FDE68A',
+    dot: '#F59E0B',
+  },
+  rose: {
+    label: '로즈',
+    bg: '#F04452',
+    softBg: '#FFEBEE',
+    text: '#C81E2B',
+    border: '#FECDD3',
+    dot: '#F04452',
+  },
+  violet: {
+    label: '바이올렛',
+    bg: '#7C3AED',
+    softBg: '#F3E8FF',
+    text: '#6D28D9',
+    border: '#DDD6FE',
+    dot: '#7C3AED',
+  },
+  cyan: {
+    label: '시안',
+    bg: '#06B6D4',
+    softBg: '#E0F7FA',
+    text: '#0E7490',
+    border: '#A5F3FC',
+    dot: '#06B6D4',
+  },
+  orange: {
+    label: '오렌지',
+    bg: '#F97316',
+    softBg: '#FFF0E5',
+    text: '#C2410C',
+    border: '#FED7AA',
+    dot: '#F97316',
+  },
+  slate: {
+    label: '슬레이트',
+    bg: '#4E5968',
+    softBg: '#F2F4F6',
+    text: '#333D4B',
+    border: '#E5E8EB',
+    dot: '#6B7684',
+  },
+};
+
+export const COLOR_TOKENS = Object.keys(COLOR_PALETTE) as ColorToken[];

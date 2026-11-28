@@ -1,0 +1,19 @@
+{
+  "name": "청년부 행사 TF 협업 허브",
+  "short_name": "청년부TF",
+  "description": "청년부 행사별 TF와 맞춤형 임원단의 일정 공유 · 핸드오프 · 역할별 알림 협업 툴",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F2F4F6",
+  "theme_color": "#FFFFFF",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,393 @@
+import {
+  AppSnapshot,
+  FiscalTerm,
+  Member,
+  RotationCadence,
+  RotationSchedule,
+  RotationSlot,
+} from '../types/domain';
+import { createId } from './scheduleEngine';
+import {
+  compareIsoDates,
+  isValidIsoDate,
+  parsePlainDate,
+  todayPlainDateIso,
+} from './temporalBridge';
+
+export const ROTATION_CADENCE_LABEL: Record<RotationCadence, string> = {
+  MONTHLY: '월간 순번',
+  WEEKLY: '주간 순번',
+  CUSTOM: '자유 순번',
+};
+
+/**
+ * 멤버 삭제 시 스냅샷 전체의 참조 무결성을 원자적으로 정리한다.
+ * - memberStandingRoles, tfAssignments, notificationLogs 제거
+ * - 개인 지정 업무(assigneeMemberId) 안전 해제
+ * - 정기 순번표의 memberId / notifyLeaderMemberId 참조 해제 (표시 이름은 보존)
+ */
+export function removeMembersFromSnapshot(
+  snapshot: AppSnapshot,
+  memberIdsToRemove: string[]
+): AppSnapshot {
+  const removeSet = new Set(memberIdsToRemove);
+  if (removeSet.size === 0) return snapshot;
+
+  const removedNameMap = new Map(
+    snapshot.members
+      .filter((m) => removeSet.has(m.id))
+      .map((m) => [m.id, m.name])
+  );
+
+  return {
+    ...snapshot,
+    members: snapshot.members.filter((m) => !removeSet.has(m.id)),
+    memberStandingRoles: snapshot.memberStandingRoles.filter(
+      (msr) => !removeSet.has(msr.memberId)
+    ),
+    tfAssignments: snapshot.tfAssignments.filter(
+      (a) => !removeSet.has(a.memberId)
+    ),
+    notificationLogs: snapshot.notificationLogs.filter(
+      (log) => !removeSet.has(log.recipientMemberId)
+    ),
+    tasks: snapshot.tasks.map((task) =>
+      task.assigneeMemberId && removeSet.has(task.assigneeMemberId)
+        ? { ...task, assigneeMemberId: undefined }
+        : task
+    ),
+    rotationSchedules: (snapshot.rotationSchedules || []).map((schedule) => ({
+      ...schedule,
+      slots: schedule.slots.map((slot) => {
+        const hadMember = slot.memberId && removeSet.has(slot.memberId);
+        const hadLeader =
+          slot.notifyLeaderMemberId && removeSet.has(slot.notifyLeaderMemberId);
+        if (!hadMember && !hadLeader) return slot;
+        return {
+          ...slot,
+          memberId: hadMember ? undefined : slot.memberId,
+          assigneeName:
+            slot.assigneeName ||
+            (slot.memberId ? removedNameMap.get(slot.memberId) || '' : ''),
+          notifyLeaderMemberId: hadLeader
+            ? undefined
+            : slot.notifyLeaderMemberId,
+        };
+      }),
+    })),
+  };
+}
+
+/** 회기 시작 연도 기준 1~12월 월간 순번 슬롯 생성 (각 월 마지막 토요일 기준) */
+export function buildMonthlyRotationSlots(termStartDate: string): RotationSlot[] {
+  const base = parsePlainDate(termStartDate);
+  const year = base.year;
+  const slots: RotationSlot[] = [];
+
+  for (let month = 1; month <= 12; month += 1) {
+    const firstOfMonth = parsePlainDate(
+      `${year}-${String(month).padStart(2, '0')}-01`
+    );
+    const lastDayNum = firstOfMonth.daysInMonth;
+    let cursor = parsePlainDate(
+      `${year}-${String(month).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`
+    );
+    // dayOfWeek: 1(Mon)..6(Sat)..7(Sun) -> 마지막 토요일 계산
+    while (cursor.dayOfWeek !== 6) {
+      cursor = cursor.subtract({ days: 1 });
+    }
+    slots.push({
+      id: createId('rslot'),
+      label: `${month}월`,
+      dateIso: cursor.toString(),
+      assigneeName: '',
+    });
+  }
+  return slots;
+}
+
+/** 회기 기간(startDate ~ endDate) 내 매주 주일(일요일) 슬롯 자동 생성 */
+export function buildWeeklySundaySlots(
+  startDate: string,
+  endDate: string
+): RotationSlot[] {
+  const start = parsePlainDate(startDate);
+  const end = parsePlainDate(endDate);
+  if (compareIsoDates(start.toString(), end.toString()) > 0) {
+    return [];
+  }
+
+  // 시작일 당일 또는 이후 첫 번째 일요일(dayOfWeek === 7)
+  const offsetToSunday = (7 - start.dayOfWeek) % 7;
+  let cursor = start.add({ days: offsetToSunday });
+  const slots: RotationSlot[] = [];
+
+  while (compareIsoDates(cursor.toString(), end.toString()) <= 0) {
+    slots.push({
+      id: createId('rslot'),
+      label: `${cursor.month}/${cursor.day}`,
+      dateIso: cursor.toString(),
+      assigneeName: '',
+    });
+    cursor = cursor.add({ days: 7 });
+  }
+  return slots;
+}
+
+export interface ResolvedRotationSlot {
+  displayName: string;
+  isSkipped: boolean;
+  isEmpty: boolean;
+  /** true이면 허브에 미가입된 일반 목원이 담당 */
+  isExternalMember: boolean;
+  directMember?: Member;
+  notifyLeader?: Member;
+  /** 실제 허브 알림을 받을 대상 멤버 ID (리더 본인이면 본인, 비가입 목원이면 전달 목자) */
+  recipientMemberId?: string;
+  /** true이면 비가입 목원을 대신해 목자가 알림을 수신·전달 */
+  viaLeaderRelay: boolean;
+  recipientBadgeText: string;
+}
+
+/**
+ * 순번 슬롯의 표시 이름과 실제 알림 수신 대상(리더 본인 vs 비가입 목원의 전달 목자)을 단일 규칙으로 해석한다.
+ */
+export function resolveRotationSlot(
+  members: Member[],
+  slot: RotationSlot
+): ResolvedRotationSlot {
+  const directMember = slot.memberId
+    ? members.find((m) => m.id === slot.memberId)
+    : undefined;
+  const rawName = (directMember?.name || slot.assigneeName || '').trim();
+  const isSkipped = rawName === '-' || rawName === '휴회' || rawName === '없음';
+  const isEmpty = !rawName;
+
+  if (isEmpty) {
+    return {
+      displayName: '',
+      isSkipped: false,
+      isEmpty: true,
+      isExternalMember: false,
+      viaLeaderRelay: false,
+      recipientBadgeText: '미배정',
+    };
+  }
+
+  if (isSkipped) {
+    return {
+      displayName: rawName,
+      isSkipped: true,
+      isEmpty: false,
+      isExternalMember: false,
+      viaLeaderRelay: false,
+      recipientBadgeText: '휴회',
+    };
+  }
+
+  if (directMember) {
+    return {
+      displayName: directMember.name,
+      isSkipped: false,
+      isEmpty: false,
+      isExternalMember: false,
+      directMember,
+      recipientMemberId: directMember.id,
+      viaLeaderRelay: false,
+      recipientBadgeText: '본인 알림',
+    };
+  }
+
+  const notifyLeader = slot.notifyLeaderMemberId
+    ? members.find((m) => m.id === slot.notifyLeaderMemberId)
+    : undefined;
+
+  if (notifyLeader) {
+    return {
+      displayName: rawName,
+      isSkipped: false,
+      isEmpty: false,
+      isExternalMember: true,
+      notifyLeader,
+      recipientMemberId: notifyLeader.id,
+      viaLeaderRelay: true,
+      recipientBadgeText: `${notifyLeader.name} 목자 전달`,
+    };
+  }
+
+  return {
+    displayName: rawName,
+    isSkipped: false,
+    isEmpty: false,
+    isExternalMember: true,
+    viaLeaderRelay: false,
+    recipientBadgeText: '전달 목자 미지정',
+  };
+}
+
+/**
+ * 이름 문자열(전체 이름 또는 고유 2글자 이름, 예: "송연" -> "김송연")로 등록 리더를 탐색한다.
+ * 동명이인/동일 2글자 충돌이 있으면 모호성을 피하기 위해 undefined를 반환한다.
+ */
+export function matchMemberByNameToken(
+  members: Member[],
+  rawToken: string
+): Member | undefined {
+  const token = rawToken.trim();
+  if (!token || token === '-' || token === '휴회') return undefined;
+
+  const exact = members.find((m) => m.name.trim() === token);
+  if (exact) return exact;
+
+  if (token.length >= 2) {
+    const suffixMatches = members.filter(
+      (m) => m.name.trim().length >= token.length && m.name.trim().endsWith(token)
+    );
+    if (suffixMatches.length === 1) {
+      return suffixMatches[0];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 쉼표/줄바꿈/슬래시로 구분된 이름 목록을 기존 슬롯에 순서대로 일괄 채운다.
+ * - 허브 등록 리더와 일치하면 memberId 자동 연결
+ * - 미등록 목원 이름이면 memberId는 비우고 fallbackNotifyLeaderId(선택)를 전달 목자로 연결
+ */
+export function applyBulkNamesToSlots(
+  slots: RotationSlot[],
+  rawNamesText: string,
+  members: Member[],
+  fallbackNotifyLeaderId?: string
+): { slots: RotationSlot[]; matchedLeaderCount: number; externalMemberCount: number } {
+  const tokens = rawNamesText
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+  let matchedLeaderCount = 0;
+  let externalMemberCount = 0;
+
+  const nextSlots = slots.map((slot, idx) => {
+    if (idx >= tokens.length) return slot;
+    const token = tokens[idx];
+    if (token === '-' || token === '휴회') {
+      return {
+        ...slot,
+        memberId: undefined,
+        assigneeName: '-',
+        notifyLeaderMemberId: undefined,
+      };
+    }
+    const matched = matchMemberByNameToken(members, token);
+    if (matched) {
+      matchedLeaderCount += 1;
+      return {
+        ...slot,
+        memberId: matched.id,
+        assigneeName: matched.name,
+        notifyLeaderMemberId: undefined,
+      };
+    }
+    externalMemberCount += 1;
+    return {
+      ...slot,
+      memberId: undefined,
+      assigneeName: token,
+      notifyLeaderMemberId:
+        slot.notifyLeaderMemberId || fallbackNotifyLeaderId || undefined,
+    };
+  });
+
+  return { slots: nextSlots, matchedLeaderCount, externalMemberCount };
+}
+
+/** 선택한 리더 목록을 슬롯에 라운드 로빈으로 자동 순환 배정한다 */
+export function applyRoundRobinMembers(
+  slots: RotationSlot[],
+  orderedMembers: Member[]
+): RotationSlot[] {
+  if (orderedMembers.length === 0) return slots;
+  let memberCursor = 0;
+  return slots.map((slot) => {
+    const trimmed = slot.assigneeName.trim();
+    if (trimmed === '-' || trimmed === '휴회') return slot;
+    const m = orderedMembers[memberCursor % orderedMembers.length];
+    memberCursor += 1;
+    return {
+      ...slot,
+      memberId: m.id,
+      assigneeName: m.name,
+      notifyLeaderMemberId: undefined,
+    };
+  });
+}
+
+/**
+ * 순번 슬롯 알림 발송용 메시지 페이로드를 생성한다.
+ * - 리더 본인: 직접 준비 안내
+ * - 허브 미가입 목원: 담당 목자에게 사전 전달 요청 발송
+ */
+export function buildRotationNotificationContent(
+  schedule: RotationSchedule,
+  slot: RotationSlot,
+  members: Member[]
+): {
+  recipientMemberId: string;
+  viaLeaderRelay: boolean;
+  recipientName: string;
+  title: string;
+  body: string;
+} | null {
+  const resolved = resolveRotationSlot(members, slot);
+  if (!resolved.recipientMemberId) return null;
+
+  const dateInfo =
+    slot.dateIso && isValidIsoDate(slot.dateIso) ? ` (${slot.dateIso})` : '';
+
+  if (resolved.viaLeaderRelay && resolved.notifyLeader) {
+    return {
+      recipientMemberId: resolved.recipientMemberId,
+      viaLeaderRelay: true,
+      recipientName: resolved.notifyLeader.name,
+      title: `[${schedule.title}] ${slot.label} ${resolved.displayName} 목원 순서 전달 요청`,
+      body: `${slot.label}${dateInfo} "${schedule.title}" 담당은 ${resolved.displayName} 목원입니다. 허브 미가입 목원이므로 담당 목자님(${resolved.notifyLeader.name})께서 사전에 안내·전달해 주세요.`,
+    };
+  }
+
+  return {
+    recipientMemberId: resolved.recipientMemberId,
+    viaLeaderRelay: false,
+    recipientName: resolved.displayName,
+    title: `[${schedule.title}] ${slot.label} 담당 순서 안내`,
+    body: `${slot.label}${dateInfo} "${schedule.title}" 담당 순서입니다. 사전에 준비 사항을 확인해 주세요.`,
+  };
+}
+
+/** 오늘 기준으로 가장 가까운 다가오는 순번 슬롯(최대 N일 이내, 없으면 다음 1건)을 찾는다 */
+export function findUpcomingRotationSlots(
+  schedule: RotationSchedule,
+  withinDays = 14,
+  todayIso = todayPlainDateIso()
+): RotationSlot[] {
+  const dated = schedule.slots
+    .filter((s) => s.dateIso && isValidIsoDate(s.dateIso))
+    .filter((s) => compareIsoDates(s.dateIso!, todayIso) >= 0)
+    .sort((a, b) => compareIsoDates(a.dateIso!, b.dateIso!));
+
+  if (dated.length === 0) return [];
+
+  const horizon = parsePlainDate(todayIso).add({ days: withinDays }).toString();
+  const near = dated.filter((s) => compareIsoDates(s.dateIso!, horizon) <= 0);
+  return near.length > 0 ? near : [dated[0]];
+}
+
+export function getTermRotationSchedules(
+  snapshot: AppSnapshot,
+  activeTerm: FiscalTerm
+): RotationSchedule[] {
+  return (snapshot.rotationSchedules || [])
+    .filter((s) => s.termId === activeTerm.id)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
