@@ -29,18 +29,19 @@ import {
 } from './syncManager';
 import { primeDriveImageCache } from './driveImageCache';
 import { getEffectiveUnifiedGoogleClientId } from '../../utils/unifiedApiConfig';
+import { getStoredWorkspaceFolderId } from '../../utils/appEdition';
+import {
+  clearSharedGoogleSession,
+  GoogleAuthSession,
+  googleAuthorizedFetch,
+  loadStoredGoogleSession,
+  signInWithSharedGoogle,
+  trySilentGoogleReconnect as trySilentSharedGoogleReconnect,
+} from '../../utils/googleAuthSession';
 
 // 빌드 시 환경변수(VITE_GOOGLE_CLIENT_ID)로 기본 클라이언트 ID를 내장할 수 있습니다.
 export const BUILTIN_GOOGLE_CLIENT_ID: string =
   (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
-
-const GOOGLE_SCOPES = [
-  'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/userinfo.email',
-  'https://www.googleapis.com/auth/userinfo.profile',
-].join(' ');
-
-const SESSION_KEY = 'tds_youth_finance_google_session_v1';
 
 const ROOT_FOLDER_NAME = '청년부_회계_통합관리';
 const RECEIPT_FOLDER_NAME = '영수증_증빙';
@@ -48,7 +49,6 @@ const DEFAULT_SPREADSHEET_TITLE = '청년부 회계장부 (통합백업)';
 const DRIVE_THUMBNAIL_WIDTH_PX = 2000;
 const RECEIPT_LAYOUT_SETTING_PREFIX = 'receiptLayout:';
 const CLAIM_DOC_KEY_PREFIX = 'retreat_claim:';
-const SILENT_RECONNECT_TIMEOUT_MS = 3500;
 const FISCAL_YEAR_FOLDER_REGEX = /^(\d{4})년$/;
 
 const SHEET_NAMES = {
@@ -59,13 +59,7 @@ const SHEET_NAMES = {
   SETTINGS: '설정',
 } as const;
 
-export interface GoogleSession {
-  accessToken: string;
-  expiresAt: number;
-  email: string;
-  name: string;
-  picture?: string;
-}
+export type GoogleSession = GoogleAuthSession;
 
 export interface GoogleWorkspaceInfo {
   fiscalYear: number;
@@ -82,40 +76,6 @@ export interface GoogleWorkspaceInfo {
   remoteModifiedTime?: string;
 }
 
-interface GoogleTokenResponse {
-  access_token?: string;
-  expires_in?: number;
-  error?: string;
-  error_description?: string;
-}
-
-interface GoogleAccountsOAuth2 {
-  initTokenClient: (config: {
-    client_id: string;
-    scope: string;
-    prompt?: string;
-    hint?: string;
-    callback: (resp: GoogleTokenResponse) => void;
-    error_callback?: (err: { type?: string; message?: string }) => void;
-  }) => {
-    requestAccessToken: (overrideConfig?: {
-      prompt?: string;
-      hint?: string;
-    }) => void;
-  };
-  revoke: (token: string, done?: () => void) => void;
-}
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        oauth2?: GoogleAccountsOAuth2;
-      };
-    };
-  }
-}
-
 export function getEffectiveGoogleClientId(settings?: AppSettings): string {
   return (
     (settings?.googleClientId || '').trim() ||
@@ -125,156 +85,27 @@ export function getEffectiveGoogleClientId(settings?: AppSettings): string {
 }
 
 export function loadGoogleSession(): GoogleSession | null {
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as GoogleSession;
-    if (!parsed.accessToken || Date.now() >= parsed.expiresAt) {
-      sessionStorage.removeItem(SESSION_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function saveGoogleSession(session: GoogleSession): void {
-  try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // sessionStorage 저장 실패 시 무시
-  }
+  return loadStoredGoogleSession();
 }
 
 export function clearGoogleSession(): void {
-  try {
-    const current = loadGoogleSession();
-    if (current?.accessToken && window.google?.accounts?.oauth2) {
-      window.google.accounts.oauth2.revoke(current.accessToken);
-    }
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    // 무시
-  }
-}
-
-async function ensureGsiLoaded(): Promise<GoogleAccountsOAuth2> {
-  if (window.google?.accounts?.oauth2) {
-    return window.google.accounts.oauth2;
-  }
-
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(
-      'script[src="https://accounts.google.com/gsi/client"]'
-    ) as HTMLScriptElement | null;
-
-    const waitUntilReady = () => {
-      let tries = 0;
-      const timer = setInterval(() => {
-        tries += 1;
-        if (window.google?.accounts?.oauth2) {
-          clearInterval(timer);
-          resolve(window.google.accounts.oauth2);
-        } else if (tries > 50) {
-          clearInterval(timer);
-          reject(
-            new Error(
-              'Google 로그인 모듈을 불러오지 못했습니다. 네트워크 연결을 확인해 주세요.'
-            )
-          );
-        }
-      }, 100);
-    };
-
-    if (existing) {
-      waitUntilReady();
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = () => waitUntilReady();
-    script.onerror = () =>
-      reject(new Error('Google 로그인 스크립트를 로드할 수 없습니다.'));
-    document.head.appendChild(script);
-  });
+  clearSharedGoogleSession({ revokeToken: true, clearLoginHint: false });
 }
 
 /**
  * Google OAuth 2.0 팝업 로그인을 실행하고 사용자 프로필과 액세스 토큰을 반환합니다.
+ * 협업 허브와 공용 Google OAuth 세션(googleAuthSession)을 공유합니다.
  */
 export async function signInWithGoogle(
   clientId: string,
   prompt: '' | 'select_account' | 'consent' = 'select_account',
   loginHint?: string
 ): Promise<GoogleSession> {
-  const cleanId = clientId.trim();
-  if (!cleanId) {
-    throw new Error('먼저 Google OAuth 클라이언트 ID를 입력해 주세요.');
-  }
-  const cleanHint = loginHint?.trim() || undefined;
-
-  const oauth2 = await ensureGsiLoaded();
-
-  const tokenResp = await new Promise<GoogleTokenResponse>((resolve, reject) => {
-    const client = oauth2.initTokenClient({
-      client_id: cleanId,
-      scope: GOOGLE_SCOPES,
-      ...(cleanHint ? { hint: cleanHint } : {}),
-      callback: (resp) => {
-        if (resp.error || !resp.access_token) {
-          reject(
-            new Error(
-              resp.error_description ||
-                resp.error ||
-                '구글 로그인 승인이 취소되었습니다.'
-            )
-          );
-        } else {
-          resolve(resp);
-        }
-      },
-      error_callback: (err) => {
-        reject(
-          new Error(
-            err.message ||
-              '구글 로그인 팝업이 차단되었거나 취소되었습니다. 팝업 차단을 해제해 주세요.'
-          )
-        );
-      },
-    });
-
-    client.requestAccessToken({
-      prompt,
-      ...(cleanHint ? { hint: cleanHint } : {}),
-    });
+  return signInWithSharedGoogle({
+    clientId,
+    prompt,
+    loginHint,
   });
-
-  const accessToken = tokenResp.access_token!;
-  const expiresInSec = Number(tokenResp.expires_in) || 3500;
-
-  // 사용자 이메일·이름 조회
-  const profileRes = await fetch(
-    'https://www.googleapis.com/oauth2/v3/userinfo',
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
-  );
-  const profile = profileRes.ok ? await profileRes.json() : {};
-
-  const session: GoogleSession = {
-    accessToken,
-    expiresAt: Date.now() + Math.max(60, expiresInSec - 90) * 1000,
-    email: String(profile.email || ''),
-    name: String(profile.name || profile.email || '구글 사용자'),
-    picture: profile.picture ? String(profile.picture) : undefined,
-  };
-
-  saveGoogleSession(session);
-  return session;
 }
 
 /**
@@ -285,27 +116,10 @@ export async function trySilentGoogleReconnect(
   clientId: string,
   loginHint: string
 ): Promise<GoogleSession | null> {
-  const cleanId = clientId.trim();
-  const cleanHint = loginHint.trim();
-  if (!cleanId || !cleanHint) return null;
-
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  try {
-    const timeoutPromise = new Promise<null>((resolve) => {
-      timeoutId = setTimeout(() => resolve(null), SILENT_RECONNECT_TIMEOUT_MS);
-    });
-    const session = await Promise.race([
-      signInWithGoogle(cleanId, '', cleanHint).catch(() => null),
-      timeoutPromise,
-    ]);
-    return session;
-  } catch {
-    return null;
-  } finally {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-    }
-  }
+  return trySilentSharedGoogleReconnect({
+    clientId,
+    loginHint,
+  });
 }
 
 /**
@@ -345,24 +159,10 @@ async function googleApiFetch(
   accessToken: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      ...(init.headers || {}),
-    },
-  });
-
-  if (res.status === 401) {
-    sessionStorage.removeItem(SESSION_KEY);
-    throw new Error(
-      '구글 로그인 세션이 만료되었습니다. [구글 다시 로그인] 버튼을 눌러 재연결해 주세요.'
-    );
-  }
-  return res;
+  return googleAuthorizedFetch(url, accessToken, init);
 }
 
-async function findDriveFolderOnly(
+async function queryDriveFolderByName(
   accessToken: string,
   folderName: string,
   parentId?: string
@@ -374,7 +174,7 @@ async function findDriveFolderOnly(
   const searchRes = await googleApiFetch(
     `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
       q
-    )}&fields=files(id,name,webViewLink)&spaces=drive`,
+    )}&fields=files(id,name,webViewLink,ownedByMe,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=20`,
     accessToken
   );
   if (!searchRes.ok) return null;
@@ -388,6 +188,27 @@ async function findDriveFolderOnly(
     };
   }
   return null;
+}
+
+async function findDriveFolderOnly(
+  accessToken: string,
+  folderName: string,
+  parentId?: string
+): Promise<{ id: string; webViewLink: string } | null> {
+  // Option B: 공용 워크스페이스 폴더가 바인딩되어 있으면 그 내부의 회계 루트 폴더를 최우선 탐색
+  if (!parentId && folderName === ROOT_FOLDER_NAME) {
+    const sharedWorkspaceFolderId = getStoredWorkspaceFolderId();
+    if (sharedWorkspaceFolderId) {
+      const insideShared = await queryDriveFolderByName(
+        accessToken,
+        folderName,
+        sharedWorkspaceFolderId
+      );
+      if (insideShared) return insideShared;
+    }
+  }
+
+  return queryDriveFolderByName(accessToken, folderName, parentId);
 }
 
 async function moveDriveFileToFolder(
@@ -462,51 +283,44 @@ async function findOrCreateDriveFolder(
   folderName: string,
   parentId?: string
 ): Promise<{ id: string; webViewLink: string }> {
-  const escapedName = folderName.replace(/'/g, "\\'");
-  const parentClause = parentId ? ` and '${parentId}' in parents` : '';
-  const q = `mimeType='application/vnd.google-apps.folder' and name='${escapedName}' and trashed=false${parentClause}`;
+  const existing = await findDriveFolderOnly(accessToken, folderName, parentId);
+  if (existing) {
+    return existing;
+  }
 
-  const searchRes = await googleApiFetch(
-    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-      q
-    )}&fields=files(id,name,webViewLink)&spaces=drive`,
-    accessToken
-  );
+  // Option B: 회계 루트 폴더를 새로 생성할 때 공유 워크스페이스 폴더가 바인딩되어 있으면 내부에 생성 시도
+  const resolvedParentId =
+    parentId ||
+    (folderName === ROOT_FOLDER_NAME
+      ? getStoredWorkspaceFolderId() || undefined
+      : undefined);
 
-  if (!searchRes.ok) {
-    const errText = await searchRes.text();
-    throw new Error(
-      `Google Drive 폴더 조회 실패 (${searchRes.status}): Drive API가 활성화되었는지 확인해 주세요. ${errText.slice(0, 120)}`
+  const createFolder = async (targetParentId?: string) =>
+    googleApiFetch(
+      'https://www.googleapis.com/drive/v3/files?fields=id,webViewLink',
+      accessToken,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: folderName,
+          mimeType: 'application/vnd.google-apps.folder',
+          ...(targetParentId ? { parents: [targetParentId] } : {}),
+        }),
+      }
     );
-  }
 
-  const searchData = await searchRes.json();
-  if (Array.isArray(searchData.files) && searchData.files.length > 0) {
-    const f = searchData.files[0];
-    return {
-      id: f.id,
-      webViewLink:
-        f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`,
-    };
+  let createRes = await createFolder(resolvedParentId);
+  // 공유 워크스페이스 폴더 접근 권한 부족 등으로 실패하면 본인 Drive 루트로 안전 폴백
+  if (!createRes.ok && !parentId && resolvedParentId) {
+    createRes = await createFolder(undefined);
   }
-
-  // 없으면 새 폴더 생성
-  const createRes = await googleApiFetch(
-    'https://www.googleapis.com/drive/v3/files?fields=id,webViewLink',
-    accessToken,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: folderName,
-        mimeType: 'application/vnd.google-apps.folder',
-        ...(parentId ? { parents: [parentId] } : {}),
-      }),
-    }
-  );
 
   if (!createRes.ok) {
-    throw new Error(`Google Drive 폴더 생성 실패 (${createRes.status})`);
+    const errText = await createRes.text().catch(() => '');
+    throw new Error(
+      `Google Drive 폴더 생성 실패 (${createRes.status}): Drive API 권한을 확인해 주세요. ${errText.slice(0, 120)}`
+    );
   }
 
   const created = await createRes.json();

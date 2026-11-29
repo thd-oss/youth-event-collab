@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import {
   Building2,
   Edit3,
   HeartHandshake,
-  Lock,
   Plus,
+  ShieldCheck,
   Trash2,
   UserPlus,
   Users,
@@ -24,7 +24,8 @@ import {
   StandingRoleDef,
 } from '../types/domain';
 import { createId } from '../utils/scheduleEngine';
-import { TdsModal } from './TdsModal';
+import { ModalActionBar, TdsModal } from './TdsModal';
+import { ResponsiveTabStrip } from './UiPrimitives';
 
 export interface OrgChartSaveBundle {
   orgChart: OrgChartConfig;
@@ -92,19 +93,24 @@ const NameTag: React.FC<{
 
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-bold leading-tight whitespace-nowrap ${toneClass}`}
+      title={prefix ? `${prefix} ${name}` : name}
+      className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-bold leading-tight whitespace-nowrap ${toneClass}`}
     >
       {prefix && (
         <span
-          className={`text-[10px] font-semibold ${
+          className={`shrink-0 text-[10px] font-semibold ${
             isMe ? 'text-white/80' : 'opacity-70'
           }`}
         >
           {prefix}
         </span>
       )}
-      <span className="truncate">{name}</span>
-      {isMe && <span className="text-[9.5px] font-extrabold opacity-90">·나</span>}
+      <span className="min-w-0 truncate">{name}</span>
+      {isMe && (
+        <span className="shrink-0 text-[9.5px] font-extrabold opacity-90">
+          ·나
+        </span>
+      )}
     </span>
   );
 };
@@ -117,6 +123,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   onSaveOrgChartBundle,
   onOpenBudgetStatusTab,
 }) => {
+  const idPrefix = useId();
+  const orgFormId = `${idPrefix}-org-form`;
   const [mobileTrack, setMobileTrack] = useState<'all' | 'admin' | 'shepherding'>(
     'all'
   );
@@ -355,65 +363,43 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   const showShepherding = mobileTrack === 'all' || mobileTrack === 'shepherding';
 
   return (
-    <div className="space-y-2 md:space-y-3">
+    <div className="@container space-y-2 md:space-y-3">
       {/* ============================================================ */}
-      {/* 조직도 통합 단일 카드: 한 화면 '전체 보기' 최적화 레이아웃     */}
+      {/* 조직도 통합 단일 카드: 컨테이너 폭 기반 동적 1→2열 레이아웃   */}
       {/* ============================================================ */}
       <section className="space-y-3 bg-white px-3.5 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
-        {/* 상단 1줄 헤더 */}
+        {/* 상단 헤더 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <h3 className="text-[15.5px] font-extrabold tracking-tight text-[#191F28] md:text-[17px]">
-              {activeTerm.name} 조직도
-            </h3>
-            <span className="rounded-full bg-[#F2F4F6] px-2 py-0.5 text-[10.5px] font-bold text-[#4E5968]">
-              행정 · 목양 이원화
-            </span>
-          </div>
+          <h3 className="text-ko-wrap min-w-0 text-[15.5px] font-extrabold tracking-tight text-[#191F28] md:text-[17px]">
+            {activeTerm.name} 조직도
+          </h3>
 
-          {canEdit ? (
+          {canEdit && (
             <button
               type="button"
               onClick={() => openEditModal('leadership')}
               className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
             >
-              <Edit3 className="h-3.5 w-3.5" />
+              <Edit3 className="h-3.5 w-3.5 shrink-0" />
               <span>조직도 편집</span>
             </button>
-          ) : (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F9FAFB] px-2.5 py-1 text-[11px] font-medium text-[#8B95A1] ring-1 ring-[#E5E8EB]">
-              <Lock className="h-3 w-3" />
-              <span>임원단 편집 권한</span>
-            </span>
           )}
         </div>
 
-        {/* 모바일 축 선택 (컴팩트 3탭) */}
-        <div
-          role="group"
-          aria-label="조직도 축 선택"
-          className="grid grid-cols-3 gap-1 rounded-xl bg-[#F2F4F6] p-0.5 md:hidden"
-        >
-          {(
-            [
-              ['all', '전체 보기'],
-              ['admin', '행정팀'],
-              ['shepherding', '목양팀'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setMobileTrack(key)}
-              className={`rounded-[10px] py-1 text-[11.5px] font-bold transition ${
-                mobileTrack === key
-                  ? 'bg-white text-[#191F28] shadow-2xs'
-                  : 'text-[#6B7684]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        {/* 좁은 메인 컨테이너 전용 축 선택 3탭 */}
+        <div className="@3xl/main:hidden">
+          <ResponsiveTabStrip
+            variant="segment"
+            equalWidth
+            ariaLabel="조직도 축 선택"
+            value={mobileTrack}
+            onChange={setMobileTrack}
+            items={[
+              { id: 'all', label: '전체 보기', shortLabel: '전체' },
+              { id: 'admin', label: '행정팀' },
+              { id: 'shepherding', label: '목양팀' },
+            ]}
+          />
         </div>
 
         {/* ============================================================ */}
@@ -421,18 +407,20 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         {/* ============================================================ */}
         <div className="pt-0.5">
           <div
-            className={`grid gap-2 md:grid-cols-2 md:gap-4 ${
-              mobileTrack === 'shepherding' ? 'grid-cols-1' : 'grid-cols-2'
+            className={`grid gap-2 @3xl/main:grid-cols-2 @3xl/main:gap-4 ${
+              mobileTrack === 'shepherding'
+                ? 'grid-cols-1'
+                : 'grid-cols-1 @min-[360px]:grid-cols-2'
             }`}
           >
-            {/* 좌측: 부장집사 (행정팀 총괄 — 모바일 '목양팀' 단독 보기에서는 숨김) */}
+            {/* 좌측: 부장집사 */}
             <div
               className={`${
-                mobileTrack === 'shepherding' ? 'hidden md:flex' : 'flex'
-              } flex-col justify-center rounded-2xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4`}
+                mobileTrack === 'shepherding' ? 'hidden @3xl/main:flex' : 'flex'
+              } min-w-0 flex-col justify-center gap-1.5 rounded-2xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4`}
             >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="text-ko-wrap text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
                   {orgChart.directorDeacon.roleTitle || '부장집사'}
                 </span>
                 <NameTag
@@ -441,15 +429,15 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   tone="blue"
                 />
               </div>
-              <span className="mt-1 inline-flex w-fit items-center rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE] md:mt-0">
+              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]">
                 행정 총괄
               </span>
             </div>
 
-            {/* 우측: 담당 교역자 (행정·목양 양측 직결 총괄) */}
-            <div className="flex flex-col justify-center rounded-2xl border-2 border-[#3182F6] bg-[#EEF5FF]/70 px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
+            {/* 우측: 담당 교역자 */}
+            <div className="flex min-w-0 flex-col justify-center gap-1.5 rounded-2xl border-2 border-[#3182F6] bg-[#EEF5FF]/70 px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="text-ko-wrap text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
                   {orgChart.pastor.roleTitle || '담당 교역자'}
                 </span>
                 <NameTag
@@ -458,23 +446,19 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   tone="blue"
                 />
               </div>
-              <span className="mt-1 inline-flex w-fit items-center rounded-md bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold text-white md:mt-0">
-                행정 · 목양 총괄
+              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                행정·목양 총괄
               </span>
             </div>
           </div>
 
-          {/* 데스크톱 실선 직결 커넥터:
-              - 부장집사(245) → 행정팀(245) 실선 직결
-              - 담당 교역자 좌측 분기(640) → 행정팀(245) 동등 실선 합류 직결 (점선/협의 표기 제거)
-              - 담당 교역자 우측 분기(760) → 목양팀(760) 에메랄드 실선 직결 */}
+          {/* 넓은 메인 컨테이너(@3xl/main) 실선 직결 커넥터 */}
           <svg
             viewBox="0 0 1000 38"
             preserveAspectRatio="none"
             aria-hidden="true"
-            className="hidden h-9 w-full md:block"
+            className="hidden h-9 w-full @3xl/main:block"
           >
-            {/* 부장집사 → 행정팀 실선 */}
             <path
               d="M 245 0 V 34"
               fill="none"
@@ -482,7 +466,6 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               strokeWidth="2"
               vectorEffect="non-scaling-stroke"
             />
-            {/* 담당 교역자 → 행정팀 동등 실선 직결 합류 */}
             <path
               d="M 640 0 V 17 H 245"
               fill="none"
@@ -490,10 +473,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               strokeWidth="2"
               vectorEffect="non-scaling-stroke"
             />
-            {/* 행정팀 진입 화살표 */}
             <polygon points="239,30 251,30 245,38" fill="#3B82F6" />
-
-            {/* 담당 교역자 → 목양팀 에메랄드 실선 직결 */}
             <path
               d="M 760 0 V 34"
               fill="none"
@@ -501,94 +481,95 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               strokeWidth="2"
               vectorEffect="non-scaling-stroke"
             />
-            {/* 목양팀 진입 화살표 */}
             <polygon points="754,30 766,30 760,38" fill="#10B981" />
           </svg>
 
-          {/* 모바일 전용 상단 트리 실선 커넥터 */}
+          {/* 좁은 메인 컨테이너 상단 트리 커넥터 */}
           {mobileTrack === 'shepherding' ? (
-            /* 목양팀 단독 보기: 담당 교역자 → 목양팀 세로 실선 직결 */
             <div
-              className="flex flex-col items-center py-0.5 md:hidden"
+              className="flex flex-col items-center py-0.5 @3xl/main:hidden"
               aria-hidden="true"
             >
               <div className="h-4 w-0.5 bg-[#10B981]" />
               <div className="h-0 w-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#10B981]" />
             </div>
           ) : (
-            /* 전체 보기 · 행정팀 보기: 부장집사(25%) + 담당 교역자(75%) 실선 합류(└─┬─┘) → 행정팀 */
-            <svg
-              viewBox="0 0 360 28"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className="block h-7 w-full md:hidden"
-            >
-              <path
-                d="M 88 0 V 12 H 272 V 0"
-                fill="none"
-                stroke="#3B82F6"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-              />
-              <path
-                d="M 180 12 V 23"
-                fill="none"
-                stroke="#3B82F6"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-              />
-              <polygon points="175,21 185,21 180,28" fill="#3B82F6" />
-            </svg>
+            <div className="@3xl/main:hidden" aria-hidden="true">
+              <div className="flex flex-col items-center py-0.5 @min-[360px]:hidden">
+                <div className="h-4 w-0.5 bg-[#3B82F6]" />
+                <div className="h-0 w-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#3B82F6]" />
+              </div>
+              <svg
+                viewBox="0 0 360 28"
+                preserveAspectRatio="none"
+                className="hidden h-7 w-full @min-[360px]:block"
+              >
+                <path
+                  d="M 88 0 V 12 H 272 V 0"
+                  fill="none"
+                  stroke="#3B82F6"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <path
+                  d="M 180 12 V 23"
+                  fill="none"
+                  stroke="#3B82F6"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <polygon points="175,21 185,21 180,28" fill="#3B82F6" />
+              </svg>
+            </div>
           )}
 
           {/* ============================================================ */}
-          {/* Tier 1+: 좌측 행정팀 / 우측 목양팀 — 한 화면 고밀도 2열 그리드  */}
+          {/* Tier 1+: 좌측 행정팀 / 우측 목양팀 — @3xl/main 2열 그리드      */}
           {/* ============================================================ */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
+          <div className="grid grid-cols-1 gap-3 @3xl/main:grid-cols-2 @3xl/main:gap-4">
             {/* -------------------- 좌측: 행정팀 -------------------- */}
-            <div className={`${showAdmin ? 'block' : 'hidden md:block'}`}>
-              <div className="flex h-full flex-col gap-2 rounded-2xl border border-[#DBEAFE] bg-[#FAFBFD] p-3">
-                {/* 행정팀 컴팩트 헤더 */}
-                <div className="flex items-center justify-between gap-2 border-b border-[#E5E8EB] pb-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F3FF] text-[#1B64DA]">
+            <div
+              className={`min-w-0 ${showAdmin ? 'block' : 'hidden @3xl/main:block'}`}
+            >
+              <div className="flex h-full min-w-0 flex-col gap-2 rounded-2xl border border-[#DBEAFE] bg-[#FAFBFD] p-3">
+                {/* 행정팀 헤더 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E8EB] pb-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E8F3FF] text-[#1B64DA]">
                       <Building2 className="h-3.5 w-3.5" />
                     </span>
-                    <h4 className="text-[13.5px] font-extrabold text-[#191F28]">
+                    <h4 className="whitespace-nowrap text-[13.5px] font-extrabold text-[#191F28]">
                       행정팀
                     </h4>
-                    <span className="text-[10.5px] font-medium text-[#8B95A1]">
-                      임원단 → 기능팀
-                    </span>
                   </div>
                   {canEdit && (
                     <button
                       type="button"
                       onClick={() => openEditModal('executives')}
-                      className="text-[11px] font-semibold text-[#1B64DA] hover:underline"
+                      className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#1B64DA] hover:underline"
                     >
                       편집
                     </button>
                   )}
                 </div>
 
-                {/* 행정 Tier 1: 회장 · 임원단 (직함 우선 + 이름 태그) */}
+                {/* 행정 Tier 1: 회장 · 임원단 */}
                 <div className="rounded-xl border border-[#E5E8EB] bg-white p-2.5">
-                  <div className="mb-1.5 flex items-center justify-between">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
                     <span className="text-[11.5px] font-extrabold text-[#333D4B]">
                       회장 · 임원단
                     </span>
-                    <span className="text-[10px] font-semibold text-[#8B95A1]">
-                      직함 · 담당자
+                    <span className="shrink-0 whitespace-nowrap text-[10.5px] font-semibold text-[#8B95A1] tabular-nums">
+                      {roleGroups.length}직책
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {roleGroups.map(({ role, members }) => (
                       <div
                         key={role.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#F2F4F6] bg-[#FAFBFD] px-2 py-1"
+                        className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-[#F2F4F6] bg-[#FAFBFD] px-2 py-1"
                       >
-                        <span className="text-[11.5px] font-extrabold text-[#333D4B]">
+                        <span className="shrink-0 whitespace-nowrap text-[11.5px] font-extrabold text-[#333D4B]">
                           {role.name}
                         </span>
                         {members.length > 0 ? (
@@ -603,14 +584,16 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                             ))}
                           </div>
                         ) : (
-                          <span className="text-[10.5px] text-[#B0B8C1]">미지정</span>
+                          <span className="whitespace-nowrap text-[10.5px] text-[#B0B8C1]">
+                            미지정
+                          </span>
                         )}
                       </div>
                     ))}
                   </div>
                 </div>
 
-                {/* 임원단 → 기능팀 실선 화살표 연결 */}
+                {/* 임원단 → 기능팀 실선 화살표 */}
                 <div
                   className="-my-1 flex flex-col items-center"
                   aria-hidden="true"
@@ -619,23 +602,23 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   <div className="h-0 w-0 border-x-[4px] border-t-[5px] border-x-transparent border-t-[#60A5FA]" />
                 </div>
 
-                {/* 행정 Tier 2: 기능팀 (팀명 우선 + 팀장 → 부팀장 위계) */}
+                {/* 행정 Tier 2: 기능팀 (컨테이너 안전 auto-fit 그리드) */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between px-0.5">
-                    <span className="text-[11.5px] font-extrabold text-[#333D4B]">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <span className="text-[11.5px] font-extrabold text-[#333D4B] tabular-nums">
                       기능팀 ({orgChart.functionalTeams.length})
                     </span>
                     {canEdit && (
                       <button
                         type="button"
                         onClick={() => openEditModal('teams')}
-                        className="text-[10.5px] font-semibold text-[#6B7684] hover:text-[#1B64DA]"
+                        className="shrink-0 whitespace-nowrap text-[10.5px] font-semibold text-[#6B7684] hover:text-[#1B64DA]"
                       >
-                        팀 추가/수정
+                        팀 관리
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-1.5">
                     {orgChart.functionalTeams.map((team) => {
                       const pal = COLOR_PALETTE[team.colorToken] || COLOR_PALETTE.blue;
                       const lead = team.leadMemberId
@@ -649,18 +632,16 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         <div
                           key={team.id}
                           title={team.description || undefined}
-                          className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2"
+                          className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2"
                         >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span
-                                className="h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: pal.bg }}
-                              />
-                              <span className="truncate text-[12.5px] font-extrabold text-[#191F28]">
-                                {team.name}
-                              </span>
-                            </div>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: pal.bg }}
+                            />
+                            <span className="truncate text-[12.5px] font-extrabold text-[#191F28]">
+                              {team.name}
+                            </span>
                           </div>
                           <div className="mt-1.5 space-y-1">
                             <div>
@@ -691,23 +672,35 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         </div>
                       );
                     })}
-                    {orgChart.functionalTeams.length === 0 && (
-                      <p className="col-span-full rounded-xl border border-dashed border-[#D1D6DB] py-3 text-center text-[11.5px] text-[#8B95A1]">
-                        등록된 기능팀이 없습니다.
-                      </p>
-                    )}
+                    {orgChart.functionalTeams.length === 0 &&
+                      (canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal('teams')}
+                          className="col-span-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#BFDBFE] bg-white py-3.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#F5F9FF]"
+                        >
+                          <Plus className="h-3.5 w-3.5 shrink-0" />
+                          <span>기능팀 추가</span>
+                        </button>
+                      ) : (
+                        <p className="col-span-full rounded-xl border border-dashed border-[#D1D6DB] py-3 text-center text-[11.5px] text-[#8B95A1]">
+                          기능팀 없음
+                        </p>
+                      ))}
                   </div>
                 </div>
               </div>
             </div>
 
             {/* -------------------- 우측: 목양팀 -------------------- */}
-            <div className={`${showShepherding ? 'block' : 'hidden md:block'}`}>
-              {/* 모바일 '전체 보기' 전용: 목양팀이 행정팀 하위가 아닌 '담당 교역자 직속'임을 실선으로 명시 */}
+            <div
+              className={`min-w-0 ${showShepherding ? 'block' : 'hidden @3xl/main:block'}`}
+            >
+              {/* 좁은 화면 '전체 보기' 전용: 목양팀이 담당 교역자 직속임을 표시 */}
               {mobileTrack === 'all' && (
-                <div className="mb-0.5 flex flex-col items-center pt-1 md:hidden">
-                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#3182F6] bg-[#EEF5FF] px-3 py-1.5">
-                    <span className="text-[12px] font-extrabold text-[#191F28]">
+                <div className="mb-0.5 flex flex-col items-center pt-1 @3xl/main:hidden">
+                  <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#3182F6] bg-[#EEF5FF] px-3 py-1.5">
+                    <span className="whitespace-nowrap text-[12px] font-extrabold text-[#191F28]">
                       {orgChart.pastor.roleTitle || '담당 교역자'}
                     </span>
                     <NameTag
@@ -715,7 +708,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       isMe={orgChart.pastor.memberId === currentMember.id}
                       tone="blue"
                     />
-                    <span className="rounded bg-[#00A870] px-1.5 py-0.5 text-[9.5px] font-bold text-white">
+                    <span className="shrink-0 whitespace-nowrap rounded bg-[#00A870] px-1.5 py-0.5 text-[9.5px] font-bold text-white">
                       목양 직속
                     </span>
                   </div>
@@ -727,29 +720,26 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
               )}
 
-              <div className="flex h-full flex-col gap-2 rounded-2xl border border-[#A7F3D0] bg-[#F7FDF9] p-3">
-                {/* 목양팀 컴팩트 헤더 */}
-                <div className="flex items-center justify-between gap-2 border-b border-[#D1FAE5] pb-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E6F9F1] text-[#007A52]">
+              <div className="flex h-full min-w-0 flex-col gap-2 rounded-2xl border border-[#A7F3D0] bg-[#F7FDF9] p-3">
+                {/* 목양팀 헤더 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D1FAE5] pb-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E6F9F1] text-[#007A52]">
                       <HeartHandshake className="h-3.5 w-3.5" />
                     </span>
-                    <h4 className="text-[13.5px] font-extrabold text-[#191F28]">
+                    <h4 className="whitespace-nowrap text-[13.5px] font-extrabold text-[#191F28]">
                       목양팀
                     </h4>
-                    <span className="text-[10.5px] font-medium text-[#6B7684]">
-                      리더(목자) → 부리더
-                    </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] tabular-nums">
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="whitespace-nowrap rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] tabular-nums">
                       {orgChart.mokjangUnits.length}개 목장
                     </span>
                     {canEdit && (
                       <button
                         type="button"
                         onClick={() => openEditModal('mokjangs')}
-                        className="text-[11px] font-semibold text-[#007A52] hover:underline"
+                        className="whitespace-nowrap text-[11px] font-semibold text-[#007A52] hover:underline"
                       >
                         편집
                       </button>
@@ -757,8 +747,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   </div>
                 </div>
 
-                {/* 10개 목장 초고밀도 2열 그리드 (리더 → 부리더 상하 위계 브랜치) */}
-                <div className="grid grid-cols-2 gap-1.5">
+                {/* 목장 컨테이너 안전 auto-fit 그리드 (14rem 최소폭 보장) */}
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-1.5">
                   {orgChart.mokjangUnits.map((unit) => {
                     const leader = unit.leaderMemberId
                       ? memberById.get(unit.leaderMemberId)
@@ -769,32 +759,34 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     const isMyMokjang =
                       unit.leaderMemberId === currentMember.id ||
                       (unit.assistantMemberIds || []).includes(currentMember.id);
-                    const shortName = unit.name.split(' ')[0];
 
                     return (
                       <div
                         key={unit.id}
-                        className={`rounded-xl border bg-white px-2.5 py-2 transition ${
+                        className={`min-w-0 rounded-xl border bg-white px-2.5 py-2 transition ${
                           isMyMokjang
                             ? 'border-[#00A870] bg-[#FAFFFC] ring-1 ring-[#00A870]/25'
                             : 'border-[#E5E8EB]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
                           <div className="flex min-w-0 items-center gap-1">
-                            <span className="truncate text-[12px] font-extrabold text-[#191F28]">
-                              {shortName}
+                            <span
+                              title={unit.name}
+                              className="truncate text-[12px] font-extrabold text-[#191F28]"
+                            >
+                              {unit.name}
                             </span>
                             {isMyMokjang && (
-                              <span className="shrink-0 rounded bg-[#00A870] px-1 py-0.2 text-[9px] font-bold text-white">
+                              <span className="shrink-0 whitespace-nowrap rounded bg-[#00A870] px-1 py-0.2 text-[9px] font-bold text-white">
                                 내 목장
                               </span>
                             )}
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
                             {unit.memberCount ? (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#8B95A1] tabular-nums">
-                                <Users className="h-2.5 w-2.5" />
+                              <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-[10px] font-semibold text-[#8B95A1] tabular-nums">
+                                <Users className="h-2.5 w-2.5 shrink-0" />
                                 {unit.memberCount}
                               </span>
                             ) : null}
@@ -803,16 +795,16 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                                 type="button"
                                 onClick={onOpenBudgetStatusTab}
                                 title="우리 목장 사역비 보기"
-                                className="inline-flex items-center gap-0.5 rounded bg-[#E6F9F1] px-1.5 py-0.5 text-[9.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
+                                className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-[#E6F9F1] px-1.5 py-0.5 text-[9.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
                               >
-                                <Wallet className="h-2.5 w-2.5" />
+                                <Wallet className="h-2.5 w-2.5 shrink-0" />
                                 <span>사역비</span>
                               </button>
                             )}
                           </div>
                         </div>
 
-                        {/* 리더(목자) → (일부) 부리더 상하 계층 트리 */}
+                        {/* 리더(목자) → 부리더 상하 계층 트리 */}
                         <div className="mt-1.5 space-y-1">
                           <div>
                             {leader ? (
@@ -846,11 +838,21 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       </div>
                     );
                   })}
-                  {orgChart.mokjangUnits.length === 0 && (
-                    <p className="col-span-full rounded-xl border border-dashed border-[#A7F3D0] py-3 text-center text-[11.5px] text-[#8B95A1]">
-                      등록된 목장이 없습니다.
-                    </p>
-                  )}
+                  {orgChart.mokjangUnits.length === 0 &&
+                    (canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal('mokjangs')}
+                        className="col-span-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#6EE7B7] bg-white py-3.5 text-[12px] font-bold text-[#007A52] transition hover:bg-[#F3FBF7]"
+                      >
+                        <Plus className="h-3.5 w-3.5 shrink-0" />
+                        <span>목장 추가</span>
+                      </button>
+                    ) : (
+                      <p className="col-span-full rounded-xl border border-dashed border-[#A7F3D0] py-3 text-center text-[11.5px] text-[#8B95A1]">
+                        목장 없음
+                      </p>
+                    ))}
                 </div>
               </div>
             </div>
@@ -864,113 +866,130 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
       <TdsModal
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        title="청년부 조직도 편집"
-        subtitle="부장집사·교역자, 회장·임원단, 기능팀 신설/폐지, 목장 리더·부리더를 한 번에 수정합니다."
+        title="조직도 편집"
+        contextMeta={
+          <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+            {activeTerm.name}
+          </span>
+        }
         wide
+        footer={
+          <ModalActionBar
+            primary={
+              <button
+                type="submit"
+                form={orgFormId}
+                className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+              >
+                조직도 저장
+              </button>
+            }
+          />
+        }
       >
-        <form onSubmit={handleSaveSubmit} className="space-y-4">
+        <form id={orgFormId} onSubmit={handleSaveSubmit} className="space-y-4">
           {/* 섹션 전환 탭 */}
-          <div
-            role="tablist"
-            aria-label="조직도 편집 항목"
-            className="grid grid-cols-4 gap-1 rounded-2xl bg-[#F2F4F6] p-1"
-          >
-            {(
-              [
-                ['leadership', '부장·교역자'],
-                ['executives', `임원단 (${dStandingRoles.length})`],
-                ['teams', `기능팀 (${dTeams.length})`],
-                ['mokjangs', `목양팀 (${dMokjangs.length})`],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={editTab === key}
-                onClick={() => setEditTab(key)}
-                className={`rounded-xl py-1.5 text-[11.5px] font-bold transition sm:text-[12px] ${
-                  editTab === key
-                    ? 'bg-white text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <ResponsiveTabStrip
+            variant="segment"
+            equalWidth
+            ariaLabel="조직도 편집 항목"
+            value={editTab}
+            onChange={setEditTab}
+            items={[
+              { id: 'leadership', label: '부장·교역자', shortLabel: '리더십' },
+              { id: 'executives', label: '임원단', count: dStandingRoles.length },
+              { id: 'teams', label: '기능팀', count: dTeams.length },
+              { id: 'mokjangs', label: '목양팀', count: dMokjangs.length },
+            ]}
+          />
 
-          {/* 명단에 없는 새 구성원 빠른 추가 바 */}
+          {/* 새 구성원 빠른 추가 바 */}
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2">
-            <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#4E5968]">
-              <UserPlus className="h-3.5 w-3.5 text-[#3182F6]" />
-              <span>명단에 없는 인물 빠른 추가</span>
-            </span>
-            <div className="flex flex-1 items-center gap-1.5">
-              <input
-                type="text"
-                value={quickMemberName}
-                onChange={(e) => setQuickMemberName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleQuickAddMember();
-                  }
-                }}
-                placeholder="새 구성원 이름 입력 (예: 홍길동)"
-                className="min-w-[140px] flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px]"
-              />
-              <button
-                type="button"
-                onClick={handleQuickAddMember}
-                className="shrink-0 rounded-lg bg-[#191F28] px-2.5 py-1 text-[11.5px] font-bold text-white"
-              >
-                + 등록
-              </button>
-            </div>
+            <UserPlus
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-[#3182F6]"
+            />
+            <input
+              type="text"
+              aria-label="새 구성원 이름"
+              value={quickMemberName}
+              onChange={(e) => setQuickMemberName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleQuickAddMember();
+                }
+              }}
+              placeholder="새 구성원 이름"
+              className="min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12.5px] outline-none focus:border-[#3182F6]"
+            />
+            <button
+              type="button"
+              onClick={handleQuickAddMember}
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[#191F28] px-3 py-1.5 text-[11.5px] font-bold text-white"
+            >
+              + 등록
+            </button>
             {dAddedMembers.length > 0 && (
-              <span className="text-[11px] font-semibold text-[#007A52]">
-                신규 {dAddedMembers.length}명 추가 대기
+              <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-semibold text-[#007A52] tabular-nums">
+                +{dAddedMembers.length}명
               </span>
             )}
           </div>
 
           {/* ---------------- Tab 1: 부장집사 · 담당 교역자 ---------------- */}
           {editTab === 'leadership' && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-2 rounded-2xl border border-[#DBEAFE] bg-[#F8FBFF] p-3.5">
-                <p className="text-[12.5px] font-extrabold text-[#191F28]">
-                  좌측 상단 · 부장집사 (행정 총괄)
-                </p>
+            <div className="grid grid-cols-1 gap-3 @min-[480px]:grid-cols-2">
+              <div className="min-w-0 space-y-2 rounded-2xl border border-[#DBEAFE] bg-[#F8FBFF] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-extrabold text-[#191F28]">
+                    부장집사
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]">
+                    행정 총괄
+                  </span>
+                </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#6B7684]">
-                    직함 표기
+                  <label
+                    htmlFor={`${idPrefix}-deacon-role`}
+                    className="mb-1 block text-[11px] font-semibold text-[#6B7684]"
+                  >
+                    직함
                   </label>
                   <input
+                    id={`${idPrefix}-deacon-role`}
                     type="text"
                     value={dDeaconRole}
                     onChange={(e) => setDDeaconRole(e.target.value)}
-                    placeholder="예: 부장집사"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
+                    placeholder="부장집사"
+                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#6B7684]">
-                    표시 이름 (태그)
+                  <label
+                    htmlFor={`${idPrefix}-deacon-name`}
+                    className="mb-1 block text-[11px] font-semibold text-[#6B7684]"
+                  >
+                    이름
                   </label>
                   <input
+                    id={`${idPrefix}-deacon-name`}
                     type="text"
                     value={dDeaconName}
                     onChange={(e) => setDDeaconName(e.target.value)}
                     placeholder="예: 김부장 집사"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
+                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#6B7684]">
-                    허브 계정 연결 (선택)
+                  <label
+                    htmlFor={`${idPrefix}-deacon-member`}
+                    className="mb-1 block text-[11px] font-semibold text-[#6B7684]"
+                  >
+                    허브 계정 (선택)
                   </label>
                   <select
+                    id={`${idPrefix}-deacon-member`}
                     value={dDeaconMemberId}
                     onChange={(e) => {
                       const id = e.target.value;
@@ -978,9 +997,9 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       const found = allEditableMembers.find((m) => m.id === id);
                       if (found) setDDeaconName(found.name);
                     }}
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
                   >
-                    <option value="">계정 미연결 (이름만 표기)</option>
+                    <option value="">미연결</option>
                     {allEditableMembers.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -990,46 +1009,64 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
                 <input
                   type="text"
+                  aria-label="부장집사 비고"
                   value={dDeaconNote}
                   onChange={(e) => setDDeaconNote(e.target.value)}
                   placeholder="비고 (선택)"
-                  className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
                 />
               </div>
 
-              <div className="space-y-2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
-                <p className="text-[12.5px] font-extrabold text-[#1B64DA]">
-                  우측 상단 · 담당 교역자 (행정 · 목양 총괄)
-                </p>
+              <div className="min-w-0 space-y-2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-extrabold text-[#1B64DA]">
+                    담당 교역자
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap rounded-md bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    행정·목양 총괄
+                  </span>
+                </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#4E5968]">
-                    직함 표기
+                  <label
+                    htmlFor={`${idPrefix}-pastor-role`}
+                    className="mb-1 block text-[11px] font-semibold text-[#4E5968]"
+                  >
+                    직함
                   </label>
                   <input
+                    id={`${idPrefix}-pastor-role`}
                     type="text"
                     value={dPastorRole}
                     onChange={(e) => setDPastorRole(e.target.value)}
-                    placeholder="예: 담당 교역자"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
+                    placeholder="담당 교역자"
+                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#4E5968]">
-                    표시 이름 (태그)
+                  <label
+                    htmlFor={`${idPrefix}-pastor-name`}
+                    className="mb-1 block text-[11px] font-semibold text-[#4E5968]"
+                  >
+                    이름
                   </label>
                   <input
+                    id={`${idPrefix}-pastor-name`}
                     type="text"
                     value={dPastorName}
                     onChange={(e) => setDPastorName(e.target.value)}
                     placeholder="예: 홍길동 목사"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
+                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#4E5968]">
-                    교역자 푸시 수신 계정 연결
+                  <label
+                    htmlFor={`${idPrefix}-pastor-member`}
+                    className="mb-1 block text-[11px] font-semibold text-[#4E5968]"
+                  >
+                    푸시 수신 계정
                   </label>
                   <select
+                    id={`${idPrefix}-pastor-member`}
                     value={dPastorMemberId}
                     onChange={(e) => {
                       const id = e.target.value;
@@ -1037,9 +1074,9 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       const found = allEditableMembers.find((m) => m.id === id);
                       if (found) setDPastorName(found.name);
                     }}
-                    className="w-full rounded-xl border border-[#BFDBFE] bg-white px-2.5 py-1.5 text-[12px] font-semibold"
+                    className="w-full min-w-0 rounded-xl border border-[#BFDBFE] bg-white px-2.5 py-1.5 text-[12px] font-semibold"
                   >
-                    <option value="">계정 미연결</option>
+                    <option value="">미연결</option>
                     {allEditableMembers.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name} ({m.email})
@@ -1049,10 +1086,11 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
                 <input
                   type="text"
+                  aria-label="담당 교역자 비고"
                   value={dPastorNote}
                   onChange={(e) => setDPastorNote(e.target.value)}
                   placeholder="비고 (선택)"
-                  className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
                 />
               </div>
             </div>
@@ -1064,6 +1102,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               <div className="flex items-center gap-2">
                 <input
                   type="text"
+                  aria-label="새 임원 직책명"
                   value={newExecRoleName}
                   onChange={(e) => setNewExecRoleName(e.target.value)}
                   onKeyDown={(e) => {
@@ -1072,20 +1111,20 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       handleAddStandingRole();
                     }
                   }}
-                  placeholder="새 임원 직책명 (예: 기획부장, 홍보부장)"
-                  className="flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px]"
+                  placeholder="새 직책명 (예: 기획부장)"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px]"
                 />
                 <button
                   type="button"
                   onClick={handleAddStandingRole}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA]"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA]"
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span>직책 추가</span>
                 </button>
               </div>
 
-              <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+              <div className="scrollable-panel max-h-72 space-y-2.5 overflow-y-auto pr-1">
                 {dStandingRoles.map((role, idx) => {
                   const assignedIds = new Set(
                     dMemberStandingRoles
@@ -1100,6 +1139,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <input
                           type="text"
+                          aria-label={`${role.name} 직책명`}
                           value={role.name}
                           onChange={(e) =>
                             setDStandingRoles((prev) =>
@@ -1108,17 +1148,17 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                               )
                             )
                           }
-                          className="w-40 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[13px] font-extrabold text-[#191F28]"
+                          className="min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[13px] font-extrabold text-[#191F28]"
                         />
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] font-semibold text-[#6B7684]">
-                            배정 {assignedIds.size}명
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="whitespace-nowrap text-[11px] font-semibold text-[#6B7684] tabular-nums">
+                            {assignedIds.size}명
                           </span>
                           <button
                             type="button"
                             onClick={() => handleDeleteStandingRole(role.id)}
                             aria-label={`${role.name} 직책 삭제`}
-                            className="rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                            className="ui-target-btn rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1132,7 +1172,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                               key={m.id}
                               type="button"
                               onClick={() => toggleExecRoleMember(role.id, m.id)}
-                              className={`rounded-lg px-2 py-1 text-[11.5px] font-semibold transition ${
+                              className={`whitespace-nowrap rounded-lg px-2 py-1 text-[11.5px] font-semibold transition ${
                                 active
                                   ? 'bg-[#3182F6] text-white'
                                   : 'bg-white text-[#4E5968] ring-1 ring-[#E5E8EB] hover:bg-[#F2F4F6]'
@@ -1147,18 +1187,15 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   );
                 })}
               </div>
-              <p className="text-[11px] text-[#8B95A1]">
-                ※ 임원 직책의 세부 권한(회계 모드·맞춤 설정 권한)은 ‘맞춤 설정’ 탭에서 계속 세밀하게 조정할 수 있습니다.
-              </p>
             </div>
           )}
 
           {/* ---------------- Tab 3: 행정 기능팀 ---------------- */}
           {editTab === 'teams' && (
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[12.5px] font-bold text-[#191F28]">
-                  행정팀 · 기능팀 신설 / 폐지 / 팀장 변경
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
+                  총 {dTeams.length}개 팀
                 </span>
                 <button
                   type="button"
@@ -1173,22 +1210,23 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] font-bold text-[#1B64DA]"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] font-bold text-[#1B64DA]"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>기능팀 신설</span>
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>기능팀 추가</span>
                 </button>
               </div>
 
-              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              <div className="scrollable-panel max-h-72 space-y-2 overflow-y-auto pr-1">
                 {dTeams.map((team, idx) => (
                   <div
                     key={team.id}
                     className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
                   >
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_130px_130px_auto]">
+                    <div className="grid grid-cols-1 gap-2 @min-[440px]:grid-cols-2 @min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
                       <input
                         type="text"
+                        aria-label="기능팀 이름"
                         value={team.name}
                         onChange={(e) =>
                           setDTeams((prev) =>
@@ -1198,7 +1236,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                           )
                         }
                         placeholder="팀명 (예: 새가족팀)"
-                        className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[13px] font-bold"
+                        className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[13px] font-bold @min-[440px]:col-span-2 @min-[600px]:col-span-1"
                       />
                       <select
                         value={team.leadMemberId || ''}
@@ -1212,7 +1250,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                           )
                         }
                         aria-label="팀장"
-                        className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                        className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
                       >
                         <option value="">팀장 미지정</option>
                         {allEditableMembers.map((m) => (
@@ -1221,43 +1259,46 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                           </option>
                         ))}
                       </select>
-                      <select
-                        value={team.subLeadMemberId || ''}
-                        onChange={(e) =>
-                          setDTeams((prev) =>
-                            prev.map((t, i) =>
-                              i === idx
-                                ? {
-                                    ...t,
-                                    subLeadMemberId: e.target.value || undefined,
-                                  }
-                                : t
+                      <div className="flex min-w-0 items-center gap-1.5 @min-[600px]:contents">
+                        <select
+                          value={team.subLeadMemberId || ''}
+                          onChange={(e) =>
+                            setDTeams((prev) =>
+                              prev.map((t, i) =>
+                                i === idx
+                                  ? {
+                                      ...t,
+                                      subLeadMemberId: e.target.value || undefined,
+                                    }
+                                  : t
+                              )
                             )
-                          )
-                        }
-                        aria-label="부팀장"
-                        className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
-                      >
-                        <option value="">부팀장 없음</option>
-                        {allEditableMembers.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            부팀장 {m.name}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDTeams((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        aria-label="기능팀 폐지"
-                        className="rounded-lg p-1.5 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                          }
+                          aria-label="부팀장"
+                          className="w-full min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                        >
+                          <option value="">부팀장 없음</option>
+                          {allEditableMembers.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              부팀장 {m.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDTeams((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label="기능팀 삭제"
+                          className="ui-target-btn shrink-0 rounded-lg p-1.5 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                     <input
                       type="text"
+                      aria-label="팀 역할 메모"
                       value={team.description}
                       onChange={(e) =>
                         setDTeams((prev) =>
@@ -1266,8 +1307,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                           )
                         )
                       }
-                      placeholder="팀 역할 설명 (마우스 오버 안내)"
-                      className="w-full rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                      placeholder="역할 메모 (선택)"
+                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
                     />
                   </div>
                 ))}
@@ -1278,10 +1319,16 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
           {/* ---------------- Tab 4: 목양팀(목장) ---------------- */}
           {editTab === 'mokjangs' && (
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[12.5px] font-bold text-[#191F28]">
-                  목양팀 · 목장 신설 / 폐지 / 리더·부리더 변경
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
+                    총 {dMokjangs.length}개 목장
+                  </span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-semibold text-[#007A52]">
+                    <ShieldCheck className="h-3 w-3 shrink-0" />
+                    <span>사역비 열람 권한 자동 연동</span>
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -1295,21 +1342,22 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#E6F9F1] px-3 py-1.5 text-[11.5px] font-bold text-[#007A52]"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#E6F9F1] px-3 py-1.5 text-[11.5px] font-bold text-[#007A52]"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>목장 신설</span>
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>목장 추가</span>
                 </button>
               </div>
 
-              <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+              <div className="scrollable-panel max-h-72 space-y-1.5 overflow-y-auto pr-1">
                 {dMokjangs.map((unit, idx) => (
                   <div
                     key={unit.id}
-                    className="grid grid-cols-1 gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5 sm:grid-cols-[1fr_130px_130px_68px_auto]"
+                    className="grid grid-cols-1 gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5 @min-[440px]:grid-cols-2 @min-[620px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem_auto]"
                   >
                     <input
                       type="text"
+                      aria-label="목장명"
                       value={unit.name}
                       onChange={(e) =>
                         setDMokjangs((prev) =>
@@ -1319,7 +1367,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         )
                       }
                       placeholder="목장명"
-                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12.5px] font-bold"
+                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12.5px] font-bold @min-[440px]:col-span-2 @min-[620px]:col-span-1"
                     />
                     <select
                       value={unit.leaderMemberId || ''}
@@ -1333,7 +1381,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         )
                       }
                       aria-label="리더(목자)"
-                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px] font-semibold"
+                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px] font-semibold"
                     >
                       <option value="">리더 미지정</option>
                       {allEditableMembers.map((m) => (
@@ -1359,7 +1407,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         )
                       }
                       aria-label="부리더"
-                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px]"
+                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px]"
                     >
                       <option value="">부리더 없음</option>
                       {allEditableMembers.map((m) => (
@@ -1368,47 +1416,40 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         </option>
                       ))}
                     </select>
-                    <input
-                      type="number"
-                      min={0}
-                      value={unit.memberCount ?? ''}
-                      onChange={(e) =>
-                        setDMokjangs((prev) =>
-                          prev.map((m, i) =>
-                            i === idx
-                              ? { ...m, memberCount: Number(e.target.value) || 0 }
-                              : m
+                    <div className="flex items-center gap-1.5 @min-[440px]:col-span-2 @min-[620px]:contents">
+                      <input
+                        type="number"
+                        aria-label="목장 인원"
+                        min={0}
+                        value={unit.memberCount ?? ''}
+                        onChange={(e) =>
+                          setDMokjangs((prev) =>
+                            prev.map((m, i) =>
+                              i === idx
+                                ? { ...m, memberCount: Number(e.target.value) || 0 }
+                                : m
+                            )
                           )
-                        )
-                      }
-                      placeholder="인원"
-                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-center text-[12px] tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDMokjangs((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      aria-label="목장 폐지"
-                      className="rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                        }
+                        placeholder="인원"
+                        className="w-full min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-center text-[12px] tabular-nums @min-[620px]:flex-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDMokjangs((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label="목장 삭제"
+                        className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
-              <p className="text-[11px] text-[#8B95A1]">
-                ※ 목장 리더·부리더를 변경하면 홈 및 ‘사역비 현황’ 열람 권한에도 자동 반영됩니다.
-              </p>
             </div>
           )}
-
-          <button
-            type="submit"
-            className="w-full rounded-2xl bg-[#3182F6] py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
-          >
-            조직도 저장하기
-          </button>
         </form>
       </TdsModal>
     </div>

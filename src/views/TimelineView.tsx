@@ -38,7 +38,7 @@ import {
   shiftYearMonth,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
-import { TdsModal } from '../components/TdsModal';
+import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { ROLE_TERMS } from '../constants/terminology';
 import {
@@ -61,6 +61,7 @@ interface TimelineViewProps {
   canEditEvents?: boolean;
   onSelectEvent: (eventId: string) => void;
   onOpenTask: (taskId: string) => void;
+  onOpenAnnualPlan?: () => void;
   onUpdateEventSpan?: (
     eventId: string,
     prepLeadDays: number,
@@ -123,6 +124,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   canEditEvents = false,
   onSelectEvent,
   onOpenTask,
+  onOpenAnnualPlan,
   onUpdateEventSpan,
 }) => {
   const today = todayPlainDateIso();
@@ -452,11 +454,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       : '';
 
   return (
-    <div className="space-y-2 md:space-y-3.5">
+    <div className="space-y-2 @min-[700px]/main:space-y-3.5">
       {/* ============================================================ */}
-      {/* 모바일 상단: 공정표 | 월간 캘린더 2탭 + 필터 바              */}
+      {/* 좁은 메인(<700px): 공정표 | 월간 캘린더 2탭 + 필터 바        */}
       {/* ============================================================ */}
-      <section className="bg-white md:hidden">
+      <section className="bg-white @min-[700px]/main:hidden">
         <div
           role="tablist"
           aria-label="공정표 보기 방식"
@@ -467,7 +469,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             role="tab"
             aria-selected={mode === 'gantt'}
             onClick={() => setMode('gantt')}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 border-b-2 px-3 text-[14px] transition ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[14px] transition ${
               mode === 'gantt'
                 ? 'border-[#191F28] font-bold text-[#191F28]'
                 : 'border-transparent font-medium text-[#8B95A1]'
@@ -480,7 +482,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             role="tab"
             aria-selected={mode === 'calendar'}
             onClick={() => setMode('calendar')}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 border-b-2 px-3 text-[14px] transition ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[14px] transition ${
               mode === 'calendar'
                 ? 'border-[#191F28] font-bold text-[#191F28]'
                 : 'border-transparent font-medium text-[#8B95A1]'
@@ -491,19 +493,19 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-2 px-4 py-2">
-          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
             {mode === 'gantt' && (
               <button
                 type="button"
                 onClick={() => setInProgressOnly((v) => !v)}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold tabular-nums transition ${
                   inProgressOnly
                     ? 'bg-[#00A870] text-white'
                     : 'bg-[#E6F9F1] text-[#007A52]'
                 }`}
               >
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     inProgressOnly ? 'bg-white' : 'bg-[#00A870]'
                   }`}
                 />
@@ -563,28 +565,23 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       </section>
 
       {/* ============================================================ */}
-      {/* 데스크톱 상단: 행사 공정표 헤더 + 줌 + 진행 중/역할 필터 바   */}
+      {/* 풀 헤더(>=700px): 행사 공정표 + 줌 + 진행 중/역할 필터 바    */}
       {/* ============================================================ */}
-      <section className="hidden space-y-3 rounded-3xl border border-[#E5E8EB] bg-white p-4 shadow-xs md:block md:p-5">
+      <section className="hidden space-y-3 rounded-3xl border border-[#E5E8EB] bg-white p-4 shadow-xs @min-[700px]/main:block @min-[860px]/main:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[20px] font-bold tracking-tight text-[#191F28] break-keep">
-                행사 공정표
-              </h2>
-              {inProgressEvents.length > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F9F1] px-2.5 py-0.5 text-[11.5px] font-bold text-[#007A52] tabular-nums">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#00A870]" />
-                  <span>현재 진행 중 {inProgressEvents.length}건</span>
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#6B7684] break-keep">
-              행사별 준비·본 행사·정산 일정을 한눈에 확인하고 기간을 조절합니다.
-            </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className="text-ko-wrap text-[20px] font-bold tracking-tight text-[#191F28]">
+              행사 공정표
+            </h2>
+            {inProgressEvents.length > 0 && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E6F9F1] px-2.5 py-0.5 text-[11.5px] font-bold text-[#007A52] tabular-nums">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]" />
+                <span>진행 중 {inProgressEvents.length}건</span>
+              </span>
+            )}
           </div>
 
-          <div className="inline-flex rounded-2xl bg-[#F2F4F6] p-1">
+          <div className="inline-flex shrink-0 rounded-2xl bg-[#F2F4F6] p-1">
             <button
               type="button"
               onClick={() => setMode('gantt')}
@@ -619,7 +616,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <div
                 role="group"
                 aria-label="공정표 기간 범위"
-                className="inline-flex rounded-xl bg-[#F2F4F6] p-0.5"
+                className="inline-flex flex-wrap rounded-xl bg-[#F2F4F6] p-0.5"
               >
                 {(
                   [
@@ -650,14 +647,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <button
                 type="button"
                 onClick={() => setInProgressOnly((v) => !v)}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[12px] font-bold transition ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[12px] font-bold tabular-nums transition ${
                   inProgressOnly
                     ? 'border-[#00A870] bg-[#00A870] text-white'
                     : 'border-[#A7F3D0] bg-[#E6F9F1] text-[#007A52] hover:bg-[#D1FAE5]'
                 }`}
               >
                 <span
-                  className={`h-2 w-2 rounded-full ${
+                  className={`h-2 w-2 shrink-0 rounded-full ${
                     inProgressOnly ? 'bg-white' : 'bg-[#00A870]'
                   }`}
                 />
@@ -666,17 +663,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-semibold text-[#6B7684]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-5 rounded-sm border border-[#BFDBFE] bg-[#E8F3FF]" />
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-2.5 w-5 shrink-0 rounded-sm border border-[#BFDBFE] bg-[#E8F3FF]" />
                 <span>준비·정산</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-3 rounded-sm bg-[#3182F6]" />
-                <span>TF 주관 행사</span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-2.5 w-3 shrink-0 rounded-sm bg-[#3182F6]" />
+                <span>TF 주관</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-3 rounded-sm bg-[#7C3AED]" />
-                <span>임원 주관 행사</span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-2.5 w-3 shrink-0 rounded-sm bg-[#7C3AED]" />
+                <span>임원 주관</span>
               </span>
             </div>
           </div>
@@ -684,7 +681,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
         {/* 2행: 역할·리더 필터 바 */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F4F6] pt-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -692,7 +689,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 setSelectedStandingRoleId('');
                 setSelectedMemberId('');
               }}
-              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition ${
+              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums transition ${
                 filterKind === 'all'
                   ? 'bg-[#191F28] text-white'
                   : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
@@ -771,7 +768,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 setSelectedStandingRoleId('');
               }
             }}
-            className="shrink-0 rounded-full border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
+            className="max-w-full shrink-0 rounded-full border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
           >
             <option value="">리더별 보기</option>
             {snapshot.members.map((m) => (
@@ -784,26 +781,38 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       </section>
 
       {termEvents.length === 0 ? (
-        <div className="bg-white p-4 md:bg-transparent md:p-0">
+        <div className="bg-white p-4 @min-[700px]/main:bg-transparent @min-[700px]/main:p-0">
           <EmptyStateCard
-            title="아직 등록된 행사가 없습니다"
-            description="연간 계획 또는 행사 작업실 탭에서 새 행사를 만들면 공정표에 자동으로 표시됩니다."
+            icon={<CalendarIcon className="h-5 w-5 text-[#3182F6]" />}
+            title="등록된 행사가 없어요"
+            action={
+              onOpenAnnualPlan ? (
+                <button
+                  type="button"
+                  onClick={onOpenAnnualPlan}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                >
+                  <span>연간 계획에서 추가</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              ) : undefined
+            }
           />
         </div>
       ) : mode === 'gantt' ? (
-        <div className="space-y-2 md:space-y-4">
-          {/* 현재 진행 중인 행사 간략 요약 바 (모바일·데스크톱 공통) */}
+        <div className="space-y-2 @min-[700px]/main:space-y-4">
+          {/* 현재 진행 중인 행사 간략 요약 바 */}
           {inProgressEvents.length > 0 && (
-            <section className="bg-white px-4 py-2.5 md:rounded-2xl md:border md:border-[#E5E8EB] md:px-4 md:py-3 md:shadow-2xs">
-              <div className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
-                <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-[#007A52] md:pt-1">
+            <section className="bg-white px-4 py-2.5 @min-[700px]/main:rounded-2xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:px-4 @min-[700px]/main:py-3 @min-[700px]/main:shadow-2xs">
+              <div className="flex flex-col gap-2 @min-[700px]/main:flex-row @min-[700px]/main:items-start @min-[700px]/main:gap-3">
+                <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-[#007A52] @min-[700px]/main:pt-1">
                   <span className="h-2 w-2 shrink-0 rounded-full bg-[#00A870]" />
                   <span>지금 진행 중</span>
                   <span className="text-[#8B95A1] tabular-nums">
                     {inProgressEvents.length}건
                   </span>
                 </div>
-                <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
+                <div className="no-scrollbar -mx-4 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-4 @min-[700px]/main:mx-0 @min-[700px]/main:flex-wrap @min-[700px]/main:overflow-visible @min-[700px]/main:px-0">
                   {inProgressEvents.map((evt) => {
                     const st = stageByEventId.get(evt.id);
                     const pal = COLOR_PALETTE[getEventModeColorToken(evt)];
@@ -832,7 +841,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{ backgroundColor: isFocused ? '#FFFFFF' : pal.bg }}
                         />
-                        <span className="max-w-[140px] truncate">{evt.title}</span>
+                        <span className="max-w-[10rem] truncate">{evt.title}</span>
                         {st && (
                           <span
                             className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
@@ -857,11 +866,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           )}
 
           {/* ========================================================== */}
-          {/* 모바일 전용: 가로 스크롤 0px, 세로형 분기별 공정표          */}
+          {/* 좁은 메인(<700px): 가로 스크롤 0px, 세로형 분기별 공정표   */}
           {/* ========================================================== */}
-          <div className="space-y-2 md:hidden">
+          <div className="space-y-2 @min-[700px]/main:hidden">
             {/* 상단 Sticky 분기 점프 바 */}
-            <div className="sticky top-[52px] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md">
+            <div className="sticky top-[var(--app-header-h)] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md">
               <div
                 role="tablist"
                 aria-label="공정표 분기 선택"
@@ -878,9 +887,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       : 'text-[#6B7684]'
                   }`}
                 >
-                  <span className="text-[12px] font-bold">전체</span>
+                  <span className="whitespace-nowrap text-[12px] font-bold">전체</span>
                   <span
-                    className={`text-[10px] tabular-nums ${
+                    className={`whitespace-nowrap text-[10px] tabular-nums ${
                       mobileQuarter === 'all' ? 'text-white/80' : 'text-[#8B95A1]'
                     }`}
                   >
@@ -902,17 +911,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         active ? 'bg-[#191F28] text-white' : 'text-[#4E5968]'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1 text-[12px] font-bold">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-bold">
                         <span>{sec.shortLabel}</span>
                         {sec.inProgressCount > 0 && (
                           <span
                             aria-label="진행 중인 행사 있음"
-                            className="h-1.5 w-1.5 rounded-full bg-[#00A870]"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]"
                           />
                         )}
                       </span>
                       <span
-                        className={`text-[10px] tabular-nums ${
+                        className={`whitespace-nowrap text-[10px] tabular-nums ${
                           active ? 'text-white/80' : 'text-[#8B95A1]'
                         }`}
                       >
@@ -924,31 +933,28 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </div>
             </div>
 
-            {/* 모바일 2톤 막대 안내 1줄 */}
-            <div className="flex items-center justify-between bg-white px-4 py-2 text-[11px] font-semibold text-[#6B7684]">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-4 rounded-xs border border-[#BFDBFE] bg-[#E8F3FF]" />
-                  <span>준비</span>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2.5 rounded-xs bg-[#3182F6]" />
-                  <span>TF</span>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2.5 rounded-xs bg-[#7C3AED]" />
-                  <span>임원</span>
-                </span>
-              </div>
-              <span className="text-[#8B95A1]">행을 눌러 기간 조절 · 상세 보기</span>
+            {/* 2톤 막대 간결 범례 */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-white px-4 py-2 text-[11px] font-semibold text-[#6B7684]">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-2 w-4 shrink-0 rounded-xs border border-[#BFDBFE] bg-[#E8F3FF]" />
+                <span>준비·정산</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-2 w-2.5 shrink-0 rounded-xs bg-[#3182F6]" />
+                <span>TF 주관</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-2 w-2.5 shrink-0 rounded-xs bg-[#7C3AED]" />
+                <span>임원 주관</span>
+              </span>
             </div>
 
             {/* 분기별 세로 정렬 3개월 공정표 블록 (100% 화면 폭, 좌우 스크롤 0px) */}
             {visibleMobileQuarters.every((q) => q.events.length === 0) ? (
               <div className="bg-white p-4">
                 <EmptyStateCard
-                  title="해당 조건에 맞는 행사가 없습니다"
-                  description="진행 중 필터를 해제하거나 전체 분기를 선택해 보세요."
+                  compact
+                  title="조건에 맞는 행사가 없어요"
                   action={
                     <button
                       type="button"
@@ -956,9 +962,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         setInProgressOnly(false);
                         setMobileQuarter('all');
                       }}
-                      className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
+                      className="whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
                     >
-                      전체 공정표 보기
+                      필터 초기화
                     </button>
                   }
                 />
@@ -969,16 +975,16 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 .map((sec) => (
                   <section key={sec.key} className="bg-white">
                     {/* 분기 타이틀 + 진행 중 배지 */}
-                    <div className="flex items-center justify-between border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="text-[13px] font-extrabold text-[#191F28]">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <h3 className="whitespace-nowrap text-[13px] font-extrabold text-[#191F28]">
                           {sec.title}
                         </h3>
-                        <span className="text-[11.5px] font-medium text-[#8B95A1]">
+                        <span className="whitespace-nowrap text-[11.5px] font-medium text-[#8B95A1]">
                           {sec.rangeText}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold tabular-nums">
+                      <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-bold tabular-nums">
                         {sec.inProgressCount > 0 && (
                           <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[#007A52]">
                             진행 중 {sec.inProgressCount}
@@ -1002,13 +1008,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       ))}
                     </div>
 
-                    {/* 초압축 세로 대조 행사 리스트 (각 행 2줄, ~52px) */}
+                    {/* 모바일 세로 대조 행사 리스트 (2단 헤더로 320px 제목 가독성 확보) */}
                     <div className="divide-y divide-[#F2F4F6]">
                       {sec.events.map((evt) => {
                         const span = spanByEventId.get(evt.id);
                         if (!span) return null;
                         const modeColor = getEventModeColorToken(evt);
                         const pal = COLOR_PALETTE[modeColor];
+                        const progress = getEventProgress(snapshot, evt.id);
                         const stageInfo = stageByEventId.get(evt.id);
                         const expanded = expandedMobileEventId === evt.id;
 
@@ -1026,7 +1033,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         );
 
                         return (
-                          <div key={evt.id} className="px-4 py-2">
+                          <div key={evt.id} className="px-4 py-2.5">
                             <button
                               type="button"
                               onClick={() =>
@@ -1037,25 +1044,22 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               aria-expanded={expanded}
                               className="block w-full text-left"
                             >
-                              {/* 1행: 2색 도트 + 행사명 + 준비~종료 날짜 + 겹침 배지 */}
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                              {/* 1단: 2색 도트 + 행사명(최대 2줄) + 상태 배지 + 펼침 화살표 */}
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex min-w-0 flex-1 items-start gap-1.5">
                                   <span
                                     aria-hidden="true"
-                                    className="h-2 w-2 shrink-0 rounded-full"
+                                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
                                     style={{ backgroundColor: pal.bg }}
                                   />
-                                  <span className="truncate text-[13px] font-bold text-[#191F28]">
+                                  <span className="text-ko-wrap line-clamp-2 min-w-0 text-[13.5px] font-bold leading-snug text-[#191F28]">
                                     {evt.title}
                                   </span>
                                 </div>
-                                <div className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums">
-                                  <span className="font-semibold text-[#6B7684]">
-                                    {formatCompactSpan(span.prepStart, span.postEnd)}
-                                  </span>
+                                <div className="flex shrink-0 items-center gap-1 pt-0.5">
                                   {stageInfo?.isInProgress && (
                                     <span
-                                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                      className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                                         stageInfo.stage === 'LIVE'
                                           ? 'bg-[#E6F9F1] text-[#007A52]'
                                           : stageInfo.stage === 'PREP'
@@ -1067,14 +1071,24 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                     </span>
                                   )}
                                   <ChevronDown
-                                    className={`h-3.5 w-3.5 text-[#B0B8C1] transition-transform ${
+                                    className={`h-3.5 w-3.5 shrink-0 text-[#B0B8C1] transition-transform ${
                                       expanded ? 'rotate-180' : ''
                                     }`}
                                   />
                                 </div>
                               </div>
 
-                              {/* 2행: 가로 100% 3개월 대조 트랙 (월 구분선 + 오늘 선 + 2톤 막대) */}
+                              {/* 2단: 전체 기간 + 진척률 */}
+                              <div className="mt-0.5 flex items-center justify-between gap-2 pl-3.5 text-[11px] font-semibold text-[#6B7684] tabular-nums">
+                                <span className="whitespace-nowrap">
+                                  {formatCompactSpan(span.prepStart, span.postEnd)}
+                                </span>
+                                <span className="whitespace-nowrap text-[#8B95A1]">
+                                  {progress.percent}%
+                                </span>
+                              </div>
+
+                              {/* 3단: 가로 100% 3개월 대조 트랙 */}
                               <div className="relative mt-1.5 h-4 w-full overflow-hidden rounded-md bg-[#F7F8FA]">
                                 <span
                                   aria-hidden="true"
@@ -1127,16 +1141,20 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
                             {/* 탭 시 펼쳐지는 중첩 상세 & 작업실 바로가기 */}
                             {expanded && (
-                              <div className="mt-2 space-y-2 rounded-2xl bg-[#FAFBFD] p-2.5 text-[12px]">
-                                <div className="grid grid-cols-2 gap-2 text-[11.5px] tabular-nums">
-                                  <div>
-                                    <span className="text-[#8B95A1]">준비 시작 ({span.prepLeadDays}일)</span>
+                              <div className="@container mt-2 space-y-2 rounded-2xl bg-[#FAFBFD] p-2.5 text-[12px]">
+                                <div className="grid grid-cols-1 gap-2 text-[11.5px] tabular-nums @min-[300px]:grid-cols-2">
+                                  <div className="min-w-0">
+                                    <span className="text-[#8B95A1]">
+                                      준비 시작 ({span.prepLeadDays}일)
+                                    </span>
                                     <p className="font-bold text-[#191F28]">
                                       {formatKoreanShortDate(span.prepStart)}
                                     </p>
                                   </div>
-                                  <div>
-                                    <span className="text-[#8B95A1]">본 행사 · 정산 ({span.postSettleDays}일)</span>
+                                  <div className="min-w-0">
+                                    <span className="text-[#8B95A1]">
+                                      본 행사 · 정산 ({span.postSettleDays}일)
+                                    </span>
                                     <p className="font-bold text-[#191F28]">
                                       {formatCompactSpan(span.eventStart, span.postEnd)} (
                                       {span.totalSpanDays}일)
@@ -1162,7 +1180,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   </div>
                                 )}
 
-                                <div className="flex items-center justify-between border-t border-[#E5E8EB] pt-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E8EB] pt-2">
                                   <RolePill
                                     label={
                                       OPERATION_MODE_META[getEventOperationMode(evt)]
@@ -1173,10 +1191,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onSelectEvent(evt.id)}
-                                    className="inline-flex items-center gap-0.5 text-[12px] font-bold text-[#3182F6]"
+                                    className="inline-flex items-center gap-0.5 whitespace-nowrap text-[12px] font-bold text-[#3182F6]"
                                   >
                                     <span>행사 작업실 열기</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5" />
+                                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                                   </button>
                                 </div>
                               </div>
@@ -1191,14 +1209,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </div>
 
           {/* ========================================================== */}
-          {/* 데스크톱 전용: 고밀도 공정표 (38px/행)                      */}
+          {/* 풀 공정표(>=700px): 고밀도 트랙 + 스크롤 외부 고정 인스펙터 */}
           {/* ========================================================== */}
-          <section className="hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white shadow-xs md:block">
+          <section className="hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white shadow-xs @min-[700px]/main:block">
             {visibleDesktopEvents.length === 0 ? (
               <div className="p-6">
                 <EmptyStateCard
-                  title="선택한 기간·조건에 해당하는 행사가 없습니다"
-                  description="기간 범위를 '전체 1년'으로 바꾸거나 진행 중 필터를 해제해 보세요."
+                  compact
+                  title="조건에 맞는 행사가 없어요"
                   action={
                     <button
                       type="button"
@@ -1206,191 +1224,135 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         setZoomRange('year');
                         setInProgressOnly(false);
                       }}
-                      className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
+                      className="whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
                     >
-                      전체 1년 공정표 보기
+                      전체 1년 보기
                     </button>
                   }
                 />
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <div className="min-w-[820px]">
-                  {/* 1) 월 눈금 헤더 */}
-                  <div className="grid grid-cols-[232px_1fr] border-b border-[#E5E8EB] bg-[#F9FAFB]">
-                    <div className="sticky left-0 z-30 flex items-center justify-between border-r border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[11.5px] font-bold text-[#4E5968]">
-                      <span>행사명 ({visibleDesktopEvents.length})</span>
-                      <span className="text-[10.5px] font-semibold text-[#8B95A1]">
-                        상태 · 진척
-                      </span>
-                    </div>
-                    <div className="relative h-8">
-                      {monthTicks.map((tick) => {
-                        const isSel = selectedMonthKey === tick.key;
-                        const displayLabel =
-                          tick.widthPercent >= 11
-                            ? tick.label
-                            : tick.widthPercent >= 4.5
-                            ? tick.shortLabel
-                            : '';
-                        return (
-                          <button
-                            key={tick.key}
-                            type="button"
-                            onClick={() => {
-                              setFocusedEventId(null);
-                              setSelectedMonthKey((prev) =>
-                                prev === tick.key ? null : tick.key
-                              );
-                            }}
-                            title={`${tick.label} 마일스톤 아래에서 모아보기`}
-                            className={`absolute top-0 bottom-0 flex items-center overflow-hidden border-l border-[#E5E8EB] px-1.5 text-left text-[11px] font-bold whitespace-nowrap tabular-nums transition ${
-                              isSel
-                                ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                                : 'text-[#6B7684] hover:bg-[#F2F4F6] hover:text-[#191F28]'
-                            }`}
-                            style={{
-                              left: `${tick.leftPercent}%`,
-                              width: `${tick.widthPercent}%`,
-                            }}
-                          >
-                            {displayLabel}
-                          </button>
-                        );
-                      })}
-                      {todayLeftPercent !== null && (
-                        <div
-                          className="pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-[#F04452]"
-                          style={{ left: `${todayLeftPercent}%` }}
-                        >
-                          <span
-                            className={`mt-1 inline-block whitespace-nowrap rounded-full bg-[#F04452] px-1.5 py-[1px] text-[9.5px] font-bold leading-tight text-white ${
-                              todayLeftPercent > 88 ? '-translate-x-full -ml-1' : 'ml-1'
-                            }`}
-                          >
-                            오늘
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 2) 고밀도 행사 공정 행 (38px/행) */}
-                  <div className="divide-y divide-[#F2F4F6]">
-                    {visibleDesktopEvents.map((evt) => {
-                      const span = spanByEventId.get(evt.id);
-                      if (!span) return null;
-                      const modeColor = getEventModeColorToken(evt);
-                      const palette = COLOR_PALETTE[modeColor] || COLOR_PALETTE.blue;
-                      const progress = getEventProgress(snapshot, evt.id);
-                      const stageInfo = stageByEventId.get(evt.id);
-
-                      const isFocused = focusedEventId === evt.id;
-
-                      const outerGeo = computeClampedBarGeometry(
-                        span.prepStart,
-                        span.postEnd,
-                        ganttBounds.startIso,
-                        ganttBounds.totalDays
-                      );
-                      const coreGeo = computeClampedBarGeometry(
-                        span.eventStart,
-                        span.eventEnd,
-                        ganttBounds.startIso,
-                        ganttBounds.totalDays
-                      );
-
-                      const evtAllTasks = allTermTasks.filter(
-                        (t) => t.eventId === evt.id
-                      );
-                      const labelOnLeft = outerGeo.leftPct + outerGeo.widthPct > 84;
-
-                      return (
-                        <div
-                          key={evt.id}
-                          className={`group grid h-[38px] grid-cols-[232px_1fr] items-stretch transition ${
-                            isFocused
-                              ? 'bg-[#EEF5FF]/80'
-                              : 'hover:bg-[#FAFBFD]'
-                          }`}
-                        >
-                          {/* 좌측 1줄 초압축 행사 라벨 */}
-                          <div
-                            className={`sticky left-0 z-20 flex min-w-0 items-center justify-between gap-1.5 border-r border-[#E5E8EB] px-3 ${
-                              isFocused
-                                ? 'bg-[#EEF5FF]'
-                                : 'bg-white group-hover:bg-[#FAFBFD]'
-                            }`}
-                          >
+              <>
+                <div className="scrollable-panel overflow-x-auto">
+                  <div className="min-w-[760px]">
+                    {/* 1) 월 눈금 헤더 */}
+                    <div className="grid grid-cols-[204px_1fr] border-b border-[#E5E8EB] bg-[#F9FAFB] @min-[860px]/main:grid-cols-[232px_1fr]">
+                      <div className="sticky left-0 z-30 flex items-center justify-between gap-1 border-r border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[11.5px] font-bold text-[#4E5968] tabular-nums">
+                        <span className="whitespace-nowrap">
+                          행사 ({visibleDesktopEvents.length})
+                        </span>
+                        <span className="whitespace-nowrap text-[10.5px] font-semibold text-[#8B95A1]">
+                          상태 · 진척
+                        </span>
+                      </div>
+                      <div className="relative h-8">
+                        {monthTicks.map((tick) => {
+                          const isSel = selectedMonthKey === tick.key;
+                          const displayLabel =
+                            tick.widthPercent >= 12
+                              ? tick.label
+                              : tick.widthPercent >= 5
+                              ? tick.shortLabel
+                              : '';
+                          return (
                             <button
+                              key={tick.key}
                               type="button"
-                              onClick={() =>
-                                setFocusedEventId((prev) =>
-                                  prev === evt.id ? null : evt.id
-                                )
-                              }
-                              title={`${evt.title} (${formatCompactSpan(
-                                span.prepStart,
-                                span.postEnd
-                              )})`}
-                              className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                              onClick={() => {
+                                setFocusedEventId(null);
+                                setSelectedMonthKey((prev) =>
+                                  prev === tick.key ? null : tick.key
+                                );
+                              }}
+                              title={`${tick.label} 마일스톤 아래에서 모아보기`}
+                              className={`absolute top-0 bottom-0 flex items-center overflow-hidden border-l border-[#E5E8EB] px-1.5 text-left text-[11px] font-bold whitespace-nowrap tabular-nums transition ${
+                                isSel
+                                  ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                                  : 'text-[#6B7684] hover:bg-[#F2F4F6] hover:text-[#191F28]'
+                              }`}
+                              style={{
+                                left: `${tick.leftPercent}%`,
+                                width: `${tick.widthPercent}%`,
+                              }}
                             >
-                              <span
-                                className="h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: palette.bg }}
-                              />
-                              <span className="truncate text-[12.5px] font-bold text-[#191F28]">
-                                {evt.title}
-                              </span>
+                              {displayLabel}
                             </button>
-
-                            <div className="flex shrink-0 items-center gap-1 tabular-nums">
-                              {stageInfo?.isInProgress && (
-                                <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                                    stageInfo.stage === 'LIVE'
-                                      ? 'bg-[#E6F9F1] text-[#007A52]'
-                                      : stageInfo.stage === 'PREP'
-                                      ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                                      : 'bg-[#F2F4F6] text-[#4E5968]'
-                                  }`}
-                                >
-                                  {stageInfo.shortLabel}
-                                </span>
-                              )}
-                              <span className="w-[28px] text-right text-[10.5px] font-semibold text-[#8B95A1]">
-                                {progress.percent}%
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => onSelectEvent(evt.id)}
-                                title={`${evt.title} 작업실 열기`}
-                                aria-label={`${evt.title} 작업실 열기`}
-                                className="rounded p-0.5 text-[#B0B8C1] opacity-0 transition group-hover:opacity-100 hover:bg-[#E8F3FF] hover:text-[#1B64DA]"
-                              >
-                                <ArrowUpRight className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                          );
+                        })}
+                        {todayLeftPercent !== null && (
+                          <div
+                            className="pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-[#F04452]"
+                            style={{ left: `${todayLeftPercent}%` }}
+                          >
+                            <span
+                              className={`mt-1 inline-block whitespace-nowrap rounded-full bg-[#F04452] px-1.5 py-[1px] text-[9.5px] font-bold leading-tight text-white ${
+                                todayLeftPercent > 88 ? '-translate-x-full -ml-1' : 'ml-1'
+                              }`}
+                            >
+                              오늘
+                            </span>
                           </div>
+                        )}
+                      </div>
+                    </div>
 
-                          {/* 우측 고밀도 2톤 공정 트랙 */}
-                          <div className="relative flex items-center">
-                            {monthTicks.map((tick) => (
-                              <div
-                                key={tick.key}
-                                className="pointer-events-none absolute top-0 bottom-0 border-l border-[#F2F4F6]"
-                                style={{ left: `${tick.leftPercent}%` }}
-                              />
-                            ))}
-                            {todayLeftPercent !== null && (
-                              <div
-                                className="pointer-events-none absolute top-0 bottom-0 z-10 border-l border-dashed border-[#F04452]/55"
-                                style={{ left: `${todayLeftPercent}%` }}
-                              />
-                            )}
+                    {/* 2) 고밀도 행사 공정 행 (38px/행) */}
+                    <div className="divide-y divide-[#F2F4F6]">
+                      {visibleDesktopEvents.map((evt) => {
+                        const span = spanByEventId.get(evt.id);
+                        if (!span) return null;
+                        const modeColor = getEventModeColorToken(evt);
+                        const palette = COLOR_PALETTE[modeColor] || COLOR_PALETTE.blue;
+                        const progress = getEventProgress(snapshot, evt.id);
+                        const stageInfo = stageByEventId.get(evt.id);
 
-                            {/* 1) 준비 시작 ~ 최종 정산 연한 바 */}
-                            {outerGeo.visible && (
+                        const isFocused = focusedEventId === evt.id;
+
+                        const outerGeo = computeClampedBarGeometry(
+                          span.prepStart,
+                          span.postEnd,
+                          ganttBounds.startIso,
+                          ganttBounds.totalDays
+                        );
+                        const coreGeo = computeClampedBarGeometry(
+                          span.eventStart,
+                          span.eventEnd,
+                          ganttBounds.startIso,
+                          ganttBounds.totalDays
+                        );
+
+                        const evtAllTasks = allTermTasks.filter(
+                          (t) => t.eventId === evt.id
+                        );
+
+                        // 3영역 기반 안전한 날짜 라벨 배치 (우측 클리핑 & 좌측 sticky 매몰 방지)
+                        const spaceRight =
+                          100 - (outerGeo.leftPct + outerGeo.widthPct);
+                        const spaceLeft = outerGeo.leftPct;
+                        const labelPlacement: 'right' | 'left' | 'inside' =
+                          spaceRight >= 18
+                            ? 'right'
+                            : spaceLeft >= 18
+                            ? 'left'
+                            : 'inside';
+
+                        return (
+                          <div
+                            key={evt.id}
+                            className={`group grid h-[38px] grid-cols-[204px_1fr] items-stretch transition @min-[860px]/main:grid-cols-[232px_1fr] ${
+                              isFocused
+                                ? 'bg-[#EEF5FF]/80'
+                                : 'hover:bg-[#FAFBFD]'
+                            }`}
+                          >
+                            {/* 좌측 1줄 초압축 행사 라벨 */}
+                            <div
+                              className={`sticky left-0 z-20 flex min-w-0 items-center justify-between gap-1 border-r border-[#E5E8EB] px-2.5 ${
+                                isFocused
+                                  ? 'bg-[#EEF5FF]'
+                                  : 'bg-white group-hover:bg-[#FAFBFD]'
+                              }`}
+                            >
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1398,199 +1360,274 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                     prev === evt.id ? null : evt.id
                                   )
                                 }
-                                title={`${evt.title} | 준비 ${span.prepStart} → 본 행사 ${span.eventStart}~${span.eventEnd} → 종료 ${span.postEnd} (${span.totalSpanDays}일)`}
-                                className="absolute h-[18px] rounded-md border transition hover:brightness-95"
-                                style={{
-                                  left: `${outerGeo.leftPct}%`,
-                                  width: `${outerGeo.widthPct}%`,
-                                  backgroundColor: palette.softBg,
-                                  borderColor: isFocused
-                                    ? palette.bg
-                                    : palette.border,
-                                }}
-                              />
-                            )}
-
-                            {/* 2) 본 행사 시작 ~ 종료 진한 핵심 바 */}
-                            {coreGeo.visible && (
-                              <button
-                                type="button"
-                                onClick={() => onSelectEvent(evt.id)}
-                                title={`${evt.title} 본 행사 (${span.eventStart} ~ ${span.eventEnd}) · 클릭 시 작업실 열기`}
-                                className="absolute z-10 h-[18px] rounded-md shadow-2xs transition hover:brightness-110"
-                                style={{
-                                  left: `${coreGeo.leftPct}%`,
-                                  width: `${Math.max(0.8, coreGeo.widthPct)}%`,
-                                  minWidth: '7px',
-                                  backgroundColor: palette.bg,
-                                }}
-                              />
-                            )}
-
-                            {/* 3) 바 옆 시작→종료 간결 날짜 표기 */}
-                            {outerGeo.visible && (
-                              <span
-                                className="pointer-events-none absolute z-10 whitespace-nowrap text-[10px] font-semibold text-[#6B7684] tabular-nums"
-                                style={
-                                  labelOnLeft
-                                    ? {
-                                        right: `${Math.max(
-                                          0.5,
-                                          100 - outerGeo.leftPct + 0.6
-                                        )}%`,
-                                      }
-                                    : {
-                                        left: `${Math.min(
-                                          98,
-                                          outerGeo.leftPct + outerGeo.widthPct + 0.6
-                                        )}%`,
-                                      }
-                                }
+                                title={`${evt.title} (${formatCompactSpan(
+                                  span.prepStart,
+                                  span.postEnd
+                                )})`}
+                                className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                               >
-                                {formatCompactSpan(span.prepStart, span.postEnd)}
-                              </span>
-                            )}
+                                <span
+                                  className="h-2 w-2 shrink-0 rounded-full"
+                                  style={{ backgroundColor: palette.bg }}
+                                />
+                                <span className="min-w-0 truncate text-[12.5px] font-bold text-[#191F28]">
+                                  {evt.title}
+                                </span>
+                              </button>
 
-                            {/* 4) 단일 중앙선 마일스톤 마이크로 점 (역할 필터 시 강조) */}
-                            {evtAllTasks.map((task) => {
-                              const offset = diffCalendarDays(
-                                ganttBounds.startIso,
-                                task.dueDate
-                              );
-                              if (offset < 0 || offset > ganttBounds.totalDays) {
-                                return null;
-                              }
-                              const pct = (offset / ganttBounds.totalDays) * 100;
-                              const matched = taskMatchesFilter(task);
-                              if (filterKind !== 'all' && !matched) return null;
-                              const owner = getTaskOwnerLabel(snapshot, task);
-                              const ownerPal =
-                                COLOR_PALETTE[
-                                  owner.colorToken as keyof typeof COLOR_PALETTE
-                                ] || COLOR_PALETTE.slate;
-
-                              return (
+                              <div className="flex shrink-0 items-center gap-1 tabular-nums">
+                                {stageInfo?.isInProgress && (
+                                  <span
+                                    className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                                      stageInfo.stage === 'LIVE'
+                                        ? 'bg-[#E6F9F1] text-[#007A52]'
+                                        : stageInfo.stage === 'PREP'
+                                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                        : 'bg-[#F2F4F6] text-[#4E5968]'
+                                    }`}
+                                  >
+                                    {stageInfo.shortLabel}
+                                  </span>
+                                )}
+                                <span className="min-w-[2.25rem] whitespace-nowrap text-right text-[10.5px] font-semibold text-[#8B95A1]">
+                                  {progress.percent}%
+                                </span>
                                 <button
-                                  key={task.id}
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onOpenTask(task.id);
-                                  }}
-                                  title={`[${owner.label}] ${task.title} (${task.dueDate})`}
-                                  aria-label={`${evt.title} - ${task.title}`}
-                                  className={`absolute z-20 -translate-x-1/2 rounded-full border border-white transition hover:scale-150 ${
-                                    filterKind !== 'all'
-                                      ? 'h-3 w-3 shadow-xs'
-                                      : 'h-2 w-2 opacity-80'
-                                  } ${task.status === 'DONE' ? 'opacity-40' : ''}`}
+                                  onClick={() => onSelectEvent(evt.id)}
+                                  title={`${evt.title} 작업실 열기`}
+                                  aria-label={`${evt.title} 작업실 열기`}
+                                  className="ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#8B95A1] opacity-100 transition hover:bg-[#E8F3FF] hover:text-[#1B64DA] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+                                >
+                                  <ArrowUpRight className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* 우측 고밀도 2톤 공정 트랙 */}
+                            <div className="relative flex items-center overflow-hidden">
+                              {monthTicks.map((tick) => (
+                                <div
+                                  key={tick.key}
+                                  className="pointer-events-none absolute top-0 bottom-0 border-l border-[#F2F4F6]"
+                                  style={{ left: `${tick.leftPercent}%` }}
+                                />
+                              ))}
+                              {todayLeftPercent !== null && (
+                                <div
+                                  className="pointer-events-none absolute top-0 bottom-0 z-10 border-l border-dashed border-[#F04452]/55"
+                                  style={{ left: `${todayLeftPercent}%` }}
+                                />
+                              )}
+
+                              {/* 1) 준비 시작 ~ 최종 정산 연한 바 */}
+                              {outerGeo.visible && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFocusedEventId((prev) =>
+                                      prev === evt.id ? null : evt.id
+                                    )
+                                  }
+                                  title={`${evt.title} | 준비 ${span.prepStart} → 본 행사 ${span.eventStart}~${span.eventEnd} → 종료 ${span.postEnd} (${span.totalSpanDays}일)`}
+                                  className="absolute h-[18px] rounded-md border transition hover:brightness-95"
                                   style={{
-                                    left: `${pct}%`,
-                                    backgroundColor:
-                                      filterKind !== 'all'
-                                        ? ownerPal.bg
-                                        : '#191F28',
+                                    left: `${outerGeo.leftPct}%`,
+                                    width: `${outerGeo.widthPct}%`,
+                                    backgroundColor: palette.softBg,
+                                    borderColor: isFocused
+                                      ? palette.bg
+                                      : palette.border,
                                   }}
                                 />
-                              );
-                            })}
+                              )}
+
+                              {/* 2) 본 행사 시작 ~ 종료 진한 핵심 바 */}
+                              {coreGeo.visible && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectEvent(evt.id)}
+                                  title={`${evt.title} 본 행사 (${span.eventStart} ~ ${span.eventEnd}) · 클릭 시 작업실 열기`}
+                                  className="absolute z-10 h-[18px] rounded-md shadow-2xs transition hover:brightness-110"
+                                  style={{
+                                    left: `${coreGeo.leftPct}%`,
+                                    width: `${Math.max(0.8, coreGeo.widthPct)}%`,
+                                    minWidth: '7px',
+                                    backgroundColor: palette.bg,
+                                  }}
+                                />
+                              )}
+
+                              {/* 3) 3영역 안전 날짜 표기 (우측 / 좌측 / 내부 오버레이) */}
+                              {outerGeo.visible && (
+                                <span
+                                  className={`pointer-events-none absolute z-10 truncate whitespace-nowrap text-[10px] font-semibold tabular-nums ${
+                                    labelPlacement === 'inside'
+                                      ? 'rounded bg-white/90 px-1 py-0.5 text-[#333D4B] shadow-2xs'
+                                      : 'text-[#6B7684]'
+                                  }`}
+                                  style={
+                                    labelPlacement === 'right'
+                                      ? {
+                                          left: `${outerGeo.leftPct + outerGeo.widthPct + 0.8}%`,
+                                          maxWidth: `${Math.max(8, spaceRight - 1.2)}%`,
+                                        }
+                                      : labelPlacement === 'left'
+                                      ? {
+                                          right: `${100 - outerGeo.leftPct + 0.8}%`,
+                                          maxWidth: `${Math.max(8, spaceLeft - 1.2)}%`,
+                                        }
+                                      : {
+                                          left: `${Math.max(1, outerGeo.leftPct + 0.8)}%`,
+                                          maxWidth: `${Math.max(12, outerGeo.widthPct - 1.6)}%`,
+                                        }
+                                  }
+                                >
+                                  {formatCompactSpan(span.prepStart, span.postEnd)}
+                                </span>
+                              )}
+
+                              {/* 4) 단일 중앙선 마일스톤 마이크로 점 (역할 필터 시 강조) */}
+                              {evtAllTasks.map((task) => {
+                                const offset = diffCalendarDays(
+                                  ganttBounds.startIso,
+                                  task.dueDate
+                                );
+                                if (offset < 0 || offset > ganttBounds.totalDays) {
+                                  return null;
+                                }
+                                const pct = (offset / ganttBounds.totalDays) * 100;
+                                const matched = taskMatchesFilter(task);
+                                if (filterKind !== 'all' && !matched) return null;
+                                const owner = getTaskOwnerLabel(snapshot, task);
+                                const ownerPal =
+                                  COLOR_PALETTE[
+                                    owner.colorToken as keyof typeof COLOR_PALETTE
+                                  ] || COLOR_PALETTE.slate;
+
+                                return (
+                                  <button
+                                    key={task.id}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenTask(task.id);
+                                    }}
+                                    title={`[${owner.label}] ${task.title} (${task.dueDate})`}
+                                    aria-label={`${evt.title} - ${task.title}`}
+                                    className={`absolute z-20 -translate-x-1/2 rounded-full border border-white transition hover:scale-150 ${
+                                      filterKind !== 'all'
+                                        ? 'h-3 w-3 shadow-xs'
+                                        : 'h-2 w-2 opacity-80'
+                                    } ${task.status === 'DONE' ? 'opacity-40' : ''}`}
+                                    style={{
+                                      left: `${pct}%`,
+                                      backgroundColor:
+                                        filterKind !== 'all'
+                                          ? ownerPal.bg
+                                          : '#191F28',
+                                    }}
+                                  />
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
+                </div>
 
-                  {/* 선택된 행사 기간 상세 · 빠른 조절 인스펙터 바 */}
-                  {focusedEvent && (
-                    <div className="space-y-2 border-t border-[#DBEAFE] bg-[#F5F9FF] px-4 py-2.5 text-[12px]">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span className="font-extrabold text-[#191F28]">
-                            {focusedEvent.title}
-                          </span>
-                          {(() => {
-                            const st = stageByEventId.get(focusedEvent.id);
-                            return st?.isInProgress ? (
-                              <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
-                                {st.shortLabel}
-                              </span>
-                            ) : null;
-                          })()}
-                          {(() => {
-                            const sp = spanByEventId.get(focusedEvent.id);
-                            return sp ? (
-                              <span className="font-semibold text-[#4E5968] tabular-nums">
-                                준비 {formatCompactMd(sp.prepStart)}({sp.prepLeadDays}일) → 본 행사{' '}
-                                {formatCompactSpan(sp.eventStart, sp.eventEnd)} → 정산{' '}
-                                {formatCompactMd(sp.postEnd)}({sp.postSettleDays}일)
-                              </span>
-                            ) : null;
-                          })()}
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onSelectEvent(focusedEvent.id)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-[#3182F6] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#1B64DA]"
-                          >
-                            <span>작업실 열기</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFocusedEventId(null)}
-                            aria-label="선택 해제"
-                            className="rounded-lg p-1 text-[#6B7684] hover:bg-white hover:text-[#191F28]"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
+                {/* 선택된 행사 기간 상세 · 빠른 조절 인스펙터 바 (스크롤 컨테이너 외부에 고정 배치) */}
+                {focusedEvent && (
+                  <div className="space-y-2 border-t border-[#DBEAFE] bg-[#F5F9FF] px-4 py-3 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-ko-wrap font-extrabold text-[#191F28]">
+                          {focusedEvent.title}
+                        </span>
+                        {(() => {
+                          const st = stageByEventId.get(focusedEvent.id);
+                          return st?.isInProgress ? (
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
+                              {st.shortLabel}
+                            </span>
+                          ) : null;
+                        })()}
+                        {(() => {
+                          const sp = spanByEventId.get(focusedEvent.id);
+                          return sp ? (
+                            <span className="text-ko-wrap font-semibold text-[#4E5968] tabular-nums">
+                              준비 {formatCompactMd(sp.prepStart)}({sp.prepLeadDays}일) → 본 행사{' '}
+                              {formatCompactSpan(sp.eventStart, sp.eventEnd)} → 정산{' '}
+                              {formatCompactMd(sp.postEnd)}({sp.postSettleDays}일)
+                            </span>
+                          ) : null;
+                        })()}
                       </div>
 
-                      {canEditEvents &&
-                        onUpdateEventSpan &&
-                        (() => {
-                          const sp = spanByEventId.get(focusedEvent.id);
-                          if (!sp) return null;
-                          return (
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DBEAFE]/70 pt-2">
-                              <span className="text-[11px] font-bold text-[#1B64DA]">
-                                준비·정산 기간 조절
-                              </span>
-                              <EventPrepPostFields
-                                compact
-                                startDate={focusedEvent.startDate}
-                                endDate={focusedEvent.endDate}
-                                prepLeadDays={sp.prepLeadDays}
-                                postSettleDays={sp.postSettleDays}
-                                onChangePrepDays={(d) =>
-                                  onUpdateEventSpan(
-                                    focusedEvent.id,
-                                    d,
-                                    sp.postSettleDays
-                                  )
-                                }
-                                onChangePostDays={(d) =>
-                                  onUpdateEventSpan(
-                                    focusedEvent.id,
-                                    sp.prepLeadDays,
-                                    d
-                                  )
-                                }
-                              />
-                            </div>
-                          );
-                        })()}
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectEvent(focusedEvent.id)}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[11.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                        >
+                          <span>작업실 열기</span>
+                          <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFocusedEventId(null)}
+                          aria-label="선택 해제"
+                          className="ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6B7684] hover:bg-white hover:text-[#191F28]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              </div>
+
+                    {canEditEvents &&
+                      onUpdateEventSpan &&
+                      (() => {
+                        const sp = spanByEventId.get(focusedEvent.id);
+                        if (!sp) return null;
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DBEAFE]/70 pt-2">
+                            <span className="whitespace-nowrap text-[11px] font-bold text-[#1B64DA]">
+                              준비·정산 기간 조절
+                            </span>
+                            <EventPrepPostFields
+                              compact
+                              startDate={focusedEvent.startDate}
+                              endDate={focusedEvent.endDate}
+                              prepLeadDays={sp.prepLeadDays}
+                              postSettleDays={sp.postSettleDays}
+                              onChangePrepDays={(d) =>
+                                onUpdateEventSpan(
+                                  focusedEvent.id,
+                                  d,
+                                  sp.postSettleDays
+                                )
+                              }
+                              onChangePostDays={(d) =>
+                                onUpdateEventSpan(
+                                  focusedEvent.id,
+                                  sp.prepLeadDays,
+                                  d
+                                )
+                              }
+                            />
+                          </div>
+                        );
+                      })()}
+                  </div>
+                )}
+              </>
             )}
           </section>
 
-          {/* 하단 마일스톤 패널 */}
-          <section className="space-y-3 bg-white px-4 py-4 md:space-y-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+          {/* 하단 마일스톤 패널 (@container/milestones 반응형 2열) */}
+          <section className="@container/milestones space-y-3 bg-white px-4 py-4 @min-[700px]/main:space-y-3.5 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-5 @min-[700px]/main:shadow-xs">
             <SectionHeader
               title={
                 focusedEvent
@@ -1600,7 +1637,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   : '향후 35일 주요 마일스톤'
               }
               badge={
-                <span className="text-[12.5px] font-semibold text-[#8B95A1] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap text-[12.5px] font-semibold text-[#8B95A1] tabular-nums">
                   {panelTasks.length}건
                 </span>
               }
@@ -1621,11 +1658,26 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             />
 
             {panelTasks.length === 0 ? (
-              <p className="rounded-xl bg-[#F7F8FA] px-4 py-5 text-center text-[13px] text-[#8B95A1]">
-                선택한 조건과 구간에 해당하는 마일스톤이 없습니다.
-              </p>
+              <EmptyStateCard
+                compact
+                title="해당 구간의 마일스톤이 없어요"
+                action={
+                  focusedEvent || selectedMonthKey ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFocusedEventId(null);
+                        setSelectedMonthKey(null);
+                      }}
+                      className="whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-semibold text-white"
+                    >
+                      전체 구간 보기
+                    </button>
+                  ) : undefined
+                }
+              />
             ) : (
-              <div className="divide-y divide-[#F2F4F6] sm:grid sm:grid-cols-2 sm:gap-2.5 sm:divide-y-0">
+              <div className="divide-y divide-[#F2F4F6] @min-[580px]/milestones:grid @min-[580px]/milestones:grid-cols-2 @min-[580px]/milestones:gap-2.5 @min-[580px]/milestones:divide-y-0">
                 {panelTasks.map((task) => {
                   const evt = eventMap.get(task.eventId);
                   const evtPal = evt
@@ -1642,25 +1694,25 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       key={task.id}
                       type="button"
                       onClick={() => onOpenTask(task.id)}
-                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition first:pt-1 last:pb-0 sm:rounded-2xl sm:border sm:border-[#E5E8EB] sm:bg-white sm:px-3.5 sm:py-2.5 sm:first:pt-2.5 sm:last:pb-2.5 sm:hover:border-[#B0B8C1] sm:hover:bg-[#F9FAFB]/60"
+                      className="flex w-full min-w-0 items-center justify-between gap-3 py-2.5 text-left transition first:pt-1 last:pb-0 @min-[580px]/milestones:rounded-2xl @min-[580px]/milestones:border @min-[580px]/milestones:border-[#E5E8EB] @min-[580px]/milestones:bg-white @min-[580px]/milestones:px-3.5 @min-[580px]/milestones:py-2.5 @min-[580px]/milestones:first:pt-2.5 @min-[580px]/milestones:last:pb-2.5 @min-[580px]/milestones:hover:border-[#B0B8C1] @min-[580px]/milestones:hover:bg-[#F9FAFB]/60"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-semibold text-[#191F28] sm:text-[13px]">
+                        <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-semibold leading-snug text-[#191F28]">
                           {task.title}
                         </p>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px]">
+                        <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11.5px]">
                           <span
                             className="h-1.5 w-1.5 shrink-0 rounded-full"
                             style={{ backgroundColor: evtPal.bg }}
                           />
-                          <span className="truncate font-medium text-[#6B7684]">
+                          <span className="min-w-0 truncate font-medium text-[#6B7684]">
                             {evt?.title}
                           </span>
                           <span className="shrink-0 text-[#D1D6DB]" aria-hidden="true">
                             ·
                           </span>
                           <span
-                            className="shrink-0 whitespace-nowrap font-semibold"
+                            className="max-w-[9rem] shrink-0 truncate font-semibold"
                             style={{ color: ownerPal.text }}
                           >
                             {owner.label}
@@ -1671,7 +1723,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         <span className="whitespace-nowrap text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
                           {formatCompactMd(task.dueDate)}
                         </span>
-                        <HandoffStatusBadge status={task.handoffStatus} />
+                        <HandoffStatusBadge status={task.handoffStatus} compact />
                       </div>
                     </button>
                   );
@@ -1681,19 +1733,19 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </section>
         </div>
       ) : (
-        /* 월간 캘린더 뷰 */
-        <div className="grid gap-2 md:gap-4 lg:grid-cols-[1fr_340px]">
-          <section className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+        /* 월간 캘린더 뷰 (@container/cal 기반 셀 표시 모드 자동 전환) */
+        <div className="grid grid-cols-1 gap-2 @min-[700px]/main:gap-4 @min-[880px]/main:grid-cols-[minmax(0,1fr)_20rem]">
+          <section className="@container/cal min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-5 @min-[700px]/main:shadow-xs">
             <div className="mb-3.5 flex items-center justify-between gap-2">
-              <h3 className="text-[16px] font-bold text-[#191F28] tabular-nums sm:text-[17px]">
+              <h3 className="whitespace-nowrap text-[16px] font-bold text-[#191F28] tabular-nums @min-[580px]/cal:text-[17px]">
                 {calYm.year}년 {calYm.month}월
               </h3>
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setCalYm(shiftYearMonth(calYm.year, calYm.month, -1))}
                   aria-label="이전 달"
-                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                  className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#333D4B] transition hover:bg-[#E5E8EB]"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -1711,14 +1763,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   type="button"
                   onClick={() => setCalYm(shiftYearMonth(calYm.year, calYm.month, 1))}
                   aria-label="다음 달"
-                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                  className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#333D4B] transition hover:bg-[#E5E8EB]"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold sm:gap-1.5">
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold @min-[580px]/cal:gap-1.5">
               {['일', '월', '화', '수', '목', '금', '토'].map((d, idx) => (
                 <div
                   key={d}
@@ -1735,7 +1787,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+            <div className="grid grid-cols-7 gap-1 @min-[580px]/cal:gap-1.5">
               {calendarCells.map((cell) => {
                 const dayEvents = termEvents.filter(
                   (e) =>
@@ -1750,7 +1802,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     key={cell.isoDate}
                     type="button"
                     onClick={() => setSelectedDateIso(cell.isoDate)}
-                    className={`flex min-h-[58px] flex-col items-center rounded-xl border p-1 text-left transition sm:min-h-[84px] sm:items-start sm:rounded-2xl sm:p-1.5 ${
+                    className={`flex min-h-[58px] min-w-0 flex-col items-center rounded-xl border p-1 text-left transition @min-[580px]/cal:min-h-[84px] @min-[580px]/cal:items-start @min-[580px]/cal:rounded-2xl @min-[580px]/cal:p-1.5 ${
                       isSelected
                         ? 'border-[#3182F6] bg-[#E8F3FF]/40 ring-1 ring-[#3182F6]/20'
                         : 'border-[#F2F4F6] bg-white hover:border-[#D1D6DB] hover:bg-[#F9FAFB]/60'
@@ -1766,7 +1818,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       {cell.day}
                     </span>
 
-                    <div className="mt-1 flex w-full flex-col gap-0.5 px-0.5 sm:hidden">
+                    {/* 캘린더 폭 <580px: 컬러 막대 + 도트 표시 (1글자 잘림 근절) */}
+                    <div className="mt-1 flex w-full flex-col gap-0.5 px-0.5 @min-[580px]/cal:hidden">
                       {dayEvents.slice(0, 2).map((evt) => {
                         const p =
                           COLOR_PALETTE[getEventModeColorToken(evt)] ||
@@ -1791,7 +1844,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                             return (
                               <span
                                 key={t.id}
-                                className="h-1.5 w-1.5 rounded-full"
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
                                 style={{ backgroundColor: op.bg }}
                               />
                             );
@@ -1805,7 +1858,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       )}
                     </div>
 
-                    <div className="mt-1 hidden w-full flex-col gap-0.5 sm:flex">
+                    {/* 캘린더 폭 >=580px (셀 폭 >=74px): 이벤트 텍스트 알약 */}
+                    <div className="mt-1 hidden w-full min-w-0 flex-col gap-0.5 @min-[580px]/cal:flex">
                       {dayEvents.slice(0, 2).map((evt) => {
                         const p =
                           COLOR_PALETTE[getEventModeColorToken(evt)] ||
@@ -1813,7 +1867,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         return (
                           <span
                             key={evt.id}
-                            className="flex items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold"
+                            title={evt.title}
+                            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold"
                             style={{
                               backgroundColor: p.softBg,
                               color: p.text,
@@ -1823,7 +1878,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               className="h-1.5 w-1.5 shrink-0 rounded-full"
                               style={{ backgroundColor: p.bg }}
                             />
-                            <span className="truncate">{evt.title}</span>
+                            <span className="min-w-0 truncate">{evt.title}</span>
                           </span>
                         );
                       })}
@@ -1838,7 +1893,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                             return (
                               <span
                                 key={t.id}
-                                className="h-2 w-2 rounded-full"
+                                className="h-2 w-2 shrink-0 rounded-full"
                                 style={{ backgroundColor: op.bg }}
                               />
                             );
@@ -1857,17 +1912,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
           </section>
 
-          <aside className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+          <aside className="min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-5 @min-[700px]/main:shadow-xs">
             <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-[15px] font-bold text-[#191F28] sm:text-[16px]">
+              <h3 className="min-w-0 truncate text-[15px] font-bold text-[#191F28] @min-[700px]/main:text-[16px]">
                 {formatKoreanShortDate(selectedDateIso)} 일정
               </h3>
-              <span className="shrink-0 text-[12px] font-medium text-[#8B95A1] tabular-nums">
+              <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
                 행사 {selectedDayEvents.length} · 마감 {selectedDayTasks.length}
               </span>
             </div>
 
-            <div className="mt-3 divide-y divide-[#F2F4F6] md:mt-3.5 md:space-y-2.5 md:divide-y-0">
+            <div className="mt-3 divide-y divide-[#F2F4F6] @min-[700px]/main:mt-3.5 @min-[700px]/main:space-y-2.5 @min-[700px]/main:divide-y-0">
               {selectedDayEvents.map((evt) => {
                 const evtPal =
                   COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
@@ -1876,20 +1931,24 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     key={evt.id}
                     type="button"
                     onClick={() => onSelectEvent(evt.id)}
-                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 md:rounded-2xl md:border md:border-[#E5E8EB] md:bg-[#F9FAFB]/70 md:p-3.5 md:first:pt-3.5 md:last:pb-3.5 md:hover:border-[#B0B8C1] md:hover:bg-white"
+                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[700px]/main:rounded-2xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:bg-[#F9FAFB]/70 @min-[700px]/main:p-3.5 @min-[700px]/main:first:pt-3.5 @min-[700px]/main:last:pb-3.5 @min-[700px]/main:hover:border-[#B0B8C1] @min-[700px]/main:hover:bg-white"
                   >
-                    <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#6B7684]">
+                    <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
                       <span
                         className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: evtPal.bg }}
                       />
-                      <span>행사 당일 · {formatDDayLabel(evt.startDate, today)}</span>
+                      <span className="whitespace-nowrap">
+                        행사 당일 · {formatDDayLabel(evt.startDate, today)}
+                      </span>
                     </div>
-                    <p className="mt-1 text-[14.5px] font-bold text-[#191F28] break-keep">
+                    <p className="text-ko-wrap mt-1 text-[14.5px] font-bold text-[#191F28]">
                       {evt.title}
                     </p>
                     {evt.location && (
-                      <p className="mt-0.5 text-[12px] text-[#6B7684]">{evt.location}</p>
+                      <p className="text-ko-wrap mt-0.5 text-[12px] text-[#6B7684]">
+                        {evt.location}
+                      </p>
                     )}
                   </button>
                 );
@@ -1906,31 +1965,33 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     key={task.id}
                     type="button"
                     onClick={() => onOpenTask(task.id)}
-                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 md:rounded-2xl md:border md:border-[#E5E8EB] md:bg-white md:p-3.5 md:first:pt-3.5 md:last:pb-3.5 md:hover:border-[#B0B8C1] md:hover:bg-[#F9FAFB]/50"
+                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[700px]/main:rounded-2xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:bg-white @min-[700px]/main:p-3.5 @min-[700px]/main:first:pt-3.5 @min-[700px]/main:last:pb-3.5 @min-[700px]/main:hover:border-[#B0B8C1] @min-[700px]/main:hover:bg-[#F9FAFB]/50"
                   >
-                    <p className="text-[14.5px] font-semibold text-[#191F28] break-keep">
+                    <p className="text-ko-wrap text-[14.5px] font-semibold text-[#191F28]">
                       {task.title}
                     </p>
                     <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-[#6B7684]">
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] font-medium text-[#6B7684]">
                         <span
                           className="h-1.5 w-1.5 shrink-0 rounded-full"
                           style={{ backgroundColor: evtPal.bg }}
                         />
-                        <span className="truncate">{evt?.title}</span>
-                        <span className="text-[#D1D6DB]">·</span>
-                        <span className="shrink-0 text-[#4E5968]">{owner.label}</span>
+                        <span className="min-w-0 truncate">{evt?.title}</span>
+                        <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
+                          ·
+                        </span>
+                        <span className="max-w-[8rem] shrink-0 truncate whitespace-nowrap text-[#4E5968]">
+                          {owner.label}
+                        </span>
                       </div>
-                      <HandoffStatusBadge status={task.handoffStatus} />
+                      <HandoffStatusBadge status={task.handoffStatus} compact />
                     </div>
                   </button>
                 );
               })}
 
               {selectedDayEvents.length === 0 && selectedDayTasks.length === 0 && (
-                <p className="rounded-xl bg-[#F7F8FA] px-4 py-8 text-center text-[13px] text-[#8B95A1]">
-                  선택한 날짜에 등록된 행사나 마감 업무가 없습니다.
-                </p>
+                <EmptyStateCard compact title="등록된 일정이 없어요" />
               )}
             </div>
           </aside>
@@ -1942,28 +2003,38 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         open={filterSheetOpen}
         onClose={() => setFilterSheetOpen(false)}
         title="공정표 필터"
-        subtitle={`특정 ${ROLE_TERMS.standingPosition}이나 리더 담당 업무만 강조합니다.`}
+        contextMeta={
+          activeRoleLabel ? (
+            <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
+              {activeRoleLabel}
+            </span>
+          ) : undefined
+        }
         footer={
-          <div className="grid grid-cols-[auto_1fr] gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setFilterKind('all');
-                setSelectedStandingRoleId('');
-                setSelectedMemberId('');
-              }}
-              className="rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-[13.5px] font-semibold text-[#4E5968]"
-            >
-              초기화
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterSheetOpen(false)}
-              className="rounded-2xl bg-[#191F28] py-3 text-[14px] font-bold text-white"
-            >
-              적용하기 ({filteredTasks.length}건)
-            </button>
-          </div>
+          <ModalActionBar
+            secondary={
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterKind('all');
+                  setSelectedStandingRoleId('');
+                  setSelectedMemberId('');
+                }}
+                className="min-h-[44px] whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-[13.5px] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+              >
+                초기화
+              </button>
+            }
+            primary={
+              <button
+                type="button"
+                onClick={() => setFilterSheetOpen(false)}
+                className="min-h-[44px] whitespace-nowrap rounded-2xl bg-[#191F28] px-5 py-3 text-[14px] font-bold text-white tabular-nums transition hover:bg-[#333D4B]"
+              >
+                적용하기 ({filteredTasks.length}건)
+              </button>
+            }
+          />
         }
       >
         <div className="space-y-5">
@@ -1990,14 +2061,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         setSelectedMemberId('');
                       }
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition ${
                       active
                         ? 'border-[#191F28] bg-[#191F28] text-white'
                         : 'border-[#E5E8EB] bg-white text-[#333D4B]'
                     }`}
                   >
                     <span
-                      className="h-2 w-2 rounded-full"
+                      className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: active ? '#FFFFFF' : p.bg }}
                     />
                     <span>{role.name}</span>
@@ -2027,7 +2098,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         setSelectedStandingRoleId('');
                       }
                     }}
-                    className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
                       active
                         ? 'bg-[#3182F6] text-white'
                         : 'bg-[#F2F4F6] text-[#4E5968]'

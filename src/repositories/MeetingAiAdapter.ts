@@ -6,12 +6,17 @@ import {
   MeetingNoteScope,
 } from '../types/domain';
 import { getSupabaseEnvConfig } from './DataRepository';
+import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
 import {
   getEffectiveUnifiedGeminiKey,
   loadUnifiedApiConfig,
 } from '../utils/unifiedApiConfig';
 
-export const GEMINI_MEETING_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_MEETING_MODEL = 'gemini-3-flash-preview';
+
+const GEMINI_INLINE_AUDIO_LIMIT_BYTES = 18 * 1024 * 1024; // 18 MB
+const GEMINI_FILE_POLL_INTERVAL_MS = 1500;
+const GEMINI_FILE_POLL_MAX_ATTEMPTS = 20;
 
 export type MeetingAiStage = 'uploading' | 'analyzing' | 'structuring' | 'done';
 
@@ -93,33 +98,110 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-function extractInteractionText(interactionJson: any): string {
-  if (
-    typeof interactionJson?.output_text === 'string' &&
-    interactionJson.output_text.trim()
-  ) {
-    return interactionJson.output_text;
-  }
-  if (Array.isArray(interactionJson?.steps)) {
-    const parts: string[] = [];
-    for (const step of interactionJson.steps) {
-      if (step?.type === 'model_output' && Array.isArray(step.content)) {
-        for (const c of step.content) {
-          if (c?.type === 'text' && typeof c.text === 'string') {
-            parts.push(c.text);
-          }
-        }
-      }
+interface GeminiUploadedFileRef {
+  name: string;
+  uri: string;
+}
+
+/**
+ * 18MB 초과 대용량 회의 녹음 파일을 Gemini Files API(resumable upload)로 업로드한다.
+ */
+async function uploadAudioToGeminiFilesApi(
+  apiKey: string,
+  file: File,
+  mimeType: string
+): Promise<GeminiUploadedFileRef> {
+  const startRes = await fetch(
+    `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(
+      apiKey
+    )}`,
+    {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(file.size),
+        'X-Goog-Upload-Header-Content-Type': mimeType,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        file: {
+          display_name: file.name,
+        },
+      }),
     }
-    if (parts.length > 0) return parts.join('\n');
+  );
+
+  if (!startRes.ok) {
+    const errJson = await startRes.json().catch(() => ({}));
+    throw new Error(
+      `Gemini Files API 업로드 시작 실패: ${errJson.error?.message || startRes.status}`
+    );
   }
-  if (Array.isArray(interactionJson?.outputs)) {
-    const parts = interactionJson.outputs
-      .filter((o: any) => o?.type === 'text' && typeof o.text === 'string')
-      .map((o: any) => o.text);
-    if (parts.length > 0) return parts.join('\n');
+
+  const uploadUrl =
+    startRes.headers.get('X-Goog-Upload-URL') ||
+    startRes.headers.get('x-goog-upload-url');
+  if (!uploadUrl) {
+    throw new Error('Gemini Files API 업로드 URL을 받지 못했습니다.');
   }
-  return '';
+
+  const finalizeRes = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      'X-Goog-Upload-Offset': '0',
+      'X-Goog-Upload-Command': 'upload, finalize',
+      'Content-Type': mimeType,
+    },
+    body: file,
+  });
+
+  const uploadedJson = await finalizeRes.json().catch(() => ({}));
+  if (!finalizeRes.ok || !uploadedJson?.file?.uri) {
+    throw new Error(
+      `Gemini Files API 오디오 전송 실패: ${uploadedJson.error?.message || finalizeRes.status}`
+    );
+  }
+
+  const fileName = String(uploadedJson.file.name || '');
+  const fileUri = String(uploadedJson.file.uri);
+  let state = String(uploadedJson.file.state || 'ACTIVE');
+
+  let attempts = 0;
+  while (state === 'PROCESSING' && fileName && attempts < GEMINI_FILE_POLL_MAX_ATTEMPTS) {
+    attempts += 1;
+    await new Promise((r) => window.setTimeout(r, GEMINI_FILE_POLL_INTERVAL_MS));
+    const pollRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(
+        apiKey
+      )}`
+    );
+    if (!pollRes.ok) break;
+    const pollJson = await pollRes.json().catch(() => ({}));
+    state = String(pollJson?.state || pollJson?.file?.state || 'ACTIVE');
+    if (state === 'FAILED') {
+      throw new Error('Gemini 서버에서 오디오 파일 처리에 실패했습니다.');
+    }
+  }
+
+  return { name: fileName, uri: fileUri };
+}
+
+async function deleteGeminiUploadedFile(
+  apiKey: string,
+  fileName: string
+): Promise<void> {
+  if (!fileName) return;
+  try {
+    await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      { method: 'DELETE' }
+    );
+  } catch {
+    // 임시 파일 정리 실패 무시
+  }
 }
 
 function buildSimulatedDemoDraft(
@@ -246,10 +328,10 @@ function buildSimulatedDemoDraft(
 }
 
 /**
- * 녹음 파일 업로드 → Gemini 4 Hydrogen 분석 → 구조화 회의록 초안 생성.
- * - Supabase 연결 시: 서버 Edge Function(`meeting-ai`)이 청년부 공용 `GEMINI_API_KEY`로 안전 호출
- * - 로컬 데모 + 일회성 테스트 키 입력 시: Gemini Files API + Interactions API 직접 테스트 호출
- * - 로컬 데모 (키 미입력 시): 현실적인 단계별 진행 + 청년부 컨텍스트 기반 시뮬레이션 초안 제공
+ * 녹음 파일 업로드 → Gemini API 분석 → 구조화 회의록 초안 생성.
+ * - Supabase 연결 시: 서버 Edge Function(`meeting-ai`) 호출
+ * - 통합 Gemini API 키 등록 시: Gemini v1beta generateContent 직접 호출 (18MB 초과 시 Files API resumable upload 자동 전환)
+ * - 데모 에디션(키 미입력 시): 청년부 컨텍스트 기반 시뮬레이션 초안 제공
  */
 export async function generateMeetingMinutesFromAudio(
   params: GenerateMeetingMinutesParams
@@ -260,7 +342,7 @@ export async function generateMeetingMinutesFromAudio(
     .filter((e) => e.termId === params.activeTerm.id)
     .map((e) => e.title);
 
-  // 1) 실서비스 모드: Supabase `meeting-ai` Edge Function 호출
+  // 1) Supabase Edge Function 모드
   if (cfg.isConfigured) {
     params.onStageChange?.('uploading');
     const client = createClient(cfg.url, cfg.anonKey, {
@@ -312,7 +394,7 @@ export async function generateMeetingMinutesFromAudio(
     };
   }
 
-  // 2) 통합 등록된 Gemini API 키 또는 일회성 테스트 키 직접 호출
+  // 2) 통합 등록된 Gemini API 키 또는 일회성 키 직접 호출 (v1beta generateContent 단일화)
   const unifiedCfg = loadUnifiedApiConfig();
   const resolvedKey =
     params.temporaryTestApiKey?.trim() || getEffectiveUnifiedGeminiKey();
@@ -320,9 +402,7 @@ export async function generateMeetingMinutesFromAudio(
     const mimeType = params.audioFile.type || 'audio/mp4';
     const selectedModel = unifiedCfg.geminiModel || GEMINI_MEETING_MODEL;
     params.onStageChange?.('uploading');
-    const base64Audio = await fileToBase64(params.audioFile);
 
-    params.onStageChange?.('analyzing');
     const scopeLabel =
       params.scope === 'EVENT_TF'
         ? `행사 TF 내부 회의 (${params.event?.title || '청년부 행사'})`
@@ -335,41 +415,34 @@ export async function generateMeetingMinutesFromAudio(
       `- 주요 행사 목록: ${eventTitles.join(', ')}`,
     ].join('\n');
 
-    let rawText = '';
-    if (selectedModel === GEMINI_MEETING_MODEL) {
-      const resp = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-        method: 'POST',
-        headers: {
-          'x-goog-api-key': resolvedKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: selectedModel,
-          input: [
-            { type: 'text', text: promptText },
-            {
-              type: 'audio',
-              data: base64Audio,
-              mime_type: mimeType,
-            },
-          ],
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: MEETING_MINUTES_JSON_SCHEMA,
-          },
-          store: false,
-        }),
-      });
+    let uploadedTempFile: GeminiUploadedFileRef | null = null;
+    try {
+      let audioPart:
+        | { file_data: { mime_type: string; file_uri: string } }
+        | { inline_data: { mime_type: string; data: string } };
 
-      const json = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(
-          `Gemini API 호출 실패: ${json.error?.message || resp.status}`
+      if (params.audioFile.size > GEMINI_INLINE_AUDIO_LIMIT_BYTES) {
+        uploadedTempFile = await uploadAudioToGeminiFilesApi(
+          resolvedKey,
+          params.audioFile,
+          mimeType
         );
+        audioPart = {
+          file_data: {
+            mime_type: mimeType,
+            file_uri: uploadedTempFile.uri,
+          },
+        };
+      } else {
+        audioPart = {
+          inline_data: {
+            mime_type: mimeType,
+            data: await fileToBase64(params.audioFile),
+          },
+        };
       }
-      rawText = extractInteractionText(json);
-    } else {
+
+      params.onStageChange?.('analyzing');
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         selectedModel
       )}:generateContent?key=${encodeURIComponent(resolvedKey)}`;
@@ -379,10 +452,7 @@ export async function generateMeetingMinutesFromAudio(
         body: JSON.stringify({
           contents: [
             {
-              parts: [
-                { text: promptText },
-                { inline_data: { mime_type: mimeType, data: base64Audio } },
-              ],
+              parts: [{ text: promptText }, audioPart],
             },
           ],
           generationConfig: {
@@ -398,34 +468,45 @@ export async function generateMeetingMinutesFromAudio(
           `Gemini API 호출 실패: ${json.error?.message || resp.status}`
         );
       }
-      rawText = String(
+
+      const rawText = String(
         json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
       );
+
+      params.onStageChange?.('structuring');
+      const text = rawText
+        .trim()
+        .replace(/^```json\s*/i, '')
+        .replace(/```$/, '')
+        .trim();
+      const parsed = JSON.parse(text);
+      params.onStageChange?.('done');
+
+      return {
+        title: String(parsed.title || ''),
+        summary: String(parsed.summary || ''),
+        agendaItems: Array.isArray(parsed.agendaItems) ? parsed.agendaItems : [],
+        decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
+        body: String(parsed.body || ''),
+        attendeeNames: Array.isArray(parsed.attendeeNames) ? parsed.attendeeNames : [],
+        actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems : [],
+        modelUsed: `${selectedModel} (통합 Gemini API)`,
+        sourceMode: 'direct_test_key',
+      };
+    } finally {
+      if (uploadedTempFile?.name) {
+        await deleteGeminiUploadedFile(resolvedKey, uploadedTempFile.name);
+      }
     }
-
-    params.onStageChange?.('structuring');
-    const text = rawText
-      .trim()
-      .replace(/^```json\s*/i, '')
-      .replace(/```$/, '')
-      .trim();
-    const parsed = JSON.parse(text);
-    params.onStageChange?.('done');
-
-    return {
-      title: String(parsed.title || ''),
-      summary: String(parsed.summary || ''),
-      agendaItems: Array.isArray(parsed.agendaItems) ? parsed.agendaItems : [],
-      decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
-      body: String(parsed.body || ''),
-      attendeeNames: Array.isArray(parsed.attendeeNames) ? parsed.attendeeNames : [],
-      actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems : [],
-      modelUsed: `${selectedModel} (통합 Gemini API)`,
-      sourceMode: 'direct_test_key',
-    };
   }
 
-  // 3) 로컬 데모 모드 시뮬레이션 (청년부 계정 연동 전 UI·흐름 사전 체험)
+  if (IS_PRODUCTION_EDITION) {
+    throw new Error(
+      'AI 회의록을 생성하려면 통합 API 설정에서 Gemini API 키를 먼저 등록해 주세요.'
+    );
+  }
+
+  // 3) 로컬 데모 에디션 시뮬레이션 (키 미입력 시 UI·흐름 사전 체험)
   params.onStageChange?.('uploading');
   await new Promise((r) => window.setTimeout(r, 380));
   params.onStageChange?.('analyzing');

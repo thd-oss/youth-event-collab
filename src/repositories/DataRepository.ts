@@ -1,6 +1,59 @@
 import { AppSnapshot, Member, NotificationKind } from '../types/domain';
 
-export type RepositoryMode = 'supabase' | 'local_demo';
+export type RepositoryMode = 'supabase' | 'google_direct' | 'local_demo';
+
+export type CloudSyncState =
+  | 'idle'
+  | 'syncing'
+  | 'synced'
+  | 'needs_auth'
+  | 'conflict'
+  | 'error';
+
+export interface CloudWorkspaceStatus {
+  mode: RepositoryMode;
+  connectedEmail?: string;
+  connectedName?: string;
+  rootFolderId?: string;
+  rootFolderUrl?: string;
+  snapshotFileId?: string;
+  lastSyncedAt?: string;
+  remoteModifiedTime?: string;
+  syncState: CloudSyncState;
+  lastError?: string;
+}
+
+export interface PendingGoogleProfile {
+  email: string;
+  name: string;
+  picture?: string;
+}
+
+export interface PullLatestResult {
+  snapshot: AppSnapshot;
+  updated: boolean;
+  remoteModifiedTime?: string;
+}
+
+export interface RemoteUpdateCheckResult {
+  hasRemoteUpdate: boolean;
+  remoteModifiedTime?: string | null;
+  trashed?: boolean;
+}
+
+export interface SyncWorkspacePermissionsResult {
+  sharedCount: number;
+  alreadySharedCount: number;
+  skippedEmails: string[];
+  rootFolderUrl?: string;
+}
+
+export interface ConnectWorkspaceFolderResult {
+  snapshot: AppSnapshot;
+  session: AuthSession | null;
+  rootFolderId: string;
+  rootFolderUrl: string;
+}
 
 export interface AuthSession {
   mode: RepositoryMode;
@@ -40,6 +93,17 @@ export interface DataRepository {
     subscription: PushSubscriptionJSON
   ): Promise<void>;
   dispatchReminder(payload: DispatchReminderPayload): Promise<{ sentCount: number }>;
+  getCloudStatus?(): CloudWorkspaceStatus;
+  getPendingGoogleProfile?(): PendingGoogleProfile | null;
+  reconnectGoogle?(): Promise<AuthSession | null>;
+  pullLatestFromCloud?(): Promise<PullLatestResult>;
+  checkRemoteUpdate?(): Promise<RemoteUpdateCheckResult>;
+  syncWorkspaceFolderPermissions?(
+    memberEmails: string[]
+  ): Promise<SyncWorkspacePermissionsResult>;
+  connectWorkspaceFolder?(
+    folderIdOrUrl: string
+  ): Promise<ConnectWorkspaceFolderResult>;
 }
 
 export function getSupabaseEnvConfig(): {

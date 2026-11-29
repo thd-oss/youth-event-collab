@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Calendar,
@@ -41,8 +41,12 @@ import {
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
 import { formatFileSize } from '../utils/fileFormatters';
 import { useUnifiedApiConfig } from '../utils/unifiedApiConfig';
-import { TdsModal } from './TdsModal';
-import { EmptyStateCard, MemberAvatar, RolePill } from './UiPrimitives';
+import { ModalActionBar, TdsModal } from './TdsModal';
+import {
+  EmptyStateCard,
+  FilenameTruncate,
+  MemberAvatar,
+} from './UiPrimitives';
 
 interface MeetingNotesPanelProps {
   snapshot: AppSnapshot;
@@ -74,6 +78,46 @@ const AI_STAGE_STEPS: Array<{ key: MeetingAiStage; label: string }> = [
   { key: 'analyzing', label: '음성 내용 분석' },
   { key: 'structuring', label: '안건·결정사항·할 일 정리' },
 ];
+
+/**
+ * React 18 boolean hidden coercion을 우회하여 실제 DOM `hidden="until-found"`를 적용하고,
+ * 브라우저 Find-in-page(Ctrl+F) 매칭 시 `beforematch`로 접힌 회의록을 자동 펼침.
+ * (modern-web-guidance: search-hidden-content / accordion 준수 — 패딩·보더는 내부 래퍼에만 적용)
+ */
+const UntilFoundDisclosure: React.FC<{
+  id: string;
+  open: boolean;
+  onReveal: () => void;
+  children: React.ReactNode;
+}> = ({ id, open, onReveal, children }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (open) {
+      el.removeAttribute('hidden');
+    } else {
+      el.setAttribute('hidden', 'until-found');
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const handleBeforeMatch = () => {
+      onReveal();
+    };
+    el.addEventListener('beforematch', handleBeforeMatch);
+    return () => el.removeEventListener('beforematch', handleBeforeMatch);
+  }, [onReveal]);
+
+  return (
+    <div id={id} ref={containerRef}>
+      {children}
+    </div>
+  );
+};
 
 function matchMemberIdsByNames(members: Member[], names: string[]): string[] {
   const matched = new Set<string>();
@@ -162,6 +206,21 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   onUploadAudioToDrive,
   onToast,
 }) => {
+  const uid = useId().replace(/:/g, '');
+  const searchInputId = `${uid}-note-search`;
+  const aiFormId = `${uid}-ai-form`;
+  const aiDateId = `${uid}-ai-date`;
+  const aiLocationId = `${uid}-ai-location`;
+  const aiTempKeyId = `${uid}-ai-temp-key`;
+  const editorFormId = `${uid}-editor-form`;
+  const fTitleId = `${uid}-title`;
+  const fDateId = `${uid}-date`;
+  const fLocationId = `${uid}-location`;
+  const fSummaryId = `${uid}-summary`;
+  const fAgendaId = `${uid}-agenda`;
+  const fDecisionsId = `${uid}-decisions`;
+  const fBodyId = `${uid}-body`;
+
   const today = todayPlainDateIso();
   const isSupabaseConfigured = getSupabaseEnvConfig().isConfigured;
   const [unifiedApi] = useUnifiedApiConfig();
@@ -180,9 +239,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   }, [snapshot.meetingNotes, activeTerm.id, scope, event]);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(
-    () => notes[0]?.id || null
+  // 비배타적 아코디언 상태 (accordion 가이드 준수: 여러 회의록 동시 비교 + Ctrl+F 자동 펼침 지원)
+  const [expandedIds, setExpandedIds] = useState<string[]>(() =>
+    notes[0]?.id ? [notes[0].id] : []
   );
+  const [hasInteractedWithNotes, setHasInteractedWithNotes] = useState(false);
 
   // 편집 모달 상태
   const [editorOpen, setEditorOpen] = useState(false);
@@ -213,7 +274,6 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [aiMeetingDate, setAiMeetingDate] = useState(today);
   const [aiLocation, setAiLocation] = useState('');
   const [aiAttachToDrive, setAiAttachToDrive] = useState(true);
-  const [aiShowTestKey, setAiShowTestKey] = useState(false);
   const [aiTempKey, setAiTempKey] = useState('');
   const [aiRunning, setAiRunning] = useState(false);
   const [aiStage, setAiStage] = useState<MeetingAiStage | null>(null);
@@ -266,10 +326,33 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     });
   }, [notes, searchQuery]);
 
-  const effectiveExpandedId =
-    expandedNoteId && filteredNotes.some((n) => n.id === expandedNoteId)
-      ? expandedNoteId
-      : filteredNotes[0]?.id || null;
+  const effectiveExpandedSet = useMemo(() => {
+    const valid = expandedIds.filter((id) =>
+      filteredNotes.some((n) => n.id === id)
+    );
+    if (!hasInteractedWithNotes && valid.length === 0 && filteredNotes[0]?.id) {
+      return new Set([filteredNotes[0].id]);
+    }
+    return new Set(valid);
+  }, [expandedIds, filteredNotes, hasInteractedWithNotes]);
+
+  const toggleNoteExpanded = (noteId: string) => {
+    setHasInteractedWithNotes(true);
+    setExpandedIds((prev) => {
+      const base =
+        !hasInteractedWithNotes && prev.length === 0 && filteredNotes[0]?.id
+          ? [filteredNotes[0].id]
+          : prev;
+      return base.includes(noteId)
+        ? base.filter((id) => id !== noteId)
+        : [...base, noteId];
+    });
+  };
+
+  const revealNoteById = (noteId: string) => {
+    setHasInteractedWithNotes(true);
+    setExpandedIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
+  };
 
   const openCreateManualModal = () => {
     const monthNum = Number(today.split('-')[1]) || 1;
@@ -419,7 +502,6 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         };
       });
 
-      // 생성된 초안을 즉시 편집 모달에 채워 검수·수정 후 저장하도록 유도
       setEditingNoteId(null);
       setFTitle(draft.title || `${aiMeetingDate} 회의록`);
       setFDate(aiMeetingDate);
@@ -515,7 +597,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     };
 
     onSaveNote(note);
-    setExpandedNoteId(note.id);
+    revealNoteById(note.id);
     setEditorOpen(false);
   };
 
@@ -547,36 +629,36 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const scopeTitle = scope === 'EVENT_TF' ? 'TF 회의록' : '월례회 회의록';
 
   return (
-    <div className="space-y-2 md:space-y-4">
-      {/* 상단 액션 & 검색 바 (작성된 회의록이 1건 이상일 때만 표시해 빈 상태와 버튼 중복 방지) */}
+    <div className="@container space-y-2 md:space-y-4">
+      {/* 상단 액션 & 검색 바 */}
       {notes.length > 0 && (
-        <section className="space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <section className="@container space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+          <div className="flex flex-col gap-2.5 @min-[520px]:flex-row @min-[520px]:items-center @min-[520px]:justify-between">
             <div className="flex min-w-0 items-center gap-2">
-              <h3 className="truncate text-[16px] font-bold tracking-tight text-[#191F28] md:text-[17px]">
+              <h3 className="text-ko-wrap text-[1rem] font-bold tracking-tight text-[#191F28] @min-[520px]:text-[1.0625rem]">
                 {scopeTitle}
               </h3>
-              <span className="shrink-0 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[0.6875rem] font-bold text-[#1B64DA] tabular-nums">
                 {notes.length}건
               </span>
             </div>
 
             {canEdit && (
-              <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
+              <div className="grid shrink-0 grid-cols-1 gap-2 @min-[340px]:grid-cols-2 @min-[520px]:flex @min-[520px]:items-center">
                 <button
                   type="button"
                   onClick={openAiAudioModal}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-2 text-[0.78125rem] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
                 >
-                  <Mic className="h-3.5 w-3.5 shrink-0" />
-                  <span>녹음 → AI 회의록</span>
+                  <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>AI 회의록</span>
                 </button>
                 <button
                   type="button"
                   onClick={openCreateManualModal}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[0.78125rem] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
                 >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>직접 작성</span>
                 </button>
               </div>
@@ -584,23 +666,29 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           </div>
 
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+            <label htmlFor={searchInputId} className="sr-only">
+              회의록 검색
+            </label>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+            />
             <input
+              id={searchInputId}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="회의 제목 · 안건 · 결정사항 검색"
-              aria-label="회의록 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[0.78125rem] text-[#191F28] focus:border-[#3182F6] focus:bg-white"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="검색어 지우기"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
+                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:text-[#191F28]"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -611,46 +699,50 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       {filteredNotes.length === 0 ? (
         <div className="bg-white p-4 md:bg-transparent md:p-0">
           <EmptyStateCard
+            icon={
+              searchQuery ? (
+                <Search className="h-5 w-5" />
+              ) : (
+                <FileText className="h-5 w-5 text-[#3182F6]" />
+              )
+            }
             title={
               searchQuery
-                ? '검색 조건에 맞는 회의록이 없습니다'
+                ? '일치하는 회의록이 없습니다'
                 : scope === 'EVENT_TF'
-                ? '아직 작성된 TF 회의록이 없습니다'
-                : '아직 작성된 월례회 회의록이 없습니다'
-            }
-            description={
-              searchQuery
-                ? '검색어를 변경하거나 초기화해 보세요.'
-                : '녹음 파일로 초안을 자동 생성하거나 직접 기록할 수 있습니다.'
+                ? '아직 TF 회의록이 없습니다'
+                : '아직 월례회 회의록이 없습니다'
             }
             action={
               searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
+                  className="whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[0.78125rem] font-semibold text-white"
                 >
                   검색 초기화
                 </button>
               ) : canEdit ? (
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={openAiAudioModal}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
-                  >
-                    <Mic className="h-3.5 w-3.5" />
-                    <span>녹음 → AI 회의록</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openCreateManualModal}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>직접 작성</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={openAiAudioModal}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[0.78125rem] font-bold text-white transition hover:bg-[#1B64DA]"
+                >
+                  <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>AI 회의록</span>
+                </button>
+              ) : undefined
+            }
+            secondaryAction={
+              !searchQuery && canEdit ? (
+                <button
+                  type="button"
+                  onClick={openCreateManualModal}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[0.78125rem] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>직접 작성</span>
+                </button>
               ) : undefined
             }
           />
@@ -658,94 +750,100 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       ) : (
         <div className="space-y-2 md:space-y-3">
           {filteredNotes.map((note) => {
-            const expanded = effectiveExpandedId === note.id;
+            const expanded = effectiveExpandedSet.has(note.id);
             const author = memberById.get(note.authorMemberId);
             const doneActions = note.actionItems.filter((a) => a.done).length;
+            const panelId = `${uid}-note-panel-${note.id}`;
 
             return (
               <article
                 key={note.id}
-                className="overflow-hidden bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs"
+                className="@container overflow-hidden bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs"
               >
-                {/* 요약 헤더 (클릭 시 펼침/접힘) */}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedNoteId((prev) =>
-                      prev === note.id ? '__collapsed__' : note.id
-                    )
-                  }
-                  aria-expanded={expanded}
-                  className="flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[#FAFBFD] md:px-5 md:py-4"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
-                        <Calendar className="h-3 w-3 text-[#6B7684]" />
-                        {note.meetingDate}
+                {/* 요약 헤더 (시맨틱 <h4><button aria-expanded>로 비표준 중첩 제거) */}
+                <div className="space-y-1.5 px-4 py-3.5 md:px-5 md:py-4">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[0.6875rem] font-bold text-[#4E5968] tabular-nums">
+                      <Calendar className="h-3 w-3 shrink-0 text-[#6B7684]" aria-hidden="true" />
+                      <span>{note.meetingDate}</span>
+                    </span>
+                    {note.generatedByAi && (
+                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[0.6875rem] font-bold text-[#6D28D9]">
+                        <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>AI</span>
                       </span>
-                      {note.generatedByAi && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[10.5px] font-bold text-[#6D28D9]">
-                          <Sparkles className="h-3 w-3" />
-                          <span>Gemini AI</span>
-                        </span>
-                      )}
-                      {note.audioFileName && (
-                        <span className="inline-flex max-w-[180px] items-center gap-1 truncate rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[10.5px] font-semibold text-[#1B64DA]">
-                          <FileAudio className="h-3 w-3 shrink-0" />
-                          <span className="truncate">{note.audioFileName}</span>
-                        </span>
-                      )}
-                      {note.actionItems.length > 0 && (
-                        <span className="rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] tabular-nums">
-                          할 일 {doneActions}/{note.actionItems.length}
-                        </span>
-                      )}
-                    </div>
-
-                    <h4 className="text-[15.5px] font-bold text-[#191F28] break-keep">
-                      {note.title}
-                    </h4>
-
-                    {note.summary && (
-                      <p className="line-clamp-2 text-[12.5px] leading-relaxed text-[#6B7684] break-keep">
-                        {note.summary}
-                      </p>
                     )}
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11.5px] text-[#8B95A1]">
-                      {note.location && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3 w-3" />
-                          {note.location}
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3 w-3" />
-                        참석 {note.attendeeMemberIds.length}명
+                    {note.audioFileName && (
+                      <span className="inline-flex max-w-[11rem] shrink-0 items-center gap-1 rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[0.6875rem] font-semibold text-[#1B64DA]">
+                        <FileAudio className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <FilenameTruncate filename={note.audioFileName} />
                       </span>
-                      {author && <span>작성 {author.name}</span>}
-                    </div>
+                    )}
+                    {note.actionItems.length > 0 && (
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[0.6875rem] font-bold text-[#007A52] tabular-nums">
+                        할 일 {doneActions}/{note.actionItems.length}
+                      </span>
+                    )}
                   </div>
 
-                  <ChevronDown
-                    className={`mt-1 h-4.5 w-4.5 shrink-0 text-[#8B95A1] transition-transform ${
-                      expanded ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
+                  <h4>
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-controls={panelId}
+                      onClick={() => toggleNoteExpanded(note.id)}
+                      className="group flex w-full items-start justify-between gap-3 rounded-lg text-left transition hover:text-[#1B64DA]"
+                    >
+                      <span className="text-ko-wrap min-w-0 flex-1 text-[0.96875rem] font-bold text-[#191F28] group-hover:text-[#1B64DA]">
+                        {note.title}
+                      </span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`mt-1 h-4.5 w-4.5 shrink-0 text-[#8B95A1] transition-transform ${
+                          expanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </h4>
 
-                {/* 펼침 상세 본문 */}
-                {expanded && (
+                  {note.summary && (
+                    <p className="text-ko-wrap line-clamp-2 text-[0.78125rem] leading-relaxed text-[#6B7684]">
+                      {note.summary}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[0.71875rem] text-[#8B95A1]">
+                    {note.location && (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{note.location}</span>
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
+                      <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>참석 {note.attendeeMemberIds.length}명</span>
+                    </span>
+                    {author && (
+                      <span className="whitespace-nowrap">작성 {author.name}</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 펼침 상세 본문 (hidden="until-found" + beforematch로 Ctrl+F 검색 복원) */}
+                <UntilFoundDisclosure
+                  id={panelId}
+                  open={expanded}
+                  onReveal={() => revealNoteById(note.id)}
+                >
                   <div className="space-y-4 border-t border-[#F2F4F6] px-4 py-4 md:px-5">
                     {/* 참석자 & 녹음 파일 바 */}
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAFBFD] px-3.5 py-2.5">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="text-[11.5px] font-bold text-[#6B7684]">
+                        <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-bold text-[#6B7684]">
                           참석자
                         </span>
                         {note.attendeeMemberIds.length === 0 ? (
-                          <span className="text-[11.5px] text-[#8B95A1]">미지정</span>
+                          <span className="text-[0.71875rem] text-[#8B95A1]">미지정</span>
                         ) : (
                           note.attendeeMemberIds.map((id) => {
                             const m = memberById.get(id);
@@ -753,7 +851,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             return (
                               <span
                                 key={id}
-                                className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11.5px] font-semibold text-[#333D4B] ring-1 ring-[#E5E8EB]"
+                                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[0.71875rem] font-semibold text-[#333D4B] ring-1 ring-[#E5E8EB]"
                               >
                                 <MemberAvatar
                                   name={m.name}
@@ -768,46 +866,50 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </div>
 
                       {note.audioFileName && (
-                        <div className="flex items-center gap-1.5 text-[11.5px]">
+                        <div className="flex min-w-0 max-w-full items-center gap-1.5 text-[0.71875rem]">
                           {note.audioFileUrl ? (
                             <a
                               href={note.audioFileUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                              className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
                             >
-                              <FileAudio className="h-3.5 w-3.5" />
-                              <span className="max-w-[160px] truncate">
-                                {note.audioFileName}
-                              </span>
-                              <ArrowUpRight className="h-3 w-3" />
+                              <FileAudio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <FilenameTruncate
+                                filename={note.audioFileName}
+                                className="max-w-[11rem]"
+                              />
+                              <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                             </a>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 font-semibold text-[#4E5968]">
-                              <FileAudio className="h-3.5 w-3.5 text-[#3182F6]" />
-                              <span>{note.audioFileName}</span>
+                            <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 font-semibold text-[#4E5968]">
+                              <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
+                              <FilenameTruncate
+                                filename={note.audioFileName}
+                                className="max-w-[12rem]"
+                              />
                             </span>
                           )}
                         </div>
                       )}
                     </div>
 
-                    {/* 주요 안건 & 확정 결정사항 2컬럼(데스크톱) */}
+                    {/* 주요 안건 & 확정 결정사항 2컬럼 (@container) */}
                     {(note.agendaItems.length > 0 || note.decisions.length > 0) && (
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 @min-[540px]:grid-cols-2">
                         {note.agendaItems.length > 0 && (
-                          <div className="rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3.5">
-                            <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-[#4E5968]">
-                              <FileText className="h-3.5 w-3.5 text-[#3182F6]" />
+                          <div className="min-w-0 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3.5">
+                            <p className="mb-2 flex items-center gap-1.5 text-[0.75rem] font-bold text-[#4E5968] tabular-nums">
+                              <FileText className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
                               <span>주요 안건 ({note.agendaItems.length})</span>
                             </p>
-                            <ol className="space-y-1.5 text-[13px] leading-relaxed text-[#333D4B]">
+                            <ol className="space-y-1.5 text-[0.8125rem] leading-relaxed text-[#333D4B]">
                               {note.agendaItems.map((item, idx) => (
                                 <li key={idx} className="flex items-start gap-2">
-                                  <span className="mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#E8F3FF] text-[10.5px] font-bold text-[#1B64DA] tabular-nums">
+                                  <span className="mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#E8F3FF] text-[0.6875rem] font-bold text-[#1B64DA] tabular-nums">
                                     {idx + 1}
                                   </span>
-                                  <span className="break-keep">{item}</span>
+                                  <span className="text-ko-wrap min-w-0 flex-1">{item}</span>
                                 </li>
                               ))}
                             </ol>
@@ -815,16 +917,21 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         )}
 
                         {note.decisions.length > 0 && (
-                          <div className="rounded-2xl border border-[#D1FAE5] bg-[#F2FBF7] p-3.5">
-                            <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-[#007A52]">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
+                          <div className="min-w-0 rounded-2xl border border-[#D1FAE5] bg-[#F2FBF7] p-3.5">
+                            <p className="mb-2 flex items-center gap-1.5 text-[0.75rem] font-bold text-[#007A52] tabular-nums">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                               <span>확정 결정사항 ({note.decisions.length})</span>
                             </p>
-                            <ul className="space-y-1.5 text-[13px] leading-relaxed text-[#191F28]">
+                            <ul className="space-y-1.5 text-[0.8125rem] leading-relaxed text-[#191F28]">
                               {note.decisions.map((dec, idx) => (
                                 <li key={idx} className="flex items-start gap-2">
-                                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]" />
-                                  <span className="font-medium break-keep">{dec}</span>
+                                  <span
+                                    aria-hidden="true"
+                                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]"
+                                  />
+                                  <span className="text-ko-wrap min-w-0 flex-1 font-medium">
+                                    {dec}
+                                  </span>
                                 </li>
                               ))}
                             </ul>
@@ -836,10 +943,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     {/* 상세 회의 내용 */}
                     {note.body && (
                       <div className="rounded-2xl border border-[#F2F4F6] bg-white p-3.5">
-                        <p className="mb-1.5 text-[12px] font-bold text-[#6B7684]">
+                        <p className="mb-1.5 text-[0.75rem] font-bold text-[#6B7684]">
                           상세 회의 기록
                         </p>
-                        <div className="whitespace-pre-line text-[13px] leading-relaxed text-[#333D4B] break-keep">
+                        <div className="text-ko-wrap whitespace-pre-line text-[0.8125rem] leading-relaxed text-[#333D4B]">
                           {note.body}
                         </div>
                       </div>
@@ -848,11 +955,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     {/* 후속 할 일 (Action Items) + TF 업무 스텝 1클릭 등록 */}
                     {note.actionItems.length > 0 && (
                       <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-[12.5px] font-bold text-[#191F28]">
-                            후속 할 일 ({doneActions}/{note.actionItems.length})
-                          </p>
-                        </div>
+                        <p className="text-[0.78125rem] font-bold text-[#191F28] tabular-nums">
+                          후속 할 일 ({doneActions}/{note.actionItems.length})
+                        </p>
 
                         <div className="divide-y divide-[#F2F4F6] rounded-xl border border-[#F2F4F6] bg-white">
                           {note.actionItems.map((action) => {
@@ -867,7 +972,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             return (
                               <div
                                 key={action.id}
-                                className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                                className="flex flex-col gap-2 px-3 py-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between"
                               >
                                 <div className="flex min-w-0 flex-1 items-start gap-2.5">
                                   <button
@@ -877,17 +982,24 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                     aria-label={
                                       action.done ? '할 일 완료 해제' : '할 일 완료 체크'
                                     }
-                                    className="mt-0.5 shrink-0 text-[#3182F6] disabled:opacity-50"
+                                    aria-pressed={action.done}
+                                    className="ui-target-btn flex shrink-0 items-center justify-center rounded-full text-[#3182F6] disabled:opacity-50"
                                   >
                                     {action.done ? (
-                                      <CheckCircle2 className="h-4.5 w-4.5 text-[#00A870]" />
+                                      <CheckCircle2
+                                        className="h-4.5 w-4.5 text-[#00A870]"
+                                        aria-hidden="true"
+                                      />
                                     ) : (
-                                      <Circle className="h-4.5 w-4.5 text-[#C9CFD6]" />
+                                      <Circle
+                                        className="h-4.5 w-4.5 text-[#C9CFD6]"
+                                        aria-hidden="true"
+                                      />
                                     )}
                                   </button>
-                                  <div className="min-w-0">
+                                  <div className="min-w-0 flex-1">
                                     <p
-                                      className={`text-[13px] font-semibold break-keep ${
+                                      className={`text-ko-wrap text-[0.8125rem] font-semibold ${
                                         action.done
                                           ? 'text-[#8B95A1] line-through'
                                           : 'text-[#191F28]'
@@ -896,7 +1008,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                       {action.text}
                                     </p>
                                     {(ownerLabel || action.dueDate) && (
-                                      <p className="mt-0.5 text-[11.5px] text-[#6B7684] tabular-nums">
+                                      <p className="mt-0.5 text-[0.71875rem] text-[#6B7684] tabular-nums">
                                         {[
                                           ownerLabel ? `담당 ${ownerLabel}` : '',
                                           action.dueDate ? `기한 ${action.dueDate}` : '',
@@ -914,11 +1026,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => onOpenTask?.(linkedTask.id)}
-                                        className="inline-flex items-center gap-1 rounded-lg bg-[#E6F9F1] px-2.5 py-1 text-[11.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
+                                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#007A52] transition hover:bg-[#D1FAE5]"
                                       >
-                                        <Check className="h-3 w-3" />
-                                        <span>업무 스텝 연결됨</span>
-                                        <ArrowUpRight className="h-3 w-3" />
+                                        <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        <span>업무 연결됨</span>
+                                        <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                                       </button>
                                     ) : (
                                       canEdit && (
@@ -927,9 +1039,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                           onClick={() =>
                                             onConvertActionToTask(note.id, action)
                                           }
-                                          className="inline-flex items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
                                         >
-                                          <Plus className="h-3 w-3" />
+                                          <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
                                           <span>업무 스텝 등록</span>
                                         </button>
                                       )
@@ -948,19 +1060,19 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleCopyKakao(note)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[0.75rem] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
                       >
-                        <Copy className="h-3.5 w-3.5" />
-                        <span>카톡 공유 복사</span>
+                        <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>카톡 복사</span>
                       </button>
                       {canEdit && (
                         <>
                           <button
                             type="button"
                             onClick={() => openEditModal(note)}
-                            className="inline-flex items-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[0.75rem] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
                           >
-                            <Edit3 className="h-3.5 w-3.5" />
+                            <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>편집</span>
                           </button>
                           <button
@@ -974,16 +1086,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                 onDeleteNote(note.id);
                               }
                             }}
-                            className="inline-flex items-center gap-1 rounded-xl border border-[#FECDD3] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#C81E2B] hover:bg-[#FFF0F1]"
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#FECDD3] bg-white px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#C81E2B] hover:bg-[#FFF0F1]"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>삭제</span>
                           </button>
                         </>
                       )}
                     </div>
                   </div>
-                )}
+                </UntilFoundDisclosure>
               </article>
             );
           })}
@@ -999,9 +1111,42 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           if (!aiRunning) setAiModalOpen(false);
         }}
         title="녹음으로 AI 회의록 생성"
-        subtitle="녹음 파일을 올리면 안건·결정사항·할 일 초안을 자동으로 정리합니다."
+        footer={
+          <ModalActionBar
+            secondary={
+              <button
+                type="button"
+                disabled={aiRunning}
+                onClick={() => setAiModalOpen(false)}
+                className="rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB] disabled:opacity-50"
+              >
+                취소
+              </button>
+            }
+            primary={
+              <button
+                type="submit"
+                form={aiFormId}
+                disabled={aiRunning || !aiAudioFile}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
+              >
+                {aiRunning ? (
+                  <>
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                    <span>초안 생성 중...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>AI 초안 생성</span>
+                  </>
+                )}
+              </button>
+            }
+          />
+        }
       >
-        <form onSubmit={handleRunAiGeneration} className="space-y-4">
+        <form id={aiFormId} onSubmit={handleRunAiGeneration} className="space-y-4">
           {/* 파일 선택 영역 */}
           <div className="space-y-2">
             <input
@@ -1020,13 +1165,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               type="button"
               disabled={aiRunning}
               onClick={() => fileInputRef.current?.click()}
-              className={`flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${
+              className={`flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition ${
                 aiAudioFile
                   ? 'border-[#3182F6] bg-[#F5F9FF]'
                   : 'border-[#D1D6DB] bg-[#FAFBFD] hover:border-[#3182F6] hover:bg-[#F5F9FF]/50'
               }`}
             >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#3182F6]">
+              <div
+                aria-hidden="true"
+                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#3182F6]"
+              >
                 {aiAudioFile ? (
                   <FileAudio className="h-5 w-5" />
                 ) : (
@@ -1034,21 +1182,23 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 )}
               </div>
               {aiAudioFile ? (
-                <div className="space-y-0.5">
-                  <p className="text-[13.5px] font-bold text-[#191F28] break-all">
-                    {aiAudioFile.name}
-                  </p>
-                  <p className="text-[11.5px] text-[#6B7684] tabular-nums">
-                    {formatFileSize(aiAudioFile.size)} · 다시 눌러 다른 녹음 파일 선택
-                  </p>
+                <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
+                  <FilenameTruncate
+                    filename={aiAudioFile.name}
+                    sizeText={formatFileSize(aiAudioFile.size)}
+                    className="max-w-full text-[0.84375rem] font-bold text-[#191F28]"
+                  />
+                  <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[0.6875rem] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE]">
+                    변경
+                  </span>
                 </div>
               ) : (
                 <div className="space-y-0.5">
-                  <p className="text-[13.5px] font-bold text-[#191F28]">
-                    회의 녹음 파일 선택하기
+                  <p className="text-[0.84375rem] font-bold text-[#191F28]">
+                    회의 녹음 파일 선택
                   </p>
-                  <p className="text-[11.5px] text-[#6B7684]">
-                    음성메모(.m4a), MP3, WAV, WebM 지원
+                  <p className="text-[0.71875rem] text-[#6B7684]">
+                    m4a · mp3 · wav · webm
                   </p>
                 </div>
               )}
@@ -1059,110 +1209,117 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 type="button"
                 disabled={aiRunning}
                 onClick={handleSelectSampleAudio}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F2F4F6] px-3 py-2 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#E5E8EB]"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F2F4F6] px-3 py-2 text-[0.75rem] font-bold text-[#4E5968] transition hover:bg-[#E5E8EB]"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#6D28D9]" />
-                <span>샘플 녹음으로 바로 체험하기</span>
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" aria-hidden="true" />
+                <span>샘플 녹음으로 체험</span>
               </button>
             )}
           </div>
 
           {/* 회의 일자 & 장소 */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+          <div className="grid grid-cols-1 gap-3 @min-[400px]:grid-cols-2">
+            <div className="min-w-0">
+              <label
+                htmlFor={aiDateId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
                 회의 일자
               </label>
               <input
+                id={aiDateId}
                 type="date"
                 required
                 disabled={aiRunning}
                 value={aiMeetingDate}
                 onChange={(e) => setAiMeetingDate(e.target.value)}
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] font-semibold focus:border-[#3182F6] focus:bg-white"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                회의 장소 (선택)
+            <div className="min-w-0">
+              <label
+                htmlFor={aiLocationId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
+                회의 장소
               </label>
               <input
+                id={aiLocationId}
                 type="text"
                 disabled={aiRunning}
                 value={aiLocation}
                 onChange={(e) => setAiLocation(e.target.value)}
-                placeholder="예: 청년부실 / 온라인 Zoom"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px]"
+                placeholder="청년부실 / 온라인"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] focus:border-[#3182F6] focus:bg-white"
               />
             </div>
           </div>
 
           {scope === 'EVENT_TF' && event && onUploadAudioToDrive && (
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2.5 text-[12px] font-semibold text-[#333D4B]">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2.5 text-[0.75rem] font-semibold text-[#333D4B]">
               <input
                 type="checkbox"
                 checked={aiAttachToDrive}
                 onChange={(e) => setAiAttachToDrive(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#3182F6]"
+                className="h-4 w-4 shrink-0 rounded accent-[#3182F6]"
               />
-              <span>녹음 원본 파일을 행사 Google Drive 자료실에도 함께 보관</span>
+              <span className="text-ko-wrap">녹음 원본 Google Drive 함께 보관</span>
             </label>
           )}
 
-          {/* 통합 Gemini API 연동 상태 또는 테스트용 키 입력 */}
-          {!isSupabaseConfigured && (
-            hasUnifiedGeminiKey ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#B7EBD4] bg-[#E6F9F1]/70 px-3 py-2 text-[12px] font-semibold text-[#007A52]">
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    통합 Gemini API 연결됨 ({unifiedApi.geminiModel})
+          {/* 통합 Gemini API 연동 상태 또는 임시 키 입력 (details.tds-details) */}
+          {!isSupabaseConfigured &&
+            (hasUnifiedGeminiKey ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B7EBD4] bg-[#E6F9F1]/70 px-3 py-2 text-[0.75rem] font-semibold text-[#007A52]">
+                <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">
+                    Gemini 연결됨 ({unifiedApi.geminiModel})
                   </span>
                 </span>
-                <span className="text-[11px] font-medium opacity-80">
+                <span className="shrink-0 whitespace-nowrap text-[0.6875rem] font-medium opacity-85">
                   협업·회계 공용
                 </span>
               </div>
             ) : (
-              <div className="rounded-xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2">
-                <button
-                  type="button"
-                  onClick={() => setAiShowTestKey((v) => !v)}
-                  className="flex w-full items-center justify-between gap-2 text-[12px] font-semibold text-[#4E5968]"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <KeyRound className="h-3.5 w-3.5 text-[#8B95A1]" />
-                    <span>Gemini API 키 직접 입력 (맞춤 설정·회계 설정에서 한 번만 등록 가능)</span>
-                  </span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 text-[#8B95A1] transition-transform ${
-                      aiShowTestKey ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {aiShowTestKey && (
-                  <div className="mt-2">
-                    <input
-                      type="password"
-                      value={aiTempKey}
-                      onChange={(e) => setAiTempKey(e.target.value)}
-                      placeholder="AIza... (비워두면 데모 초안 생성 · 영구 등록은 맞춤 설정)"
-                      className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] outline-none focus:border-[#3182F6]"
+              <details className="tds-details">
+                <summary>
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <KeyRound
+                      className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]"
+                      aria-hidden="true"
                     />
-                  </div>
-                )}
-              </div>
-            )
-          )}
+                    <span className="text-ko-wrap">임시 Gemini API 키 입력 (선택)</span>
+                  </span>
+                </summary>
+                <div className="border-t border-[#E5E8EB] bg-white p-3">
+                  <label htmlFor={aiTempKeyId} className="sr-only">
+                    임시 Gemini API 키
+                  </label>
+                  <input
+                    id={aiTempKeyId}
+                    type="password"
+                    value={aiTempKey}
+                    onChange={(e) => setAiTempKey(e.target.value)}
+                    placeholder="AIzaSy... (미입력 시 데모 초안)"
+                    autoComplete="off"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.78125rem] focus:border-[#3182F6] focus:bg-white"
+                  />
+                </div>
+              </details>
+            ))}
 
           {/* 진행 단계 표시 */}
           {aiRunning && aiStage && (
-            <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
-              <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#1B64DA]">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>녹음 내용을 분석해 회의록 초안을 작성 중입니다...</span>
+            <div className="space-y-2.5 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
+              <div className="flex items-center gap-2 text-[0.78125rem] font-bold text-[#1B64DA]">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                <span>AI 초안 생성 중</span>
               </div>
+              <progress
+                aria-label="AI 회의록 생성 진행 중"
+                className="tds-progress"
+              />
               <div className="space-y-1.5">
                 {AI_STAGE_STEPS.map((st, idx) => {
                   const stageOrder: Record<MeetingAiStage, number> = {
@@ -1177,7 +1334,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                   return (
                     <div
                       key={st.key}
-                      className={`flex items-center gap-2 text-[12px] ${
+                      className={`flex items-center gap-2 text-[0.75rem] ${
                         isDone
                           ? 'font-semibold text-[#007A52]'
                           : isActive
@@ -1186,7 +1343,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       }`}
                     >
                       <span
-                        className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-bold tabular-nums ${
                           isDone
                             ? 'bg-[#00A870] text-white'
                             : isActive
@@ -1196,7 +1353,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       >
                         {isDone ? '✓' : idx + 1}
                       </span>
-                      <span>{st.label}</span>
+                      <span className="text-ko-wrap min-w-0">{st.label}</span>
                     </div>
                   );
                 })}
@@ -1205,28 +1362,13 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           )}
 
           {aiError && (
-            <p className="rounded-xl bg-[#FFF0F1] px-3 py-2 text-[12px] font-semibold text-[#C81E2B]">
+            <p
+              role="alert"
+              className="text-ko-wrap rounded-xl bg-[#FFF0F1] px-3 py-2 text-[0.75rem] font-semibold text-[#C81E2B]"
+            >
               {aiError}
             </p>
           )}
-
-          <button
-            type="submit"
-            disabled={aiRunning || !aiAudioFile}
-            className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#3182F6] py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
-          >
-            {aiRunning ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>회의록 초안 생성 중...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                <span>AI 회의록 초안 자동 생성하기</span>
-              </>
-            )}
-          </button>
         </form>
       </TdsModal>
 
@@ -1240,76 +1382,111 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           editingNoteId
             ? '회의록 편집'
             : fGeneratedByAi
-            ? 'AI 회의록 초안 검토 · 저장'
+            ? 'AI 회의록 초안 검토'
             : '새 회의록 작성'
         }
-        subtitle={
-          scope === 'EVENT_TF' && event
-            ? `${event.title} TF 내부 회의록`
-            : `${activeTerm.name} 월례회 회의록`
+        contextMeta={
+          <>
+            <span className="truncate font-semibold text-[#333D4B]">
+              {scope === 'EVENT_TF' && event ? event.title : activeTerm.name}
+            </span>
+            {fGeneratedByAi && (
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[0.6875rem] font-bold text-[#6D28D9]">
+                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>AI 초안</span>
+              </span>
+            )}
+          </>
         }
         wide
+        footer={
+          <ModalActionBar
+            secondary={
+              <button
+                type="button"
+                onClick={() => setEditorOpen(false)}
+                className="rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+              >
+                취소
+              </button>
+            }
+            primary={
+              <button
+                type="submit"
+                form={editorFormId}
+                className="rounded-xl bg-[#3182F6] px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-[#1B64DA]"
+              >
+                {editingNoteId ? '수정 저장' : '회의록 저장'}
+              </button>
+            }
+          />
+        }
       >
-        <form onSubmit={handleSaveEditor} className="space-y-4">
-          {fGeneratedByAi && (
-            <div className="flex items-center gap-2 rounded-2xl border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-2.5 text-[12px] font-semibold text-[#5B21B6]">
-              <Sparkles className="h-4 w-4 shrink-0 text-[#7C3AED]" />
-              <span>녹음 내용을 바탕으로 작성된 초안입니다. 검토 후 저장해 주세요.</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px_140px]">
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                회의록 제목
+        <form id={editorFormId} onSubmit={handleSaveEditor} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-[minmax(0,1fr)_minmax(9.5rem,auto)_minmax(8rem,10rem)]">
+            <div className="min-w-0">
+              <label
+                htmlFor={fTitleId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
+                제목
               </label>
               <input
+                id={fTitleId}
                 type="text"
                 required
                 value={fTitle}
                 onChange={(e) => setFTitle(e.target.value)}
-                placeholder="예: 2026년 11월 월례회 회의록"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13.5px] font-bold outline-none focus:border-[#3182F6] focus:bg-white"
+                placeholder="예: 11월 월례회 회의록"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.84375rem] font-bold focus:border-[#3182F6] focus:bg-white"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+            <div className="min-w-0">
+              <label
+                htmlFor={fDateId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
                 회의 일자
               </label>
               <input
+                id={fDateId}
                 type="date"
                 required
                 value={fDate}
                 onChange={(e) => setFDate(e.target.value)}
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2 text-[0.8125rem] font-semibold focus:border-[#3182F6] focus:bg-white"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+            <div className="min-w-0">
+              <label
+                htmlFor={fLocationId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
                 장소
               </label>
               <input
+                id={fLocationId}
                 type="text"
                 value={fLocation}
                 onChange={(e) => setFLocation(e.target.value)}
                 placeholder="청년부실"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px]"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] focus:border-[#3182F6] focus:bg-white"
               />
             </div>
           </div>
 
           {/* 참석자 선택 */}
-          <div className="space-y-1.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
+          <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[12px] font-bold text-[#4E5968]">
+              <span className="text-[0.75rem] font-bold text-[#4E5968] tabular-nums">
                 참석자 ({fAttendees.length}명)
               </span>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+              <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] font-bold">
                 {scope === 'EVENT_TF' && defaultTfMemberIds.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setFAttendees(defaultTfMemberIds)}
-                    className="rounded-lg bg-[#EEF5FF] px-2 py-0.5 text-[#1B64DA]"
+                    className="shrink-0 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 text-[#1B64DA]"
                   >
                     TF 전체
                   </button>
@@ -1318,7 +1495,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setFAttendees(standingExecMemberIds)}
-                    className="rounded-lg bg-[#F3E8FF] px-2 py-0.5 text-[#6D28D9]"
+                    className="shrink-0 whitespace-nowrap rounded-lg bg-[#F3E8FF] px-2 py-1 text-[#6D28D9]"
                   >
                     임원단
                   </button>
@@ -1328,7 +1505,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                   onClick={() =>
                     setFAttendees(snapshot.members.map((m) => m.id))
                   }
-                  className="rounded-lg bg-[#F2F4F6] px-2 py-0.5 text-[#4E5968]"
+                  className="shrink-0 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2 py-1 text-[#4E5968]"
                 >
                   전체 리더
                 </button>
@@ -1341,6 +1518,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                   <button
                     key={m.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() =>
                       setFAttendees((prev) =>
                         prev.includes(m.id)
@@ -1348,7 +1526,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                           : [...prev, m.id]
                       )
                     }
-                    className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.71875rem] font-semibold transition ${
                       selected
                         ? 'bg-[#191F28] text-white'
                         : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
@@ -1362,68 +1540,79 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           </div>
 
           <div>
-            <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-              핵심 요약 (2~3문장)
+            <label
+              htmlFor={fSummaryId}
+              className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+            >
+              핵심 요약
             </label>
             <textarea
+              id={fSummaryId}
               rows={2}
               value={fSummary}
               onChange={(e) => setFSummary(e.target.value)}
-              placeholder="이번 회의의 핵심 결론을 간결하게 요약해 주세요."
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+              placeholder="핵심 결론 2~3문장 요약"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] focus:border-[#3182F6] focus:bg-white"
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                주요 안건 (줄바꿈으로 항목 구분)
+          <div className="grid grid-cols-1 gap-3 @min-[480px]:grid-cols-2">
+            <div className="min-w-0">
+              <label
+                htmlFor={fAgendaId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
+                주요 안건
               </label>
               <textarea
+                id={fAgendaId}
                 rows={4}
                 value={fAgendaText}
                 onChange={(e) => setFAgendaText(e.target.value)}
-                placeholder={'1차 안건\n2차 안건'}
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] leading-relaxed outline-none focus:border-[#3182F6] focus:bg-white"
+                placeholder={'줄바꿈으로 구분\n예: 수련회 장소 확정\n예: 예산 배정 검토'}
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.78125rem] leading-relaxed focus:border-[#3182F6] focus:bg-white"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                확정 결정사항 (줄바꿈으로 항목 구분)
+            <div className="min-w-0">
+              <label
+                htmlFor={fDecisionsId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
+                확정 결정사항
               </label>
               <textarea
+                id={fDecisionsId}
                 rows={4}
                 value={fDecisionsText}
                 onChange={(e) => setFDecisionsText(e.target.value)}
-                placeholder={'확정된 예산/일정/역할 분담 등을 한 줄씩 기록'}
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] leading-relaxed outline-none focus:border-[#3182F6] focus:bg-white"
+                placeholder={'줄바꿈으로 한 건씩 입력\n예: 회비 3만원 확정'}
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.78125rem] leading-relaxed focus:border-[#3182F6] focus:bg-white"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+            <label
+              htmlFor={fBodyId}
+              className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+            >
               상세 회의 내용
             </label>
             <textarea
+              id={fBodyId}
               rows={5}
               value={fBody}
               onChange={(e) => setFBody(e.target.value)}
-              placeholder="안건별 논의 배경, 참석자 의견, 참고 메모를 자유롭게 기록하세요."
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] leading-relaxed outline-none focus:border-[#3182F6] focus:bg-white"
+              placeholder="안건별 논의 배경, 의견, 참고 메모"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] leading-relaxed focus:border-[#3182F6] focus:bg-white"
             />
           </div>
 
           {/* 후속 할 일 (Action Items) 편집 */}
           <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-bold text-[#191F28]">
-                후속 할 일 ({fActions.length}건)
-              </span>
-              {scope === 'EVENT_TF' && (
-                <RolePill label="저장 후 업무 스텝 1클릭 등록 가능" colorToken="blue" />
-              )}
-            </div>
+            <span className="block text-[0.75rem] font-bold text-[#191F28] tabular-nums">
+              후속 할 일 ({fActions.length}건)
+            </span>
 
             {fActions.length > 0 && (
               <div className="space-y-1.5">
@@ -1434,14 +1623,14 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                   return (
                     <div
                       key={act.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[12.5px]"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[0.78125rem]"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-[#191F28] break-keep">
+                        <p className="text-ko-wrap font-semibold text-[#191F28]">
                           {act.text}
                         </p>
                         {(ownerName || act.dueDate) && (
-                          <p className="text-[11px] text-[#6B7684] tabular-nums">
+                          <p className="text-[0.6875rem] text-[#6B7684] tabular-nums">
                             {[ownerName, act.dueDate].filter(Boolean).join(' · ')}
                           </p>
                         )}
@@ -1452,9 +1641,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                           setFActions((prev) => prev.filter((a) => a.id !== act.id))
                         }
                         aria-label="할 일 제거"
-                        className="rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                        className="ui-target-btn flex shrink-0 items-center justify-center rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   );
@@ -1462,9 +1651,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_110px_130px_auto]">
+            <div className="grid grid-cols-1 gap-2 @min-[540px]:grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(9.5rem,auto)_auto]">
               <input
                 type="text"
+                aria-label="후속 할 일 내용"
                 value={fNewActionText}
                 onChange={(e) => setFNewActionText(e.target.value)}
                 onKeyDown={(e) => {
@@ -1473,45 +1663,40 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     handleAddDraftAction();
                   }
                 }}
-                placeholder="후속 할 일 입력..."
-                className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12.5px] outline-none focus:border-[#3182F6]"
+                placeholder="후속 할 일 입력"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[0.78125rem] focus:border-[#3182F6]"
               />
-              <select
-                value={fNewActionOwnerId}
-                onChange={(e) => setFNewActionOwnerId(e.target.value)}
-                aria-label="담당자"
-                className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
-              >
-                <option value="">담당 미정</option>
-                {snapshot.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="date"
-                value={fNewActionDue}
-                onChange={(e) => setFNewActionDue(e.target.value)}
-                aria-label="기한"
-                className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px]"
-              />
+              <div className="grid grid-cols-1 gap-2 @min-[340px]:grid-cols-[minmax(0,1fr)_minmax(9.5rem,1fr)] @min-[540px]:contents">
+                <select
+                  value={fNewActionOwnerId}
+                  onChange={(e) => setFNewActionOwnerId(e.target.value)}
+                  aria-label="할 일 담당자"
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2 py-2 text-[0.75rem] font-semibold focus:border-[#3182F6]"
+                >
+                  <option value="">담당 미정</option>
+                  {snapshot.members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="date"
+                  value={fNewActionDue}
+                  onChange={(e) => setFNewActionDue(e.target.value)}
+                  aria-label="할 일 기한"
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2 py-2 text-[0.75rem] focus:border-[#3182F6]"
+                />
+              </div>
               <button
                 type="button"
                 onClick={handleAddDraftAction}
-                className="rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white"
+                className="shrink-0 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[0.75rem] font-bold text-white transition hover:bg-[#333D4B]"
               >
                 추가
               </button>
             </div>
           </div>
-
-          <button
-            type="submit"
-            className="w-full rounded-2xl bg-[#3182F6] py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
-          >
-            {editingNoteId ? '회의록 수정 저장' : '회의록 저장하기'}
-          </button>
         </form>
       </TdsModal>
     </div>

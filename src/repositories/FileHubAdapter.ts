@@ -7,10 +7,21 @@ import {
 } from '../types/domain';
 import { classifyDriveFileCategory } from '../utils/fileFormatters';
 import { createId } from '../utils/scheduleEngine';
+import {
+  DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+  getStoredWorkspaceFolderId,
+  IS_PRODUCTION_EDITION,
+} from '../utils/appEdition';
+import {
+  getActiveGoogleAccessToken,
+  googleAuthorizedFetch,
+} from '../utils/googleAuthSession';
 import { getSupabaseEnvConfig } from './DataRepository';
 
 const GOOGLE_FREE_QUOTA_BYTES = 15 * 1024 * 1024 * 1024; // 15 GB
 const RESUMABLE_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB (multiple of Google Drive 256 KiB requirement)
+const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
+const EVENT_TF_SECTION_FOLDER_NAME = '03_행사별_TF';
 
 export interface UploadDriveFileParams {
   workspaceId: string;
@@ -831,9 +842,782 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
   }
 }
 
+/* ===========================
+ * Google Direct File Hub Adapter (Option B: 공용 공유 Drive 폴더)
+ * =========================== */
+
+function escapeDriveQuery(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function requireGoogleAccessToken(): string {
+  const token = getActiveGoogleAccessToken();
+  if (!token) {
+    throw new Error(
+      'Google 계정에 먼저 로그인한 뒤 자료실 기능을 이용해 주세요.'
+    );
+  }
+  return token;
+}
+
+interface DirectDriveFolderRef {
+  id: string;
+  webViewLink: string;
+}
+
+interface EventDriveHierarchy {
+  rootFolderId: string;
+  rootFolderUrl: string;
+  eventFolderId: string;
+  eventFolderUrl: string;
+}
+
+export class GoogleDirectFileHubAdapter implements FileHubAdapter {
+  readonly mode = 'google_drive' as const;
+
+  private async verifyFolderById(
+    accessToken: string,
+    folderId: string
+  ): Promise<DirectDriveFolderRef | null> {
+    const res = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        folderId
+      )}?fields=id,mimeType,trashed,webViewLink`,
+      accessToken
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.id || data.trashed || data.mimeType !== DRIVE_FOLDER_MIME) {
+      return null;
+    }
+    return {
+      id: String(data.id),
+      webViewLink:
+        String(data.webViewLink || '') ||
+        `https://drive.google.com/drive/folders/${data.id}`,
+    };
+  }
+
+  private async findOrCreateFolder(
+    accessToken: string,
+    folderName: string,
+    parentId?: string
+  ): Promise<DirectDriveFolderRef> {
+    const cleanName = folderName.trim() || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME;
+    const parentClause = parentId
+      ? ` and '${escapeDriveQuery(parentId)}' in parents`
+      : '';
+    const q = `mimeType='${DRIVE_FOLDER_MIME}' and name='${escapeDriveQuery(
+      cleanName
+    )}' and trashed=false${parentClause}`;
+
+    const listRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+        q
+      )}&fields=files(id,name,webViewLink,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=10`,
+      accessToken
+    );
+
+    if (listRes.ok) {
+      const listData = await listRes.json();
+      const first = Array.isArray(listData.files) ? listData.files[0] : null;
+      if (first?.id) {
+        return {
+          id: String(first.id),
+          webViewLink:
+            String(first.webViewLink || '') ||
+            `https://drive.google.com/drive/folders/${first.id}`,
+        };
+      }
+    }
+
+    const createRes = await googleAuthorizedFetch(
+      'https://www.googleapis.com/drive/v3/files?fields=id,webViewLink',
+      accessToken,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: cleanName,
+          mimeType: DRIVE_FOLDER_MIME,
+          ...(parentId ? { parents: [parentId] } : {}),
+        }),
+      }
+    );
+
+    if (!createRes.ok) {
+      const errText = await createRes.text().catch(() => '');
+      throw new Error(
+        `Google Drive 폴더 생성 실패 (HTTP ${createRes.status}): ${errText.slice(0, 120)}`
+      );
+    }
+
+    const created = await createRes.json();
+    return {
+      id: String(created.id),
+      webViewLink:
+        String(created.webViewLink || '') ||
+        `https://drive.google.com/drive/folders/${created.id}`,
+    };
+  }
+
+  private async resolveRootFolder(
+    accessToken: string,
+    rootFolderName: string
+  ): Promise<DirectDriveFolderRef> {
+    const storedRootId = getStoredWorkspaceFolderId();
+    if (storedRootId) {
+      const verified = await this.verifyFolderById(accessToken, storedRootId);
+      if (verified) return verified;
+    }
+    return this.findOrCreateFolder(
+      accessToken,
+      rootFolderName || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME
+    );
+  }
+
+  private async ensureEventFolderHierarchy(
+    accessToken: string,
+    rootFolderName: string,
+    termName: string,
+    eventTitle: string
+  ): Promise<EventDriveHierarchy> {
+    const root = await this.resolveRootFolder(accessToken, rootFolderName);
+    const termFolder = await this.findOrCreateFolder(
+      accessToken,
+      termName.trim() || '회기 자료',
+      root.id
+    );
+    const sectionFolder = await this.findOrCreateFolder(
+      accessToken,
+      EVENT_TF_SECTION_FOLDER_NAME,
+      termFolder.id
+    );
+    const eventFolder = await this.findOrCreateFolder(
+      accessToken,
+      eventTitle.trim() || '행사 자료',
+      sectionFolder.id
+    );
+
+    return {
+      rootFolderId: root.id,
+      rootFolderUrl: root.webViewLink,
+      eventFolderId: eventFolder.id,
+      eventFolderUrl: eventFolder.webViewLink,
+    };
+  }
+
+  async uploadFile(params: UploadDriveFileParams): Promise<UploadDriveFileResult> {
+    const accessToken = requireGoogleAccessToken();
+    const mimeType = params.file.type || 'application/octet-stream';
+    const hierarchy = await this.ensureEventFolderHierarchy(
+      accessToken,
+      params.rootFolderName,
+      params.termName,
+      params.eventTitle
+    );
+    const targetParentId = params.parentDriveFolderId || hierarchy.eventFolderId;
+
+    // Step 1: Google Drive Resumable Upload 세션 직접 발급
+    const initRes = await googleAuthorizedFetch(
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink,webContentLink',
+      accessToken,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': mimeType,
+          'X-Upload-Content-Length': String(params.file.size),
+        },
+        body: JSON.stringify({
+          name: params.file.name,
+          mimeType,
+          parents: [targetParentId],
+        }),
+      }
+    );
+
+    if (!initRes.ok) {
+      const errText = await initRes.text().catch(() => '');
+      throw new Error(
+        `Google Drive 업로드 세션 생성 실패 (HTTP ${initRes.status}): ${errText.slice(0, 120)}`
+      );
+    }
+
+    const uploadUrl =
+      initRes.headers.get('Location') || initRes.headers.get('location');
+    if (!uploadUrl) {
+      throw new Error('Google Drive 업로드 세션 URL을 받지 못했습니다.');
+    }
+
+    // Step 2: 단일 PUT(<=8MB) 또는 8MB 청크 업로드(>8MB)
+    const totalBytes = params.file.size;
+    let uploadedGoogleFile: {
+      id: string;
+      name?: string;
+      mimeType?: string;
+      size?: string | number;
+      webViewLink?: string;
+      webContentLink?: string;
+    } | null = null;
+
+    if (totalBytes <= RESUMABLE_CHUNK_BYTES) {
+      const res = await uploadChunkWithXhr({
+        uploadUrl,
+        chunk: params.file,
+        mimeType,
+        onChunkProgress: (loaded) => {
+          const pct =
+            totalBytes > 0 ? Math.min(95, Math.round((loaded / totalBytes) * 95)) : 95;
+          params.onProgress?.(pct);
+        },
+        signal: params.signal,
+      });
+
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error(`Google Drive 파일 업로드 실패 (HTTP ${res.status})`);
+      }
+      uploadedGoogleFile = JSON.parse(res.responseText);
+    } else {
+      let offset = 0;
+      while (offset < totalBytes) {
+        const end = Math.min(offset + RESUMABLE_CHUNK_BYTES, totalBytes);
+        const chunk = params.file.slice(offset, end);
+        const contentRange = `bytes ${offset}-${end - 1}/${totalBytes}`;
+
+        const res = await uploadChunkWithXhr({
+          uploadUrl,
+          chunk,
+          contentRange,
+          mimeType,
+          onChunkProgress: (loaded) => {
+            const pct = Math.min(95, Math.round(((offset + loaded) / totalBytes) * 95));
+            params.onProgress?.(pct);
+          },
+          signal: params.signal,
+        });
+
+        if (res.status === 308) {
+          offset = end;
+          continue;
+        }
+        if (res.status >= 200 && res.status < 300) {
+          uploadedGoogleFile = JSON.parse(res.responseText);
+          break;
+        }
+        throw new Error(`대용량 청크 업로드 실패 (HTTP ${res.status})`);
+      }
+    }
+
+    if (!uploadedGoogleFile?.id) {
+      throw new Error('Google Drive에서 업로드된 파일 ID를 받지 못했습니다.');
+    }
+
+    // Step 3: 외부 링크 공유 옵션 적용 및 최신 메타데이터 조회
+    let isPublicShared = false;
+    if (params.sharePublic) {
+      const permRes = await googleAuthorizedFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          uploadedGoogleFile.id
+        )}/permissions`,
+        accessToken,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'reader', type: 'anyone' }),
+        }
+      );
+      isPublicShared = permRes.ok;
+    }
+
+    const metaRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        uploadedGoogleFile.id
+      )}?fields=id,name,mimeType,size,webViewLink,webContentLink`,
+      accessToken
+    );
+    const meta = metaRes.ok ? await metaRes.json() : uploadedGoogleFile;
+
+    params.onProgress?.(100);
+
+    const fileItem: DriveFileItem = {
+      id: createId('dfile'),
+      workspaceId: params.workspaceId,
+      termId: params.termId,
+      eventId: params.eventId,
+      folderId: params.folderId,
+      taskId: params.taskId,
+      driveFileId: uploadedGoogleFile.id,
+      name: String(meta.name || params.file.name),
+      mimeType: String(meta.mimeType || mimeType),
+      sizeBytes: Number(meta.size ?? params.file.size),
+      category: classifyDriveFileCategory(params.file.name, mimeType),
+      webViewLink:
+        String(meta.webViewLink || '') ||
+        `https://drive.google.com/file/d/${uploadedGoogleFile.id}/view`,
+      downloadLink:
+        String(meta.webContentLink || '') ||
+        `https://drive.google.com/uc?export=download&id=${uploadedGoogleFile.id}`,
+      isPublicShared,
+      storageBackend: 'google_drive',
+      uploadedByMemberId: params.uploadedByMemberId,
+      uploadedAt: new Date().toISOString(),
+    };
+
+    return {
+      fileItem,
+      eventFolderId: hierarchy.eventFolderId,
+      eventFolderUrl: hierarchy.eventFolderUrl,
+      rootFolderUrl: hierarchy.rootFolderUrl,
+    };
+  }
+
+  async createSubfolder(
+    params: CreateSubfolderParams
+  ): Promise<CreateSubfolderResult> {
+    const cleanName = params.folderName.trim();
+    if (!cleanName) {
+      throw new Error('폴더 이름을 입력해 주세요.');
+    }
+    const accessToken = requireGoogleAccessToken();
+    const hierarchy = await this.ensureEventFolderHierarchy(
+      accessToken,
+      params.rootFolderName,
+      params.termName,
+      params.eventTitle
+    );
+    const targetParentId = params.parentDriveFolderId || hierarchy.eventFolderId;
+    const created = await this.findOrCreateFolder(
+      accessToken,
+      cleanName,
+      targetParentId
+    );
+
+    const folder: DriveFolderItem = {
+      id: createId('dfold'),
+      workspaceId: params.workspaceId,
+      termId: params.termId,
+      eventId: params.eventId,
+      parentFolderId: params.parentFolderId,
+      driveFolderId: created.id,
+      name: cleanName,
+      webViewLink: created.webViewLink,
+      createdByMemberId: params.createdByMemberId,
+      createdAt: new Date().toISOString(),
+    };
+
+    return {
+      folder,
+      eventFolderId: hierarchy.eventFolderId,
+      eventFolderUrl: hierarchy.eventFolderUrl,
+      rootFolderUrl: hierarchy.rootFolderUrl,
+    };
+  }
+
+  async listFolderContents(
+    params: ListFolderContentsParams
+  ): Promise<ListFolderContentsResult> {
+    const accessToken = requireGoogleAccessToken();
+    const hierarchy = await this.ensureEventFolderHierarchy(
+      accessToken,
+      params.rootFolderName,
+      params.termName,
+      params.eventTitle
+    );
+    const targetFolderId = params.parentDriveFolderId || hierarchy.eventFolderId;
+
+    const q = `'${escapeDriveQuery(targetFolderId)}' in parents and trashed=false`;
+    const listRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+        q
+      )}&fields=files(id,name,mimeType,size,webViewLink,webContentLink,createdTime,modifiedTime)&orderBy=folder,name&spaces=drive&pageSize=200`,
+      accessToken
+    );
+
+    if (!listRes.ok) {
+      const errText = await listRes.text().catch(() => '');
+      throw new Error(
+        `Google Drive 폴더 목록 조회 실패 (HTTP ${listRes.status}): ${errText.slice(0, 120)}`
+      );
+    }
+
+    const listData = await listRes.json();
+    const remoteItems: Array<{
+      id: string;
+      name: string;
+      mimeType?: string;
+      size?: string | number;
+      webViewLink?: string;
+      webContentLink?: string;
+      createdTime?: string;
+      modifiedTime?: string;
+    }> = Array.isArray(listData.files) ? listData.files : [];
+
+    const existingFolderByDriveId = new Map(
+      params.existingFolders
+        .filter((f) => f.eventId === params.eventId)
+        .map((f) => [f.driveFolderId, f])
+    );
+    const existingFileByDriveId = new Map(
+      params.existingFiles
+        .filter((f) => f.eventId === params.eventId)
+        .map((f) => [f.driveFileId, f])
+    );
+
+    const folders: DriveFolderItem[] = [];
+    const files: DriveFileItem[] = [];
+
+    for (const item of remoteItems) {
+      if (item.mimeType === DRIVE_FOLDER_MIME) {
+        const prev = existingFolderByDriveId.get(item.id);
+        folders.push({
+          id: prev?.id || createId('dfold'),
+          workspaceId: params.workspaceId,
+          termId: params.termId,
+          eventId: params.eventId,
+          parentFolderId: params.parentFolderId,
+          driveFolderId: item.id,
+          name: item.name,
+          webViewLink:
+            item.webViewLink || `https://drive.google.com/drive/folders/${item.id}`,
+          createdByMemberId: prev?.createdByMemberId || params.fallbackUploaderMemberId,
+          createdAt: prev?.createdAt || item.createdTime || new Date().toISOString(),
+        });
+      } else {
+        const prev = existingFileByDriveId.get(item.id);
+        const mimeType =
+          item.mimeType || prev?.mimeType || 'application/octet-stream';
+        files.push({
+          id: prev?.id || createId('dfile'),
+          workspaceId: params.workspaceId,
+          termId: params.termId,
+          eventId: params.eventId,
+          folderId: params.parentFolderId,
+          taskId: prev?.taskId,
+          driveFileId: item.id,
+          name: item.name,
+          mimeType,
+          sizeBytes: Number(item.size ?? prev?.sizeBytes ?? 0),
+          category: classifyDriveFileCategory(item.name, mimeType),
+          webViewLink:
+            item.webViewLink ||
+            prev?.webViewLink ||
+            `https://drive.google.com/file/d/${item.id}/view`,
+          downloadLink:
+            item.webContentLink ||
+            prev?.downloadLink ||
+            `https://drive.google.com/uc?export=download&id=${item.id}`,
+          isPublicShared: prev?.isPublicShared ?? false,
+          storageBackend: 'google_drive',
+          uploadedByMemberId: prev?.uploadedByMemberId || params.fallbackUploaderMemberId,
+          uploadedAt:
+            prev?.uploadedAt ||
+            item.modifiedTime ||
+            item.createdTime ||
+            new Date().toISOString(),
+        });
+      }
+    }
+
+    return {
+      folders,
+      files,
+      eventFolderId: hierarchy.eventFolderId,
+      eventFolderUrl: hierarchy.eventFolderUrl,
+      rootFolderUrl: hierarchy.rootFolderUrl,
+      syncedFromRemote: true,
+    };
+  }
+
+  async syncFolderPermission(
+    params: SyncFolderPermissionParams
+  ): Promise<SyncFolderPermissionResult> {
+    const accessToken = requireGoogleAccessToken();
+    const hierarchy = params.eventDriveFolderId
+      ? {
+          eventFolderId: params.eventDriveFolderId,
+          eventFolderUrl: `https://drive.google.com/drive/folders/${params.eventDriveFolderId}`,
+          rootFolderUrl: getStoredWorkspaceFolderId()
+            ? `https://drive.google.com/drive/folders/${getStoredWorkspaceFolderId()}`
+            : undefined,
+        }
+      : await this.ensureEventFolderHierarchy(
+          accessToken,
+          params.rootFolderName,
+          params.termName,
+          params.eventTitle
+        );
+
+    const targetFolderId = hierarchy.eventFolderId;
+    const targetEmail = params.memberEmail.trim().toLowerCase();
+
+    let permissionId = params.existingDrivePermissionId;
+    if (!permissionId && targetEmail) {
+      const listRes = await googleAuthorizedFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          targetFolderId
+        )}/permissions?fields=permissions(id,emailAddress,role,type)&pageSize=100`,
+        accessToken
+      );
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        const found = (listData.permissions || []).find(
+          (p: { id?: string; emailAddress?: string }) =>
+            typeof p.emailAddress === 'string' &&
+            p.emailAddress.trim().toLowerCase() === targetEmail
+        );
+        if (found?.id) {
+          permissionId = String(found.id);
+        }
+      }
+    }
+
+    if (params.role === 'none') {
+      if (permissionId) {
+        const delRes = await googleAuthorizedFetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            targetFolderId
+          )}/permissions/${encodeURIComponent(permissionId)}`,
+          accessToken,
+          { method: 'DELETE' }
+        );
+        if (!delRes.ok && delRes.status !== 404) {
+          throw new Error(`폴더 권한 해제 실패 (HTTP ${delRes.status})`);
+        }
+      }
+      return {
+        role: 'none',
+        drivePermissionId: undefined,
+        eventFolderId: hierarchy.eventFolderId,
+        eventFolderUrl: hierarchy.eventFolderUrl,
+        rootFolderUrl: hierarchy.rootFolderUrl,
+      };
+    }
+
+    if (permissionId) {
+      const patchRes = await googleAuthorizedFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          targetFolderId
+        )}/permissions/${encodeURIComponent(permissionId)}?fields=id`,
+        accessToken,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: params.role }),
+        }
+      );
+      if (patchRes.ok) {
+        const updated = await patchRes.json();
+        return {
+          role: params.role,
+          drivePermissionId: String(updated.id || permissionId),
+          eventFolderId: hierarchy.eventFolderId,
+          eventFolderUrl: hierarchy.eventFolderUrl,
+          rootFolderUrl: hierarchy.rootFolderUrl,
+        };
+      }
+    }
+
+    const createRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        targetFolderId
+      )}/permissions?sendNotificationEmail=false&fields=id`,
+      accessToken,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'user',
+          role: params.role,
+          emailAddress: targetEmail,
+        }),
+      }
+    );
+
+    if (!createRes.ok) {
+      const errText = await createRes.text().catch(() => '');
+      throw new Error(
+        `Google Drive 폴더 권한 부여 실패 (HTTP ${createRes.status}): ${errText.slice(0, 120)}`
+      );
+    }
+
+    const created = await createRes.json();
+    return {
+      role: params.role,
+      drivePermissionId: created?.id ? String(created.id) : undefined,
+      eventFolderId: hierarchy.eventFolderId,
+      eventFolderUrl: hierarchy.eventFolderUrl,
+      rootFolderUrl: hierarchy.rootFolderUrl,
+    };
+  }
+
+  async downloadFile(fileItem: DriveFileItem): Promise<void> {
+    if (fileItem.isPublicShared && fileItem.downloadLink) {
+      window.open(fileItem.downloadLink, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    const accessToken = requireGoogleAccessToken();
+    const res = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        fileItem.driveFileId
+      )}?alt=media`,
+      accessToken
+    );
+
+    if (!res.ok) {
+      throw new Error(`Google Drive 파일 다운로드 실패 (HTTP ${res.status})`);
+    }
+    const blob = await res.blob();
+    triggerBrowserDownload(blob, fileItem.name);
+  }
+
+  async openPreview(fileItem: DriveFileItem): Promise<void> {
+    window.open(fileItem.webViewLink, '_blank', 'noopener,noreferrer');
+  }
+
+  async setPublicSharing(
+    fileItem: DriveFileItem,
+    isPublic: boolean
+  ): Promise<{ isPublicShared: boolean; webViewLink: string; downloadLink: string }> {
+    const accessToken = requireGoogleAccessToken();
+    const encodedId = encodeURIComponent(fileItem.driveFileId);
+
+    if (isPublic) {
+      const res = await googleAuthorizedFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions`,
+        accessToken,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'reader', type: 'anyone' }),
+        }
+      );
+      if (!res.ok) {
+        throw new Error(`외부 링크 공유 활성화 실패 (HTTP ${res.status})`);
+      }
+    } else {
+      const listRes = await googleAuthorizedFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions?fields=permissions(id,type)`,
+        accessToken
+      );
+      if (listRes.ok) {
+        const data = await listRes.json();
+        const anyonePerms = (data.permissions || []).filter(
+          (p: { id?: string; type?: string }) => p.type === 'anyone' && p.id
+        );
+        for (const perm of anyonePerms) {
+          await googleAuthorizedFetch(
+            `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions/${encodeURIComponent(
+              perm.id
+            )}`,
+            accessToken,
+            { method: 'DELETE' }
+          );
+        }
+      }
+    }
+
+    const metaRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodedId}?fields=webViewLink,webContentLink`,
+      accessToken
+    );
+    const meta = metaRes.ok ? await metaRes.json() : {};
+
+    return {
+      isPublicShared: isPublic,
+      webViewLink: String(meta.webViewLink || fileItem.webViewLink),
+      downloadLink: String(meta.webContentLink || fileItem.downloadLink),
+    };
+  }
+
+  async deleteFile(fileItem: DriveFileItem): Promise<void> {
+    const accessToken = requireGoogleAccessToken();
+    const encodedId = encodeURIComponent(fileItem.driveFileId);
+
+    // 공유 폴더 공동 편집자(writer) 권한과 휴지통 복구 안전성을 고려해 trashed=true 우선 적용
+    const trashRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodedId}`,
+      accessToken,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }),
+      }
+    );
+
+    if (trashRes.ok) return;
+
+    const delRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodedId}`,
+      accessToken,
+      { method: 'DELETE' }
+    );
+    if (!delRes.ok && delRes.status !== 404) {
+      throw new Error(`Google Drive 파일 삭제 실패 (HTTP ${delRes.status})`);
+    }
+  }
+
+  async getQuota(
+    _rootFolderName: string,
+    _currentFiles: DriveFileItem[]
+  ): Promise<DriveQuotaInfo> {
+    const accessToken = getActiveGoogleAccessToken();
+    const storedRootId = getStoredWorkspaceFolderId();
+    const fallbackRootUrl = storedRootId
+      ? `https://drive.google.com/drive/folders/${storedRootId}`
+      : undefined;
+
+    if (!accessToken) {
+      return {
+        usedBytes: 0,
+        limitBytes: GOOGLE_FREE_QUOTA_BYTES,
+        source: 'google_drive',
+        rootFolderUrl: fallbackRootUrl,
+      };
+    }
+
+    try {
+      const res = await googleAuthorizedFetch(
+        'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress),storageQuota(usage,limit)',
+        accessToken
+      );
+      if (!res.ok) {
+        return {
+          usedBytes: 0,
+          limitBytes: GOOGLE_FREE_QUOTA_BYTES,
+          source: 'google_drive',
+          rootFolderUrl: fallbackRootUrl,
+        };
+      }
+      const data = await res.json();
+      return {
+        usedBytes: Number(data?.storageQuota?.usage || 0),
+        limitBytes: Number(data?.storageQuota?.limit || GOOGLE_FREE_QUOTA_BYTES),
+        source: 'google_drive',
+        connectedEmail: data?.user?.emailAddress
+          ? String(data.user.emailAddress)
+          : undefined,
+        rootFolderUrl: fallbackRootUrl,
+      };
+    } catch {
+      return {
+        usedBytes: 0,
+        limitBytes: GOOGLE_FREE_QUOTA_BYTES,
+        source: 'google_drive',
+        rootFolderUrl: fallbackRootUrl,
+      };
+    }
+  }
+}
+
 export function createFileHubAdapter(): FileHubAdapter {
   const cfg = getSupabaseEnvConfig();
-  return cfg.isConfigured
-    ? new SupabaseDriveHubAdapter()
-    : new LocalDemoFileHubAdapter();
+  if (cfg.isConfigured) {
+    return new SupabaseDriveHubAdapter();
+  }
+  if (IS_PRODUCTION_EDITION) {
+    return new GoogleDirectFileHubAdapter();
+  }
+  return new LocalDemoFileHubAdapter();
 }

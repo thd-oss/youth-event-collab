@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  AlertCircle,
   Bell,
   Calculator,
   CalendarRange,
@@ -14,11 +15,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Cloud,
   FolderKanban,
   Home,
   Layers,
   LogOut,
   Plus,
+  RefreshCw,
   RotateCcw,
   Sliders,
   Users,
@@ -51,14 +54,25 @@ import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance'
 import { syncOrgMokjangLeadersToFinance } from './finance/useFinanceBridge';
 import {
   AuthSession,
+  CloudWorkspaceStatus,
   DataRepository,
   getSupabaseEnvConfig,
+  PendingGoogleProfile,
 } from './repositories/DataRepository';
+import {
+  GOOGLE_DIRECT_STATUS_CHANGED_EVENT,
+  GoogleDirectRepository,
+} from './repositories/GoogleDirectRepository';
 import { LocalDemoRepository } from './repositories/LocalDemoRepository';
 import { SupabaseRepository } from './repositories/SupabaseRepository';
 import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
 import {
+  captureWorkspaceFolderIdFromLocation,
+  IS_PRODUCTION_EDITION,
+} from './utils/appEdition';
+import {
   DRIVE_ACCESS_ROLE_LABELS,
+  NAV_LABELS,
   ROLE_TERMS,
 } from './constants/terminology';
 import { getEventModeColorToken } from './utils/planTagEngine';
@@ -99,18 +113,24 @@ import { NotificationsView } from './views/NotificationsView';
 import { TermStudioView } from './views/TermStudioView';
 import { TaskDetailModal } from './components/TaskDetailModal';
 import { OrgChartSaveBundle } from './components/OrgChartPanel';
-import { TdsModal } from './components/TdsModal';
-import { MemberAvatar } from './components/UiPrimitives';
+import { ModalActionBar, TdsModal } from './components/TdsModal';
+import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
 const FinanceWorkspaceShell = React.lazy(
   () => import('./finance/FinanceWorkspaceShell')
 );
 
+const CLOUD_SAVE_DEBOUNCE_MS = 2000;
+const VISIBILITY_CHECK_THROTTLE_MS = 15_000;
+
 function createRepository(): DataRepository {
   const cfg = getSupabaseEnvConfig();
   if (cfg.isConfigured) {
     return new SupabaseRepository();
+  }
+  if (IS_PRODUCTION_EDITION) {
+    return new GoogleDirectRepository();
   }
   return new LocalDemoRepository();
 }
@@ -118,6 +138,7 @@ function createRepository(): DataRepository {
 export default function App() {
   const repoRef = useRef<DataRepository | null>(null);
   if (!repoRef.current) {
+    captureWorkspaceFolderIdFromLocation();
     repoRef.current = createRepository();
   }
   const repo = repoRef.current;
@@ -131,8 +152,19 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudWorkspaceStatus | null>(
+    () => repo.getCloudStatus?.() ?? null
+  );
+  const [pendingGoogleProfile, setPendingGoogleProfile] =
+    useState<PendingGoogleProfile | null>(
+      () => repo.getPendingGoogleProfile?.() ?? null
+    );
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const snapshotRef = useRef<AppSnapshot | null>(null);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const cloudSaveTimerRef = useRef<number | null>(null);
+  const pendingCloudSnapshotRef = useRef<AppSnapshot | null>(null);
+  const lastRemoteCheckAtRef = useRef<number>(0);
   const [driveQuota, setDriveQuota] = useState<DriveQuotaInfo | null>(null);
   const [activeTermId, setActiveTermId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<ActiveTab>('hub');
@@ -174,20 +206,38 @@ export default function App() {
     []
   );
 
+  const flushPendingCloudSave = useCallback(async (): Promise<void> => {
+    if (cloudSaveTimerRef.current !== null) {
+      window.clearTimeout(cloudSaveTimerRef.current);
+      cloudSaveTimerRef.current = null;
+    }
+    const pending = pendingCloudSnapshotRef.current;
+    if (!pending) return;
+    pendingCloudSnapshotRef.current = null;
+    await enqueueRepoOperation(async () => {
+      try {
+        await repo.saveSnapshot(pending);
+      } catch {
+        showToast('클라우드 저장 중 오류가 발생했습니다.');
+      }
+    });
+  }, [repo, enqueueRepoOperation, showToast]);
+
   useEffect(() => {
     let cancelled = false;
     async function init() {
       try {
-        const [loadedSnapshot, currentSession] = await Promise.all([
-          repo.loadSnapshot(),
-          repo.getCurrentSession(),
-        ]);
+        captureWorkspaceFolderIdFromLocation();
+        const currentSession = await repo.getCurrentSession();
+        const loadedSnapshot = await repo.loadSnapshot();
         if (cancelled) return;
         applySnapshotState(loadedSnapshot);
         const defaultTerm =
           loadedSnapshot.terms.find((t) => t.isActive) || loadedSnapshot.terms[0];
         if (defaultTerm) setActiveTermId(defaultTerm.id);
         setSession(currentSession);
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+        setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -198,12 +248,94 @@ export default function App() {
     };
   }, [repo, applySnapshotState]);
 
+  useEffect(() => {
+    if (repo.mode !== 'google_direct') return;
+    const syncStatus = () => {
+      setCloudStatus(repo.getCloudStatus?.() ?? null);
+      setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+    };
+    syncStatus();
+    window.addEventListener(GOOGLE_DIRECT_STATUS_CHANGED_EVENT, syncStatus);
+    return () => {
+      window.removeEventListener(GOOGLE_DIRECT_STATUS_CHANGED_EVENT, syncStatus);
+    };
+  }, [repo]);
+
+  useEffect(() => {
+    return () => {
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+        cloudSaveTimerRef.current = null;
+      }
+      const pending = pendingCloudSnapshotRef.current;
+      if (pending) {
+        pendingCloudSnapshotRef.current = null;
+        void repo.saveSnapshot(pending).catch(() => undefined);
+      }
+    };
+  }, [repo]);
+
+  useEffect(() => {
+    if (repo.mode !== 'google_direct' || !session) return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastRemoteCheckAtRef.current < VISIBILITY_CHECK_THROTTLE_MS) return;
+      lastRemoteCheckAtRef.current = now;
+      if (pendingCloudSnapshotRef.current) return;
+
+      void (async () => {
+        try {
+          const check = await repo.checkRemoteUpdate?.();
+          if (!check?.hasRemoteUpdate) return;
+          const pulled = await enqueueRepoOperation(async () =>
+            repo.pullLatestFromCloud ? repo.pullLatestFromCloud() : null
+          );
+          if (pulled?.snapshot) {
+            applySnapshotState(pulled.snapshot);
+            setCloudStatus(repo.getCloudStatus?.() ?? null);
+            showToast('다른 기기의 최신 변경 사항을 반영했습니다.');
+          }
+        } catch {
+          // 오프라인 또는 인증 만료 시 헤더 상태 칩으로 자연 노출
+        }
+      })();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [repo, session, enqueueRepoOperation, applySnapshotState, showToast]);
+
   const commitSnapshot = useCallback(
-    (updater: (prev: AppSnapshot) => AppSnapshot): Promise<AppSnapshot | null> => {
+    (
+      updater: (prev: AppSnapshot) => AppSnapshot,
+      options?: { immediate?: boolean }
+    ): Promise<AppSnapshot | null> => {
       const base = snapshotRef.current;
       if (!base) return Promise.resolve(null);
       const next = updater(base);
       applySnapshotState(next);
+
+      if (repo.mode === 'google_direct' && !options?.immediate) {
+        pendingCloudSnapshotRef.current = next;
+        if (cloudSaveTimerRef.current !== null) {
+          window.clearTimeout(cloudSaveTimerRef.current);
+        }
+        cloudSaveTimerRef.current = window.setTimeout(() => {
+          cloudSaveTimerRef.current = null;
+          void flushPendingCloudSave();
+        }, CLOUD_SAVE_DEBOUNCE_MS);
+        return Promise.resolve(next);
+      }
+
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+        cloudSaveTimerRef.current = null;
+      }
+      pendingCloudSnapshotRef.current = null;
+
       return enqueueRepoOperation(async () => {
         try {
           await repo.saveSnapshot(next);
@@ -213,7 +345,7 @@ export default function App() {
         return next;
       });
     },
-    [repo, showToast, applySnapshotState, enqueueRepoOperation]
+    [repo, showToast, applySnapshotState, enqueueRepoOperation, flushPendingCloudSave]
   );
 
   const activeTerm = useMemo(() => {
@@ -725,13 +857,29 @@ export default function App() {
 
   // 핸들러들
   const handleGoogleLogin = async () => {
-    await repo.signInWithGoogle();
-    const nextSession = await repo.getCurrentSession();
-    const nextSnap = await enqueueRepoOperation(() => repo.loadSnapshot());
-    applySnapshotState(nextSnap);
-    setSession(nextSession);
-    if (nextSession) {
-      showToast(`${nextSession.name}님으로 로그인했습니다.`);
+    try {
+      await repo.signInWithGoogle();
+      const nextSession = await repo.getCurrentSession();
+      const nextSnap = await enqueueRepoOperation(() => repo.loadSnapshot());
+      applySnapshotState(nextSnap);
+      const defaultTerm =
+        nextSnap.terms.find((t) => t.isActive) || nextSnap.terms[0];
+      if (defaultTerm && !nextSnap.terms.some((t) => t.id === activeTermId)) {
+        setActiveTermId(defaultTerm.id);
+      }
+      setSession(nextSession);
+      setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+      setCloudStatus(repo.getCloudStatus?.() ?? null);
+      if (nextSession) {
+        showToast(`${nextSession.name}님으로 로그인했습니다.`);
+      } else if (repo.getPendingGoogleProfile?.()) {
+        showToast('Google 인증 완료 — 초대 코드를 입력해 합류해 주세요.');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Google 로그인에 실패했습니다.'
+      );
+      throw err;
     }
   };
 
@@ -744,12 +892,19 @@ export default function App() {
     if (res.ok && res.member) {
       const nextSnap = await enqueueRepoOperation(() => repo.loadSnapshot());
       applySnapshotState(nextSnap);
+      const defaultTerm =
+        nextSnap.terms.find((t) => t.isActive) || nextSnap.terms[0];
+      if (defaultTerm && !nextSnap.terms.some((t) => t.id === activeTermId)) {
+        setActiveTermId(defaultTerm.id);
+      }
       setSession({
         mode: repo.mode,
         memberId: res.member.id,
         email: res.member.email,
         name: res.member.name,
       });
+      setPendingGoogleProfile(null);
+      setCloudStatus(repo.getCloudStatus?.() ?? null);
       showToast(`${res.member.name}님, 청년부 협업 허브에 오신 것을 환영합니다!`);
     }
     return res;
@@ -763,9 +918,139 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    await flushPendingCloudSave();
     await repo.signOut();
     setSession(null);
+    setPendingGoogleProfile(null);
+    setCloudStatus(repo.getCloudStatus?.() ?? null);
   };
+
+  const handleSyncCloudNow = useCallback(async () => {
+    if (!repo.pullLatestFromCloud) return;
+    setIsSyncingCloud(true);
+    try {
+      await flushPendingCloudSave();
+      const pulled = await enqueueRepoOperation(() => repo.pullLatestFromCloud!());
+      applySnapshotState(pulled.snapshot);
+      const nextSession = await repo.getCurrentSession();
+      if (nextSession) setSession(nextSession);
+      setCloudStatus(repo.getCloudStatus?.() ?? null);
+      showToast(
+        pulled.updated
+          ? '클라우드 최신 변경 사항을 반영했습니다.'
+          : '이미 최신 상태입니다.'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : '클라우드 동기화에 실패했습니다.'
+      );
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  }, [
+    repo,
+    flushPendingCloudSave,
+    enqueueRepoOperation,
+    applySnapshotState,
+    showToast,
+  ]);
+
+  const handleReconnectGoogle = useCallback(async () => {
+    setIsSyncingCloud(true);
+    try {
+      const nextSession = repo.reconnectGoogle
+        ? await repo.reconnectGoogle()
+        : (await repo.signInWithGoogle(), await repo.getCurrentSession());
+      const nextSnap = await enqueueRepoOperation(() => repo.loadSnapshot());
+      applySnapshotState(nextSnap);
+      const defaultTerm =
+        nextSnap.terms.find((t) => t.isActive) || nextSnap.terms[0];
+      if (defaultTerm && !nextSnap.terms.some((t) => t.id === activeTermId)) {
+        setActiveTermId(defaultTerm.id);
+      }
+      setSession(nextSession);
+      setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+      setCloudStatus(repo.getCloudStatus?.() ?? null);
+      showToast(
+        nextSession
+          ? `${nextSession.name}님 Google 계정을 다시 연결했습니다.`
+          : 'Google 인증 완료 — 초대 코드로 합류해 주세요.'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Google 재연결에 실패했습니다.'
+      );
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  }, [repo, activeTermId, enqueueRepoOperation, applySnapshotState, showToast]);
+
+  const handleShareWorkspaceDriveFolder = useCallback(async () => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !repo.syncWorkspaceFolderPermissions) return;
+    const emails = latest.members.map((m) => m.email).filter(Boolean);
+    if (emails.length === 0) {
+      showToast('공유할 멤버 이메일이 없습니다.');
+      return;
+    }
+    try {
+      const res = await repo.syncWorkspaceFolderPermissions(emails);
+      const skippedNote =
+        res.skippedEmails.length > 0
+          ? ` (제외 ${res.skippedEmails.length}건)`
+          : '';
+      if (res.sharedCount > 0) {
+        showToast(
+          `리더십 ${res.sharedCount}명에게 Drive 폴더 편집 권한을 공유했습니다.${skippedNote}`
+        );
+      } else {
+        showToast(
+          `이미 ${res.alreadySharedCount}명에게 공유되어 있습니다.${skippedNote}`
+        );
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Drive 폴더 권한 공유에 실패했습니다.'
+      );
+    }
+  }, [repo, snapshot, showToast]);
+
+  const handleConnectWorkspaceFolder = useCallback(
+    async (folderIdOrUrl: string) => {
+      if (!repo.connectWorkspaceFolder) return;
+      setIsSyncingCloud(true);
+      try {
+        await flushPendingCloudSave();
+        const res = await enqueueRepoOperation(() =>
+          repo.connectWorkspaceFolder!(folderIdOrUrl)
+        );
+        applySnapshotState(res.snapshot);
+        const defaultTerm =
+          res.snapshot.terms.find((t) => t.isActive) || res.snapshot.terms[0];
+        if (defaultTerm) setActiveTermId(defaultTerm.id);
+        setSession(res.session);
+        setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+        showToast('공용 Google Drive 워크스페이스 폴더를 연결했습니다.');
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : '공유 폴더 연결에 실패했습니다.'
+        );
+        throw err;
+      } finally {
+        setIsSyncingCloud(false);
+      }
+    },
+    [
+      repo,
+      flushPendingCloudSave,
+      enqueueRepoOperation,
+      applySnapshotState,
+      showToast,
+    ]
+  );
 
   const handleResetDemo = async () => {
     if (!repo.resetDemoData) return;
@@ -802,24 +1087,27 @@ export default function App() {
   ) => {
     if (!snapshotRef.current || !activeTerm || !currentMember) return;
 
-    const committed = await commitSnapshot((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) =>
-        t.id === task.id
-          ? {
-              ...t,
-              handoffStatus: nextStatus,
-              status:
-                nextStatus === 'COMPLETED'
-                  ? 'DONE'
-                  : nextStatus === 'REQUESTED'
-                  ? 'IN_PROGRESS'
-                  : t.status,
-              updatedAt: new Date().toISOString(),
-            }
-          : t
-      ),
-    }));
+    const committed = await commitSnapshot(
+      (prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                handoffStatus: nextStatus,
+                status:
+                  nextStatus === 'COMPLETED'
+                    ? 'DONE'
+                    : nextStatus === 'REQUESTED'
+                    ? 'IN_PROGRESS'
+                    : t.status,
+                updatedAt: new Date().toISOString(),
+              }
+            : t
+        ),
+      }),
+      { immediate: true }
+    );
     const latest = committed || snapshotRef.current;
     if (!latest) return;
     const event = latest.events.find((e) => e.id === task.eventId);
@@ -982,24 +1270,27 @@ export default function App() {
       ...updated,
       colorToken: getEventModeColorToken(updated),
     };
-    commitSnapshot((prev) => {
-      const old = prev.events.find((e) => e.id === normalizedEvent.id);
-      const dateChanged = old && old.startDate !== normalizedEvent.startDate;
-      return {
-        ...prev,
-        events: prev.events.map((e) =>
-          e.id === normalizedEvent.id ? normalizedEvent : e
-        ),
-        tasks:
-          cascadeTaskDates && dateChanged
-            ? cascadeRecalculateTaskDates(
-                prev.tasks,
-                normalizedEvent.id,
-                normalizedEvent.startDate
-              )
-            : prev.tasks,
-      };
-    });
+    commitSnapshot(
+      (prev) => {
+        const old = prev.events.find((e) => e.id === normalizedEvent.id);
+        const dateChanged = old && old.startDate !== normalizedEvent.startDate;
+        return {
+          ...prev,
+          events: prev.events.map((e) =>
+            e.id === normalizedEvent.id ? normalizedEvent : e
+          ),
+          tasks:
+            cascadeTaskDates && dateChanged
+              ? cascadeRecalculateTaskDates(
+                  prev.tasks,
+                  normalizedEvent.id,
+                  normalizedEvent.startDate
+                )
+              : prev.tasks,
+        };
+      },
+      { immediate: Boolean(pushPayload && pushPayload.recipientMemberIds.length > 0) }
+    );
 
     const latest = snapshotRef.current || snapshot;
     if (
@@ -1201,6 +1492,7 @@ export default function App() {
   };
 
   const handleSyncMasterSheet = async (direction: 'push' | 'pull') => {
+    await flushPendingCloudSave();
     const latest = snapshotRef.current || snapshot;
     if (!latest || !activeTerm) return;
 
@@ -1231,8 +1523,8 @@ export default function App() {
         });
         showToast(
           result.mode === 'local_demo'
-            ? `로컬 데모 8탭 마스터 시트 동기화를 시뮬레이션했습니다. (${merged.updatedCount}건 확인)`
-            : `Google Sheets 8탭에서 최신 변경 사항(${merged.updatedCount}건)을 앱에 반영했습니다.`
+            ? `마스터 시트 동기화 완료 (데모 · ${merged.updatedCount}건)`
+            : `Google Sheets 변경 사항 ${merged.updatedCount}건을 반영했습니다.`
         );
         return;
       }
@@ -1252,8 +1544,8 @@ export default function App() {
       }));
       showToast(
         result.mode === 'local_demo'
-          ? `로컬 데모 8탭 마스터 시트로 내보내기를 완료했습니다. (청년부 계정 연동 시 Google Drive에 자동 생성)`
-          : `8탭 마스터 Google Sheets에 최신 데이터를 반영했습니다.`
+          ? '마스터 시트 내보내기 완료 (데모)'
+          : '마스터 Google Sheets에 최신 데이터를 반영했습니다.'
       );
     } catch (err) {
       showToast(
@@ -1321,6 +1613,7 @@ export default function App() {
       showToast('알림을 받을 대상을 1명 이상 선택해 주세요.');
       return;
     }
+    await flushPendingCloudSave();
     const sentCount = await enqueueRepoOperation(async () => {
       const res = await repo.dispatchReminder({
         workspaceId: snapshot.workspace.id,
@@ -1360,6 +1653,7 @@ export default function App() {
     let directCount = 0;
     let relayCount = 0;
 
+    await flushPendingCloudSave();
     await enqueueRepoOperation(async () => {
       for (const item of payloads) {
         await repo.dispatchReminder({
@@ -1442,9 +1736,12 @@ export default function App() {
 
   if (loading || !snapshot || !activeTerm) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#F2F4F6]">
-        <div className="rounded-3xl bg-white px-6 py-5 text-[14px] font-bold text-[#4E5968] shadow-xs">
-          청년부 행사 협업 허브를 불러오는 중...
+      <div className="flex min-h-dvh items-center justify-center bg-[#F2F4F6] px-4">
+        <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-[14px] font-bold text-[#4E5968] shadow-xs">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
+            <Layers className="h-4 w-4 animate-pulse" />
+          </span>
+          <span className="whitespace-nowrap">불러오는 중</span>
         </div>
       </div>
     );
@@ -1456,8 +1753,15 @@ export default function App() {
         mode={repo.mode}
         snapshot={snapshot}
         activeTermId={activeTerm.id}
+        pendingGoogleProfile={pendingGoogleProfile}
         onGoogleLogin={handleGoogleLogin}
         onJoinInvite={handleJoinInvite}
+        onConnectWorkspaceFolder={
+          repo.mode === 'google_direct' ? handleConnectWorkspaceFolder : undefined
+        }
+        onSignOutGoogle={
+          repo.mode === 'google_direct' ? handleSignOut : undefined
+        }
         onDemoEnterAsMember={
           repo.mode === 'local_demo' ? handleDemoSwitchMember : undefined
         }
@@ -1473,14 +1777,11 @@ export default function App() {
       <Suspense
         fallback={
           <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F2F4F6] px-4 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#1B64DA]">
-              <Calculator className="h-6 w-6 animate-pulse" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#1B64DA]">
+              <Calculator className="h-5 w-5 animate-pulse" />
             </div>
             <p className="text-[14px] font-bold text-[#191F28]">
-              회계·결산 모드를 불러오는 중입니다
-            </p>
-            <p className="text-[12px] text-[#6B7684]">
-              장부, 목장 현황, 결산 인쇄 도구를 준비하고 있습니다.
+              회계·결산 여는 중
             </p>
           </div>
         }
@@ -1505,37 +1806,48 @@ export default function App() {
     }>;
   }> = [
     {
-      groupLabel: '개인 실행',
+      groupLabel: NAV_LABELS.hub.group,
       items: [
-        { id: 'hub', label: '내 허브', icon: Home },
-        { id: 'notifications', label: '알림·달력', icon: Bell, badge: unreadCount },
+        { id: 'hub', label: NAV_LABELS.hub.full, icon: Home },
+        {
+          id: 'notifications',
+          label: NAV_LABELS.notifications.full,
+          icon: Bell,
+          badge: unreadCount,
+        },
       ],
     },
     {
-      groupLabel: '병렬 행사 협업',
+      groupLabel: NAV_LABELS.annual_plan.group,
       items: [
-        { id: 'annual_plan', label: '연간 계획', icon: ClipboardList },
-        { id: 'timeline', label: '공정표', icon: CalendarRange },
-        { id: 'workspace', label: '행사 작업실', icon: FolderKanban },
-        { id: 'roster', label: 'TF 자원·매칭', icon: Users },
+        { id: 'annual_plan', label: NAV_LABELS.annual_plan.full, icon: ClipboardList },
+        { id: 'timeline', label: NAV_LABELS.timeline.full, icon: CalendarRange },
+        { id: 'workspace', label: NAV_LABELS.workspace.full, icon: FolderKanban },
+        { id: 'roster', label: NAV_LABELS.roster.full, icon: Users },
       ],
     },
     ...(capabilities.canManageTerm
       ? [
           {
-            groupLabel: '조직 구조 운영',
-            items: [{ id: 'studio' as const, label: '맞춤 설정', icon: Sliders }],
+            groupLabel: NAV_LABELS.studio.group,
+            items: [
+              { id: 'studio' as const, label: NAV_LABELS.studio.full, icon: Sliders },
+            ],
           },
         ]
       : []),
   ];
 
-  const mobileNavItems = [
-    { id: 'hub' as const, label: '홈', icon: Home },
-    { id: 'annual_plan' as const, label: '연간계획', icon: ClipboardList },
-    { id: 'timeline' as const, label: '공정표', icon: CalendarRange },
-    { id: 'workspace' as const, label: '작업실', icon: FolderKanban },
-    { id: 'roster' as const, label: 'TF', icon: Users },
+  const mobileNavItems: Array<{
+    id: ActiveTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'hub', label: NAV_LABELS.hub.compact, icon: Home },
+    { id: 'annual_plan', label: NAV_LABELS.annual_plan.compact, icon: ClipboardList },
+    { id: 'timeline', label: NAV_LABELS.timeline.compact, icon: CalendarRange },
+    { id: 'workspace', label: NAV_LABELS.workspace.compact, icon: FolderKanban },
+    { id: 'roster', label: NAV_LABELS.roster.compact, icon: Users },
   ];
 
   const todayIso = todayPlainDateIso();
@@ -1545,51 +1857,150 @@ export default function App() {
       snapshot.events.some((e) => e.id === a.eventId && e.termId === activeTerm.id)
   ).length;
 
-  const mobilePageTitleMap: Record<ActiveTab, string> = {
-    hub: '내 허브',
-    annual_plan: '연간계획안',
-    timeline: '공정표',
-    workspace: '행사 작업실',
-    roster: 'TF 자원',
-    notifications: '알림 · 캘린더',
-    studio: '맞춤 설정',
-  };
-
   const isSecondaryMobilePage =
     activeTab === 'notifications' || activeTab === 'studio';
 
+  const isCloudSyncing = isSyncingCloud || cloudStatus?.syncState === 'syncing';
+  const isCloudNeedsAuth =
+    cloudStatus?.syncState === 'needs_auth' || cloudStatus?.syncState === 'error';
+  const isCloudConflict = cloudStatus?.syncState === 'conflict';
+
   return (
-    <div className="min-h-dvh bg-[#F2F4F6] pb-20 md:pb-8">
-      {/* 상단 고정 헤더 (모바일 52px 단일 행 / 데스크톱 1행 바) */}
-      <header className="sticky top-0 z-30 border-b border-[#F2F4F6] bg-white/95 backdrop-blur-md safe-area-top md:border-[#E5E8EB]">
-        {/* 모바일 52px 단일 상단 바 (모든 탭 동일한 L1 탭 타이틀 위계) */}
-        <div className="flex h-[52px] items-center justify-between gap-2 px-4 md:hidden">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+    <div className="min-h-dvh bg-[#F2F4F6] pb-20 lg:pb-8">
+      {/* 상단 고정 헤더 (<1024px 콤팩트 52px 단일 행 / >=1024px 64px 데스크톱 바) */}
+      <header className="sticky top-0 z-30 border-b border-[#F2F4F6] bg-white/95 backdrop-blur-md safe-area-top lg:border-[#E5E8EB]">
+        {/* 모바일·태블릿(<1024px) 단일 상단 바 */}
+        <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-2 px-4 md:px-5 lg:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {isSecondaryMobilePage && (
               <button
                 type="button"
                 onClick={() => setActiveTab('hub')}
                 aria-label="내 허브로 돌아가기"
-                className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
+                className="ui-target-btn -ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
             )}
-            <h1 className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
-              {mobilePageTitleMap[activeTab]}
+            <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
+              {NAV_LABELS[activeTab].full}
             </h1>
+            <select
+              aria-label="회기 선택"
+              value={activeTerm.id}
+              onChange={(e) => setActiveTermId(e.target.value)}
+              className="hidden shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6] md:inline-block"
+            >
+              {snapshot.terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
+            {repo.mode === 'google_direct' &&
+              (isCloudNeedsAuth ? (
+                <button
+                  type="button"
+                  onClick={() => void handleReconnectGoogle()}
+                  aria-label="Google 계정 재연결 필요"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[11.5px] font-bold text-[#C81E2B] transition active:bg-[#FFE4E6]"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span className="md:hidden">재연결</span>
+                  <span className="hidden md:inline">재연결 필요</span>
+                </button>
+              ) : (
+                <>
+                  {/* <768px: 320px 폭 보호용 컴팩트 동기화 아이콘 버튼 */}
+                  <button
+                    type="button"
+                    onClick={() => void handleSyncCloudNow()}
+                    disabled={isCloudSyncing}
+                    aria-label={
+                      isCloudSyncing
+                        ? 'Google Drive 저장 중'
+                        : isCloudConflict
+                        ? 'Google Drive 충돌 확인 — 눌러서 최신화'
+                        : 'Google Drive 동기화됨 — 눌러서 최신화'
+                    }
+                    className={`ui-target-btn relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] disabled:opacity-60 md:hidden ${
+                      isCloudSyncing
+                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                        : isCloudConflict
+                        ? 'bg-[#FEF3C7] text-[#B45309]'
+                        : 'text-[#0F766E]'
+                    }`}
+                  >
+                    {isCloudSyncing ? (
+                      <RefreshCw className="h-[18px] w-[18px] animate-spin" />
+                    ) : isCloudConflict ? (
+                      <AlertCircle className="h-[18px] w-[18px]" />
+                    ) : (
+                      <>
+                        <Cloud className="h-[19px] w-[19px]" />
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[#10B981] ring-2 ring-white"
+                        />
+                      </>
+                    )}
+                  </button>
+
+                  {/* 768~1023px 태블릿: 상태 칩 + 수동 최신화 버튼 */}
+                  <div className="hidden shrink-0 items-center gap-1 md:flex">
+                    <span
+                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold ${
+                        isCloudSyncing
+                          ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                          : isCloudConflict
+                          ? 'bg-[#FEF3C7] text-[#B45309]'
+                          : 'bg-[#ECFDF5] text-[#047857]'
+                      }`}
+                    >
+                      {isCloudSyncing ? (
+                        <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                      ) : isCloudConflict ? (
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Cloud className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {isCloudSyncing
+                          ? '저장 중'
+                          : isCloudConflict
+                          ? '충돌 확인'
+                          : '동기화됨'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSyncCloudNow()}
+                      disabled={isCloudSyncing}
+                      title="지금 최신화"
+                      aria-label="클라우드 지금 최신화"
+                      className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`}
+                      />
+                    </button>
+                  </div>
+                </>
+              ))}
+
             {capabilities.canManageFinance && (
               <button
                 type="button"
                 onClick={() => handleOpenFinanceMode('ledger')}
                 aria-label="회계·결산 모드로 전환"
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#D4E6FF] bg-[#EEF5FF] px-2.5 text-[11.5px] font-bold text-[#1B64DA] transition active:bg-[#DCEBFF]"
+                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#D4E6FF] bg-[#EEF5FF] px-2.5 text-[11.5px] font-bold text-[#1B64DA] transition active:bg-[#DCEBFF]"
               >
-                <Calculator className="h-3.5 w-3.5" />
-                <span>회계</span>
+                <Calculator className="h-3.5 w-3.5 shrink-0" />
+                <span className="md:hidden">회계</span>
+                <span className="hidden md:inline">회계·결산</span>
               </button>
             )}
 
@@ -1598,10 +2009,10 @@ export default function App() {
               onClick={() => setActiveTab('notifications')}
               aria-label={
                 unreadCount > 0
-                  ? `알림 및 캘린더 (안 읽은 알림 ${unreadCount}건)`
-                  : '알림 및 캘린더'
+                  ? `${NAV_LABELS.notifications.full} (안 읽은 알림 ${unreadCount}건)`
+                  : NAV_LABELS.notifications.full
               }
-              className={`relative flex h-9 w-9 items-center justify-center rounded-full transition active:bg-[#F2F4F6] ${
+              className={`ui-target-btn relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] ${
                 activeTab === 'notifications'
                   ? 'bg-[#EEF5FF] text-[#1B64DA]'
                   : 'text-[#333D4B]'
@@ -1617,7 +2028,7 @@ export default function App() {
               type="button"
               onClick={() => setProfileSheetOpen(true)}
               aria-label="프로필, 회기 및 맞춤 설정 열기"
-              className="flex h-9 w-9 items-center justify-center rounded-full transition active:bg-[#F2F4F6]"
+              className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6]"
             >
               <MemberAvatar
                 name={currentMember.name}
@@ -1628,22 +2039,24 @@ export default function App() {
           </div>
         </div>
 
-        {/* 데스크톱 상단 바 */}
-        <div className="mx-auto hidden max-w-7xl items-center justify-between gap-3 px-6 py-2.5 md:flex">
+        {/* 데스크톱(>=1024px) 상단 바 */}
+        <div className="mx-auto hidden h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-3 px-6 lg:flex">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
               <Layers className="h-4 w-4" />
             </div>
-            <div className="flex min-w-0 items-center gap-2">
-              <h1 className="truncate text-[15px] font-bold tracking-tight text-[#191F28]">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
                 {snapshot.workspace.name}
               </h1>
-              <span className="text-[#D1D6DB]">/</span>
+              <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
+                /
+              </span>
               <select
                 aria-label="회기 선택"
                 value={activeTerm.id}
                 onChange={(e) => setActiveTermId(e.target.value)}
-                className="rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6]"
+                className="shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6]"
               >
                 {snapshot.terms.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -1652,7 +2065,7 @@ export default function App() {
                 ))}
               </select>
               {repo.mode === 'local_demo' && (
-                <span className="hidden rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] lg:inline">
+                <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
                   데모
                 </span>
               )}
@@ -1660,15 +2073,15 @@ export default function App() {
                 <div
                   role="tablist"
                   aria-label="앱 모드 전환"
-                  className="ml-1 inline-flex items-center rounded-xl bg-[#F2F4F6] p-0.5"
+                  className="ml-1 inline-flex shrink-0 items-center rounded-xl bg-[#F2F4F6] p-0.5"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected="true"
-                    className="inline-flex items-center gap-1 rounded-[10px] bg-white px-2.5 py-1 text-[12px] font-bold text-[#191F28] shadow-xs"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] bg-white px-2.5 py-1 text-[12px] font-bold text-[#191F28] shadow-xs"
                   >
-                    <Layers className="h-3.5 w-3.5 text-[#3182F6]" />
+                    <Layers className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
                     <span>행사 협업</span>
                   </button>
                   <button
@@ -1676,9 +2089,9 @@ export default function App() {
                     role="tab"
                     aria-selected="false"
                     onClick={() => handleOpenFinanceMode('ledger')}
-                    className="inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-[12px] font-semibold text-[#6B7684] transition hover:text-[#191F28]"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1 text-[12px] font-semibold text-[#6B7684] transition hover:text-[#191F28]"
                   >
-                    <Calculator className="h-3.5 w-3.5" />
+                    <Calculator className="h-3.5 w-3.5 shrink-0" />
                     <span>회계·결산</span>
                   </button>
                 </div>
@@ -1686,11 +2099,62 @@ export default function App() {
             </div>
           </div>
 
-          {/* 우측: 데스크톱 시점 전환 + 프로필/액션 */}
+          {/* 우측: 데스크톱 클라우드 동기화 · 시점 전환 + 프로필/액션 */}
           <div className="flex shrink-0 items-center gap-2">
+            {repo.mode === 'google_direct' &&
+              (isCloudNeedsAuth ? (
+                <button
+                  type="button"
+                  onClick={() => void handleReconnectGoogle()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[12px] font-bold text-[#C81E2B] transition hover:bg-[#FFE4E6]"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>재연결 필요</span>
+                </button>
+              ) : (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-bold ${
+                      isCloudSyncing
+                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                        : isCloudConflict
+                        ? 'bg-[#FEF3C7] text-[#B45309]'
+                        : 'bg-[#ECFDF5] text-[#047857]'
+                    }`}
+                  >
+                    {isCloudSyncing ? (
+                      <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : isCloudConflict ? (
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <Cloud className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {isCloudSyncing
+                        ? '저장 중'
+                        : isCloudConflict
+                        ? '충돌 확인'
+                        : '동기화됨'}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleSyncCloudNow()}
+                    disabled={isCloudSyncing}
+                    title="지금 최신화"
+                    aria-label="클라우드 지금 최신화"
+                    className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`}
+                    />
+                  </button>
+                </div>
+              ))}
+
             {repo.mode === 'local_demo' && (
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
-                <span className="text-[11px] font-medium text-[#6B7684] whitespace-nowrap">
+              <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
+                <span className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
                   시점
                 </span>
                 <select
@@ -1731,7 +2195,7 @@ export default function App() {
                 onClick={() => void handleResetDemo()}
                 title="데모 데이터 초기화"
                 aria-label="데모 데이터 초기화"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
+                className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -1742,7 +2206,7 @@ export default function App() {
               onClick={() => void handleSignOut()}
               title="로그아웃"
               aria-label="로그아웃"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+              className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
@@ -1750,11 +2214,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* 메인 레이아웃: 모바일 풀블리드 / PC 3그룹 계열 사이드바 + 컨텐츠 */}
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:grid-cols-[224px_minmax(0,1fr)] md:gap-6 md:px-6 md:pt-5">
-        {/* PC 좌측 계열형 네비게이션 */}
-        <aside className="hidden md:block">
-          <div className="sticky top-[68px] space-y-3">
+      {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 */}
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5">
+        {/* PC(>=1024px) 좌측 계열형 네비게이션 */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-[var(--app-header-h)] space-y-3 pt-1">
             <nav
               aria-label="주요 메뉴"
               className="space-y-4 rounded-2xl border border-[#E5E8EB] bg-white p-3"
@@ -1774,18 +2238,18 @@ export default function App() {
                           type="button"
                           onClick={() => setActiveTab(item.id)}
                           aria-current={active ? 'page' : undefined}
-                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13.5px] transition ${
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13.5px] transition ${
                             active
                               ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
                               : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
                           }`}
                         >
-                          <span className="flex items-center gap-2.5 whitespace-nowrap">
+                          <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
                             <Icon className="h-4 w-4 shrink-0" />
-                            <span>{item.label}</span>
+                            <span className="truncate">{item.label}</span>
                           </span>
                           {item.badge ? (
-                            <span className="rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                            <span className="shrink-0 rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
                               {item.badge}
                             </span>
                           ) : null}
@@ -1799,13 +2263,13 @@ export default function App() {
 
             {/* L0 내 신분 컨텍스트 요약 카드 */}
             <div className="rounded-2xl border border-[#E5E8EB] bg-white p-3.5">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <MemberAvatar
                   name={currentMember.name}
                   colorToken={currentMember.avatarColor}
                   size="sm"
                 />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-[13.5px] font-bold text-[#191F28]">
                     {currentMember.name}
                   </p>
@@ -1816,27 +2280,20 @@ export default function App() {
                   </p>
                 </div>
               </div>
-              <div className="mt-3 flex items-center justify-between rounded-xl bg-[#F9FAFB] px-2.5 py-1.5 text-[11.5px]">
-                <span className="font-medium text-[#6B7684]">참여 TF</span>
-                <span className="font-bold text-[#191F28] tabular-nums">
-                  {
-                    snapshot.tfAssignments.filter(
-                      (a) =>
-                        a.memberId === currentMember.id &&
-                        snapshot.events.some(
-                          (e) => e.id === a.eventId && e.termId === activeTerm.id
-                        )
-                    ).length
-                  }
-                  개 / 권장 {activeTerm.advisoryTfCount}개
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[#F9FAFB] px-2.5 py-1.5 text-[11.5px]">
+                <span className="shrink-0 whitespace-nowrap font-medium text-[#6B7684]">
+                  참여 TF
+                </span>
+                <span className="shrink-0 whitespace-nowrap font-bold text-[#191F28] tabular-nums">
+                  {myTermTfCount}개 / 권장 {activeTerm.advisoryTfCount}개
                 </span>
               </div>
             </div>
           </div>
         </aside>
 
-        {/* 컨텐츠 영역 */}
-        <main className="min-w-0">
+        {/* 컨텐츠 영역 (@container/main 컨테이너 쿼리 루트) */}
+        <main className="@container/main min-w-0">
           {activeTab === 'hub' && (
             <MyHubView
               snapshot={snapshot}
@@ -1902,6 +2359,7 @@ export default function App() {
                 setActiveTab('workspace');
               }}
               onOpenTask={(tId) => openTaskInWorkspace(tId)}
+              onOpenAnnualPlan={() => setActiveTab('annual_plan')}
               onUpdateEventSpan={handleQuickUpdateEventSpan}
             />
           )}
@@ -2038,17 +2496,38 @@ export default function App() {
               onSyncMasterSheet={handleSyncMasterSheet}
               onOpenOrgChart={handleOpenOrgChartTab}
               onToast={showToast}
+              repositoryMode={repo.mode}
+              cloudStatus={cloudStatus}
+              onSyncCloudNow={
+                repo.mode === 'google_direct' ? handleSyncCloudNow : undefined
+              }
+              onReconnectGoogle={
+                repo.mode === 'google_direct' ? handleReconnectGoogle : undefined
+              }
+              onShareWorkspaceDriveFolder={
+                repo.mode === 'google_direct'
+                  ? handleShareWorkspaceDriveFolder
+                  : undefined
+              }
+              onConnectWorkspaceFolder={
+                repo.mode === 'google_direct'
+                  ? handleConnectWorkspaceFolder
+                  : undefined
+              }
+              onSignOutGoogle={
+                repo.mode === 'google_direct' ? handleSignOut : undefined
+              }
             />
           )}
         </main>
       </div>
 
-      {/* 모바일 하단 네비게이션 (5탭 컴팩트 바) */}
+      {/* 모바일·태블릿(<1024px) 하단 네비게이션 (5탭 컴팩트 바) */}
       <nav
-        aria-label="모바일 하단 메뉴"
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md md:hidden safe-area-bottom"
+        aria-label="하단 메뉴"
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 px-1 pt-1">
+        <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1">
           {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -2064,8 +2543,8 @@ export default function App() {
                     : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
                 }`}
               >
-                <Icon className="h-[20px] w-[20px]" />
-                <span className="truncate whitespace-nowrap tracking-tight">
+                <Icon className="h-[20px] w-[20px] shrink-0" />
+                <span className="max-w-full truncate whitespace-nowrap tracking-tight">
                   {item.label}
                 </span>
               </button>
@@ -2074,15 +2553,30 @@ export default function App() {
         </div>
       </nav>
 
-      {/* 모바일 프로필 · 회기 · 시점 전환 · 맞춤 설정 바텀시트 */}
+      {/* 프로필 · 회기 · 시점 전환 · 맞춤 설정 바텀시트 */}
       <TdsModal
         open={profileSheetOpen}
         onClose={() => setProfileSheetOpen(false)}
         title={currentMember.name}
-        subtitle={
-          capabilities.standingRoles.length > 0
-            ? `${capabilities.standingRoles.map((r) => r.name).join(' · ')} · 참여 TF ${myTermTfCount}/${activeTerm.advisoryTfCount}`
-            : `청년부 리더십 · 참여 TF ${myTermTfCount}/${activeTerm.advisoryTfCount}`
+        contextMeta={
+          <>
+            {capabilities.standingRoles.length > 0 ? (
+              capabilities.standingRoles.map((role) => (
+                <RolePill
+                  key={role.id}
+                  label={role.name}
+                  colorToken={role.colorToken}
+                  size="xs"
+                  prefixDot
+                />
+              ))
+            ) : (
+              <RolePill label="청년부 리더십" colorToken="slate" size="xs" />
+            )}
+            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
+              TF {myTermTfCount}/{activeTerm.advisoryTfCount}
+            </span>
+          </>
         }
       >
         <div className="space-y-5">
@@ -2101,18 +2595,18 @@ export default function App() {
                       setProfileSheetOpen(false);
                       showToast(`${term.name} 회기로 전환했습니다.`);
                     }}
-                    className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-[#F2F4F6]"
+                    className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-[#F2F4F6]"
                   >
                     <span
-                      className={
+                      className={`min-w-0 truncate ${
                         selected
                           ? 'font-bold text-[#191F28]'
                           : 'font-medium text-[#4E5968]'
-                      }
+                      }`}
                     >
                       {term.name}
                     </span>
-                    {selected && <Check className="h-4 w-4 text-[#3182F6]" />}
+                    {selected && <Check className="h-4 w-4 shrink-0 text-[#3182F6]" />}
                   </button>
                 );
               })}
@@ -2125,7 +2619,7 @@ export default function App() {
               <p className="text-[12px] font-semibold text-[#8B95A1]">
                 데모 사용자 시점 전환
               </p>
-              <div className="max-h-52 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD]">
+              <div className="scrollable-panel max-h-52 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD]">
                 {snapshot.members.map((m) => {
                   const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id);
                   const selected = m.id === currentMember.id;
@@ -2137,15 +2631,15 @@ export default function App() {
                         void handleDemoSwitchMember(m.id);
                         setProfileSheetOpen(false);
                       }}
-                      className="flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition active:bg-[#F2F4F6]"
+                      className="flex w-full min-w-0 items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition active:bg-[#F2F4F6]"
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
                         <MemberAvatar
                           name={m.name}
                           colorToken={m.avatarColor}
                           size="xs"
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p
                             className={`truncate text-[13.5px] ${
                               selected
@@ -2176,6 +2670,60 @@ export default function App() {
           <div className="space-y-2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">관리 및 계정</p>
             <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6] bg-white">
+              {repo.mode === 'google_direct' &&
+                (isCloudNeedsAuth ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileSheetOpen(false);
+                      void handleReconnectGoogle();
+                    }}
+                    className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span className="min-w-0 truncate">Google 계정 재연결</span>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-[#FFF0F1] px-2 py-0.5 text-[11px] font-bold text-[#C81E2B]">
+                      재연결 필요
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileSheetOpen(false);
+                      void handleSyncCloudNow();
+                    }}
+                    disabled={isCloudSyncing}
+                    className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6] disabled:opacity-60"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <RefreshCw
+                        className={`h-4 w-4 shrink-0 text-[#0F766E] ${
+                          isCloudSyncing ? 'animate-spin text-[#1B64DA]' : ''
+                        }`}
+                      />
+                      <span className="min-w-0 truncate">클라우드 지금 동기화</span>
+                    </span>
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                        isCloudSyncing
+                          ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                          : isCloudConflict
+                          ? 'bg-[#FEF3C7] text-[#B45309]'
+                          : 'bg-[#ECFDF5] text-[#047857]'
+                      }`}
+                    >
+                      {isCloudSyncing
+                        ? '저장 중'
+                        : isCloudConflict
+                        ? '충돌 확인'
+                        : '동기화됨'}
+                    </span>
+                  </button>
+                ))}
+
               {capabilities.canManageFinance && (
                 <button
                   type="button"
@@ -2183,13 +2731,13 @@ export default function App() {
                     setProfileSheetOpen(false);
                     handleOpenFinanceMode('ledger');
                   }}
-                  className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#1B64DA] transition active:bg-[#EEF5FF]"
+                  className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#1B64DA] transition active:bg-[#EEF5FF]"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <Calculator className="h-4 w-4 text-[#3182F6]" />
-                    <span>회계·결산 모드로 전환</span>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Calculator className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                    <span className="min-w-0 truncate">회계·결산 모드로 전환</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 text-[#93BFFD]" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#93BFFD]" />
                 </button>
               )}
 
@@ -2200,13 +2748,13 @@ export default function App() {
                     setActiveTab('studio');
                     setProfileSheetOpen(false);
                   }}
-                  className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
+                  className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <Sliders className="h-4 w-4 text-[#4E5968]" />
-                    <span>맞춤 설정</span>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Sliders className="h-4 w-4 shrink-0 text-[#4E5968]" />
+                    <span className="min-w-0 truncate">{NAV_LABELS.studio.full}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 text-[#B0B8C1]" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
                 </button>
               )}
 
@@ -2216,19 +2764,21 @@ export default function App() {
                   setActiveTab('notifications');
                   setProfileSheetOpen(false);
                 }}
-                className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
+                className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
               >
-                <span className="flex items-center gap-2.5">
-                  <Bell className="h-4 w-4 text-[#4E5968]" />
-                  <span>알림 · 개인 캘린더</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Bell className="h-4 w-4 shrink-0 text-[#4E5968]" />
+                  <span className="min-w-0 truncate">
+                    {NAV_LABELS.notifications.full}
+                  </span>
                 </span>
-                <span className="flex items-center gap-1.5">
+                <span className="flex shrink-0 items-center gap-1.5">
                   {unreadCount > 0 && (
                     <span className="rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white tabular-nums">
                       {unreadCount}
                     </span>
                   )}
-                  <ChevronRight className="h-4 w-4 text-[#B0B8C1]" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
                 </span>
               </button>
 
@@ -2239,11 +2789,11 @@ export default function App() {
                     setProfileSheetOpen(false);
                     void handleResetDemo();
                   }}
-                  className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-medium text-[#4E5968] transition active:bg-[#F2F4F6]"
+                  className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-medium text-[#4E5968] transition active:bg-[#F2F4F6]"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <RotateCcw className="h-4 w-4 text-[#8B95A1]" />
-                    <span>데모 데이터 초기화</span>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <RotateCcw className="h-4 w-4 shrink-0 text-[#8B95A1]" />
+                    <span className="min-w-0 truncate">데모 데이터 초기화</span>
                   </span>
                 </button>
               )}
@@ -2254,11 +2804,11 @@ export default function App() {
                   setProfileSheetOpen(false);
                   void handleSignOut();
                 }}
-                className="flex w-full items-center justify-between px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
+                className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
               >
-                <span className="flex items-center gap-2.5">
-                  <LogOut className="h-4 w-4" />
-                  <span>로그아웃</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 truncate">로그아웃</span>
                 </span>
               </button>
             </div>
@@ -2270,29 +2820,40 @@ export default function App() {
       <TdsModal
         open={eventSwitcherOpen}
         onClose={() => setEventSwitcherOpen(false)}
-        title="작업실 행사 전환"
-        subtitle={`${activeTerm.name} · ${termEvents.length}개 행사`}
+        title="행사 선택"
+        contextMeta={
+          <>
+            <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+              {activeTerm.name}
+            </span>
+            <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+              {termEvents.length}건
+            </span>
+          </>
+        }
         footer={
           capabilities.canManageAllEvents || capabilities.canManageTerm ? (
-            <button
-              type="button"
-              onClick={() => {
-                setEventSwitcherOpen(false);
-                setActiveTab('workspace');
-                setCreateEventSignal((n) => n + 1);
-              }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#3182F6] py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>새 행사 만들기</span>
-            </button>
+            <ModalActionBar
+              primary={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEventSwitcherOpen(false);
+                    setActiveTab('workspace');
+                    setCreateEventSignal((n) => n + 1);
+                  }}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#3182F6] px-4 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+                >
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span>새 행사 만들기</span>
+                </button>
+              }
+            />
           ) : undefined
         }
       >
         {termEvents.length === 0 ? (
-          <p className="py-6 text-center text-[13px] text-[#8B95A1]">
-            등록된 행사가 없습니다.
-          </p>
+          <EmptyStateCard compact title="등록된 행사가 없어요" />
         ) : (
           <div className="divide-y divide-[#F2F4F6]">
             {termEvents.map((evt) => {
@@ -2308,17 +2869,17 @@ export default function App() {
                     setSelectedEventId(evt.id);
                     setEventSwitcherOpen(false);
                   }}
-                  className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition active:bg-[#F9FAFB]"
+                  className="flex w-full min-w-0 items-center justify-between gap-3 py-3.5 text-left transition active:bg-[#F9FAFB]"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
                       aria-hidden="true"
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: palette.bg }}
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p
-                        className={`truncate text-[15px] ${
+                        className={`text-ko-wrap line-clamp-2 text-[15px] leading-snug ${
                           selected
                             ? 'font-bold text-[#191F28]'
                             : 'font-semibold text-[#333D4B]'
@@ -2326,9 +2887,16 @@ export default function App() {
                       >
                         {evt.title}
                       </p>
-                      <p className="mt-0.5 text-[12px] text-[#6B7684] tabular-nums">
-                        {formatDDayLabel(evt.startDate, todayIso)} · 진척 {prog.percent}%
-                        ({prog.done}/{prog.total})
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-[#6B7684] tabular-nums">
+                        <span className="whitespace-nowrap">
+                          {formatDDayLabel(evt.startDate, todayIso)}
+                        </span>
+                        <span aria-hidden="true" className="text-[#D1D6DB]">
+                          ·
+                        </span>
+                        <span className="whitespace-nowrap">
+                          진척 {prog.percent}% ({prog.done}/{prog.total})
+                        </span>
                       </p>
                     </div>
                   </div>
@@ -2418,7 +2986,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-full bg-[#191F28] px-4 py-2.5 text-center text-[13px] font-semibold text-white shadow-lg break-keep md:bottom-6"
+          className="text-ko-wrap fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-[#191F28] px-4 py-2.5 text-center text-[13px] font-semibold leading-snug text-white shadow-lg lg:bottom-6"
         >
           {toast}
         </div>

@@ -158,21 +158,35 @@ export function buildGoogleCalendarUrl(params: {
   return `https://calendar.google.com/calendar/render?${query.toString()}`;
 }
 
-/** Supabase Edge Function 기반 실시간 구독 URL 조립 */
+export interface SubscriptionFeedUrlResult {
+  url: string;
+  isLiveServer: boolean;
+  isLiveSubscription: boolean;
+}
+
+/**
+ * Supabase Edge Function 기반 실시간 구독 URL 조립.
+ * 서버리스(Google Direct) 및 미연결 환경에서는 가짜 placeholder URL 대신 빈 문자열을 반환한다.
+ */
 export function buildSubscriptionFeedUrl(
   icalToken: string,
   scope: CalendarScope
-): { url: string; isLiveServer: boolean } {
+): SubscriptionFeedUrlResult {
   const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
   if (supabaseUrl) {
     const base = supabaseUrl.replace(/\/$/, '');
     return {
       url: `${base}/functions/v1/ical-feed?token=${encodeURIComponent(icalToken)}&scope=${scope}`,
       isLiveServer: true,
+      isLiveSubscription: true,
     };
   }
   return {
-    url: `https://<your-project>.supabase.co/functions/v1/ical-feed?token=${encodeURIComponent(icalToken)}&scope=${scope}`,
+    url: '',
     isLiveServer: false,
+    isLiveSubscription: false,
   };
 }
+
+/** 실시간 iCal 구독 URL 생성기 별칭 */
+export const buildIcalFeedUrl = buildSubscriptionFeedUrl;

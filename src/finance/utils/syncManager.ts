@@ -35,6 +35,7 @@ import {
   loadUnifiedApiConfig,
   saveUnifiedApiConfig,
 } from '../../utils/unifiedApiConfig';
+import { IS_PRODUCTION_EDITION } from '../../utils/appEdition';
 
 export const FINANCE_DATA_CHANGED_EVENT = 'deungju-finance-data-changed';
 
@@ -555,7 +556,14 @@ export function normalizeBudgetsMap(
   fallbackAnnual?: BudgetDocument,
   fallbackClaim?: BudgetDocument
 ): BudgetsMap {
-  const annualBase = raw?.annual_budget || fallbackAnnual || INITIAL_ANNUAL_BUDGET;
+  const defaultAnnualFallback = IS_PRODUCTION_EDITION
+    ? createBlankAnnualBudgetDocument(fiscalYear)
+    : INITIAL_ANNUAL_BUDGET;
+  const defaultClaimFallback = IS_PRODUCTION_EDITION
+    ? createBlankClaimDocument(fiscalYear)
+    : INITIAL_RETREAT_BUDGET;
+
+  const annualBase = raw?.annual_budget || fallbackAnnual || defaultAnnualFallback;
   const annual_budget: BudgetDocument = {
     ...annualBase,
     id: 'annual_budget',
@@ -572,7 +580,7 @@ export function normalizeBudgetsMap(
   } else if (fallbackClaim) {
     rawClaims = [fallbackClaim];
   } else {
-    rawClaims = [INITIAL_RETREAT_BUDGET];
+    rawClaims = [defaultClaimFallback];
   }
 
   const seenIds = new Set<string>();
@@ -1021,8 +1029,12 @@ export const SyncManager = {
       const raw = localStorage.getItem(key);
       if (!raw) {
         const settings = this.loadSettings();
-        // 최초 샘플 모드의 기본 연도(2026)에만 샘플 거래 시딩, 새 회기는 빈 장부로 시작
-        if (resolvedYear === DEFAULT_FISCAL_YEAR && !settings.isProductionMode) {
+        // 데모 에디션의 기본 연도(2026)에만 샘플 거래 시딩, 실사용(production) 및 새 회기는 빈 장부로 시작
+        if (
+          !IS_PRODUCTION_EDITION &&
+          resolvedYear === DEFAULT_FISCAL_YEAR &&
+          !settings.isProductionMode
+        ) {
           localStorage.setItem(key, JSON.stringify(INITIAL_TRANSACTIONS));
           return INITIAL_TRANSACTIONS;
         }
@@ -1077,7 +1089,9 @@ export const SyncManager = {
       const raw = localStorage.getItem(key);
       if (!raw) {
         const useSample =
-          resolvedYear === DEFAULT_FISCAL_YEAR && !settings.isProductionMode;
+          !IS_PRODUCTION_EDITION &&
+          resolvedYear === DEFAULT_FISCAL_YEAR &&
+          !settings.isProductionMode;
         const initial = normalizeBudgetsMap(
           useSample
             ? {
@@ -1130,7 +1144,11 @@ export const SyncManager = {
       const raw = localStorage.getItem(key);
       if (raw === null) {
         const settings = this.loadSettings();
-        if (resolvedYear === DEFAULT_FISCAL_YEAR && !settings.isProductionMode) {
+        if (
+          !IS_PRODUCTION_EDITION &&
+          resolvedYear === DEFAULT_FISCAL_YEAR &&
+          !settings.isProductionMode
+        ) {
           localStorage.setItem(key, JSON.stringify(INITIAL_MOKJANG_GROUPS));
           return INITIAL_MOKJANG_GROUPS;
         }
@@ -1164,15 +1182,23 @@ export const SyncManager = {
   loadSettings(): AppSettings {
     ensureLegacyMigratedToFiscalYear();
     const unified = loadUnifiedApiConfig();
+    const defaultProductionMode = IS_PRODUCTION_EDITION
+      ? true
+      : DEFAULT_SETTINGS.isProductionMode;
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      const base: AppSettings = raw
+      const parsedRaw = raw ? JSON.parse(raw) : null;
+      const base: AppSettings = parsedRaw
         ? {
             ...DEFAULT_SETTINGS,
-            ...JSON.parse(raw),
-            fiscalYearWorkspaces: JSON.parse(raw).fiscalYearWorkspaces || {},
+            isProductionMode: defaultProductionMode,
+            ...parsedRaw,
+            fiscalYearWorkspaces: parsedRaw.fiscalYearWorkspaces || {},
           }
-        : DEFAULT_SETTINGS;
+        : {
+            ...DEFAULT_SETTINGS,
+            isProductionMode: defaultProductionMode,
+          };
 
       const hydrated: AppSettings = {
         ...base,
@@ -1192,6 +1218,7 @@ export const SyncManager = {
     } catch {
       return {
         ...DEFAULT_SETTINGS,
+        isProductionMode: defaultProductionMode,
         geminiApiKey: unified.geminiApiKey || '',
         geminiModel: unified.geminiModel || 'gemini-3-flash-preview',
         googleClientId: unified.googleClientId || '',

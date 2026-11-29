@@ -1,20 +1,30 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { COLOR_PALETTE, COLOR_TOKENS, ColorToken, HandoffStatus } from '../types/domain';
 
-export const RolePill: React.FC<{
+export interface RolePillProps {
   label: string;
   colorToken: ColorToken | string;
   size?: 'xs' | 'sm';
   prefixDot?: boolean;
-}> = ({ label, colorToken, size = 'xs', prefixDot = false }) => {
+  className?: string;
+}
+
+export const RolePill: React.FC<RolePillProps> = ({
+  label,
+  colorToken,
+  size = 'xs',
+  prefixDot = false,
+  className = '',
+}) => {
   const token = COLOR_PALETTE[colorToken as ColorToken] || COLOR_PALETTE.slate;
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1.5 rounded-md font-semibold whitespace-nowrap ${
+      title={label}
+      className={`inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-md font-semibold whitespace-nowrap ${
         size === 'xs'
           ? 'px-2 py-0.5 text-[11px] leading-4'
           : 'px-2.5 py-1 text-[12px] leading-4'
-      }`}
+      } ${className}`}
       style={{
         backgroundColor: token.softBg,
         color: token.text,
@@ -22,32 +32,67 @@ export const RolePill: React.FC<{
     >
       {prefixDot && (
         <span
+          aria-hidden="true"
           className="h-1.5 w-1.5 shrink-0 rounded-full"
           style={{ backgroundColor: token.dot }}
         />
       )}
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
     </span>
   );
 };
 
-export const HandoffStatusBadge: React.FC<{ status: HandoffStatus }> = ({
+export interface HandoffStatusBadgeProps {
+  status: HandoffStatus;
+  compact?: boolean;
+  className?: string;
+}
+
+export const HandoffStatusBadge: React.FC<HandoffStatusBadgeProps> = ({
   status,
+  compact = false,
+  className = '',
 }) => {
   if (status === 'NONE') return null;
   const map: Record<
     Exclude<HandoffStatus, 'NONE'>,
-    { label: string; bg: string; text: string; dot: string }
+    { label: string; shortLabel: string; bg: string; text: string; dot: string }
   > = {
-    DRAFT: { label: '요청 준비중', bg: '#F2F4F6', text: '#4E5968', dot: '#8B95A1' },
-    REQUESTED: { label: '임원 요청됨', bg: '#EDF4FF', text: '#1B64DA', dot: '#3182F6' },
-    REVISION_NEEDED: { label: '보완 필요', bg: '#FFF0F1', text: '#C81E2B', dot: '#F04452' },
-    COMPLETED: { label: '지원 완료', bg: '#EAF8F2', text: '#007A52', dot: '#00A870' },
+    DRAFT: {
+      label: '요청 준비중',
+      shortLabel: '준비중',
+      bg: '#F2F4F6',
+      text: '#4E5968',
+      dot: '#8B95A1',
+    },
+    REQUESTED: {
+      label: '임원 요청됨',
+      shortLabel: '요청됨',
+      bg: '#EDF4FF',
+      text: '#1B64DA',
+      dot: '#3182F6',
+    },
+    REVISION_NEEDED: {
+      label: '보완 필요',
+      shortLabel: '보완',
+      bg: '#FFF0F1',
+      text: '#C81E2B',
+      dot: '#F04452',
+    },
+    COMPLETED: {
+      label: '지원 완료',
+      shortLabel: '완료',
+      bg: '#EAF8F2',
+      text: '#007A52',
+      dot: '#00A870',
+    },
   };
   const style = map[status];
+  const displayLabel = compact ? style.shortLabel : style.label;
   return (
     <span
-      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap"
+      title={style.label}
+      className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap ${className}`}
       style={{ backgroundColor: style.bg, color: style.text }}
     >
       <span
@@ -55,16 +100,24 @@ export const HandoffStatusBadge: React.FC<{ status: HandoffStatus }> = ({
         className="h-1.5 w-1.5 shrink-0 rounded-full"
         style={{ backgroundColor: style.dot }}
       />
-      {style.label}
+      <span className="min-w-0 truncate">{displayLabel}</span>
     </span>
   );
 };
 
-export const MemberAvatar: React.FC<{
+export interface MemberAvatarProps {
   name: string;
   colorToken: ColorToken;
   size?: 'xs' | 'sm' | 'md';
-}> = ({ name, colorToken, size = 'sm' }) => {
+  className?: string;
+}
+
+export const MemberAvatar: React.FC<MemberAvatarProps> = ({
+  name,
+  colorToken,
+  size = 'sm',
+  className = '',
+}) => {
   const palette = COLOR_PALETTE[colorToken] || COLOR_PALETTE.blue;
   const initials = name.trim().slice(-2) || '?';
   const dim =
@@ -75,7 +128,7 @@ export const MemberAvatar: React.FC<{
       : 'h-10 w-10 text-[13px]';
   return (
     <span
-      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-bold leading-none text-white ${dim}`}
+      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-bold leading-none text-white ${dim} ${className}`}
       style={{ backgroundColor: palette.bg }}
       aria-hidden="true"
     >
@@ -84,12 +137,23 @@ export const MemberAvatar: React.FC<{
   );
 };
 
-export const ColorTokenPicker: React.FC<{
+export interface ColorTokenPickerProps {
   value: ColorToken;
   onChange: (token: ColorToken) => void;
-}> = ({ value, onChange }) => {
+  className?: string;
+}
+
+export const ColorTokenPicker: React.FC<ColorTokenPickerProps> = ({
+  value,
+  onChange,
+  className = '',
+}) => {
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="색상 선택">
+    <div
+      className={`flex flex-wrap gap-2 ${className}`}
+      role="radiogroup"
+      aria-label="색상 선택"
+    >
       {COLOR_TOKENS.map((token) => {
         const p = COLOR_PALETTE[token];
         const selected = value === token;
@@ -101,9 +165,9 @@ export const ColorTokenPicker: React.FC<{
             aria-checked={selected}
             aria-label={p.label}
             onClick={() => onChange(token)}
-            className={`flex h-7 w-7 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${
+            className={`ui-target-btn flex h-7 w-7 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${
               selected
-                ? 'ring-2 ring-offset-2 ring-[#191F28] scale-105'
+                ? 'scale-105 ring-2 ring-[#191F28] ring-offset-2'
                 : 'opacity-80 hover:opacity-100'
             }`}
             style={{ backgroundColor: p.bg }}
@@ -116,34 +180,46 @@ export const ColorTokenPicker: React.FC<{
   );
 };
 
-/**
- * Accessible native switch control using HTML <input type="checkbox" switch>
- * with progressive enhancement via input-switch-polyfill in main.tsx.
- */
-export const TdsSwitch: React.FC<{
+export interface TdsSwitchProps {
   id?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
-  description?: string;
+  /** 짧은 상태·범위 칩 전용 (서술형 설명문 금지) */
+  meta?: React.ReactNode;
   disabled?: boolean;
-}> = ({ id, checked, onChange, label, description, disabled = false }) => {
+  className?: string;
+}
+
+/**
+ * Accessible native switch control using HTML <input type="checkbox" switch>
+ * with progressive enhancement via input-switch-polyfill in main.tsx.
+ */
+export const TdsSwitch: React.FC<TdsSwitchProps> = ({
+  id,
+  checked,
+  onChange,
+  label,
+  meta,
+  disabled = false,
+  className = '',
+}) => {
   return (
     <label
       htmlFor={id}
       className={`flex items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3 transition ${
         disabled
-          ? 'opacity-50 cursor-not-allowed'
+          ? 'cursor-not-allowed opacity-50'
           : 'cursor-pointer hover:bg-[#F2F4F6]/70'
-      }`}
+      } ${className}`}
     >
-      <div className="min-w-0">
-        <div className="text-[14px] font-semibold text-[#191F28] break-keep">
+      <div className="min-w-0 flex-1">
+        <div className="text-ko-wrap text-[14px] font-semibold leading-snug text-[#191F28]">
           {label}
         </div>
-        {description && (
-          <div className="mt-0.5 text-[12px] leading-relaxed text-[#6B7684] break-keep">
-            {description}
+        {meta && (
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] font-medium text-[#6B7684]">
+            {meta}
           </div>
         )}
       </div>
@@ -161,31 +237,82 @@ export const TdsSwitch: React.FC<{
   );
 };
 
-export const EmptyStateCard: React.FC<{
+export interface EmptyStateCardProps {
+  icon?: React.ReactNode;
   title: string;
-  description: string;
+  description?: string;
   action?: React.ReactNode;
-}> = ({ title, description, action }) => (
-  <div className="flex flex-col items-center justify-center rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-5 py-8 text-center sm:px-6 sm:py-10">
-    <p className="text-[14.5px] font-semibold text-[#333D4B] break-keep">{title}</p>
-    <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-[#6B7684] break-keep">
-      {description}
+  secondaryAction?: React.ReactNode;
+  compact?: boolean;
+  className?: string;
+}
+
+export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
+  icon,
+  title,
+  description,
+  action,
+  secondaryAction,
+  compact = false,
+  className = '',
+}) => (
+  <div
+    className={`@container flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D8DDE3] bg-[#FAFBFD] text-center ${
+      compact
+        ? 'px-4 py-5'
+        : 'px-4 py-7 @min-[360px]:px-6 @min-[360px]:py-9'
+    } ${className}`}
+  >
+    {icon && (
+      <div
+        aria-hidden="true"
+        className="mb-2.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#6B7684] ring-1 ring-[#E5E8EB]"
+      >
+        {icon}
+      </div>
+    )}
+    <p className="text-ko-wrap text-[14.5px] font-semibold text-[#333D4B]">
+      {title}
     </p>
-    {action && <div className="mt-4">{action}</div>}
+    {description && (
+      <p className="text-ko-wrap mt-1 max-w-sm text-[12.5px] leading-relaxed text-[#6B7684]">
+        {description}
+      </p>
+    )}
+    {(action || secondaryAction) && (
+      <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+        {action}
+        {secondaryAction}
+      </div>
+    )}
   </div>
 );
 
-/** L1 3초 요약 클릭형 KPI 타일 (전체 페이지 공통 정보 문법) */
-export const KpiTile: React.FC<{
+export type SemanticTone = 'default' | 'blue' | 'violet' | 'emerald' | 'amber' | 'rose';
+
+export interface KpiTileProps {
   label: string;
   value: React.ReactNode;
-  sublabel?: string;
-  tone?: 'default' | 'blue' | 'emerald' | 'amber' | 'rose';
+  /** 짧은 실데이터 보조 지표 전용 (예: "78%", "전체 12명") */
+  sublabel?: React.ReactNode;
+  tone?: SemanticTone;
   active?: boolean;
   onClick?: () => void;
-}> = ({ label, value, sublabel, tone = 'default', active = false, onClick }) => {
+  className?: string;
+}
+
+/** L1 3초 요약 클릭형 KPI 타일 (수치 말줄임 방지 + 컨테이너 유동 폰트) */
+export const KpiTile: React.FC<KpiTileProps> = ({
+  label,
+  value,
+  sublabel,
+  tone = 'default',
+  active = false,
+  onClick,
+  className = '',
+}) => {
   const toneStyles: Record<
-    NonNullable<typeof tone>,
+    SemanticTone,
     { num: string; dot: string | null; activeSurface: string }
   > = {
     default: {
@@ -197,6 +324,11 @@ export const KpiTile: React.FC<{
       num: 'text-[#1B64DA]',
       dot: '#3182F6',
       activeSurface: 'border-[#3182F6] bg-[#F5F9FF] ring-1 ring-[#3182F6]/15',
+    },
+    violet: {
+      num: 'text-[#6D28D9]',
+      dot: '#7C3AED',
+      activeSurface: 'border-[#7C3AED] bg-[#FAF5FF] ring-1 ring-[#7C3AED]/15',
     },
     emerald: {
       num: 'text-[#007A52]',
@@ -215,20 +347,15 @@ export const KpiTile: React.FC<{
     },
   };
   const st = toneStyles[tone];
-  const baseClass = `flex w-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border px-3.5 py-3 text-left transition @container sm:px-4 sm:py-3.5 ${
+  const baseClass = `@container flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition @min-[160px]:px-3.5 @min-[160px]:py-3 @min-[210px]:px-4 @min-[210px]:py-3.5 ${
     active
       ? st.activeSurface
       : 'border-[#E5E8EB] bg-white hover:border-[#C9CFD6]'
-  }`;
-
-  const valueTitle =
-    typeof value === 'string' || typeof value === 'number'
-      ? String(value)
-      : undefined;
+  } ${className}`;
 
   const content = (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium leading-snug text-[#6B7684] break-keep">
+      <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium leading-snug text-[#6B7684] @min-[165px]:text-[12px]">
         {st.dot && (
           <span
             aria-hidden="true"
@@ -236,21 +363,17 @@ export const KpiTile: React.FC<{
             style={{ backgroundColor: st.dot }}
           />
         )}
-        <span className="truncate">{label}</span>
+        <span className="text-ko-wrap min-w-0">{label}</span>
       </span>
-      <div className="mt-1.5 flex min-w-0 items-baseline justify-between gap-2">
+      <div className="mt-1.5 flex min-w-0 items-baseline justify-between gap-1.5">
         <span
-          title={valueTitle}
-          className={`min-w-0 truncate text-[15px] font-bold tracking-tight tabular-nums leading-tight @[145px]:text-[17px] @[175px]:text-[19px] @[210px]:text-[22px] ${st.num}`}
+          className={`text-ko-wrap min-w-0 text-[clamp(0.9375rem,9.5cqi,1.375rem)] font-bold leading-tight tracking-tight tabular-nums ${st.num}`}
         >
           {value}
         </span>
       </div>
       {sublabel && (
-        <span
-          title={sublabel}
-          className="mt-1 truncate text-[11.5px] font-medium text-[#8B95A1]"
-        >
+        <span className="text-ko-wrap mt-1 text-[11px] font-medium leading-snug text-[#8B95A1] tabular-nums @min-[165px]:text-[11.5px]">
           {sublabel}
         </span>
       )}
@@ -259,7 +382,11 @@ export const KpiTile: React.FC<{
 
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className={`${baseClass} cursor-pointer`}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`${baseClass} cursor-pointer`}
+      >
         {content}
       </button>
     );
@@ -267,33 +394,435 @@ export const KpiTile: React.FC<{
   return <div className={baseClass}>{content}</div>;
 };
 
-/** L2 섹션 계열 헤더 */
-export const SectionHeader: React.FC<{
-  stepTag?: string;
+export interface SectionHeaderProps {
   title: string;
-  subtitle?: string;
+  /** 카운트·상태 칩 등 구조화된 메타 전용 (서술형 부제 금지) */
+  meta?: React.ReactNode;
   badge?: React.ReactNode;
   action?: React.ReactNode;
-}> = ({ stepTag, title, subtitle, badge, action }) => (
-  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-    <div className="min-w-0 flex-1">
+  className?: string;
+}
+
+/** L2 섹션 계열 헤더 (최소 11rem 확보로 우측 액션과 충돌 시 한글 세로 쪼개짐 원천 방지) */
+export const SectionHeader: React.FC<SectionHeaderProps> = ({
+  title,
+  meta,
+  badge,
+  action,
+  className = '',
+}) => (
+  <div
+    className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${className}`}
+  >
+    <div className="min-w-[min(100%,11rem)] flex-1">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-[16px] font-bold tracking-tight text-[#191F28] break-keep">
+        <h3 className="text-ko-wrap text-[16px] font-bold tracking-tight text-[#191F28]">
           {title}
         </h3>
-        {stepTag && (
-          <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968] whitespace-nowrap">
-            {stepTag}
-          </span>
-        )}
         {badge}
+        {meta}
       </div>
-      {subtitle && (
-        <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B7684] break-keep">
-          {subtitle}
-        </p>
-      )}
     </div>
-    {action && <div className="shrink-0">{action}</div>}
+    {action && (
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {action}
+      </div>
+    )}
   </div>
 );
+
+export interface ResponsiveTabItem<T extends string = string> {
+  id: T;
+  label: string;
+  shortLabel?: string;
+  count?: number;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+}
+
+export interface ResponsiveTabStripProps<T extends string> {
+  items: ReadonlyArray<ResponsiveTabItem<T>>;
+  value: T;
+  onChange: (id: T) => void;
+  variant?: 'segment' | 'underline' | 'pill';
+  /** true일 때 공간이 충분하면 균등 배치, 좁으면 자동 가로 스크롤 + 페이드 힌트 전환 */
+  equalWidth?: boolean;
+  /** true일 때 콘텐츠 폭에 맞춤(w-fit max-w-full). w-auto flex item 내부 0px 붕괴 방지 */
+  fitContent?: boolean;
+  ariaLabel?: string;
+  className?: string;
+}
+
+/**
+ * 동적 컨테이너 대응 탭 스트립:
+ * - 모든 탭 whitespace-nowrap + tabular-nums 보장
+ * - shortLabel 지정(비-fitContent) 시에만 @container 적용 → w-auto flex item 0px 붕괴 원천 차단
+ * - 가로 넘침 발생 시 자동 스크롤 + 좌/우 페이드 힌트 표시
+ */
+export function ResponsiveTabStrip<T extends string>({
+  items,
+  value,
+  onChange,
+  variant = 'pill',
+  equalWidth = false,
+  fitContent = false,
+  ariaLabel,
+  className = '',
+}: ResponsiveTabStripProps<T>) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const hasShortLabel = items.some((item) => Boolean(item.shortLabel));
+  const useSelfContainer = hasShortLabel && !fitContent;
+
+  const updateScrollHints = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 2);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    updateScrollHints();
+    el.addEventListener('scroll', updateScrollHints, { passive: true });
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateScrollHints);
+      observer.observe(el);
+    }
+    return () => {
+      el.removeEventListener('scroll', updateScrollHints);
+      observer?.disconnect();
+    };
+  }, [items, updateScrollHints]);
+
+  const wrapperTrackClass =
+    variant === 'underline'
+      ? 'border-b border-[#E5E8EB] bg-white'
+      : variant === 'segment'
+      ? 'rounded-2xl bg-[#F2F4F6] p-1'
+      : '';
+
+  const fadeFromClass =
+    variant === 'segment' ? 'from-[#F2F4F6]' : 'from-white';
+  const fadeRadiusLeft = variant === 'segment' ? 'rounded-l-2xl' : '';
+  const fadeRadiusRight = variant === 'segment' ? 'rounded-r-2xl' : '';
+
+  const listGapClass =
+    variant === 'underline'
+      ? ''
+      : variant === 'segment'
+      ? 'gap-1'
+      : 'gap-1.5';
+
+  const sizingClass = fitContent ? 'w-fit max-w-full' : 'w-full';
+
+  return (
+    <div
+      className={`${
+        useSelfContainer ? '@container ' : ''
+      }relative min-w-0 ${sizingClass} ${wrapperTrackClass} ${className}`}
+    >
+      <div
+        ref={scrollRef}
+        role="tablist"
+        aria-label={ariaLabel}
+        className={`no-scrollbar flex min-w-0 items-stretch overflow-x-auto ${listGapClass}`}
+      >
+        {items.map((item) => {
+          const active = item.id === value;
+          const widthClass = equalWidth ? 'flex-1 shrink-0' : 'shrink-0';
+
+          const variantButtonClass =
+            variant === 'underline'
+              ? `min-h-[44px] border-b-2 px-3 text-[13.5px] ${
+                  active
+                    ? 'border-[#191F28] font-bold text-[#191F28]'
+                    : 'border-transparent font-medium text-[#8B95A1] hover:text-[#4E5968]'
+                }`
+              : variant === 'segment'
+              ? `min-h-[36px] rounded-xl px-3 py-1.5 text-[12.5px] font-bold ${
+                  active
+                    ? 'bg-white text-[#191F28] shadow-2xs'
+                    : 'text-[#6B7684] hover:text-[#191F28]'
+                }`
+              : `min-h-[34px] rounded-full px-3 py-1.5 text-[12.5px] font-bold ${
+                  active
+                    ? 'bg-[#191F28] text-white'
+                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                }`;
+
+          const countClass =
+            variant === 'pill'
+              ? active
+                ? 'text-white/80'
+                : 'text-[#8B95A1]'
+              : variant === 'underline'
+              ? active
+                ? 'rounded-full bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#191F28]'
+                : 'text-[11.5px] font-semibold text-[#8B95A1]'
+              : active
+              ? 'text-[#4E5968]'
+              : 'text-[#8B95A1]';
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              disabled={item.disabled}
+              onClick={() => onChange(item.id)}
+              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap tabular-nums transition disabled:cursor-not-allowed disabled:opacity-40 ${widthClass} ${variantButtonClass}`}
+            >
+              {item.icon && (
+                <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+                  {item.icon}
+                </span>
+              )}
+              {item.shortLabel ? (
+                <>
+                  <span className="@min-[400px]:hidden">{item.shortLabel}</span>
+                  <span className="hidden @min-[400px]:inline">{item.label}</span>
+                </>
+              ) : (
+                <span>{item.label}</span>
+              )}
+              {item.count !== undefined && (
+                <span className={`shrink-0 text-[11px] tabular-nums ${countClass}`}>
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {canScrollLeft && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r ${fadeFromClass} to-transparent ${fadeRadiusLeft}`}
+        />
+      )}
+      {canScrollRight && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l ${fadeFromClass} to-transparent ${fadeRadiusRight}`}
+        />
+      )}
+    </div>
+  );
+}
+
+export interface MemberIdentityRowProps {
+  name: string;
+  roleSummary?: string;
+  badge?: React.ReactNode;
+  leading?: React.ReactNode;
+  trailing?: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * 멤버 식별 행:
+ * - 이름(name)은 shrink-0 whitespace-nowrap으로 절대 말줄임되지 않도록 보호
+ * - roleSummary는 공간 여유 시 1줄 truncate, 컨테이너 <220px에서 2줄로 자동 전환
+ */
+export const MemberIdentityRow: React.FC<MemberIdentityRowProps> = ({
+  name,
+  roleSummary,
+  badge,
+  leading,
+  trailing,
+  className = '',
+}) => (
+  <div
+    className={`@container flex min-w-0 items-center justify-between gap-2 ${className}`}
+  >
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      {leading && <div className="shrink-0">{leading}</div>}
+      <div className="flex min-w-0 flex-1 flex-col @min-[220px]:flex-row @min-[220px]:items-center @min-[220px]:gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold leading-snug text-[#191F28]">
+            {name}
+          </span>
+          {badge && (
+            <span className="inline-flex shrink-0 items-center">{badge}</span>
+          )}
+        </div>
+        {roleSummary && (
+          <span
+            title={roleSummary}
+            className="min-w-0 truncate text-[12px] font-medium leading-snug text-[#6B7684]"
+          >
+            {roleSummary}
+          </span>
+        )}
+      </div>
+    </div>
+    {trailing && (
+      <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>
+    )}
+  </div>
+);
+
+export interface FilenameTruncateProps {
+  filename: string;
+  sizeText?: string;
+  className?: string;
+}
+
+function splitFilenameExtension(filename: string): { stem: string; ext: string } {
+  const trimmed = filename.trim();
+  const lastDot = trimmed.lastIndexOf('.');
+  const hasExt =
+    lastDot > 0 &&
+    trimmed.length - lastDot <= 11 &&
+    !/\s/.test(trimmed.slice(lastDot));
+  if (!hasExt) {
+    return { stem: trimmed, ext: '' };
+  }
+  return {
+    stem: trimmed.slice(0, lastDot),
+    ext: trimmed.slice(lastDot),
+  };
+}
+
+/**
+ * single-line-overflow 표준 파일명 말줄임:
+ * - 확장자 앞 본명만 min-w-0 truncate 처리
+ * - .ext와 sizeText는 shrink-0 whitespace-nowrap tabular-nums로 끝까지 보존
+ */
+export const FilenameTruncate: React.FC<FilenameTruncateProps> = ({
+  filename,
+  sizeText,
+  className = '',
+}) => {
+  const { stem, ext } = splitFilenameExtension(filename);
+  return (
+    <span
+      title={sizeText ? `${filename} (${sizeText})` : filename}
+      className={`inline-flex max-w-full min-w-0 items-baseline ${className}`}
+    >
+      <span className="min-w-0 truncate">{stem}</span>
+      {ext && <span className="shrink-0 whitespace-nowrap">{ext}</span>}
+      {sizeText && (
+        <span className="ml-1 shrink-0 whitespace-nowrap text-[0.88em] font-medium text-[#8B95A1] tabular-nums">
+          {sizeText}
+        </span>
+      )}
+    </span>
+  );
+};
+
+export type BudgetGaugeTone = 'blue' | 'violet' | 'emerald' | 'amber' | 'rose';
+
+export interface BudgetGaugeItem {
+  label: string;
+  spent: number;
+  budget: number;
+  tone?: BudgetGaugeTone;
+  formatAmount?: (n: number) => string;
+}
+
+export interface BudgetGaugePairProps {
+  items: ReadonlyArray<BudgetGaugeItem>;
+  className?: string;
+}
+
+const BUDGET_TONE_STYLES: Record<
+  BudgetGaugeTone,
+  { dot: string; text: string; accent: string }
+> = {
+  blue: { dot: '#3182F6', text: 'text-[#1B64DA]', accent: '#3182F6' },
+  violet: { dot: '#7C3AED', text: 'text-[#6D28D9]', accent: '#7C3AED' },
+  emerald: { dot: '#00A870', text: 'text-[#007A52]', accent: '#00A870' },
+  amber: { dot: '#F59E0B', text: 'text-[#B45309]', accent: '#F59E0B' },
+  rose: { dot: '#F04452', text: 'text-[#C81E2B]', accent: '#F04452' },
+};
+
+const defaultFormatBudgetAmount = (n: number): string =>
+  `${Math.round(n).toLocaleString('ko-KR')}원`;
+
+/**
+ * 예산 집행 게이지 페어:
+ * - @container + @min-[360px]:grid-cols-2로 좁은 카드에서 1열, 여유 시 2열 자동 전환
+ * - 시맨틱 <progress className="tds-progress"> + 금액·퍼센트 tabular-nums whitespace-nowrap
+ */
+export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
+  items,
+  className = '',
+}) => {
+  if (items.length === 0) return null;
+
+  return (
+    <div className={`@container w-full min-w-0 ${className}`}>
+      <div
+        className={`grid grid-cols-1 gap-2.5 ${
+          items.length > 1 ? '@min-[360px]:grid-cols-2' : ''
+        }`}
+      >
+        {items.map((item, index) => {
+          const tone = BUDGET_TONE_STYLES[item.tone || 'blue'];
+          const fmt = item.formatAmount || defaultFormatBudgetAmount;
+          const pct =
+            item.budget > 0 ? Math.round((item.spent / item.budget) * 100) : 0;
+          const clampedPct = Math.max(0, Math.min(100, pct));
+          const isOver = item.budget > 0 && item.spent > item.budget;
+
+          return (
+            <div
+              key={`${item.label}-${index}`}
+              className="min-w-0 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: isOver ? '#F04452' : tone.dot }}
+                  />
+                  <span className="text-ko-wrap min-w-0 text-[12px] font-semibold text-[#4E5968]">
+                    {item.label}
+                  </span>
+                </span>
+                <span
+                  className={`shrink-0 whitespace-nowrap text-[13px] font-bold tabular-nums ${
+                    isOver ? 'text-[#C81E2B]' : tone.text
+                  }`}
+                >
+                  {pct}%
+                </span>
+              </div>
+
+              <progress
+                max={100}
+                value={clampedPct}
+                aria-label={`${item.label} 집행률 ${pct}%`}
+                className="tds-progress mt-2 block w-full"
+                style={
+                  {
+                    accentColor: isOver ? '#F04452' : tone.accent,
+                    '--progress-bar-fill': isOver ? '#F04452' : tone.accent,
+                  } as React.CSSProperties
+                }
+              />
+
+              <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums">
+                <span className="whitespace-nowrap font-bold text-[#191F28]">
+                  {fmt(item.spent)}
+                </span>
+                <span className="whitespace-nowrap font-medium text-[#8B95A1]">
+                  / {fmt(item.budget)}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

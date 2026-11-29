@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
   Cloud,
@@ -45,8 +45,14 @@ import {
   getEffectiveDriveFolderAccess,
   getMemberStandingRoles,
 } from '../utils/permissions';
-import { TdsModal } from './TdsModal';
-import { EmptyStateCard, MemberAvatar, RolePill } from './UiPrimitives';
+import { ModalActionBar, TdsModal } from './TdsModal';
+import {
+  EmptyStateCard,
+  FilenameTruncate,
+  MemberAvatar,
+  MemberIdentityRow,
+  RolePill,
+} from './UiPrimitives';
 
 interface UploadingJob {
   localId: string;
@@ -125,6 +131,18 @@ const CATEGORY_COLOR: Record<
 
 const ACCESS_ROLE_OPTIONS: DriveFolderAccessRole[] = ['none', 'reader', 'writer'];
 
+function closePopoverById(id: string) {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById(id) as
+    | (HTMLElement & { hidePopover?: () => void })
+    | null;
+  try {
+    el?.hidePopover?.();
+  } catch {
+    // Ignore when already closed or unsupported
+  }
+}
+
 export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   snapshot,
   activeTerm,
@@ -143,6 +161,12 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   onDeleteFile,
   onToast,
 }) => {
+  const uid = useId().replace(/:/g, '');
+  const shareSwitchId = `${uid}-share-default`;
+  const searchInputId = `${uid}-file-search`;
+  const sortSelectId = `${uid}-file-sort`;
+  const accessSearchId = `${uid}-access-search`;
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<'all' | DriveFileCategory>('all');
@@ -452,32 +476,42 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
     }
   };
 
-  // 접근 권한이 없는 리더에게는 제한 안내 화면만 표시
+  // 접근 권한이 없는 리더에게는 압축된 필수 권한 차단 안내 + 관리자 칩 표시
   if (!canRead) {
     return (
-      <section className="space-y-4 bg-white px-4 py-6 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6 md:shadow-xs">
+      <section className="@container space-y-4 bg-white px-4 py-6 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6 md:shadow-xs">
         <div className="mx-auto max-w-md space-y-3 py-4 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF0F1] text-[#C81E2B]">
-            <ShieldOff className="h-6 w-6" />
+            <ShieldOff className="h-6 w-6" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <p className="text-[16px] font-bold text-[#191F28] break-keep">
-              이 TF 드라이브 폴더 접근 권한이 없습니다
+            <p className="text-ko-wrap text-[1rem] font-bold text-[#191F28]">
+              폴더 접근 권한이 없습니다
             </p>
-            <p className="text-[13px] leading-relaxed text-[#6B7684] break-keep">
-              현재 <strong className="font-semibold text-[#333D4B]">{currentMember.name}</strong>님은{' '}
-              <strong className="font-semibold text-[#333D4B]">{event.title}</strong> 폴더의{' '}
-              <span className="font-semibold text-[#C81E2B]">접근 없음</span> 상태입니다.
-              관리 권한 보유자에게 <strong className="font-semibold text-[#333D4B]">보기</strong> 또는{' '}
-              <strong className="font-semibold text-[#333D4B]">편집</strong> 권한 부여를 요청해 주세요.
+            <p className="text-ko-wrap text-[0.8125rem] leading-relaxed text-[#6B7684]">
+              아래 폴더 관리자에게 보기 또는 편집 권한을 요청해 주세요.
             </p>
           </div>
           {eventManagers.length > 0 && (
-            <div className="rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-4 py-3 text-[12px] text-[#4E5968]">
-              <p className="font-semibold text-[#8B95A1]">폴더 권한 관리자</p>
-              <p className="mt-1 font-semibold text-[#191F28] break-keep">
-                {eventManagers.map((m) => m.name).join(' · ')}
+            <div className="space-y-2 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-4 py-3">
+              <p className="text-[0.71875rem] font-semibold text-[#8B95A1]">
+                폴더 관리자
               </p>
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {eventManagers.map((m) => (
+                  <span
+                    key={m.id}
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[0.75rem] font-semibold text-[#191F28] ring-1 ring-[#E5E8EB]"
+                  >
+                    <MemberAvatar
+                      name={m.name}
+                      colorToken={m.avatarColor}
+                      size="xs"
+                    />
+                    <span>{m.name}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -503,16 +537,16 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           void handleFilesSelected(e.dataTransfer.files);
         }
       }}
-      className="relative space-y-3.5 bg-white px-4 py-4 md:space-y-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs"
+      className="@container relative space-y-3.5 bg-white px-4 py-4 md:space-y-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs"
     >
       {/* 전체 패널 드래그 오버레이 */}
       {isDragging && canWrite && (
         <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#3182F6] bg-[#E8F3FF]/90 p-6 text-center backdrop-blur-xs sm:rounded-3xl">
-          <UploadCloud className="h-10 w-10 text-[#1B64DA]" />
-          <p className="mt-2 text-[14px] font-bold text-[#1B64DA] break-keep sm:text-[15px]">
+          <UploadCloud className="h-10 w-10 text-[#1B64DA]" aria-hidden="true" />
+          <p className="text-ko-wrap mt-2 text-[0.9375rem] font-bold text-[#1B64DA]">
             {currentFolder
-              ? `"${currentFolder.name}" 폴더로 바로 업로드됩니다`
-              : '여기에 파일을 놓으면 이 행사 TF 폴더에 바로 업로드됩니다'}
+              ? `"${currentFolder.name}"에 놓아 업로드`
+              : '여기에 놓아 업로드'}
           </p>
         </div>
       )}
@@ -531,13 +565,16 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
         }}
       />
 
-      {/* 상단 자료실 헤더 + 권한 상태 + 액션 툴바 */}
-      <div className="flex flex-col gap-3 border-b border-[#F2F4F6] pb-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-          <Cloud className="mt-0.5 h-5 w-5 shrink-0 text-[#3182F6] sm:mt-0" />
+      {/* 상단 자료실 헤더 + 권한 상태 + 액션 툴바 (@container 기준 분기) */}
+      <div className="flex flex-col gap-3 border-b border-[#F2F4F6] pb-4 @min-[720px]:flex-row @min-[720px]:items-center @min-[720px]:justify-between">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          <Cloud
+            aria-hidden="true"
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#3182F6]"
+          />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="text-[14px] font-bold leading-snug text-[#191F28] break-keep">
+              <h3 className="text-ko-wrap text-[0.9375rem] font-bold leading-snug text-[#191F28]">
                 자료실
               </h3>
               {quota?.source === 'google_drive' && (
@@ -549,8 +586,8 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               />
             </div>
             {quota && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <div className="w-24 sm:w-28">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <div className="w-24 shrink-0 @min-[420px]:w-28">
                   <progress
                     max={100}
                     value={usedPct}
@@ -568,25 +605,31 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                     }
                   />
                 </div>
-                <span className="whitespace-nowrap text-[11.5px] font-medium text-[#6B7684] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-medium text-[#6B7684] tabular-nums">
                   {formatFileSize(quota.usedBytes)} / {formatFileSize(quota.limitBytes)} ({usedPct}%)
                 </span>
-                <span className="text-[#D1D6DB]" aria-hidden="true">
-                  ·
-                </span>
-                <span className="whitespace-nowrap text-[11.5px] font-medium text-[#6B7684] tabular-nums">
-                  접근 허용 {accessSummary.allowed}명
+                <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#4E5968] tabular-nums">
+                  접근 {accessSummary.allowed}명
                 </span>
               </div>
             )}
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 @min-[720px]:shrink-0">
           {canWrite && (
-            <label className="inline-flex cursor-pointer items-center justify-between gap-2.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1.5 text-[12px] font-semibold text-[#4E5968] sm:justify-start">
-              <span>업로드 시 외부 공유</span>
+            <label
+              htmlFor={shareSwitchId}
+              className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#4E5968]"
+            >
+              {shareByDefault ? (
+                <Globe className="h-3.5 w-3.5 shrink-0 text-[#007A52]" aria-hidden="true" />
+              ) : (
+                <Lock className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" aria-hidden="true" />
+              )}
+              <span>외부 공유</span>
               <input
+                id={shareSwitchId}
                 type="checkbox"
                 role="switch"
                 {...({ switch: '' } as Record<string, unknown>)}
@@ -595,47 +638,45 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               />
             </label>
           )}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {canManageAccess && (
-              <button
-                type="button"
-                onClick={() => setAccessModalOpen(true)}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] sm:flex-none"
-              >
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                <span>폴더 권한 ({accessSummary.allowed})</span>
-              </button>
-            )}
-            {(currentFolder?.webViewLink || event.driveFolderUrl) && (
-              <a
-                href={currentFolder?.webViewLink || event.driveFolderUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-              >
-                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                <span>Drive 열기</span>
-              </a>
-            )}
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] sm:flex-none"
-              >
-                <UploadCloud className="h-4 w-4 shrink-0" />
-                <span>파일 업로드</span>
-              </button>
-            )}
-          </div>
+          {canManageAccess && (
+            <button
+              type="button"
+              onClick={() => setAccessModalOpen(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[0.78125rem] font-bold text-[#1B64DA] tabular-nums transition hover:bg-[#DCEBFF]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>권한 ({accessSummary.allowed})</span>
+            </button>
+          )}
+          {(currentFolder?.webViewLink || event.driveFolderUrl) && (
+            <a
+              href={currentFolder?.webViewLink || event.driveFolderUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[0.78125rem] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+            >
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
+              <span>Drive</span>
+            </a>
+          )}
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[0.78125rem] font-bold text-white transition hover:bg-[#1B64DA]"
+            >
+              <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>파일 업로드</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* 폴더 탐색기 바: 브레드크럼 경로 + 새 폴더 + Drive 동기화 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2">
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2">
         <nav
           aria-label="드라이브 폴더 경로"
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[12.5px] no-scrollbar"
+          className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[0.78125rem]"
         >
           <button
             type="button"
@@ -643,7 +684,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               setCurrentFolderId(null);
               setSearchQuery('');
             }}
-            className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 transition focus-visible:outline-offset-[-2px] ${
               !currentFolderId && !isSearching
                 ? 'bg-white font-bold text-[#191F28] shadow-2xs'
                 : 'font-medium text-[#6B7684] hover:bg-white hover:text-[#191F28]'
@@ -655,14 +696,18 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             const isLast = idx === breadcrumbs.length - 1;
             return (
               <React.Fragment key={crumb.id}>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1]" />
+                <ChevronRight
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1]"
+                />
                 <button
                   type="button"
+                  title={crumb.name}
                   onClick={() => {
                     setCurrentFolderId(crumb.id);
                     setSearchQuery('');
                   }}
-                  className={`max-w-[140px] shrink-0 truncate whitespace-nowrap rounded-lg px-2 py-1 transition ${
+                  className={`max-w-[9rem] shrink-0 truncate whitespace-nowrap rounded-lg px-2 py-1 transition focus-visible:outline-offset-[-2px] ${
                     isLast && !isSearching
                       ? 'bg-white font-bold text-[#191F28] shadow-2xs'
                       : 'font-medium text-[#6B7684] hover:bg-white hover:text-[#191F28]'
@@ -675,9 +720,12 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           })}
           {isSearching && (
             <>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1]" />
+              <ChevronRight
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1]"
+              />
               <span className="shrink-0 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 font-bold text-[#1B64DA]">
-                전체 검색 결과
+                전체 검색
               </span>
             </>
           )}
@@ -688,9 +736,9 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             <button
               type="button"
               onClick={() => setNewFolderOpen((v) => !v)}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
             >
-              <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+              <FolderPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>새 폴더</span>
             </button>
           )}
@@ -698,12 +746,14 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             type="button"
             disabled={syncing}
             onClick={() => void handleSync()}
-            title="Drive 폴더 내용 새로고침"
-            aria-label="Drive 폴더 내용 새로고침"
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-60"
+            aria-label="Drive 폴더 새로고침"
+            className="ui-target-btn inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-60"
           >
-            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">동기화</span>
+            <RefreshCw
+              aria-hidden="true"
+              className={`h-3.5 w-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`}
+            />
+            <span className="hidden @min-[460px]:inline">동기화</span>
           </button>
         </div>
       </div>
@@ -712,28 +762,29 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
       {newFolderOpen && canWrite && (
         <form
           onSubmit={(e) => void handleCreateSubfolderSubmit(e)}
-          className="flex flex-col gap-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3 sm:flex-row sm:items-center"
+          className="flex flex-col gap-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3 @min-[460px]:flex-row @min-[460px]:items-center"
         >
           <input
             type="text"
             required
             autoFocus
+            aria-label="새 하위 폴더 이름"
             value={newFolderName}
             onChange={(e) => setNewFolderName(e.target.value)}
             placeholder={
               currentFolder
-                ? `"${currentFolder.name}" 안에 만들 폴더 이름 (예: 최종본)`
-                : '새 하위 폴더 이름 (예: 포스터·홍보물, 현장 사진)'
+                ? `"${currentFolder.name}" 하위 폴더 이름`
+                : '폴더 이름 (예: 포스터, 현장 사진)'
             }
-            className="min-w-0 flex-1 rounded-xl border border-[#D1E3FF] bg-white px-3 py-2 text-[13px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
+            className="min-w-0 flex-1 rounded-xl border border-[#D1E3FF] bg-white px-3 py-2 text-[0.8125rem] font-semibold text-[#191F28] focus:border-[#3182F6]"
           />
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="submit"
               disabled={creatingFolder}
-              className="flex-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-60 sm:flex-none"
+              className="flex-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[0.78125rem] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-60 @min-[460px]:flex-none"
             >
-              {creatingFolder ? '생성 중...' : '폴더 만들기'}
+              {creatingFolder ? '생성 중...' : '만들기'}
             </button>
             <button
               type="button"
@@ -741,7 +792,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                 setNewFolderOpen(false);
                 setNewFolderName('');
               }}
-              className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#6B7684] hover:bg-[#F2F4F6]"
+              className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[0.78125rem] font-semibold text-[#6B7684] hover:bg-[#F2F4F6]"
             >
               취소
             </button>
@@ -755,23 +806,25 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           {uploadingJobs.map((job) => (
             <div
               key={job.localId}
-              className="rounded-2xl border border-[#BFDBFE] bg-[#E8F3FF]/40 px-3.5 py-2.5 sm:px-4"
+              className="rounded-2xl border border-[#BFDBFE] bg-[#E8F3FF]/40 px-3.5 py-2.5"
             >
-              <div className="mb-1 flex items-center justify-between gap-2 text-[12px]">
-                <span className="min-w-0 truncate font-semibold text-[#191F28]">
-                  {job.fileName} ({formatFileSize(job.sizeBytes)})
-                </span>
+              <div className="mb-1 flex items-center justify-between gap-2 text-[0.75rem]">
+                <FilenameTruncate
+                  filename={job.fileName}
+                  sizeText={formatFileSize(job.sizeBytes)}
+                  className="font-semibold text-[#191F28]"
+                />
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="font-bold text-[#1B64DA] tabular-nums">
+                  <span className="whitespace-nowrap font-bold text-[#1B64DA] tabular-nums">
                     {job.percent}%
                   </span>
                   <button
                     type="button"
                     onClick={() => job.controller.abort()}
                     aria-label={`${job.fileName} 업로드 취소`}
-                    className="rounded-lg bg-white p-1 text-[#6B7684] hover:text-[#C81E2B]"
+                    className="ui-target-btn flex items-center justify-center rounded-lg bg-white p-1 text-[#6B7684] hover:text-[#C81E2B]"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -788,88 +841,132 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
 
       {/* 검색 + 정렬 + 유형 필터 바 */}
       <div className="space-y-2.5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 @min-[460px]:flex-row @min-[460px]:items-center">
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+            <label htmlFor={searchInputId} className="sr-only">
+              폴더 및 파일 검색
+            </label>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+            />
             <input
+              id={searchInputId}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="폴더 · 파일 이름 검색..."
-              aria-label="폴더 및 파일 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-8 pl-8 text-[13px] text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+              placeholder="폴더 · 파일 검색"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[0.8125rem] text-[#191F28] transition focus:border-[#3182F6] focus:bg-white"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="검색어 지우기"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-0.5 text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#4E5968]"
+                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#4E5968]"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
-          <select
-            aria-label="파일 정렬 기준"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortKey)}
-            className="shrink-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
-          >
-            <option value="newest">최신순</option>
-            <option value="name">이름순</option>
-            <option value="size">용량 큰 순</option>
-          </select>
+          <div className="shrink-0">
+            <label htmlFor={sortSelectId} className="sr-only">
+              파일 정렬 기준
+            </label>
+            <select
+              id={sortSelectId}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.78125rem] font-semibold text-[#333D4B] focus:border-[#3182F6] @min-[460px]:w-auto"
+            >
+              <option value="newest">최신순</option>
+              <option value="name">이름순</option>
+              <option value="size">용량 큰 순</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
-            {(
-              [
-                ['all', `전체 ${eventFiles.length}`],
-                ['video', '영상'],
-                ['slide', '슬라이드'],
-                ['image', '이미지·포스터'],
-                ['document', '문서·예산'],
-                ['etc', '기타'],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setCategoryFilter(key)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                  categoryFilter === key
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {canWrite && (
-            <span className="hidden text-[11.5px] text-[#8B95A1] sm:inline">
-              파일을 이 영역으로 끌어다 놓아도 업로드됩니다.
-            </span>
-          )}
+        <div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 @min-[520px]:flex-wrap @min-[520px]:overflow-visible @min-[520px]:pb-0">
+          {(
+            [
+              ['all', `전체 ${eventFiles.length}`],
+              ['video', '영상'],
+              ['slide', '슬라이드'],
+              ['image', '이미지·포스터'],
+              ['document', '문서·예산'],
+              ['etc', '기타'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={categoryFilter === key}
+              onClick={() => setCategoryFilter(key)}
+              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[0.75rem] font-semibold tabular-nums transition focus-visible:outline-offset-[-2px] ${
+                categoryFilter === key
+                  ? 'bg-[#191F28] text-white'
+                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* 하위 폴더 + 파일 통합 탐색 리스트 */}
       {visibleFolders.length === 0 && visibleFiles.length === 0 ? (
         <EmptyStateCard
+          icon={
+            isSearching ? (
+              <Search className="h-5 w-5" />
+            ) : (
+              <UploadCloud className="h-5 w-5 text-[#3182F6]" />
+            )
+          }
           title={
             isSearching
-              ? '검색 조건에 맞는 폴더나 파일이 없습니다'
+              ? '일치하는 폴더나 파일이 없습니다'
               : currentFolder
               ? `"${currentFolder.name}" 폴더가 비어 있습니다`
-              : '아직 올라온 행사 자료가 없습니다'
+              : '등록된 행사 자료가 없습니다'
           }
-          description={
-            canWrite
-              ? '파일 업로드 또는 새 폴더 버튼으로 자료를 정리해 보세요.'
-              : '자료가 업로드되면 이곳에서 바로 열람하고 다운로드할 수 있습니다.'
+          action={
+            isSearching ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[0.78125rem] font-bold text-white"
+              >
+                검색 초기화
+              </button>
+            ) : canWrite ? (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[0.78125rem] font-bold text-white transition hover:bg-[#1B64DA]"
+              >
+                <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>파일 업로드</span>
+              </button>
+            ) : undefined
+          }
+          secondaryAction={
+            !isSearching && canWrite ? (
+              <button
+                type="button"
+                onClick={() => setNewFolderOpen(true)}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[0.78125rem] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+              >
+                <FolderPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>새 폴더</span>
+              </button>
+            ) : undefined
+          }
+          className={
+            !isSearching && canWrite
+              ? 'border-[#BFDBFE] bg-[#F5F9FF]/60 hover:border-[#3182F6]'
+              : ''
           }
         />
       ) : (
@@ -895,24 +992,30 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                     setCurrentFolderId(folder.id);
                     setSearchQuery('');
                   }}
-                  className="flex w-full items-center justify-between gap-3 py-3 text-left transition first:pt-1 hover:bg-[#FAFBFD] lg:rounded-xl lg:px-2"
+                  className="flex w-full items-center justify-between gap-3 py-3 text-left transition first:pt-1 hover:bg-[#FAFBFD] @min-[640px]:rounded-xl @min-[640px]:px-2"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#3182F6]">
+                    <div
+                      aria-hidden="true"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#3182F6]"
+                    >
                       <Folder className="h-[18px] w-[18px]" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14.5px] font-bold text-[#191F28] lg:text-[14px]">
+                      <p className="truncate text-[0.875rem] font-bold text-[#191F28]">
                         {folder.name}
                       </p>
-                      <p className="mt-0.5 truncate text-[12px] text-[#6B7684] tabular-nums">
+                      <p className="mt-0.5 truncate text-[0.75rem] text-[#6B7684] tabular-nums">
                         {childSubCount > 0 ? `하위 폴더 ${childSubCount} · ` : ''}
                         파일 {childFileCount}개
                         {creator ? ` · ${creator.name}` : ''}
                       </p>
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-[#B0B8C1]"
+                  />
                 </button>
               );
             })}
@@ -930,67 +1033,65 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             const canDelete =
               canWrite && (canDeleteAny || file.uploadedByMemberId === currentMember.id);
             const isBusy = busyFileId === file.id;
+            const popoverMenuId = `${uid}-file-menu-${file.id}`;
 
             return (
               <div
                 key={file.id}
-                className="flex items-center justify-between gap-2.5 py-3 first:pt-1 last:pb-1 lg:gap-4"
+                className="flex items-center justify-between gap-2.5 py-3 first:pt-1 last:pb-1 @min-[640px]:gap-4"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]">
+                  <div
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]"
+                  >
                     <Icon className="h-[18px] w-[18px]" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p
-                      title={file.name}
-                      className="truncate text-[14.5px] font-semibold text-[#191F28] lg:text-[14px]"
-                    >
-                      {file.name}
-                    </p>
-                    <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden text-[12px] text-[#6B7684] lg:flex-wrap lg:overflow-visible">
-                      <span className="hidden lg:inline-flex">
+                    <div className="min-w-0">
+                      <FilenameTruncate
+                        filename={file.name}
+                        className="text-[0.875rem] font-semibold text-[#191F28]"
+                      />
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.75rem] text-[#6B7684]">
+                      <span className="hidden @min-[640px]:inline-flex">
                         <RolePill
                           label={DRIVE_CATEGORY_LABELS[file.category]}
                           colorToken={CATEGORY_COLOR[file.category]}
                         />
                       </span>
-                      <span className="shrink-0 whitespace-nowrap lg:hidden">
+                      <span className="shrink-0 whitespace-nowrap @min-[640px]:hidden">
                         {DRIVE_CATEGORY_LABELS[file.category]}
-                      </span>
-                      <span className="shrink-0 text-[#D1D6DB] lg:hidden" aria-hidden="true">
-                        ·
                       </span>
                       <span className="shrink-0 whitespace-nowrap tabular-nums">
                         {formatFileSize(file.sizeBytes)}
                       </span>
-                      <span className="shrink-0 text-[#D1D6DB]" aria-hidden="true">
-                        ·
-                      </span>
-                      <span className="truncate whitespace-nowrap">
+                      <span className="max-w-[6rem] truncate whitespace-nowrap">
                         {uploader?.name || '멤버'}
-                      </span>
-                      <span className="shrink-0 text-[#D1D6DB]" aria-hidden="true">
-                        ·
                       </span>
                       {file.isPublicShared ? (
                         <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-[#007A52]">
-                          <Globe className="h-3 w-3 shrink-0" />
-                          공유
+                          <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>공유</span>
                         </span>
                       ) : (
                         <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[#8B95A1]">
-                          <Lock className="h-3 w-3 shrink-0" />
-                          내부
+                          <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>내부</span>
                         </span>
                       )}
                       {isSearching && fileFolder && (
-                        <span className="hidden shrink-0 items-center gap-1 rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] sm:inline-flex">
-                          <Folder className="h-3 w-3" />
-                          {fileFolder.name}
+                        <span className="inline-flex max-w-[8rem] shrink-0 items-center gap-1 truncate whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#1B64DA]">
+                          <Folder className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{fileFolder.name}</span>
                         </span>
                       )}
                       {linkedTask && (
-                        <span className="hidden max-w-full truncate font-medium text-[#1B64DA] lg:inline">
+                        <span
+                          title={linkedTask.title}
+                          className="hidden max-w-[14rem] truncate align-bottom font-medium text-[#1B64DA] @min-[640px]:inline-block"
+                        >
                           · {linkedTask.title}
                         </span>
                       )}
@@ -998,92 +1099,126 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                   </div>
                 </div>
 
-                {/* 모바일: 다운로드 + Menu Sheet 2개 컨트롤로 절제 */}
-                <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+                {/* 좁은 컨테이너(<640px): 다운로드 + 모바일 시트 메뉴 */}
+                <div className="flex shrink-0 items-center gap-1.5 @min-[640px]:hidden">
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => void onDownloadFile(file)}
                     aria-label={`${file.name} 다운로드`}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA] transition active:bg-[#D4E8FF]"
+                    className="ui-target-btn flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA] transition active:bg-[#D4E8FF]"
                   >
-                    <Download className="h-4 w-4" />
+                    <Download className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => setMenuFile(file)}
-                    aria-label={`${file.name} 더보기 메뉴`}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968] transition active:bg-[#E5E8EB]"
+                    aria-label={`${file.name} 추가 작업`}
+                    className="ui-target-btn flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968] transition active:bg-[#E5E8EB]"
                   >
-                    <MoreHorizontal className="h-4 w-4" />
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
-                {/* 데스크톱: 인라인 액션 바 */}
-                <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
+                {/* 넓은 컨테이너(>=640px): 핵심 2액션(보기·다운로드) + 네이티브 Popover 더보기 패널 */}
+                <div className="hidden shrink-0 items-center gap-1.5 @min-[640px]:flex">
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => void onPreviewFile(file)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
                   >
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>보기</span>
                   </button>
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => void onDownloadFile(file)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#E8F3FF] px-2.5 py-1.5 text-[12px] font-semibold text-[#1B64DA] transition hover:bg-[#D4E8FF]"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#E8F3FF] px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#1B64DA] transition hover:bg-[#D4E8FF]"
                   >
-                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>다운로드</span>
                   </button>
+
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() => void handleCopyShareLink(file)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
+                    {...({ popovertarget: popoverMenuId } as Record<string, unknown>)}
+                    aria-label={`${file.name} 추가 작업`}
+                    className="ui-target-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
                   >
-                    <Copy className="h-3.5 w-3.5 shrink-0" />
-                    <span>링크 복사</span>
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  {canWrite && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={async () => {
-                        setBusyFileId(file.id);
-                        try {
-                          await onToggleSharing(file, !file.isPublicShared);
-                        } finally {
-                          setBusyFileId(null);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
-                    >
-                      {file.isPublicShared ? '공유 끄기' : '공유 켜기'}
-                    </button>
-                  )}
-                  {canDelete && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={async () => {
-                        setBusyFileId(file.id);
-                        try {
-                          await onDeleteFile(file);
-                        } finally {
-                          setBusyFileId(null);
-                        }
-                      }}
-                      aria-label={`${file.name} 삭제`}
-                      className="rounded-xl bg-[#FFEBEE] p-1.5 text-[#C81E2B] transition hover:bg-[#FFD7DC]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+
+                  <div
+                    id={popoverMenuId}
+                    {...({ popover: 'auto' } as Record<string, unknown>)}
+                    className="tds-popover-menu"
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          closePopoverById(popoverMenuId);
+                          void handleCopyShareLink(file);
+                        }}
+                        className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-left text-[0.78125rem] font-semibold text-[#191F28] transition hover:bg-[#F2F4F6]"
+                      >
+                        <Copy className="h-3.5 w-3.5 shrink-0 text-[#4E5968]" aria-hidden="true" />
+                        <span>공유 링크 복사</span>
+                      </button>
+                      {canWrite && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            closePopoverById(popoverMenuId);
+                            setBusyFileId(file.id);
+                            try {
+                              await onToggleSharing(file, !file.isPublicShared);
+                            } finally {
+                              setBusyFileId(null);
+                            }
+                          }}
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-left text-[0.78125rem] font-semibold text-[#191F28] transition hover:bg-[#F2F4F6]"
+                        >
+                          {file.isPublicShared ? (
+                            <>
+                              <Lock className="h-3.5 w-3.5 shrink-0 text-[#4E5968]" aria-hidden="true" />
+                              <span>외부 공유 끄기</span>
+                            </>
+                          ) : (
+                            <>
+                              <Globe className="h-3.5 w-3.5 shrink-0 text-[#007A52]" aria-hidden="true" />
+                              <span>외부 공유 켜기</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            closePopoverById(popoverMenuId);
+                            setBusyFileId(file.id);
+                            try {
+                              await onDeleteFile(file);
+                            } finally {
+                              setBusyFileId(null);
+                            }
+                          }}
+                          className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-left text-[0.78125rem] font-semibold text-[#C81E2B] transition hover:bg-[#FFF0F1]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>파일 삭제</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             );
@@ -1096,12 +1231,27 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
         open={Boolean(menuFile)}
         onClose={() => setMenuFile(null)}
         title={menuFile?.name || ''}
-        subtitle={
-          menuFile
-            ? `${DRIVE_CATEGORY_LABELS[menuFile.category]} · ${formatFileSize(
-                menuFile.sizeBytes
-              )} · ${menuFile.isPublicShared ? '외부 공유 중' : '내부 전용'}`
-            : undefined
+        contextMeta={
+          menuFile ? (
+            <>
+              <RolePill
+                label={DRIVE_CATEGORY_LABELS[menuFile.category]}
+                colorToken={CATEGORY_COLOR[menuFile.category]}
+              />
+              <span className="whitespace-nowrap tabular-nums">
+                {formatFileSize(menuFile.sizeBytes)}
+              </span>
+              <span
+                className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.6875rem] font-bold ${
+                  menuFile.isPublicShared
+                    ? 'bg-[#E6F9F1] text-[#007A52]'
+                    : 'bg-[#F2F4F6] text-[#6B7684]'
+                }`}
+              >
+                {menuFile.isPublicShared ? '외부 공유' : '내부 전용'}
+              </span>
+            </>
+          ) : undefined
         }
       >
         {menuFile && (
@@ -1113,9 +1263,9 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                 setMenuFile(null);
                 void onPreviewFile(target);
               }}
-              className="flex w-full items-center gap-3 py-3.5 text-left text-[14.5px] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
+              className="flex w-full items-center gap-3 py-3.5 text-left text-[0.90625rem] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
             >
-              <ExternalLink className="h-4 w-4 text-[#4E5968]" />
+              <ExternalLink className="h-4 w-4 shrink-0 text-[#4E5968]" aria-hidden="true" />
               <span>미리보기 열기</span>
             </button>
             <button
@@ -1125,9 +1275,9 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                 setMenuFile(null);
                 void onDownloadFile(target);
               }}
-              className="flex w-full items-center gap-3 py-3.5 text-left text-[14.5px] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
+              className="flex w-full items-center gap-3 py-3.5 text-left text-[0.90625rem] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
             >
-              <Download className="h-4 w-4 text-[#3182F6]" />
+              <Download className="h-4 w-4 shrink-0 text-[#3182F6]" aria-hidden="true" />
               <span>파일 다운로드</span>
             </button>
             <button
@@ -1137,10 +1287,10 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                 setMenuFile(null);
                 void handleCopyShareLink(target);
               }}
-              className="flex w-full items-center gap-3 py-3.5 text-left text-[14.5px] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
+              className="flex w-full items-center gap-3 py-3.5 text-left text-[0.90625rem] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
             >
-              <Copy className="h-4 w-4 text-[#4E5968]" />
-              <span>외부 공유 링크 복사</span>
+              <Copy className="h-4 w-4 shrink-0 text-[#4E5968]" aria-hidden="true" />
+              <span>공유 링크 복사</span>
             </button>
             {canWrite && (
               <button
@@ -1155,17 +1305,17 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                     setBusyFileId(null);
                   }
                 }}
-                className="flex w-full items-center gap-3 py-3.5 text-left text-[14.5px] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
+                className="flex w-full items-center gap-3 py-3.5 text-left text-[0.90625rem] font-semibold text-[#191F28] transition active:bg-[#F9FAFB]"
               >
                 {menuFile.isPublicShared ? (
                   <>
-                    <Lock className="h-4 w-4 text-[#4E5968]" />
-                    <span>외부 링크 공유 끄기</span>
+                    <Lock className="h-4 w-4 shrink-0 text-[#4E5968]" aria-hidden="true" />
+                    <span>외부 공유 끄기</span>
                   </>
                 ) : (
                   <>
-                    <Globe className="h-4 w-4 text-[#007A52]" />
-                    <span>외부 링크 공유 켜기</span>
+                    <Globe className="h-4 w-4 shrink-0 text-[#007A52]" aria-hidden="true" />
+                    <span>외부 공유 켜기</span>
                   </>
                 )}
               </button>
@@ -1184,9 +1334,9 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                       setBusyFileId(null);
                     }
                   }}
-                  className="flex w-full items-center gap-3 py-3.5 text-left text-[14.5px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
+                  className="flex w-full items-center gap-3 py-3.5 text-left text-[0.90625rem] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>파일 삭제</span>
                 </button>
               )}
@@ -1198,19 +1348,38 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
       <TdsModal
         open={accessModalOpen}
         onClose={() => setAccessModalOpen(false)}
-        title="TF 폴더 접근 권한 관리"
-        subtitle={`${event.title} · ${
-          quota?.source === 'google_drive'
-            ? 'Google Drive 이메일 권한 실시간 동기화'
-            : '데모 시뮬레이션 (상단 시점 전환으로 즉시 확인)'
-        }`}
+        title="TF 폴더 접근 권한"
+        contextMeta={
+          <>
+            <span className="truncate font-semibold text-[#333D4B]">
+              {event.title}
+            </span>
+            <RolePill
+              label={quota?.source === 'google_drive' ? 'Drive 연동' : '데모'}
+              colorToken={quota?.source === 'google_drive' ? 'emerald' : 'slate'}
+            />
+          </>
+        }
+        footer={
+          <ModalActionBar
+            primary={
+              <button
+                type="button"
+                onClick={() => setAccessModalOpen(false)}
+                className="rounded-xl bg-[#191F28] px-5 py-2.5 text-[0.8125rem] font-bold text-white transition hover:bg-[#333D4B]"
+              >
+                완료
+              </button>
+            }
+          />
+        }
       >
         <div className="space-y-3.5">
           {/* 권한 현황 요약 + 원클릭 일괄 설정 */}
           <div className="space-y-2 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              <span className="font-semibold text-[#4E5968]">리더십 접근 현황</span>
-              <span className="font-bold text-[#191F28] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[0.75rem]">
+              <span className="font-semibold text-[#4E5968]">접근 현황</span>
+              <span className="whitespace-nowrap font-bold text-[#191F28] tabular-nums">
                 편집 {accessSummary.writers} · 보기 {accessSummary.readers} · 없음{' '}
                 {accessSummary.blocked}
               </span>
@@ -1220,83 +1389,95 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                 type="button"
                 disabled={bulkPermBusy}
                 onClick={() => void handleBulkPreset('tf_writers')}
-                className="rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-60"
+                className="shrink-0 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-60"
               >
-                TF 멤버 전원 편집
+                TF 전원 편집
               </button>
               <button
                 type="button"
                 disabled={bulkPermBusy}
                 onClick={() => void handleBulkPreset('all_readers')}
-                className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] disabled:opacity-60"
+                className="shrink-0 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.71875rem] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] disabled:opacity-60"
               >
-                전체 리더 보기 허용
+                전체 보기 허용
               </button>
               <button
                 type="button"
                 disabled={bulkPermBusy}
                 onClick={() => void handleBulkPreset('only_tf')}
-                className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#6B7684] transition hover:bg-[#F2F4F6] disabled:opacity-60"
+                className="shrink-0 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.71875rem] font-semibold text-[#6B7684] transition hover:bg-[#F2F4F6] disabled:opacity-60"
               >
-                TF 외 접근 해제
+                TF 외 해제
               </button>
             </div>
           </div>
 
           {/* 멤버 검색 */}
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+            <label htmlFor={accessSearchId} className="sr-only">
+              폴더 권한 대상 리더 검색
+            </label>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+            />
             <input
+              id={accessSearchId}
               type="text"
               value={accessSearch}
               onChange={(e) => setAccessSearch(e.target.value)}
-              placeholder="리더 이름, 이메일, 직책 검색..."
-              aria-label="폴더 권한 대상 리더 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-3 pl-8 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+              placeholder="리더 이름, 이메일, 직책 검색"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[0.8125rem] text-[#191F28] focus:border-[#3182F6] focus:bg-white"
             />
+            {accessSearch && (
+              <button
+                type="button"
+                onClick={() => setAccessSearch('')}
+                aria-label="검색어 지우기"
+                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#4E5968]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          {/* 리더별 3단계 권한 설정 목록 */}
-          <div className="max-h-72 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#E5E8EB] bg-white">
+          {/* 리더별 3단계 권한 설정 목록 (MemberIdentityRow 이름 보호 + scrollable-panel) */}
+          <div className="scrollable-panel max-h-[min(18rem,45dvh)] divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#E5E8EB] bg-white">
             {filteredAccessMembers.map(({ member, access, roleLabel }) => {
               const isRowBusy = busyPermMemberId === member.id || bulkPermBusy;
               return (
                 <div
                   key={member.id}
-                  className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2 px-3.5 py-2.5 @min-[440px]:flex-row @min-[440px]:items-center @min-[440px]:justify-between"
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <MemberAvatar
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <MemberIdentityRow
                       name={member.name}
-                      colorToken={member.avatarColor}
-                      size="xs"
+                      roleSummary={roleLabel}
+                      leading={
+                        <MemberAvatar
+                          name={member.name}
+                          colorToken={member.avatarColor}
+                          size="xs"
+                        />
+                      }
                     />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[13.5px] font-bold text-[#191F28]">
-                          {member.name}
-                        </span>
-                        <span className="truncate text-[11px] font-medium text-[#6B7684]">
-                          {roleLabel}
-                        </span>
-                      </div>
-                      <p className="truncate text-[11.5px] text-[#8B95A1]">
-                        {member.email}
-                      </p>
-                    </div>
+                    <p className="truncate pl-8 text-[0.71875rem] text-[#8B95A1]">
+                      {member.email}
+                    </p>
                   </div>
 
                   <div className="shrink-0">
                     {access.isManager ? (
-                      <span className="inline-flex items-center gap-1 rounded-xl bg-[#E6F9F1] px-2.5 py-1.5 text-[11.5px] font-bold text-[#007A52]">
-                        <ShieldCheck className="h-3.5 w-3.5" />
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#E6F9F1] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#007A52]">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>관리자(편집)</span>
                       </span>
                     ) : (
                       <div
                         role="group"
                         aria-label={`${member.name} 폴더 접근 권한`}
-                        className="inline-flex rounded-xl bg-[#F2F4F6] p-0.5"
+                        className="inline-flex w-full rounded-xl bg-[#F2F4F6] p-0.5 @min-[440px]:w-auto"
                       >
                         {ACCESS_ROLE_OPTIONS.map((opt) => {
                           const active = access.role === opt;
@@ -1310,6 +1491,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                             <button
                               key={opt}
                               type="button"
+                              aria-pressed={active}
                               disabled={isRowBusy}
                               onClick={async () => {
                                 if (active) return;
@@ -1324,7 +1506,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                                   setBusyPermMemberId(null);
                                 }
                               }}
-                              className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition disabled:opacity-60 ${
+                              className={`min-h-[32px] flex-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[0.71875rem] font-semibold transition disabled:opacity-60 @min-[440px]:flex-none ${
                                 active
                                   ? activeClass
                                   : 'text-[#6B7684] hover:text-[#191F28]'

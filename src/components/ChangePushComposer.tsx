@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { BellRing, Check, RotateCcw, Users } from 'lucide-react';
 import {
   AppSnapshot,
@@ -22,8 +22,7 @@ interface AudienceGroupSelectorProps {
 }
 
 /**
- * TF팀 · 임원 · 교역자 · 리더십 전체 중 복수(중복) 선택 가능한 공용 수신 대상 선택기.
- * - 복수 그룹 선택 시 합집합(Set)으로 중복 수신을 자동 제거하고 예상 수신 인원을 실시간 표시한다.
+ * TF팀 · 임원 · 교역자 · 리더십 전체 중 복수 선택 가능한 공용 수신 대상 선택기.
  */
 export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
   snapshot,
@@ -59,24 +58,31 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
     }
   };
 
+  const hasRecipients = resolved.memberIds.length > 0;
+
   return (
-    <div className="space-y-2">
+    <div className="@container space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="text-[11.5px] font-bold text-[#333D4B]">
-          수신 대상 선택{' '}
-          <span className="font-medium text-[#8B95A1]">(중복 선택 가능)</span>
+        <span className="text-[0.75rem] font-bold text-[#333D4B]">
+          수신 대상
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
-          <Users className="h-3 w-3" />
+        <span
+          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums ${
+            hasRecipients
+              ? 'bg-[#EEF5FF] text-[#1B64DA]'
+              : 'bg-[#FFF0F1] text-[#C81E2B]'
+          }`}
+        >
+          <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>
-            {resolved.memberIds.length > 0
-              ? `총 ${resolved.memberIds.length}명 수신`
-              : '수신 대상 없음'}
+            {hasRecipients
+              ? `${resolved.memberIds.length}명 수신`
+              : '대상 선택 필요'}
           </span>
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-1.5">
         {visibleOptions.map((opt) => {
           const active = selectedGroups.includes(opt.group);
           const count = resolved.countsByGroup[opt.group];
@@ -84,28 +90,28 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
             <button
               key={opt.group}
               type="button"
+              aria-pressed={active}
               onClick={() => toggleGroup(opt.group)}
-              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left transition ${
+              className={`flex min-w-0 items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left transition ${
                 active
                   ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA] shadow-2xs'
                   : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#C9CFD6]'
               }`}
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1">
-                  <span className="truncate text-[12px] font-bold">
-                    {opt.label}
-                  </span>
-                  <span
-                    className={`text-[10.5px] font-semibold tabular-nums ${
-                      active ? 'text-[#1B64DA]' : 'text-[#8B95A1]'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </div>
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                <span className="min-w-0 truncate text-[0.75rem] font-bold">
+                  {opt.label}
+                </span>
+                <span
+                  className={`shrink-0 whitespace-nowrap text-[0.6875rem] font-semibold tabular-nums ${
+                    active ? 'text-[#1B64DA]' : 'text-[#8B95A1]'
+                  }`}
+                >
+                  {count}
+                </span>
               </div>
               <span
+                aria-hidden="true"
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border transition ${
                   active
                     ? 'border-[#3182F6] bg-[#3182F6] text-white'
@@ -119,27 +125,25 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
         })}
       </div>
 
-      {resolved.members.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[11px] text-[#4E5968] ring-1 ring-[#E5E8EB]">
-          <span className="font-semibold text-[#8B95A1]">발송 대상:</span>
+      {resolved.members.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[0.6875rem] text-[#4E5968] ring-1 ring-[#E5E8EB]">
+          <span className="shrink-0 whitespace-nowrap font-semibold text-[#8B95A1]">
+            발송 대상:
+          </span>
           {resolved.members.slice(0, 7).map((m) => (
             <span
               key={m.id}
-              className="rounded bg-[#F2F4F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#191F28]"
+              className="shrink-0 whitespace-nowrap rounded bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#191F28]"
             >
               {m.name}
             </span>
           ))}
           {resolved.members.length > 7 && (
-            <span className="text-[10.5px] font-semibold text-[#6B7684]">
+            <span className="shrink-0 whitespace-nowrap text-[0.6875rem] font-semibold text-[#6B7684] tabular-nums">
               외 {resolved.members.length - 7}명
             </span>
           )}
         </div>
-      ) : (
-        <p className="text-[11px] text-[#8B95A1]">
-          발송자 본인을 제외하고 수신할 대상을 1개 이상 선택해 주세요.
-        </p>
       )}
     </div>
   );
@@ -161,7 +165,6 @@ interface ChangePushComposerProps {
 
 /**
  * 행사 계획 수정 모달 하단 공용 옵트인(기본 OFF) '변경 내용 푸시' 블록.
- * - 매번 수정 시 알림 피로를 막기 위해 기본 OFF로 유지하며, 필요할 때만 켜서 대상을 중복 선택해 발송한다.
  */
 export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
   snapshot,
@@ -176,15 +179,20 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
   onChangeMessage,
   autoSummary,
 }) => {
+  const uid = useId().replace(/:/g, '');
+  const switchId = `${uid}-push-enabled`;
+  const messageId = `${uid}-push-message`;
+
   return (
     <div
-      className={`space-y-3 rounded-2xl border p-3.5 transition ${
+      className={`@container space-y-3 rounded-2xl border p-3.5 transition ${
         enabled
           ? 'border-[#BFDBFE] bg-[#F5F9FF]'
           : 'border-[#E5E8EB] bg-[#FAFBFD]'
       }`}
     >
       <TdsSwitch
+        id={switchId}
         checked={enabled}
         onChange={(next) => {
           onChangeEnabled(next);
@@ -192,12 +200,15 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
             onChangeMessage(autoSummary);
           }
         }}
-        label="저장 시 변경 내용 푸시 알림 보내기"
-        description={
-          enabled
-            ? '선택한 대상에게 변경 요약과 함께 알림을 발송합니다.'
-            : '꺼두면 알림 없이 변경 내용만 조용히 저장합니다.'
+        label="저장 시 변경 내용 푸시 알림"
+        meta={
+          !enabled ? (
+            <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684]">
+              꺼짐 · 조용히 저장
+            </span>
+          ) : undefined
         }
+        className="border-none bg-transparent p-0 hover:bg-transparent"
       />
 
       {enabled && (
@@ -211,27 +222,34 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
             onChangeGroups={onChangeGroups}
           />
 
-          <div className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#333D4B]">
-                <BellRing className="h-3.5 w-3.5 text-[#3182F6]" />
-                <span>푸시 알림 메시지</span>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <label
+                htmlFor={messageId}
+                className="inline-flex items-center gap-1 whitespace-nowrap text-[0.75rem] font-bold text-[#333D4B]"
+              >
+                <BellRing
+                  className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
+                  aria-hidden="true"
+                />
+                <span>푸시 메시지</span>
               </label>
               <button
                 type="button"
                 onClick={() => onChangeMessage(autoSummary)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B64DA] hover:underline"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-[#1B64DA] transition hover:bg-[#EEF5FF]"
               >
-                <RotateCcw className="h-3 w-3" />
-                <span>변경 요약 자동 채우기</span>
+                <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>자동 요약</span>
               </button>
             </div>
             <textarea
+              id={messageId}
               rows={2}
               value={message}
               onChange={(e) => onChangeMessage(e.target.value)}
               placeholder={autoSummary}
-              className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-2 text-[12.5px] text-[#191F28] outline-none focus:border-[#3182F6]"
+              className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-2 text-[0.78125rem] text-[#191F28] focus:border-[#3182F6]"
             />
           </div>
         </div>

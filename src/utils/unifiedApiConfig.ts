@@ -67,7 +67,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         availableGeminiModels: Array.isArray(parsed.availableGeminiModels)
           ? parsed.availableGeminiModels
           : [],
-        googleClientId: (parsed.googleClientId || '').trim(),
+        googleClientId: (parsed.googleClientId || '').trim() || builtinGoogleClientId,
         updatedAt: parsed.updatedAt,
       };
     }

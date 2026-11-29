@@ -8,6 +8,15 @@ import {
 } from '../types/domain';
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
 import {
+  DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+  getStoredWorkspaceFolderId,
+  IS_PRODUCTION_EDITION,
+} from './appEdition';
+import {
+  getActiveGoogleAccessToken,
+  googleAuthorizedFetch,
+} from './googleAuthSession';
+import {
   getEventOperationMode,
   getQuarterInfo,
   OPERATION_MODE_META,
@@ -423,8 +432,313 @@ export interface SheetsSyncResult {
   pulledTables?: MasterSheetTables;
 }
 
+const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
+const GOOGLE_SPREADSHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+const DEMO_SHEET_ID_PREFIX = 'demo_sheet_';
+
+function escapeSheetsDriveQuery(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+async function resolveDirectRootFolderId(
+  accessToken: string,
+  rootFolderName: string
+): Promise<string | null> {
+  const storedId = getStoredWorkspaceFolderId();
+  if (storedId) {
+    const verifyRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        storedId
+      )}?fields=id,trashed,mimeType`,
+      accessToken
+    );
+    if (verifyRes.ok) {
+      const info = await verifyRes.json();
+      if (info?.id && !info.trashed && info.mimeType === DRIVE_FOLDER_MIME) {
+        return String(info.id);
+      }
+    }
+  }
+
+  const q = `mimeType='${DRIVE_FOLDER_MIME}' and name='${escapeSheetsDriveQuery(
+    rootFolderName || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME
+  )}' and trashed=false`;
+  const searchRes = await googleAuthorizedFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+      q
+    )}&fields=files(id)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=5`,
+    accessToken
+  );
+  if (searchRes.ok) {
+    const data = await searchRes.json();
+    const first = Array.isArray(data.files) ? data.files[0] : null;
+    if (first?.id) return String(first.id);
+  }
+  return null;
+}
+
+async function resolveOrCreateMasterSpreadsheetDirect(params: {
+  accessToken: string;
+  rootFolderName: string;
+  termName: string;
+  existingSheetId?: string;
+  sheetNames: string[];
+}): Promise<string> {
+  const { accessToken, rootFolderName, termName, existingSheetId, sheetNames } = params;
+
+  // 1) 기존에 바인딩된 실 스프레드시트 ID가 유효하면 그대로 재사용
+  if (existingSheetId && !existingSheetId.startsWith(DEMO_SHEET_ID_PREFIX)) {
+    const verifyRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        existingSheetId
+      )}?fields=id,trashed`,
+      accessToken
+    );
+    if (verifyRes.ok) {
+      const info = await verifyRes.json();
+      if (info?.id && !info.trashed) {
+        return String(info.id);
+      }
+    }
+  }
+
+  const rootFolderId = await resolveDirectRootFolderId(accessToken, rootFolderName);
+  const targetTitle = `${termName.trim() || '청년부'}_청년부_허브_통합데이터`;
+  const parentClause = rootFolderId
+    ? ` and '${escapeSheetsDriveQuery(rootFolderId)}' in parents`
+    : '';
+  const searchQ = `mimeType='${GOOGLE_SPREADSHEET_MIME}' and name='${escapeSheetsDriveQuery(
+    targetTitle
+  )}' and trashed=false${parentClause}`;
+
+  const searchRes = await googleAuthorizedFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+      searchQ
+    )}&fields=files(id)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=5`,
+    accessToken
+  );
+  if (searchRes.ok) {
+    const searchData = await searchRes.json();
+    const first = Array.isArray(searchData.files) ? searchData.files[0] : null;
+    if (first?.id) {
+      return String(first.id);
+    }
+  }
+
+  // 2) 없으면 8개 탭 구조를 갖춘 새 마스터 Google Sheets 생성
+  const createRes = await googleAuthorizedFetch(
+    'https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId',
+    accessToken,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        properties: { title: targetTitle, locale: 'ko_KR', timeZone: 'Asia/Seoul' },
+        sheets: sheetNames.map((name, index) => ({
+          properties: {
+            title: name,
+            index,
+            gridProperties: { frozenRowCount: 1 },
+          },
+        })),
+      }),
+    }
+  );
+
+  if (!createRes.ok) {
+    const errText = await createRes.text().catch(() => '');
+    throw new Error(
+      `Google Sheets 생성 실패 (HTTP ${createRes.status}): ${errText.slice(0, 140)}`
+    );
+  }
+
+  const created = await createRes.json();
+  const spreadsheetId = String(created.spreadsheetId || '');
+  if (!spreadsheetId) {
+    throw new Error('생성된 Google Sheets ID를 확인하지 못했습니다.');
+  }
+
+  // 공용 워크스페이스 폴더 내부로 이동 (실패 시 무시하고 생성 위치 유지)
+  if (rootFolderId) {
+    await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        spreadsheetId
+      )}?addParents=${encodeURIComponent(rootFolderId)}&removeParents=root&fields=id`,
+      accessToken,
+      { method: 'PATCH' }
+    ).catch(() => null);
+  }
+
+  return spreadsheetId;
+}
+
+async function ensureMasterSheetTabsDirect(
+  accessToken: string,
+  spreadsheetId: string,
+  sheetNames: string[]
+): Promise<void> {
+  const metaRes = await googleAuthorizedFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}?fields=sheets.properties.title`,
+    accessToken
+  );
+  if (!metaRes.ok) {
+    throw new Error(`스프레드시트 탭 목록 조회 실패 (HTTP ${metaRes.status})`);
+  }
+  const meta = await metaRes.json();
+  const existingTitles = new Set<string>(
+    (meta.sheets || [])
+      .map((s: { properties?: { title?: string } }) => s.properties?.title)
+      .filter((t: unknown): t is string => typeof t === 'string')
+  );
+
+  const missingNames = sheetNames.filter((name) => !existingTitles.has(name));
+  if (missingNames.length === 0) return;
+
+  const batchRes = await googleAuthorizedFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}:batchUpdate`,
+    accessToken,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requests: missingNames.map((title) => ({
+          addSheet: {
+            properties: {
+              title,
+              gridProperties: { frozenRowCount: 1 },
+            },
+          },
+        })),
+      }),
+    }
+  );
+  if (!batchRes.ok) {
+    throw new Error(`누락된 시트 탭 추가 실패 (HTTP ${batchRes.status})`);
+  }
+}
+
+async function syncMasterSpreadsheetDirect(params: {
+  direction: 'push' | 'pull';
+  snapshot: AppSnapshot;
+  activeTerm: FiscalTerm;
+  sheetNames: string[];
+  tables: MasterSheetTables;
+}): Promise<SheetsSyncResult> {
+  const accessToken = getActiveGoogleAccessToken();
+  if (!accessToken) {
+    throw new Error(
+      'Google 계정에 먼저 로그인한 뒤 마스터 Google Sheets를 동기화해 주세요.'
+    );
+  }
+
+  const spreadsheetId = await resolveOrCreateMasterSpreadsheetDirect({
+    accessToken,
+    rootFolderName:
+      params.snapshot.workspace.driveRootFolderName ||
+      DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+    termName: params.activeTerm.name,
+    existingSheetId: params.activeTerm.masterSheetId,
+    sheetNames: params.sheetNames,
+  });
+
+  await ensureMasterSheetTabsDirect(accessToken, spreadsheetId, params.sheetNames);
+
+  const encodedId = encodeURIComponent(spreadsheetId);
+  const ranges = params.sheetNames.map((name) => `'${name}'!A:ZZ`);
+
+  if (params.direction === 'push') {
+    const clearRes = await googleAuthorizedFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchClear`,
+      accessToken,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ranges }),
+      }
+    );
+    if (!clearRes.ok) {
+      throw new Error(`Google Sheets 기존 값 정리 실패 (HTTP ${clearRes.status})`);
+    }
+
+    const updateRes = await googleAuthorizedFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchUpdate`,
+      accessToken,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          valueInputOption: 'RAW',
+          data: params.sheetNames.map((name) => ({
+            range: `'${name}'!A1`,
+            values: params.tables[name] || [[]],
+          })),
+        }),
+      }
+    );
+    if (!updateRes.ok) {
+      const errText = await updateRes.text().catch(() => '');
+      throw new Error(
+        `Google Sheets 기록 실패 (HTTP ${updateRes.status}): ${errText.slice(0, 140)}`
+      );
+    }
+
+    return {
+      mode: 'google_sheets',
+      spreadsheetId,
+      spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+      syncedAt: new Date().toISOString(),
+      tabCount: params.sheetNames.length,
+    };
+  }
+
+  const queryParams = new URLSearchParams();
+  for (const range of ranges) {
+    queryParams.append('ranges', range);
+  }
+  const getRes = await googleAuthorizedFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchGet?${queryParams.toString()}`,
+    accessToken
+  );
+  if (!getRes.ok) {
+    const errText = await getRes.text().catch(() => '');
+    throw new Error(
+      `Google Sheets 불러오기 실패 (HTTP ${getRes.status}): ${errText.slice(0, 140)}`
+    );
+  }
+
+  const getData = await getRes.json();
+  const valueRanges: Array<{ values?: string[][] }> = Array.isArray(
+    getData.valueRanges
+  )
+    ? getData.valueRanges
+    : [];
+  const pulledTables: MasterSheetTables = {};
+  params.sheetNames.forEach((name, idx) => {
+    const rows = valueRanges[idx]?.values;
+    pulledTables[name] = Array.isArray(rows)
+      ? rows.map((row) => row.map((cell) => String(cell ?? '')))
+      : [];
+  });
+
+  return {
+    mode: 'google_sheets',
+    spreadsheetId,
+    spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+    syncedAt: new Date().toISOString(),
+    tabCount: params.sheetNames.length,
+    pulledTables,
+  };
+}
+
 /**
- * 마스터 Google Sheets 양방향 동기화 실행기 (실연동 시 sheets-sync Edge Function, 로컬 시 시뮬레이션).
+ * 마스터 Google Sheets 양방향 동기화 실행기
+ * - Supabase 연결 시: sheets-sync Edge Function
+ * - 실사용(production) Google Direct 모드: 사용자 OAuth 토큰으로 Google Sheets API v4 직접 동기화
+ * - 데모 에디션: 로컬 시뮬레이션
  */
 export async function syncMasterSpreadsheet(params: {
   direction: 'push' | 'pull';
@@ -435,10 +749,20 @@ export async function syncMasterSpreadsheet(params: {
   const sheetNames = MASTER_SHEET_TABS.map((t) => t.name);
   const tables = buildMasterSheetTables(params.snapshot, params.activeTerm);
 
+  if (!cfg.isConfigured && IS_PRODUCTION_EDITION) {
+    return syncMasterSpreadsheetDirect({
+      direction: params.direction,
+      snapshot: params.snapshot,
+      activeTerm: params.activeTerm,
+      sheetNames,
+      tables,
+    });
+  }
+
   if (!cfg.isConfigured) {
     await new Promise((r) => window.setTimeout(r, 320));
     const spreadsheetId =
-      params.activeTerm.masterSheetId || `demo_sheet_${params.activeTerm.id}`;
+      params.activeTerm.masterSheetId || `${DEMO_SHEET_ID_PREFIX}${params.activeTerm.id}`;
     return {
       mode: 'local_demo',
       spreadsheetId,
