@@ -795,8 +795,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           {/* 현재 진행 중인 행사 간략 요약 바 (모바일·데스크톱 공통) */}
           {inProgressEvents.length > 0 && (
             <section className="bg-white px-4 py-2.5 md:rounded-2xl md:border md:border-[#E5E8EB] md:px-4 md:py-3 md:shadow-2xs">
-              <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#007A52]">
+              <div className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
+                <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-[#007A52] md:pt-1">
                   <span className="h-2 w-2 shrink-0 rounded-full bg-[#00A870]" />
                   <span>지금 진행 중</span>
                   <span className="text-[#8B95A1] tabular-nums">
