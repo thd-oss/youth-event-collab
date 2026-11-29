@@ -1182,7 +1182,7 @@ export default function App() {
       groupLabel: '병렬 행사 협업',
       items: [
         { id: 'annual_plan', label: '연간 계획', icon: ClipboardList },
-        { id: 'timeline', label: '병렬 타임라인', icon: CalendarRange },
+        { id: 'timeline', label: '공정표', icon: CalendarRange },
         { id: 'workspace', label: '행사 작업실', icon: FolderKanban },
         { id: 'roster', label: 'TF 자원·매칭', icon: Users },
       ],
@@ -1200,7 +1200,7 @@ export default function App() {
   const mobileNavItems = [
     { id: 'hub' as const, label: '홈', icon: Home },
     { id: 'annual_plan' as const, label: '연간계획', icon: ClipboardList },
-    { id: 'timeline' as const, label: '일정', icon: CalendarRange },
+    { id: 'timeline' as const, label: '공정표', icon: CalendarRange },
     { id: 'workspace' as const, label: '작업실', icon: FolderKanban },
     { id: 'roster' as const, label: 'TF', icon: Users },
   ];
@@ -1219,7 +1219,7 @@ export default function App() {
   const mobilePageTitleMap: Record<ActiveTab, string> = {
     hub: '내 허브',
     annual_plan: '연간계획안',
-    timeline: '병렬 일정',
+    timeline: '공정표',
     workspace: activeWorkspaceEvent?.title || '행사 작업실',
     roster: 'TF 자원',
     notifications: '알림 · 캘린더',

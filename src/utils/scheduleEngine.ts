@@ -6,7 +6,7 @@ import {
   NotificationRule,
   TaskItem,
 } from '../types/domain';
-import { addDaysIso, compareIsoDates } from './temporalBridge';
+import { addDaysIso, compareIsoDates, diffCalendarDays } from './temporalBridge';
 
 export function createId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -248,18 +248,151 @@ export function getEventTimelineSpan(
   snapshot: AppSnapshot,
   event: EventItem
 ): { spanStart: string; spanEnd: string } {
+  const detail = getEventDetailedSpan(snapshot, event);
+  return { spanStart: detail.prepStart, spanEnd: detail.postEnd };
+}
+
+export interface DetailedEventSpan {
+  eventId: string;
+  /** 준비 시작일 (가장 이른 업무일, 업무가 없으면 행사 시작일) */
+  prepStart: string;
+  /** 본 행사 시작일 */
+  eventStart: string;
+  /** 본 행사 종료일 */
+  eventEnd: string;
+  /** 최종 종료·정산일 (가장 늦은 업무일 또는 행사 종료일) */
+  postEnd: string;
+  /** 전체 공정 일수 (prepStart ~ postEnd 포함) */
+  totalSpanDays: number;
+  /** 사전 준비 업무가 행사 시작일보다 앞서 존재하는지 여부 */
+  hasPrepLead: boolean;
+}
+
+/**
+ * 행사의 4단계 공정 시점(준비 시작 · 본 행사 시작 · 본 행사 종료 · 사후 정산 종료)을 계산한다.
+ */
+export function getEventDetailedSpan(
+  snapshot: AppSnapshot,
+  event: EventItem
+): DetailedEventSpan {
   const eventTasks = snapshot.tasks.filter((t) => t.eventId === event.id);
-  let spanStart = event.startDate;
-  let spanEnd = event.endDate;
+  let prepStart = event.startDate;
+  let postEnd =
+    compareIsoDates(event.endDate, event.startDate) >= 0
+      ? event.endDate
+      : event.startDate;
 
   eventTasks.forEach((t) => {
-    if (compareIsoDates(t.dueDate, spanStart) < 0) {
-      spanStart = t.dueDate;
+    if (compareIsoDates(t.dueDate, prepStart) < 0) {
+      prepStart = t.dueDate;
     }
-    if (compareIsoDates(t.dueDate, spanEnd) > 0) {
-      spanEnd = t.dueDate;
+    if (compareIsoDates(t.dueDate, postEnd) > 0) {
+      postEnd = t.dueDate;
     }
   });
 
-  return { spanStart, spanEnd };
+  const eventStart = event.startDate;
+  const eventEnd =
+    compareIsoDates(event.endDate, event.startDate) >= 0
+      ? event.endDate
+      : event.startDate;
+
+  return {
+    eventId: event.id,
+    prepStart,
+    eventStart,
+    eventEnd,
+    postEnd,
+    totalSpanDays: Math.max(1, diffCalendarDays(prepStart, postEnd) + 1),
+    hasPrepLead: compareIsoDates(prepStart, eventStart) < 0,
+  };
+}
+
+export interface ConcurrencyBucket {
+  startIso: string;
+  endIso: string;
+  leftPercent: number;
+  widthPercent: number;
+  count: number;
+  eventIds: string[];
+}
+
+export interface TimelineOverlapAnalysis {
+  /** 각 행사별로 준비~종료 구간이 1일 이상 겹치는 다른 행사 ID 목록 */
+  overlapsByEventId: Map<string, string[]>;
+  /** 1건 이상 다른 행사와 구간이 겹치는 행사 수 */
+  overlappingEventCount: number;
+  /** 기간 내 동시 진행 최대 행사 수 */
+  peakConcurrency: number;
+  /** 상단 동시 진행 밀도 히트맵 버킷 */
+  buckets: ConcurrencyBucket[];
+}
+
+/**
+ * 복수 행사의 준비~종료 공정 구간을 대조해 중첩(동시 진행) 관계와 기간별 밀도 히트맵을 계산한다.
+ */
+export function computeTimelineOverlaps(
+  spans: DetailedEventSpan[],
+  rangeStartIso: string,
+  rangeEndIso: string
+): TimelineOverlapAnalysis {
+  const overlapsByEventId = new Map<string, string[]>();
+  spans.forEach((s) => overlapsByEventId.set(s.eventId, []));
+
+  for (let i = 0; i < spans.length; i += 1) {
+    for (let j = i + 1; j < spans.length; j += 1) {
+      const a = spans[i];
+      const b = spans[j];
+      const intersects =
+        compareIsoDates(a.prepStart, b.postEnd) <= 0 &&
+        compareIsoDates(b.prepStart, a.postEnd) <= 0;
+      if (intersects) {
+        overlapsByEventId.get(a.eventId)?.push(b.eventId);
+        overlapsByEventId.get(b.eventId)?.push(a.eventId);
+      }
+    }
+  }
+
+  let overlappingEventCount = 0;
+  overlapsByEventId.forEach((list) => {
+    if (list.length > 0) overlappingEventCount += 1;
+  });
+
+  const totalDays = Math.max(1, diffCalendarDays(rangeStartIso, rangeEndIso));
+  const stepDays = totalDays > 220 ? 7 : totalDays > 95 ? 5 : 3;
+  const buckets: ConcurrencyBucket[] = [];
+  let peakConcurrency = 0;
+
+  for (let offset = 0; offset < totalDays; offset += stepDays) {
+    const endOffset = Math.min(totalDays, offset + stepDays);
+    const bStart = addDaysIso(rangeStartIso, offset);
+    const bEnd = addDaysIso(rangeStartIso, Math.max(offset, endOffset - 1));
+    const activeIds = spans
+      .filter(
+        (s) =>
+          compareIsoDates(s.prepStart, bEnd) <= 0 &&
+          compareIsoDates(s.postEnd, bStart) >= 0
+      )
+      .map((s) => s.eventId);
+
+    if (activeIds.length > peakConcurrency) {
+      peakConcurrency = activeIds.length;
+    }
+
+    buckets.push({
+      startIso: bStart,
+      endIso: bEnd,
+      leftPercent: (offset / totalDays) * 100,
+      widthPercent: ((endOffset - offset) / totalDays) * 100,
+      count: activeIds.length,
+      eventIds: activeIds,
+    });
+  }
+
+  return {
+    overlapsByEventId,
+    overlappingEventCount,
+    peakConcurrency,
+    buckets,
+  };
 }
