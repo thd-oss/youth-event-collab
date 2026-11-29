@@ -538,13 +538,11 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <h3 className="text-[14px] font-bold leading-snug text-[#191F28] break-keep">
-                <span className="font-medium text-[#8B95A1]">{activeTerm.name} / </span>
-                <span>{event.title}</span>
+                자료실
               </h3>
-              <RolePill
-                label={quota?.source === 'google_drive' ? 'Drive 연결' : '로컬 데모'}
-                colorToken={quota?.source === 'google_drive' ? 'emerald' : 'blue'}
-              />
+              {quota?.source === 'google_drive' && (
+                <RolePill label="Drive 연결" colorToken="emerald" />
+              )}
               <RolePill
                 label={canWrite ? '편집 가능' : '보기 전용'}
                 colorToken={canWrite ? 'emerald' : 'amber'}

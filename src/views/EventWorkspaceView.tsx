@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
   Circle,
   Cloud,
@@ -87,6 +88,7 @@ interface EventWorkspaceViewProps {
   selectedEventId: string | null;
   openCreateSignal?: number;
   onSelectEvent: (eventId: string) => void;
+  onOpenEventSwitcher?: () => void;
   onOpenAnnualPlan?: () => void;
   onCreateEvent: (params: {
     title: string;
@@ -164,6 +166,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   selectedEventId,
   openCreateSignal = 0,
   onSelectEvent,
+  onOpenEventSwitcher,
   onOpenAnnualPlan,
   onCreateEvent,
   onUpdateEvent,
@@ -583,65 +586,78 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   return (
     <div className="space-y-2 md:space-y-4">
-      {/* 데스크톱: 행사 선택 바 + 새 행사 생성 (모바일은 52px 헤더 드롭다운에서 전환) */}
-      <div className="hidden items-center justify-between gap-2 md:flex">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-          {termEvents.map((evt) => {
-            const selected = activeEvent?.id === evt.id;
-            const palette =
-              COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
-            return (
-              <button
-                key={evt.id}
-                type="button"
-                onClick={() => {
-                  onSelectEvent(evt.id);
-                  setSelectedPhaseId(null);
-                  setSelectedExecRoleId(null);
-                }}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition ${
-                  selected
-                    ? 'border-[#191F28] bg-[#191F28] text-white shadow-xs'
-                    : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#B0B8C1]'
-                }`}
-              >
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: selected ? '#FFFFFF' : palette.bg }}
-                />
-                <span>{evt.title}</span>
-                <span
-                  className={`text-[11px] tabular-nums ${
-                    selected ? 'text-white/75' : 'text-[#8B95A1]'
-                  }`}
-                >
-                  {formatDDayLabel(evt.startDate, today)}
-                </span>
-              </button>
-            );
-          })}
+      {/* 데스크톱 L1 탭 헤더(행사 작업실) + L2 행사 선택 바 */}
+      <section className="hidden space-y-3 rounded-3xl border border-[#E5E8EB] bg-white p-4 shadow-xs md:block md:p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h2 className="text-[20px] font-bold tracking-tight text-[#191F28] break-keep">
+              행사 작업실
+            </h2>
+            <span className="text-[12.5px] font-semibold text-[#8B95A1] tabular-nums">
+              {activeTerm.name} · {termEvents.length}개 행사
+            </span>
+          </div>
+
+          {(caps.canManageAllEvents || caps.canManageTerm) && (
+            <button
+              type="button"
+              onClick={() => {
+                setNewEvtTemplateId(templates[0]?.id || '');
+                setCreateEventOpen(true);
+              }}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-xs transition hover:bg-[#1B64DA]"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>새 행사</span>
+            </button>
+          )}
         </div>
 
-        {(caps.canManageAllEvents || caps.canManageTerm) && (
-          <button
-            type="button"
-            onClick={() => {
-              setNewEvtTemplateId(templates[0]?.id || '');
-              setCreateEventOpen(true);
-            }}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-xs transition hover:bg-[#1B64DA]"
-          >
-            <Plus className="h-4 w-4 shrink-0" />
-            <span>새 행사</span>
-          </button>
+        {termEvents.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto border-t border-[#F2F4F6] pt-3 pb-0.5 no-scrollbar">
+            {termEvents.map((evt) => {
+              const selected = activeEvent?.id === evt.id;
+              const palette =
+                COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
+              return (
+                <button
+                  key={evt.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectEvent(evt.id);
+                    setSelectedPhaseId(null);
+                    setSelectedExecRoleId(null);
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                    selected
+                      ? 'border-[#191F28] bg-[#191F28] text-white shadow-xs'
+                      : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#B0B8C1]'
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: selected ? '#FFFFFF' : palette.bg }}
+                  />
+                  <span>{evt.title}</span>
+                  <span
+                    className={`text-[11px] tabular-nums ${
+                      selected ? 'text-white/75' : 'text-[#8B95A1]'
+                    }`}
+                  >
+                    {formatDDayLabel(evt.startDate, today)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
-      </div>
+      </section>
 
       {!activeEvent ? (
         <div className="bg-white p-4 md:bg-transparent md:p-0">
           <EmptyStateCard
             title="아직 생성된 행사가 없습니다"
-            description="새 행사를 만들고 플레이북 템플릿을 선택하면 TF와 임원 리드타임 일정이 자동으로 채워집니다."
+            description="새 행사를 만들면 업무 스텝과 자료실이 자동으로 준비됩니다."
             action={
               (caps.canManageAllEvents || caps.canManageTerm) && (
                 <button
@@ -650,7 +666,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     setNewEvtTemplateId(templates[0]?.id || '');
                     setCreateEventOpen(true);
                   }}
-                  className="rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-semibold text-white"
+                  className="rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-semibold text-white md:hidden"
                 >
                   새 행사 만들기
                 </button>
@@ -660,8 +676,36 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </div>
       ) : (
         <>
-          {/* 모바일: 밑줄 3탭 (업무 스텝 | 회의록 | 자료실) + 컴팩트 1행 요약·필터 바 */}
+          {/* 모바일: L2 선택 행사 전환 바 + L3 밑줄 3탭 (업무 스텝 | 회의록 | 자료실) */}
           <section className="bg-white md:hidden">
+            <div className="flex items-center justify-between gap-2 border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2.5">
+              <button
+                type="button"
+                onClick={onOpenEventSwitcher}
+                aria-label="조회 중인 행사 전환"
+                className="flex min-w-0 flex-1 items-center gap-2 text-left transition active:opacity-75"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: activeEventPalette.bg }}
+                />
+                <span className="truncate text-[15px] font-bold tracking-tight text-[#191F28]">
+                  {activeEvent.title}
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#6B7684]" />
+              </button>
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums"
+                style={{
+                  backgroundColor: activeEventPalette.softBg,
+                  color: activeEventPalette.text,
+                }}
+              >
+                {formatDDayLabel(activeEvent.startDate, today)}
+              </span>
+            </div>
+
             <div
               role="tablist"
               aria-label="행사 작업실 메뉴"
@@ -726,15 +770,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       onClick={openEditEventModal}
                       className="flex min-w-0 items-center gap-1.5 text-left text-[12.5px] font-semibold text-[#4E5968]"
                     >
-                      <span
-                        className="shrink-0 font-bold tabular-nums"
-                        style={{ color: activeEventPalette.text }}
-                      >
-                        {formatDDayLabel(activeEvent.startDate, today)}
-                      </span>
-                      <span className="text-[#D1D6DB]">·</span>
-                      <span className="shrink-0 tabular-nums">
-                        {activeEventProgress.percent}%
+                      <span className="shrink-0 font-bold text-[#191F28] tabular-nums">
+                        진척 {activeEventProgress.percent}%
                       </span>
                       <span className="text-[#D1D6DB]">·</span>
                       <span className="truncate text-[#6B7684]">
@@ -746,15 +783,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     </button>
                   ) : (
                     <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-[#4E5968]">
-                      <span
-                        className="shrink-0 font-bold tabular-nums"
-                        style={{ color: activeEventPalette.text }}
-                      >
-                        {formatDDayLabel(activeEvent.startDate, today)}
-                      </span>
-                      <span className="text-[#D1D6DB]">·</span>
-                      <span className="shrink-0 tabular-nums">
-                        {activeEventProgress.percent}%
+                      <span className="shrink-0 font-bold text-[#191F28] tabular-nums">
+                        진척 {activeEventProgress.percent}%
                       </span>
                       <span className="text-[#D1D6DB]">·</span>
                       <span className="truncate text-[#6B7684]">
@@ -851,9 +881,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: activeEventPalette.bg }}
                     />
-                    <h2 className="text-[20px] font-bold tracking-tight text-[#191F28] break-keep">
+                    <h3 className="text-[18px] font-bold tracking-tight text-[#191F28] break-keep">
                       {activeEvent.title}
-                    </h2>
+                    </h3>
                     <RolePill
                       label={formatDDayLabel(activeEvent.startDate, today)}
                       colorToken={activeEventColorToken}

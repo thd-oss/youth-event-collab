@@ -1,13 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowUpRight,
   Calendar as CalendarIcon,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   GanttChart,
-  Layers,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -19,8 +17,9 @@ import {
   TaskItem,
 } from '../types/domain';
 import {
-  computeTimelineOverlaps,
   DetailedEventSpan,
+  EventActiveStageInfo,
+  getEventActiveStage,
   getEventDetailedSpan,
   getEventProgress,
   getTaskOwnerLabel,
@@ -134,7 +133,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const [mode, setMode] = useState<ScheduleViewMode>('gantt');
   const [zoomRange, setZoomRange] = useState<DesktopZoomRange>('year');
   const [mobileQuarter, setMobileQuarter] = useState<string>('all');
-  const [overlapOnly, setOverlapOnly] = useState(false);
+  const [inProgressOnly, setInProgressOnly] = useState(false);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
   const [expandedMobileEventId, setExpandedMobileEventId] = useState<string | null>(null);
 
@@ -238,14 +237,24 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     return { startIso: minIso, endIso: maxIso, totalDays };
   }, [activeTerm.startDate, activeTerm.endDate, initialYm.year, zoomRange, today, detailedSpans]);
 
-  // 중첩(동시 진행) 분석 + 밀도 히트맵
-  const overlapAnalysis = useMemo(
-    () =>
-      computeTimelineOverlaps(detailedSpans, ganttBounds.startIso, ganttBounds.endIso),
-    [detailedSpans, ganttBounds.startIso, ganttBounds.endIso]
+  // 오늘 날짜 기준 각 행사 진행 상태 (준비 중 · 진행 중 · 정산 중 · 예정 · 완료)
+  const stageByEventId = useMemo(() => {
+    const map = new Map<string, EventActiveStageInfo>();
+    termEvents.forEach((evt) => {
+      const span = spanByEventId.get(evt.id);
+      if (span) {
+        map.set(evt.id, getEventActiveStage(span, evt, today));
+      }
+    });
+    return map;
+  }, [termEvents, spanByEventId, today]);
+
+  const inProgressEvents = useMemo(
+    () => termEvents.filter((evt) => stageByEventId.get(evt.id)?.isInProgress),
+    [termEvents, stageByEventId]
   );
 
-  // 현재 줌 범위 및 '겹침만 보기' 필터가 적용된 PC 공정표 표시 행사 목록
+  // 현재 줌 범위 및 '진행 중만 보기' 필터가 적용된 PC 공정표 표시 행사 목록
   const visibleDesktopEvents = useMemo(() => {
     return termEvents.filter((evt) => {
       const span = spanByEventId.get(evt.id);
@@ -254,9 +263,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         compareIsoDates(span.prepStart, ganttBounds.endIso) <= 0 &&
         compareIsoDates(span.postEnd, ganttBounds.startIso) >= 0;
       if (!inWindow) return false;
-      if (overlapOnly) {
-        const overlaps = overlapAnalysis.overlapsByEventId.get(evt.id) || [];
-        if (overlaps.length === 0) return false;
+      if (inProgressOnly && !stageByEventId.get(evt.id)?.isInProgress) {
+        return false;
       }
       return true;
     });
@@ -265,11 +273,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     spanByEventId,
     ganttBounds.startIso,
     ganttBounds.endIso,
-    overlapOnly,
-    overlapAnalysis.overlapsByEventId,
+    inProgressOnly,
+    stageByEventId,
   ]);
 
-  // 모바일 세로형 분기별 공정표 섹션 (가로 스크롤 0px, 각 분기 3개월 100% 폭 대조)
+  // 모바일 세로형 분기별 공정표 섹션 (가로 스크롤 0px, 각 분기 3개월 100% 폭)
   const mobileQuarterSections = useMemo(() => {
     const baseYear = isValidIsoDate(activeTerm.startDate)
       ? getYearMonthOf(activeTerm.startDate).year
@@ -292,17 +300,15 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       const quarterEvents = termEvents.filter((evt) => {
         const q = getQuarterInfo(evt.startDate);
         if (q.year !== year || q.quarter !== quarter) return false;
-        if (overlapOnly) {
-          const overlaps = overlapAnalysis.overlapsByEventId.get(evt.id) || [];
-          if (overlaps.length === 0) return false;
+        if (inProgressOnly && !stageByEventId.get(evt.id)?.isInProgress) {
+          return false;
         }
         return true;
       });
 
-      const qSpans = quarterEvents
-        .map((evt) => spanByEventId.get(evt.id))
-        .filter((s): s is DetailedEventSpan => Boolean(s));
-      const qAnalysis = computeTimelineOverlaps(qSpans, qStartIso, qEndIso);
+      const inProgressCount = quarterEvents.filter(
+        (evt) => stageByEventId.get(evt.id)?.isInProgress
+      ).length;
 
       const todayOffset = diffCalendarDays(qStartIso, today);
       const qTodayPct =
@@ -324,16 +330,15 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         qTodayPct,
         isCurrent: key === todayQuarterKey,
         events: quarterEvents,
-        peakConcurrency: qAnalysis.peakConcurrency,
+        inProgressCount,
       };
     });
   }, [
     activeTerm.startDate,
     initialYm.year,
     termEvents,
-    overlapOnly,
-    overlapAnalysis.overlapsByEventId,
-    spanByEventId,
+    inProgressOnly,
+    stageByEventId,
     today,
     todayQuarterKey,
   ]);
@@ -400,16 +405,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   );
 
   const focusedEvent = focusedEventId ? eventMap.get(focusedEventId) || null : null;
-  const focusedOverlapIds = useMemo(() => {
-    if (!focusedEventId) return new Set<string>();
-    return new Set(overlapAnalysis.overlapsByEventId.get(focusedEventId) || []);
-  }, [focusedEventId, overlapAnalysis.overlapsByEventId]);
 
-  // 하단 마일스톤 대조 패널: 선택한 행사(및 중첩 행사) > 선택한 월 > 향후 35일
+  // 하단 마일스톤 패널: 선택한 행사 > 선택한 월 > 향후 35일
   const panelTasks = useMemo(() => {
     if (focusedEventId) {
-      const groupIds = new Set<string>([focusedEventId, ...focusedOverlapIds]);
-      return filteredTasks.filter((t) => groupIds.has(t.eventId));
+      return filteredTasks.filter((t) => t.eventId === focusedEventId);
     }
     if (selectedMonthKey) {
       return filteredTasks.filter((t) => t.dueDate.startsWith(selectedMonthKey));
@@ -421,7 +421,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         compareIsoDates(t.dueDate, addDaysIso(today, -7)) >= 0 &&
         compareIsoDates(t.dueDate, horizon) <= 0
     );
-  }, [filteredTasks, focusedEventId, focusedOverlapIds, selectedMonthKey, today]);
+  }, [filteredTasks, focusedEventId, selectedMonthKey, today]);
 
   const tasksByDate = useMemo(() => {
     const map = new Map<string, TaskItem[]>();
@@ -495,15 +495,19 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             {mode === 'gantt' && (
               <button
                 type="button"
-                onClick={() => setOverlapOnly((v) => !v)}
-                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold transition ${
-                  overlapOnly
-                    ? 'bg-[#F59E0B] text-white'
-                    : 'bg-[#FEF3C7] text-[#B45309]'
+                onClick={() => setInProgressOnly((v) => !v)}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold transition ${
+                  inProgressOnly
+                    ? 'bg-[#00A870] text-white'
+                    : 'bg-[#E6F9F1] text-[#007A52]'
                 }`}
               >
-                <Layers className="h-3 w-3 shrink-0" />
-                <span>겹침만 ({overlapAnalysis.overlappingEventCount})</span>
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    inProgressOnly ? 'bg-white' : 'bg-[#00A870]'
+                  }`}
+                />
+                <span>진행 중 ({inProgressEvents.length})</span>
               </button>
             )}
             <button
@@ -559,7 +563,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       </section>
 
       {/* ============================================================ */}
-      {/* 데스크톱 상단: 행사 공정표 헤더 + 줌 + 중첩/역할 필터 바     */}
+      {/* 데스크톱 상단: 행사 공정표 헤더 + 줌 + 진행 중/역할 필터 바   */}
       {/* ============================================================ */}
       <section className="hidden space-y-3 rounded-3xl border border-[#E5E8EB] bg-white p-4 shadow-xs md:block md:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -568,18 +572,15 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <h2 className="text-[20px] font-bold tracking-tight text-[#191F28] break-keep">
                 행사 공정표
               </h2>
-              {overlapAnalysis.overlappingEventCount > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#B45309] tabular-nums">
-                  <AlertTriangle className="h-3 w-3 shrink-0" />
-                  <span>
-                    중첩 행사 {overlapAnalysis.overlappingEventCount}건 · 최대 동시{' '}
-                    {overlapAnalysis.peakConcurrency}건
-                  </span>
+              {inProgressEvents.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F9F1] px-2.5 py-0.5 text-[11.5px] font-bold text-[#007A52] tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#00A870]" />
+                  <span>현재 진행 중 {inProgressEvents.length}건</span>
                 </span>
               )}
             </div>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#6B7684] break-keep">
-              행사별 준비 시작~종료 기간을 고밀도로 대조해 겹치는 일정을 사전에 조율하세요. (행 클릭 시 중첩 행사 강조)
+              행사별 준비·본 행사·정산 일정을 한눈에 확인하고 기간을 조절합니다.
             </p>
           </div>
 
@@ -648,15 +649,19 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => setOverlapOnly((v) => !v)}
+                onClick={() => setInProgressOnly((v) => !v)}
                 className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[12px] font-bold transition ${
-                  overlapOnly
-                    ? 'border-[#F59E0B] bg-[#F59E0B] text-white'
-                    : 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]'
+                  inProgressOnly
+                    ? 'border-[#00A870] bg-[#00A870] text-white'
+                    : 'border-[#A7F3D0] bg-[#E6F9F1] text-[#007A52] hover:bg-[#D1FAE5]'
                 }`}
               >
-                <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span>겹치는 행사만 ({overlapAnalysis.overlappingEventCount})</span>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    inProgressOnly ? 'bg-white' : 'bg-[#00A870]'
+                  }`}
+                />
+                <span>진행 중만 ({inProgressEvents.length})</span>
               </button>
             </div>
 
@@ -787,8 +792,72 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </div>
       ) : mode === 'gantt' ? (
         <div className="space-y-2 md:space-y-4">
+          {/* 현재 진행 중인 행사 간략 요약 바 (모바일·데스크톱 공통) */}
+          {inProgressEvents.length > 0 && (
+            <section className="bg-white px-4 py-2.5 md:rounded-2xl md:border md:border-[#E5E8EB] md:px-4 md:py-3 md:shadow-2xs">
+              <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#007A52]">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#00A870]" />
+                  <span>지금 진행 중</span>
+                  <span className="text-[#8B95A1] tabular-nums">
+                    {inProgressEvents.length}건
+                  </span>
+                </div>
+                <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
+                  {inProgressEvents.map((evt) => {
+                    const st = stageByEventId.get(evt.id);
+                    const pal = COLOR_PALETTE[getEventModeColorToken(evt)];
+                    const isFocused = focusedEventId === evt.id;
+                    return (
+                      <button
+                        key={evt.id}
+                        type="button"
+                        onClick={() => {
+                          setFocusedEventId((prev) =>
+                            prev === evt.id ? null : evt.id
+                          );
+                          setExpandedMobileEventId(evt.id);
+                          const q = getQuarterInfo(evt.startDate);
+                          if (mobileQuarter !== 'all' && mobileQuarter !== `${q.year}-${q.quarter}`) {
+                            setMobileQuarter(`${q.year}-${q.quarter}`);
+                          }
+                        }}
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold transition ${
+                          isFocused
+                            ? 'border-[#191F28] bg-[#191F28] text-white'
+                            : 'border-[#E5E8EB] bg-[#FAFBFD] text-[#191F28] hover:border-[#B0B8C1]'
+                        }`}
+                      >
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: isFocused ? '#FFFFFF' : pal.bg }}
+                        />
+                        <span className="max-w-[140px] truncate">{evt.title}</span>
+                        {st && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                              isFocused
+                                ? 'bg-white/20 text-white'
+                                : st.stage === 'LIVE'
+                                ? 'bg-[#E6F9F1] text-[#007A52]'
+                                : st.stage === 'PREP'
+                                ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                : 'bg-[#F2F4F6] text-[#4E5968]'
+                            }`}
+                          >
+                            {st.shortLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* ========================================================== */}
-          {/* 모바일 전용: 가로 스크롤 0px, 세로형 분기별 중첩 공정표     */}
+          {/* 모바일 전용: 가로 스크롤 0px, 세로형 분기별 공정표          */}
           {/* ========================================================== */}
           <div className="space-y-2 md:hidden">
             {/* 상단 Sticky 분기 점프 바 */}
@@ -835,14 +904,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     >
                       <span className="inline-flex items-center gap-1 text-[12px] font-bold">
                         <span>{sec.shortLabel}</span>
-                        {sec.peakConcurrency >= 2 && (
+                        {sec.inProgressCount > 0 && (
                           <span
-                            aria-label="일정 겹침 있음"
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              sec.peakConcurrency >= 3
-                                ? 'bg-[#F04452]'
-                                : 'bg-[#F59E0B]'
-                            }`}
+                            aria-label="진행 중인 행사 있음"
+                            className="h-1.5 w-1.5 rounded-full bg-[#00A870]"
                           />
                         )}
                       </span>
@@ -875,20 +940,20 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   <span>임원</span>
                 </span>
               </div>
-              <span className="text-[#8B95A1]">행을 눌러 중첩 상세 보기</span>
+              <span className="text-[#8B95A1]">행을 눌러 기간 조절 · 상세 보기</span>
             </div>
 
             {/* 분기별 세로 정렬 3개월 공정표 블록 (100% 화면 폭, 좌우 스크롤 0px) */}
             {visibleMobileQuarters.every((q) => q.events.length === 0) ? (
               <div className="bg-white p-4">
                 <EmptyStateCard
-                  title="해당 조건에 맞는 공정 일정이 없습니다"
-                  description="겹침 필터를 해제하거나 전체 분기를 선택해 보세요."
+                  title="해당 조건에 맞는 행사가 없습니다"
+                  description="진행 중 필터를 해제하거나 전체 분기를 선택해 보세요."
                   action={
                     <button
                       type="button"
                       onClick={() => {
-                        setOverlapOnly(false);
+                        setInProgressOnly(false);
                         setMobileQuarter('all');
                       }}
                       className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
@@ -903,7 +968,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 .filter((sec) => sec.events.length > 0)
                 .map((sec) => (
                   <section key={sec.key} className="bg-white">
-                    {/* 분기 타이틀 + 동시 진행 배지 */}
+                    {/* 분기 타이틀 + 진행 중 배지 */}
                     <div className="flex items-center justify-between border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2">
                       <div className="flex items-center gap-1.5">
                         <h3 className="text-[13px] font-extrabold text-[#191F28]">
@@ -912,22 +977,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         <span className="text-[11.5px] font-medium text-[#8B95A1]">
                           {sec.rangeText}
                         </span>
-                        {sec.isCurrent && (
-                          <span className="rounded-full bg-[#E6F9F1] px-1.5 py-0.5 text-[10px] font-bold text-[#007A52]">
-                            진행중
-                          </span>
-                        )}
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] font-bold tabular-nums">
-                        {sec.peakConcurrency >= 2 && (
-                          <span
-                            className={`rounded-full px-2 py-0.5 ${
-                              sec.peakConcurrency >= 3
-                                ? 'bg-[#FFE4E6] text-[#C81E2B]'
-                                : 'bg-[#FEF3C7] text-[#B45309]'
-                            }`}
-                          >
-                            최대 동시 {sec.peakConcurrency}건
+                        {sec.inProgressCount > 0 && (
+                          <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[#007A52]">
+                            진행 중 {sec.inProgressCount}
                           </span>
                         )}
                         <span className="text-[#6B7684]">{sec.events.length}건</span>
@@ -955,8 +1009,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         if (!span) return null;
                         const modeColor = getEventModeColorToken(evt);
                         const pal = COLOR_PALETTE[modeColor];
-                        const overlapIds =
-                          overlapAnalysis.overlapsByEventId.get(evt.id) || [];
+                        const stageInfo = stageByEventId.get(evt.id);
                         const expanded = expandedMobileEventId === evt.id;
 
                         const outerGeo = computeClampedBarGeometry(
@@ -1000,9 +1053,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   <span className="font-semibold text-[#6B7684]">
                                     {formatCompactSpan(span.prepStart, span.postEnd)}
                                   </span>
-                                  {overlapIds.length > 0 && (
-                                    <span className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#B45309]">
-                                      겹침 {overlapIds.length}
+                                  {stageInfo?.isInProgress && (
+                                    <span
+                                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                        stageInfo.stage === 'LIVE'
+                                          ? 'bg-[#E6F9F1] text-[#007A52]'
+                                          : stageInfo.stage === 'PREP'
+                                          ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                          : 'bg-[#F2F4F6] text-[#4E5968]'
+                                      }`}
+                                    >
+                                      {stageInfo.shortLabel}
                                     </span>
                                   )}
                                   <ChevronDown
@@ -1101,28 +1162,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   </div>
                                 )}
 
-                                {overlapIds.length > 0 && (
-                                  <div className="space-y-1 border-t border-[#E5E8EB] pt-2">
-                                    <p className="text-[11px] font-bold text-[#B45309]">
-                                      준비 기간이 겹치는 행사 ({overlapIds.length}건)
-                                    </p>
-                                    <div className="flex flex-wrap gap-1">
-                                      {overlapIds.map((oid) => {
-                                        const other = eventMap.get(oid);
-                                        if (!other) return null;
-                                        return (
-                                          <span
-                                            key={oid}
-                                            className="rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]"
-                                          >
-                                            {other.title}
-                                          </span>
-                                        );
-                                      })}
-                                    </div>
-                                  </div>
-                                )}
-
                                 <div className="flex items-center justify-between border-t border-[#E5E8EB] pt-2">
                                   <RolePill
                                     label={
@@ -1152,20 +1191,20 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </div>
 
           {/* ========================================================== */}
-          {/* 데스크톱 전용: 고밀도 공정표 (38px/행 + 동시진행 히트맵)     */}
+          {/* 데스크톱 전용: 고밀도 공정표 (38px/행)                      */}
           {/* ========================================================== */}
           <section className="hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white shadow-xs md:block">
             {visibleDesktopEvents.length === 0 ? (
               <div className="p-6">
                 <EmptyStateCard
                   title="선택한 기간·조건에 해당하는 행사가 없습니다"
-                  description="기간 범위를 '전체 1년'으로 바꾸거나 겹침 필터를 해제해 보세요."
+                  description="기간 범위를 '전체 1년'으로 바꾸거나 진행 중 필터를 해제해 보세요."
                   action={
                     <button
                       type="button"
                       onClick={() => {
                         setZoomRange('year');
-                        setOverlapOnly(false);
+                        setInProgressOnly(false);
                       }}
                       className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
                     >
@@ -1178,11 +1217,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <div className="overflow-x-auto">
                 <div className="min-w-[820px]">
                   {/* 1) 월 눈금 헤더 */}
-                  <div className="grid grid-cols-[224px_1fr] border-b border-[#E5E8EB] bg-[#F9FAFB]">
+                  <div className="grid grid-cols-[232px_1fr] border-b border-[#E5E8EB] bg-[#F9FAFB]">
                     <div className="sticky left-0 z-30 flex items-center justify-between border-r border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[11.5px] font-bold text-[#4E5968]">
                       <span>행사명 ({visibleDesktopEvents.length})</span>
                       <span className="text-[10.5px] font-semibold text-[#8B95A1]">
-                        겹침 · 진척
+                        상태 · 진척
                       </span>
                     </div>
                     <div className="relative h-8">
@@ -1236,66 +1275,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     </div>
                   </div>
 
-                  {/* 2) 동시 진행 밀도 히트맵 스트립 (2건 이상 중첩 구간 시각화) */}
-                  <div className="grid grid-cols-[224px_1fr] border-b border-[#E5E8EB] bg-[#FAFBFD]">
-                    <div className="sticky left-0 z-30 flex items-center gap-1.5 border-r border-[#E5E8EB] bg-[#FAFBFD] px-3.5 py-1 text-[10.5px] font-bold text-[#6B7684]">
-                      <Layers className="h-3 w-3 text-[#F59E0B]" />
-                      <span>동시 진행 밀도</span>
-                    </div>
-                    <div className="relative h-6">
-                      {monthTicks.map((tick) => (
-                        <div
-                          key={tick.key}
-                          className="pointer-events-none absolute top-0 bottom-0 border-l border-[#F2F4F6]"
-                          style={{ left: `${tick.leftPercent}%` }}
-                        />
-                      ))}
-                      {overlapAnalysis.buckets.map((bucket) => {
-                        if (bucket.count < 2) return null;
-                        const isHigh = bucket.count >= 3;
-                        const firstId = bucket.eventIds[0];
-                        return (
-                          <button
-                            key={bucket.startIso}
-                            type="button"
-                            onClick={() => {
-                              if (firstId) {
-                                setFocusedEventId((prev) =>
-                                  prev === firstId ? null : firstId
-                                );
-                              }
-                            }}
-                            title={`${formatCompactSpan(
-                              bucket.startIso,
-                              bucket.endIso
-                            )} 동시 진행 ${bucket.count}건: ${bucket.eventIds
-                              .map((id) => eventMap.get(id)?.title || '')
-                              .filter(Boolean)
-                              .join(', ')}`}
-                            className={`absolute top-1 bottom-1 flex items-center justify-center overflow-hidden rounded-xs text-[9.5px] font-extrabold tabular-nums transition hover:brightness-95 ${
-                              isHigh
-                                ? 'bg-[#FECDD3] text-[#BE123C]'
-                                : 'bg-[#FDE68A] text-[#92400E]'
-                            }`}
-                            style={{
-                              left: `${bucket.leftPercent}%`,
-                              width: `${Math.max(0.9, bucket.widthPercent)}%`,
-                            }}
-                          >
-                            {bucket.widthPercent >= 1.6 ? bucket.count : ''}
-                          </button>
-                        );
-                      })}
-                      {todayLeftPercent !== null && (
-                        <div
-                          className="pointer-events-none absolute top-0 bottom-0 z-10 border-l border-dashed border-[#F04452]/60"
-                          style={{ left: `${todayLeftPercent}%` }}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 3) 고밀도 행사 공정 행 (38px/행 — 한 화면에 15~18개 대조 가능) */}
+                  {/* 2) 고밀도 행사 공정 행 (38px/행) */}
                   <div className="divide-y divide-[#F2F4F6]">
                     {visibleDesktopEvents.map((evt) => {
                       const span = spanByEventId.get(evt.id);
@@ -1303,14 +1283,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       const modeColor = getEventModeColorToken(evt);
                       const palette = COLOR_PALETTE[modeColor] || COLOR_PALETTE.blue;
                       const progress = getEventProgress(snapshot, evt.id);
-                      const overlapIds =
-                        overlapAnalysis.overlapsByEventId.get(evt.id) || [];
+                      const stageInfo = stageByEventId.get(evt.id);
 
                       const isFocused = focusedEventId === evt.id;
-                      const isOverlappingFocused =
-                        Boolean(focusedEventId) && focusedOverlapIds.has(evt.id);
-                      const isDimmed =
-                        Boolean(focusedEventId) && !isFocused && !isOverlappingFocused;
 
                       const outerGeo = computeClampedBarGeometry(
                         span.prepStart,
@@ -1333,21 +1308,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       return (
                         <div
                           key={evt.id}
-                          className={`group grid h-[38px] grid-cols-[224px_1fr] items-stretch transition ${
+                          className={`group grid h-[38px] grid-cols-[232px_1fr] items-stretch transition ${
                             isFocused
                               ? 'bg-[#EEF5FF]/80'
-                              : isOverlappingFocused
-                              ? 'bg-[#FFFBEB]/90'
                               : 'hover:bg-[#FAFBFD]'
-                          } ${isDimmed ? 'opacity-35' : 'opacity-100'}`}
+                          }`}
                         >
                           {/* 좌측 1줄 초압축 행사 라벨 */}
                           <div
                             className={`sticky left-0 z-20 flex min-w-0 items-center justify-between gap-1.5 border-r border-[#E5E8EB] px-3 ${
                               isFocused
                                 ? 'bg-[#EEF5FF]'
-                                : isOverlappingFocused
-                                ? 'bg-[#FFFBEB]'
                                 : 'bg-white group-hover:bg-[#FAFBFD]'
                             }`}
                           >
@@ -1361,7 +1332,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               title={`${evt.title} (${formatCompactSpan(
                                 span.prepStart,
                                 span.postEnd
-                              )}) · 클릭해 중첩 행사 강조`}
+                              )})`}
                               className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                             >
                               <span
@@ -1374,16 +1345,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                             </button>
 
                             <div className="flex shrink-0 items-center gap-1 tabular-nums">
-                              {overlapIds.length > 0 && (
+                              {stageInfo?.isInProgress && (
                                 <span
-                                  title={`준비~종료 기간이 ${overlapIds.length}개 행사와 겹칩니다`}
-                                  className={`rounded px-1 py-0.5 text-[10px] font-extrabold leading-none ${
-                                    overlapIds.length >= 2
-                                      ? 'bg-[#FFE4E6] text-[#BE123C]'
-                                      : 'bg-[#FEF3C7] text-[#B45309]'
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                                    stageInfo.stage === 'LIVE'
+                                      ? 'bg-[#E6F9F1] text-[#007A52]'
+                                      : stageInfo.stage === 'PREP'
+                                      ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                      : 'bg-[#F2F4F6] text-[#4E5968]'
                                   }`}
                                 >
-                                  겹{overlapIds.length}
+                                  {stageInfo.shortLabel}
                                 </span>
                               )}
                               <span className="w-[28px] text-right text-[10.5px] font-semibold text-[#8B95A1]">
@@ -1528,7 +1500,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     })}
                   </div>
 
-                  {/* 선택된 행사 중첩 대조 인스펙터 바 (준비·정산 기간 즉시 조절 포함) */}
+                  {/* 선택된 행사 기간 상세 · 빠른 조절 인스펙터 바 */}
                   {focusedEvent && (
                     <div className="space-y-2 border-t border-[#DBEAFE] bg-[#F5F9FF] px-4 py-2.5 text-[12px]">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1536,6 +1508,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           <span className="font-extrabold text-[#191F28]">
                             {focusedEvent.title}
                           </span>
+                          {(() => {
+                            const st = stageByEventId.get(focusedEvent.id);
+                            return st?.isInProgress ? (
+                              <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
+                                {st.shortLabel}
+                              </span>
+                            ) : null;
+                          })()}
                           {(() => {
                             const sp = spanByEventId.get(focusedEvent.id);
                             return sp ? (
@@ -1546,31 +1526,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               </span>
                             ) : null;
                           })()}
-                          {focusedOverlapIds.size > 0 ? (
-                            <span className="inline-flex flex-wrap items-center gap-1 text-[#B45309]">
-                              <span className="font-bold">
-                                · 겹치는 행사({focusedOverlapIds.size}):
-                              </span>
-                              {Array.from(focusedOverlapIds).map((oid) => {
-                                const other = eventMap.get(oid);
-                                if (!other) return null;
-                                return (
-                                  <button
-                                    key={oid}
-                                    type="button"
-                                    onClick={() => setFocusedEventId(oid)}
-                                    className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-bold text-[#92400E] hover:bg-[#FDE68A]"
-                                  >
-                                    {other.title}
-                                  </button>
-                                );
-                              })}
-                            </span>
-                          ) : (
-                            <span className="font-semibold text-[#007A52]">
-                              · 다른 행사와 겹치는 기간 없음
-                            </span>
-                          )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2">
@@ -1601,7 +1556,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           return (
                             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DBEAFE]/70 pt-2">
                               <span className="text-[11px] font-bold text-[#1B64DA]">
-                                준비·정산 기간 빠른 조절 (공정표에 즉시 반영)
+                                준비·정산 기간 조절
                               </span>
                               <EventPrepPostFields
                                 compact
@@ -1634,12 +1589,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             )}
           </section>
 
-          {/* 하단 병렬 마일스톤 대조 패널 */}
+          {/* 하단 마일스톤 패널 */}
           <section className="space-y-3 bg-white px-4 py-4 md:space-y-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
             <SectionHeader
               title={
                 focusedEvent
-                  ? `${focusedEvent.title} · 중첩 행사 마일스톤`
+                  ? `${focusedEvent.title} 마일스톤`
                   : selectedMonthKey
                   ? `${selectedMonthKey} 공정 마일스톤`
                   : '향후 35일 주요 마일스톤'

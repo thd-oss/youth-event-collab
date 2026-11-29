@@ -134,11 +134,10 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[12.5px] font-bold text-[#191F28]">
-            공정표 준비 · 사후 정산 기간
+            준비 · 정산 기간
           </p>
           <p className="text-[11px] text-[#6B7684]">
-            기본값은 사전 준비 {DEFAULT_EVENT_PREP_DAYS}일(1개월) · 사후 정산{' '}
-            {DEFAULT_EVENT_POST_DAYS}일(1주일)이며 언제든 조절할 수 있습니다.
+            기본 준비 {DEFAULT_EVENT_PREP_DAYS}일 · 정산 {DEFAULT_EVENT_POST_DAYS}일
           </p>
         </div>
         {previewPrepStart && previewPostEnd && (

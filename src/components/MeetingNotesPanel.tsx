@@ -35,7 +35,6 @@ import {
 import { createId } from '../utils/scheduleEngine';
 import { compareIsoDates, todayPlainDateIso } from '../utils/temporalBridge';
 import {
-  GEMINI_MEETING_MODEL,
   generateMeetingMinutesFromAudio,
   MeetingAiStage,
 } from '../repositories/MeetingAiAdapter';
@@ -70,9 +69,9 @@ interface MeetingNotesPanelProps {
 }
 
 const AI_STAGE_STEPS: Array<{ key: MeetingAiStage; label: string }> = [
-  { key: 'uploading', label: '녹음 파일 준비·업로드' },
-  { key: 'analyzing', label: 'Gemini 4 Hydrogen 음성 분석' },
-  { key: 'structuring', label: '안건·결정사항·할 일 구조화' },
+  { key: 'uploading', label: '녹음 파일 준비' },
+  { key: 'analyzing', label: '음성 내용 분석' },
+  { key: 'structuring', label: '안건·결정사항·할 일 정리' },
 ];
 
 function matchMemberIdsByNames(members: Member[], names: string[]): string[] {
@@ -441,11 +440,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
       setAiModalOpen(false);
       setEditorOpen(true);
-      onToast(
-        draft.sourceMode === 'local_demo_sim'
-          ? 'Gemini AI 회의록 초안(데모 시뮬레이션)을 생성했습니다. 내용을 확인 후 저장하세요.'
-          : 'Gemini 4 Hydrogen이 회의록 초안을 자동 생성했습니다. 검토 후 저장하세요.'
-      );
+      onToast('AI 회의록 초안을 생성했습니다. 내용을 확인 후 저장하세요.');
     } catch (err) {
       setAiError(
         err instanceof Error
@@ -546,67 +541,52 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     }
   };
 
-  const scopeTitle =
-    scope === 'EVENT_TF' && event ? `${event.title} TF 회의록` : '월례회 회의록';
-  const scopeSubtitle =
-    scope === 'EVENT_TF'
-      ? 'TF 내부 회의 내용을 기록하고 후속 할 일을 1클릭으로 업무 스텝에 등록합니다. (시트 7_TF_회의록 연동)'
-      : '월별 리더십 월례회 안건·결정사항을 보관하고 녹음 파일로 AI 초안을 자동 생성합니다. (시트 6_월례회_회의록 연동)';
+  const scopeTitle = scope === 'EVENT_TF' ? 'TF 회의록' : '월례회 회의록';
 
   return (
     <div className="space-y-2 md:space-y-4">
-      {/* 상단 액션 & 검색 헤더 */}
-      <section className="space-y-3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[16.5px] font-bold tracking-tight text-[#191F28] md:text-[18px]">
+      {/* 상단 액션 & 검색 바 (작성된 회의록이 1건 이상일 때만 표시해 빈 상태와 버튼 중복 방지) */}
+      {notes.length > 0 && (
+        <section className="space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="truncate text-[16px] font-bold tracking-tight text-[#191F28] md:text-[17px]">
                 {scopeTitle}
               </h3>
-              <span className="rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+              <span className="shrink-0 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
                 {notes.length}건
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10.5px] font-bold text-[#6D28D9]">
-                <Sparkles className="h-3 w-3" />
-                <span>Gemini 녹음 자동작성</span>
-              </span>
             </div>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B7684] break-keep">
-              {scopeSubtitle}
-            </p>
+
+            {canEdit && (
+              <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
+                <button
+                  type="button"
+                  onClick={openAiAudioModal}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                >
+                  <Mic className="h-3.5 w-3.5 shrink-0" />
+                  <span>녹음 → AI 회의록</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreateManualModal}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>직접 작성</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          {canEdit && (
-            <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
-              <button
-                type="button"
-                onClick={openAiAudioModal}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
-              >
-                <Mic className="h-3.5 w-3.5 shrink-0" />
-                <span>녹음 → AI 회의록</span>
-              </button>
-              <button
-                type="button"
-                onClick={openCreateManualModal}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
-              >
-                <Plus className="h-3.5 w-3.5 shrink-0" />
-                <span>직접 작성</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* 검색 바 */}
-        {notes.length > 0 && (
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="회의 제목 · 안건 · 결정사항 · 할 일 검색"
+              placeholder="회의 제목 · 안건 · 결정사항 검색"
               aria-label="회의록 검색"
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
             />
@@ -621,8 +601,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               </button>
             )}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* 회의록 목록 */}
       {filteredNotes.length === 0 ? (
@@ -635,24 +615,37 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 ? '아직 작성된 TF 회의록이 없습니다'
                 : '아직 작성된 월례회 회의록이 없습니다'
             }
-            description="녹음 파일을 올리면 Gemini AI가 안건·결정사항·후속 할 일까지 초안을 자동으로 정리해 줍니다."
+            description={
+              searchQuery
+                ? '검색어를 변경하거나 초기화해 보세요.'
+                : '녹음 파일로 초안을 자동 생성하거나 직접 기록할 수 있습니다.'
+            }
             action={
-              canEdit ? (
+              searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
+                >
+                  검색 초기화
+                </button>
+              ) : canEdit ? (
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={openAiAudioModal}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
                   >
                     <Mic className="h-3.5 w-3.5" />
-                    <span>녹음으로 AI 회의록 만들기</span>
+                    <span>녹음 → AI 회의록</span>
                   </button>
                   <button
                     type="button"
                     onClick={openCreateManualModal}
-                    className="rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#333D4B]"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
                   >
-                    직접 작성하기
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>직접 작성</span>
                   </button>
                 </div>
               ) : undefined
@@ -856,11 +849,6 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                           <p className="text-[12.5px] font-bold text-[#191F28]">
                             후속 할 일 ({doneActions}/{note.actionItems.length})
                           </p>
-                          {scope === 'EVENT_TF' && onConvertActionToTask && (
-                            <span className="text-[11px] font-medium text-[#6B7684]">
-                              버튼 한 번으로 행사 작업실 업무 스텝에 바로 등록됩니다
-                            </span>
-                          )}
                         </div>
 
                         <div className="divide-y divide-[#F2F4F6] rounded-xl border border-[#F2F4F6] bg-white">
@@ -953,51 +941,43 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     )}
 
                     {/* 하단 액션 바 */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F4F6] pt-3">
-                      <span className="text-[11px] text-[#8B95A1]">
-                        {note.aiModelUsed
-                          ? `생성 모델: ${note.aiModelUsed}`
-                          : '직접 작성된 회의록'}
-                      </span>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyKakao(note)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>카톡 공유 복사</span>
-                        </button>
-                        {canEdit && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(note)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                              <span>편집</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `"${note.title}" 회의록을 삭제할까요?`
-                                  )
-                                ) {
-                                  onDeleteNote(note.id);
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 rounded-xl border border-[#FECDD3] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#C81E2B] hover:bg-[#FFF0F1]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>삭제</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[#F2F4F6] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyKakao(note)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>카톡 공유 복사</span>
+                      </button>
+                      {canEdit && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(note)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>편집</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `"${note.title}" 회의록을 삭제할까요?`
+                                )
+                              ) {
+                                onDeleteNote(note.id);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl border border-[#FECDD3] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#C81E2B] hover:bg-[#FFF0F1]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>삭제</span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1008,15 +988,15 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       )}
 
       {/* ============================================================ */}
-      {/* 1. 녹음 파일 → Gemini 4 Hydrogen AI 회의록 자동 생성 모달     */}
+      {/* 1. 녹음 파일 → AI 회의록 자동 생성 모달                       */}
       {/* ============================================================ */}
       <TdsModal
         open={aiModalOpen}
         onClose={() => {
           if (!aiRunning) setAiModalOpen(false);
         }}
-        title="녹음 파일로 AI 회의록 자동 생성"
-        subtitle={`청년부 계정의 Gemini API (${GEMINI_MEETING_MODEL})로 녹음 내용을 안건·결정사항·할 일로 구조화합니다.`}
+        title="녹음으로 AI 회의록 생성"
+        subtitle="녹음 파일을 올리면 안건·결정사항·할 일 초안을 자동으로 정리합니다."
       >
         <form onSubmit={handleRunAiGeneration} className="space-y-4">
           {/* 파일 선택 영역 */}
@@ -1065,7 +1045,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     회의 녹음 파일 선택하기
                   </p>
                   <p className="text-[11.5px] text-[#6B7684]">
-                    스마트폰 음성메모(.m4a), MP3, WAV, WebM 지원 (최대 9.5시간 분석 가능)
+                    음성메모(.m4a), MP3, WAV, WebM 지원
                   </p>
                 </div>
               )}
@@ -1079,7 +1059,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F2F4F6] px-3 py-2 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#E5E8EB]"
               >
                 <Sparkles className="h-3.5 w-3.5 text-[#6D28D9]" />
-                <span>로컬 테스트용 샘플 녹음 파일로 바로 체험하기</span>
+                <span>샘플 녹음으로 바로 체험하기</span>
               </button>
             )}
           </div>
@@ -1126,40 +1106,34 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             </label>
           )}
 
-          {/* 로컬 데모 환경 안내 + 선택적 일회성 테스트 키 입력 */}
+          {/* 테스트용 일회성 API 키 입력 (접이식) */}
           {!isSupabaseConfigured && (
-            <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#333D4B]">
-                  <KeyRound className="h-3.5 w-3.5 text-[#3182F6]" />
-                  <span>Gemini API 연동 상태 (로컬 테스트 모드)</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAiShowTestKey((v) => !v)}
-                  className="text-[11.5px] font-bold text-[#3182F6] hover:underline"
-                >
-                  {aiShowTestKey ? '접기' : '직접 테스트 키 입력'}
-                </button>
-              </div>
-              <p className="mt-1 text-[11.5px] leading-relaxed text-[#6B7684] break-keep">
-                청년부 서버 연동 전에는 키 없이도 데모 시뮬레이션으로 전체 흐름을 체험할 수 있습니다.
-                실서비스에서는 서버 시크릿(`GEMINI_API_KEY`)으로 안전하게 호출됩니다.
-              </p>
+            <div className="rounded-xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2">
+              <button
+                type="button"
+                onClick={() => setAiShowTestKey((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 text-[12px] font-semibold text-[#4E5968]"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5 text-[#8B95A1]" />
+                  <span>테스트용 Gemini API 키 직접 입력 (선택)</span>
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[#8B95A1] transition-transform ${
+                    aiShowTestKey ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
 
               {aiShowTestKey && (
-                <div className="mt-2.5 space-y-1">
+                <div className="mt-2">
                   <input
                     type="password"
                     value={aiTempKey}
                     onChange={(e) => setAiTempKey(e.target.value)}
-                    placeholder="AIza... (브라우저에 저장되지 않는 일회성 테스트 키)"
+                    placeholder="AIza... (미저장 · 비워두면 데모 초안 생성)"
                     className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] outline-none focus:border-[#3182F6]"
                   />
-                  <p className="text-[11px] text-[#8B95A1]">
-                    비워 두면 시뮬레이션 초안으로 동작하며, 키를 넣으면 실제{' '}
-                    <code>{GEMINI_MEETING_MODEL}</code>에 직접 요청합니다.
-                  </p>
                 </div>
               )}
             </div>
@@ -1170,7 +1144,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
               <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#1B64DA]">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Gemini AI가 회의 녹음을 분석해 회의록을 작성하고 있습니다...</span>
+                <span>녹음 내용을 분석해 회의록 초안을 작성 중입니다...</span>
               </div>
               <div className="space-y-1.5">
                 {AI_STAGE_STEPS.map((st, idx) => {
@@ -1261,16 +1235,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       >
         <form onSubmit={handleSaveEditor} className="space-y-4">
           {fGeneratedByAi && (
-            <div className="flex items-start gap-2 rounded-2xl border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-2.5 text-[12px] text-[#5B21B6]">
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#7C3AED]" />
-              <div className="min-w-0">
-                <p className="font-bold">
-                  AI가 녹음({fAudioFileName || '오디오'})을 바탕으로 초안을 채웠습니다.
-                </p>
-                <p className="mt-0.5 text-[11.5px] opacity-85">
-                  인명·숫자·할 일 담당자를 확인·수정한 뒤 아래 &lsquo;회의록 저장&rsquo;을 누르면 시트 동기화 데이터에 반영됩니다.
-                </p>
-              </div>
+            <div className="flex items-center gap-2 rounded-2xl border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-2.5 text-[12px] font-semibold text-[#5B21B6]">
+              <Sparkles className="h-4 w-4 shrink-0 text-[#7C3AED]" />
+              <span>녹음 내용을 바탕으로 작성된 초안입니다. 검토 후 저장해 주세요.</span>
             </div>
           )}
 

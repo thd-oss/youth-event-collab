@@ -323,91 +323,47 @@ export function getEventDetailedSpan(
   };
 }
 
-export interface ConcurrencyBucket {
-  startIso: string;
-  endIso: string;
-  leftPercent: number;
-  widthPercent: number;
-  count: number;
-  eventIds: string[];
+export type EventActiveStage = 'PREP' | 'LIVE' | 'SETTLE' | 'UPCOMING' | 'DONE';
+
+export interface EventActiveStageInfo {
+  stage: EventActiveStage;
+  isInProgress: boolean;
+  shortLabel: string;
 }
 
-export interface TimelineOverlapAnalysis {
-  /** 각 행사별로 준비~종료 구간이 1일 이상 겹치는 다른 행사 ID 목록 */
-  overlapsByEventId: Map<string, string[]>;
-  /** 1건 이상 다른 행사와 구간이 겹치는 행사 수 */
-  overlappingEventCount: number;
-  /** 기간 내 동시 진행 최대 행사 수 */
-  peakConcurrency: number;
-  /** 상단 동시 진행 밀도 히트맵 버킷 */
-  buckets: ConcurrencyBucket[];
-}
+export const EVENT_ACTIVE_STAGE_META: Record<
+  EventActiveStage,
+  { shortLabel: string; isInProgress: boolean }
+> = {
+  PREP: { shortLabel: '준비 중', isInProgress: true },
+  LIVE: { shortLabel: '진행 중', isInProgress: true },
+  SETTLE: { shortLabel: '정산 중', isInProgress: true },
+  UPCOMING: { shortLabel: '예정', isInProgress: false },
+  DONE: { shortLabel: '완료', isInProgress: false },
+};
 
 /**
- * 복수 행사의 준비~종료 공정 구간을 대조해 중첩(동시 진행) 관계와 기간별 밀도 히트맵을 계산한다.
+ * 기준일(todayIso)을 기준으로 행사의 현재 공정 상태(준비 중 · 진행 중 · 정산 중 · 예정 · 완료)를 판별한다.
  */
-export function computeTimelineOverlaps(
-  spans: DetailedEventSpan[],
-  rangeStartIso: string,
-  rangeEndIso: string
-): TimelineOverlapAnalysis {
-  const overlapsByEventId = new Map<string, string[]>();
-  spans.forEach((s) => overlapsByEventId.set(s.eventId, []));
-
-  for (let i = 0; i < spans.length; i += 1) {
-    for (let j = i + 1; j < spans.length; j += 1) {
-      const a = spans[i];
-      const b = spans[j];
-      const intersects =
-        compareIsoDates(a.prepStart, b.postEnd) <= 0 &&
-        compareIsoDates(b.prepStart, a.postEnd) <= 0;
-      if (intersects) {
-        overlapsByEventId.get(a.eventId)?.push(b.eventId);
-        overlapsByEventId.get(b.eventId)?.push(a.eventId);
-      }
-    }
+export function getEventActiveStage(
+  span: DetailedEventSpan,
+  event: EventItem,
+  todayIso: string
+): EventActiveStageInfo {
+  if (event.status === 'COMPLETED' || event.status === 'ARCHIVED') {
+    return { stage: 'DONE', ...EVENT_ACTIVE_STAGE_META.DONE };
   }
-
-  let overlappingEventCount = 0;
-  overlapsByEventId.forEach((list) => {
-    if (list.length > 0) overlappingEventCount += 1;
-  });
-
-  const totalDays = Math.max(1, diffCalendarDays(rangeStartIso, rangeEndIso));
-  const stepDays = totalDays > 220 ? 7 : totalDays > 95 ? 5 : 3;
-  const buckets: ConcurrencyBucket[] = [];
-  let peakConcurrency = 0;
-
-  for (let offset = 0; offset < totalDays; offset += stepDays) {
-    const endOffset = Math.min(totalDays, offset + stepDays);
-    const bStart = addDaysIso(rangeStartIso, offset);
-    const bEnd = addDaysIso(rangeStartIso, Math.max(offset, endOffset - 1));
-    const activeIds = spans
-      .filter(
-        (s) =>
-          compareIsoDates(s.prepStart, bEnd) <= 0 &&
-          compareIsoDates(s.postEnd, bStart) >= 0
-      )
-      .map((s) => s.eventId);
-
-    if (activeIds.length > peakConcurrency) {
-      peakConcurrency = activeIds.length;
-    }
-
-    buckets.push({
-      startIso: bStart,
-      endIso: bEnd,
-      leftPercent: (offset / totalDays) * 100,
-      widthPercent: ((endOffset - offset) / totalDays) * 100,
-      count: activeIds.length,
-      eventIds: activeIds,
-    });
+  if (compareIsoDates(todayIso, span.prepStart) < 0) {
+    return { stage: 'UPCOMING', ...EVENT_ACTIVE_STAGE_META.UPCOMING };
   }
-
-  return {
-    overlapsByEventId,
-    overlappingEventCount,
-    peakConcurrency,
-    buckets,
-  };
+  if (compareIsoDates(todayIso, span.eventStart) < 0) {
+    return { stage: 'PREP', ...EVENT_ACTIVE_STAGE_META.PREP };
+  }
+  if (compareIsoDates(todayIso, span.eventEnd) <= 0) {
+    return { stage: 'LIVE', ...EVENT_ACTIVE_STAGE_META.LIVE };
+  }
+  if (compareIsoDates(todayIso, span.postEnd) <= 0) {
+    return { stage: 'SETTLE', ...EVENT_ACTIVE_STAGE_META.SETTLE };
+  }
+  return { stage: 'DONE', ...EVENT_ACTIVE_STAGE_META.DONE };
 }

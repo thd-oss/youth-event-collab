@@ -3,7 +3,6 @@ import {
   Bell,
   CalendarRange,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -1395,15 +1394,11 @@ export default function App() {
       snapshot.events.some((e) => e.id === a.eventId && e.termId === activeTerm.id)
   ).length;
 
-  const activeWorkspacePalette = activeWorkspaceEvent
-    ? COLOR_PALETTE[getEventModeColorToken(activeWorkspaceEvent)] || COLOR_PALETTE.blue
-    : COLOR_PALETTE.blue;
-
   const mobilePageTitleMap: Record<ActiveTab, string> = {
     hub: '내 허브',
     annual_plan: '연간계획안',
     timeline: '공정표',
-    workspace: activeWorkspaceEvent?.title || '행사 작업실',
+    workspace: '행사 작업실',
     roster: 'TF 자원',
     notifications: '알림 · 캘린더',
     studio: '맞춤 설정',
@@ -1416,45 +1411,22 @@ export default function App() {
     <div className="min-h-dvh bg-[#F2F4F6] pb-20 md:pb-8">
       {/* 상단 고정 헤더 (모바일 52px 단일 행 / 데스크톱 1행 바) */}
       <header className="sticky top-0 z-30 border-b border-[#F2F4F6] bg-white/95 backdrop-blur-md safe-area-top md:border-[#E5E8EB]">
-        {/* 모바일 52px 단일 상단 바 */}
+        {/* 모바일 52px 단일 상단 바 (모든 탭 동일한 L1 탭 타이틀 위계) */}
         <div className="flex h-[52px] items-center justify-between gap-2 px-4 md:hidden">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            {isSecondaryMobilePage ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('hub')}
-                  aria-label="내 허브로 돌아가기"
-                  className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-                <h1 className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
-                  {mobilePageTitleMap[activeTab]}
-                </h1>
-              </>
-            ) : activeTab === 'workspace' ? (
+            {isSecondaryMobilePage && (
               <button
                 type="button"
-                onClick={() => setEventSwitcherOpen(true)}
-                aria-label="행사 전환"
-                className="flex min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 text-left transition active:bg-[#F2F4F6]"
+                onClick={() => setActiveTab('hub')}
+                aria-label="내 허브로 돌아가기"
+                className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
               >
-                <span
-                  aria-hidden="true"
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: activeWorkspacePalette.bg }}
-                />
-                <span className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
-                  {mobilePageTitleMap.workspace}
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-[#6B7684]" />
+                <ChevronLeft className="h-5 w-5" />
               </button>
-            ) : (
-              <h1 className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
-                {mobilePageTitleMap[activeTab]}
-              </h1>
             )}
+            <h1 className="truncate text-[17px] font-bold tracking-tight text-[#191F28]">
+              {mobilePageTitleMap[activeTab]}
+            </h1>
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
@@ -1734,6 +1706,7 @@ export default function App() {
               selectedEventId={selectedEventId}
               openCreateSignal={createEventSignal}
               onSelectEvent={setSelectedEventId}
+              onOpenEventSwitcher={() => setEventSwitcherOpen(true)}
               onOpenAnnualPlan={() => setActiveTab('annual_plan')}
               onCreateEvent={handleCreateEvent}
               onUpdateEvent={handleUpdateEvent}
