@@ -566,6 +566,17 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
           ))}
         </div>
 
+        {/* 통합 API 자동 공유 안내 */}
+        {(activeTab === 'connection' || activeTab === 'gemini') && (
+          <div className="flex items-start gap-2 rounded-2xl border border-[#DBEAFE] bg-[#F5F9FF] px-3.5 py-2.5 text-[12px] font-semibold text-[#1B64DA]">
+            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span className="leading-snug [word-break:keep-all]">
+              통합 API 연동: 여기서 등록한 Gemini API 키와 Google OAuth Client ID는{' '}
+              <strong>행사 협업(회의록 AI · 드라이브)</strong>에도 자동 공유됩니다.
+            </span>
+          </div>
+        )}
+
         {/* 상단 고정 피드백 배너 */}
         {feedback && (
           <div

@@ -33,10 +33,15 @@ import {
   MeetingNote,
   Member,
   MinistryBudgetPolicy,
-  OrgChartConfig,
+  PlanUpdatePushPayload,
+  PushAudienceGroup,
   RotationSchedule,
   RotationSlot,
 } from '../types/domain';
+import {
+  resolvePushAudienceMembers,
+  summarizeEventChanges,
+} from '../utils/audienceResolver';
 import { getMemberEffectiveCapabilities } from '../utils/permissions';
 import { ROLE_TERMS } from '../constants/terminology';
 import {
@@ -69,10 +74,11 @@ import {
   openPrintableAnnualPlan,
 } from '../utils/annualPlanFormatter';
 import { TdsModal } from '../components/TdsModal';
+import { ChangePushComposer } from '../components/ChangePushComposer';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
-import { OrgChartPanel } from '../components/OrgChartPanel';
+import { OrgChartPanel, OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
 import { getTermRotationSchedules } from '../utils/rotationEngine';
 import {
@@ -112,7 +118,11 @@ interface AnnualPlanViewProps {
     templateId?: string;
     stayOnCurrentTab?: boolean;
   }) => void;
-  onUpdateEvent: (updated: EventItem, cascadeTaskDates: boolean) => void;
+  onUpdateEvent: (
+    updated: EventItem,
+    cascadeTaskDates: boolean,
+    pushPayload?: PlanUpdatePushPayload
+  ) => void;
   onUpdateTermHeader: (
     termId: string,
     patch: { themeTitle: string; annualGoal: string; planAuthorLabel: string }
@@ -125,7 +135,7 @@ interface AnnualPlanViewProps {
   onSaveMeetingNote: (note: MeetingNote) => void;
   onDeleteMeetingNote: (noteId: string) => void;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
-  onSaveOrgChart: (orgChart: OrgChartConfig) => void;
+  onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onOpenFinanceMode?: () => void;
   onToast: (message: string) => void;
 }
@@ -208,7 +218,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onSaveMeetingNote,
   onDeleteMeetingNote,
   onSaveBudgetPolicy,
-  onSaveOrgChart,
+  onSaveOrgChartBundle,
   onOpenFinanceMode,
   onToast,
 }) => {
@@ -305,6 +315,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [fCustomTagsText, setFCustomTagsText] = useState('');
   const [fTemplateId, setFTemplateId] = useState<string>('');
   const [fCascadeDates, setFCascadeDates] = useState(true);
+  const [fPushEnabled, setFPushEnabled] = useState(false);
+  const [fPushGroups, setFPushGroups] = useState<PushAudienceGroup[]>([
+    'EVENT_TF',
+    'EXECUTIVES',
+  ]);
+  const [fPushMessage, setFPushMessage] = useState('');
 
   const allEventTagsMap = useMemo(() => {
     const map = new Map<string, ReturnType<typeof generateEventTags>>();
@@ -540,6 +556,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setFCustomTagsText((evt.planMeta?.customTags || []).join(', '));
     setFTemplateId('');
     setFCascadeDates(true);
+    setFPushEnabled(false);
+    const hasTfMembers = snapshot.tfAssignments.some((a) => a.eventId === evt.id);
+    setFPushGroups(hasTfMembers ? ['EVENT_TF', 'EXECUTIVES'] : ['EXECUTIVES']);
+    setFPushMessage('');
     setEventModalOpen(true);
   };
 
@@ -630,27 +650,47 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     const derivedColor = getEventModeColorToken(fOperationMode);
 
     if (editingEvent) {
-      onUpdateEvent(
-        {
-          ...editingEvent,
-          title: fTitle.trim(),
-          description: fPurpose.trim() || editingEvent.description,
-          location: fLocation.trim(),
-          colorToken: derivedColor,
-          startDate: fStartDate,
-          endDate: safeEnd,
-          prepLeadDays: fPrepDays,
-          postSettleDays: fPostDays,
-          operationMode: fOperationMode,
-          isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
-          advisoryTfCapacity:
-            fOperationMode === 'TF_LED' && parsedCapacity > 0
-              ? parsedCapacity
-              : undefined,
-          planMeta,
-        },
-        fCascadeDates
-      );
+      const updatedEvent: EventItem = {
+        ...editingEvent,
+        title: fTitle.trim(),
+        description: fPurpose.trim() || editingEvent.description,
+        location: fLocation.trim(),
+        colorToken: derivedColor,
+        startDate: fStartDate,
+        endDate: safeEnd,
+        prepLeadDays: fPrepDays,
+        postSettleDays: fPostDays,
+        operationMode: fOperationMode,
+        isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
+        advisoryTfCapacity:
+          fOperationMode === 'TF_LED' && parsedCapacity > 0
+            ? parsedCapacity
+            : undefined,
+        planMeta,
+      };
+
+      let pushPayload: PlanUpdatePushPayload | undefined;
+      if (fPushEnabled) {
+        const resolved = resolvePushAudienceMembers(
+          snapshot,
+          activeTerm.id,
+          fPushGroups,
+          { eventId: editingEvent.id, excludeMemberId: currentMember.id }
+        );
+        if (resolved.memberIds.length === 0) {
+          onToast('변경 내용 푸시를 받을 대상을 1개 이상 선택해 주세요.');
+          return;
+        }
+        const autoSummary = summarizeEventChanges(editingEvent, updatedEvent);
+        pushPayload = {
+          audienceGroups: fPushGroups,
+          recipientMemberIds: resolved.memberIds,
+          title: `[계획 변경] ${updatedEvent.title}`,
+          body: fPushMessage.trim() || autoSummary,
+        };
+      }
+
+      onUpdateEvent(updatedEvent, fCascadeDates, pushPayload);
     } else {
       onCreateEvent({
         title: fTitle.trim(),
@@ -1060,8 +1100,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           snapshot={snapshot}
           activeTerm={activeTerm}
           currentMember={currentMember}
-          canEdit={canEditPlan}
-          onSaveOrgChart={onSaveOrgChart}
+          canEdit={canEditPlan || caps.canManageFinance}
+          onSaveOrgChartBundle={onSaveOrgChartBundle}
           onOpenBudgetStatusTab={() => setPlanSection('budget')}
         />
       ) : (
@@ -2755,11 +2795,45 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           </div>
 
           {editingEvent && (
-            <TdsSwitch
-              checked={fCascadeDates}
-              onChange={setFCascadeDates}
-              label="D-Day 변경 시 하위 업무 마감일 자동 이동"
-            />
+            <>
+              <TdsSwitch
+                checked={fCascadeDates}
+                onChange={setFCascadeDates}
+                label="D-Day 변경 시 하위 업무 마감일 자동 이동"
+              />
+              <ChangePushComposer
+                snapshot={snapshot}
+                termId={activeTerm.id}
+                eventId={editingEvent.id}
+                currentMemberId={currentMember.id}
+                enabled={fPushEnabled}
+                onChangeEnabled={setFPushEnabled}
+                selectedGroups={fPushGroups}
+                onChangeGroups={setFPushGroups}
+                message={fPushMessage}
+                onChangeMessage={setFPushMessage}
+                autoSummary={summarizeEventChanges(editingEvent, {
+                  ...editingEvent,
+                  title: fTitle.trim() || editingEvent.title,
+                  location: fLocation.trim(),
+                  startDate: fStartDate,
+                  endDate:
+                    compareIsoDates(fEndDate, fStartDate) < 0 ? fStartDate : fEndDate,
+                  prepLeadDays: fPrepDays,
+                  postSettleDays: fPostDays,
+                  operationMode: fOperationMode,
+                  planMeta: {
+                    ...editingEvent.planMeta,
+                    category: fCategory,
+                    purpose: fPurpose.trim(),
+                    targetAudience: fTargetAudience.trim() || '청년부 전체',
+                    estimatedBudgetKrw:
+                      Number(fBudget.replace(/[^\d]/g, '')) || undefined,
+                    notes: fNotes.trim() || undefined,
+                  },
+                })}
+              />
+            </>
           )}
 
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -2780,7 +2854,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               type="submit"
               className="min-h-[44px] flex-1 rounded-2xl bg-[#3182F6] py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
             >
-              {editingEvent ? '연간계획 저장하기' : '행사 연간계획 등록하기'}
+              {editingEvent
+                ? fPushEnabled
+                  ? '저장 후 변경 내용 푸시'
+                  : '연간계획 저장하기'
+                : '행사 연간계획 등록하기'}
             </button>
           </div>
         </form>

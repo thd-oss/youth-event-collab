@@ -78,7 +78,13 @@ const SCOPE_OPTIONS: Array<{
   },
 ];
 
-type LogFilter = 'all' | 'unread' | 'HANDOFF' | 'AUTO_SCHEDULE' | 'MANUAL_REMINDER';
+type LogFilter =
+  | 'all'
+  | 'unread'
+  | 'PLAN_UPDATE'
+  | 'HANDOFF'
+  | 'AUTO_SCHEDULE'
+  | 'MANUAL_REMINDER';
 
 export const NotificationsView: React.FC<NotificationsViewProps> = ({
   snapshot,
@@ -361,6 +367,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               [
                 ['all', '전체'],
                 ['unread', `안 읽음 (${unreadCount})`],
+                ['PLAN_UPDATE', '변경 공지'],
                 ['HANDOFF', '핸드오프'],
                 ['AUTO_SCHEDULE', '자동 알림'],
                 ['MANUAL_REMINDER', '수동 알림'],
@@ -407,7 +414,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                   <div className="divide-y divide-[#F2F4F6] md:space-y-2 md:divide-y-0">
                     {group.items.map((log) => {
                       const kindLabel =
-                        log.kind === 'HANDOFF'
+                        log.kind === 'PLAN_UPDATE'
+                          ? '변경 공지'
+                          : log.kind === 'HANDOFF'
                           ? '임원 핸드오프'
                           : log.kind === 'MANUAL_REMINDER'
                           ? '수동 알림'

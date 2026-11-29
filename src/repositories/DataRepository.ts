@@ -1,4 +1,4 @@
-import { AppSnapshot, Member } from '../types/domain';
+import { AppSnapshot, Member, NotificationKind } from '../types/domain';
 
 export type RepositoryMode = 'supabase' | 'local_demo';
 
@@ -16,7 +16,7 @@ export interface DispatchReminderPayload {
   taskId?: string;
   recipientMemberIds: string[];
   senderMemberId: string;
-  kind: 'AUTO_SCHEDULE' | 'HANDOFF' | 'MANUAL_REMINDER';
+  kind: NotificationKind;
   title: string;
   body: string;
 }

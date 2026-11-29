@@ -342,6 +342,25 @@ export interface NotificationRule {
   isEnabled: boolean;
 }
 
+export type NotificationKind =
+  | 'AUTO_SCHEDULE'
+  | 'HANDOFF'
+  | 'MANUAL_REMINDER'
+  | 'PLAN_UPDATE';
+
+export type PushAudienceGroup =
+  | 'EVENT_TF'
+  | 'EXECUTIVES'
+  | 'PASTOR'
+  | 'ALL_LEADERSHIP';
+
+export interface PlanUpdatePushPayload {
+  audienceGroups: PushAudienceGroup[];
+  recipientMemberIds: string[];
+  title: string;
+  body: string;
+}
+
 export interface NotificationLog {
   id: string;
   workspaceId: string;
@@ -351,7 +370,7 @@ export interface NotificationLog {
   recipientMemberId: string;
   senderMemberId?: string;
   channel: 'IN_APP' | 'WEB_PUSH';
-  kind: 'AUTO_SCHEDULE' | 'HANDOFF' | 'MANUAL_REMINDER';
+  kind: NotificationKind;
   title: string;
   body: string;
   isRead: boolean;
@@ -487,6 +506,8 @@ export interface MinistryBudgetPolicy {
 }
 
 export interface OrgLeaderNode {
+  /** 허브 멤버 계정 ID와 연결 시 푸시 알림 수신 및 시점 매칭 자동 연동 */
+  memberId?: string;
   name: string;
   roleTitle: string;
   note?: string;

@@ -144,6 +144,11 @@ export function canSendEventReminders(
 ): boolean {
   const cap = getMemberEffectiveCapabilities(snapshot, termId, memberId);
   if (cap.canSendReminders || cap.canManageAllEvents) return true;
+  // 해당 행사 TF에 소속된 모든 팀원은 자기 TF의 진행 변동·공지 푸시를 발송할 수 있음
+  const isEventTfMember = snapshot.tfAssignments.some(
+    (a) => a.eventId === eventId && a.memberId === memberId
+  );
+  if (isEventTfMember) return true;
   const tfRole = getMemberTfRoleForEvent(snapshot, eventId, memberId);
   return Boolean(tfRole?.capabilities.canSendTfReminders);
 }

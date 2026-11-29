@@ -117,11 +117,28 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     [myTfEvents]
   );
 
+  // 교역자·부장집사 계정은 TF 배정 권장 대상(미배정 경고)에서 제외
+  const nonTfLeaderIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (snapshot.orgChart?.pastor.memberId) {
+      ids.add(snapshot.orgChart.pastor.memberId);
+    }
+    if (snapshot.orgChart?.directorDeacon.memberId) {
+      ids.add(snapshot.orgChart.directorDeacon.memberId);
+    }
+    return ids;
+  }, [snapshot.orgChart]);
+
+  const tfEligibleMembers = useMemo(
+    () => snapshot.members.filter((m) => !nonTfLeaderIds.has(m.id)),
+    [snapshot.members, nonTfLeaderIds]
+  );
+
   // 충원 KPI 집계
   const rosterStats = useMemo(() => {
     let zeroCount = 0;
     let metCount = 0;
-    snapshot.members.forEach((m) => {
+    tfEligibleMembers.forEach((m) => {
       const cnt = getMemberTermTfEvents(snapshot, activeTerm.id, m.id).length;
       if (cnt === 0) zeroCount += 1;
       if (cnt >= activeTerm.advisoryTfCount) metCount += 1;
@@ -134,21 +151,34 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     ).length;
 
     return {
-      totalMembers: snapshot.members.length,
+      totalMembers: tfEligibleMembers.length,
       zeroCount,
       metCount,
       missingLeadEvents,
     };
-  }, [snapshot, activeTerm.id, activeTerm.advisoryTfCount, tfLedEvents, leadRoleIds]);
+  }, [
+    snapshot,
+    tfEligibleMembers,
+    activeTerm.id,
+    activeTerm.advisoryTfCount,
+    tfLedEvents,
+    leadRoleIds,
+  ]);
 
   const filteredMembers = useMemo(() => {
-    return snapshot.members.filter((m) => {
+    return tfEligibleMembers.filter((m) => {
       const cnt = getMemberTermTfEvents(snapshot, activeTerm.id, m.id).length;
       if (memberFilter === 'zero') return cnt === 0;
       if (memberFilter === 'met') return cnt >= activeTerm.advisoryTfCount;
       return true;
     });
-  }, [snapshot, activeTerm.id, activeTerm.advisoryTfCount, memberFilter]);
+  }, [
+    snapshot,
+    tfEligibleMembers,
+    activeTerm.id,
+    activeTerm.advisoryTfCount,
+    memberFilter,
+  ]);
 
   const defaultTfRoleId = tfRoles[tfRoles.length - 1]?.id || tfRoles[0]?.id || '';
 

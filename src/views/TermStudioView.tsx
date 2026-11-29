@@ -49,6 +49,8 @@ import {
 } from '../utils/sheetsSyncEngine';
 import { ROLE_TERMS } from '../constants/terminology';
 import { TdsModal } from '../components/TdsModal';
+import { UnifiedApiSettingsCard } from '../components/UnifiedApiSettingsCard';
+import { useUnifiedApiConfig } from '../utils/unifiedApiConfig';
 import {
   ColorTokenPicker,
   MemberAvatar,
@@ -72,6 +74,7 @@ interface TermStudioViewProps {
   }) => void;
   onSwitchTerm: (termId: string) => void;
   onSyncMasterSheet: (direction: 'push' | 'pull') => Promise<void>;
+  onOpenOrgChart?: () => void;
   onToast: (message: string) => void;
 }
 
@@ -88,9 +91,11 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   onCreateNewTerm,
   onSwitchTerm,
   onSyncMasterSheet,
+  onOpenOrgChart,
   onToast,
 }) => {
   const [section, setSection] = useState<StudioSection>('standing');
+  const [unifiedApi] = useUnifiedApiConfig();
   const [sheetSyncing, setSheetSyncing] = useState<'push' | 'pull' | null>(null);
   const [templateSubFilter, setTemplateSubFilter] =
     useState<TemplateSubFilter>('all');
@@ -394,8 +399,11 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
     },
     {
       key: 'term' as const,
-      label: '회기·드라이브',
-      metric: `${snapshot.terms.length}개`,
+      label: '회기·API·드라이브',
+      metric:
+        unifiedApi.geminiApiKey || unifiedApi.googleClientId
+          ? 'API 연동됨'
+          : `${snapshot.terms.length}개 회기`,
       Icon: CalendarRange,
     },
   ] as const;
@@ -517,14 +525,26 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
             <h3 className="break-keep text-[15.5px] font-bold text-[#191F28] md:text-[16px]">
               {ROLE_TERMS.standingPosition} 목록 ({standingRoles.length}개)
             </h3>
-            <button
-              type="button"
-              onClick={openNewStandingRole}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] md:rounded-2xl md:px-3.5 md:py-2 md:text-[13px]"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span>{ROLE_TERMS.standing} 추가</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onOpenOrgChart && (
+                <button
+                  type="button"
+                  onClick={onOpenOrgChart}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#DBEAFE] bg-[#F5F9FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#E8F3FF]"
+                >
+                  <span>조직도 보기·편집</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openNewStandingRole}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] md:rounded-2xl md:px-3.5 md:py-2 md:text-[13px]"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>{ROLE_TERMS.standing} 추가</span>
+              </button>
+            </div>
           </div>
 
           <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-3.5 md:divide-y-0">
@@ -1496,9 +1516,11 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
         </div>
       )}
 
-      {/* 6. 회기 & 워크스페이스 기본 정보 + 공용 Google Drive 허브 */}
+      {/* 6. 회기 & 워크스페이스 기본 정보 + 통합 API + 공용 Google Drive 허브 */}
       {section === 'term' && (
         <div className="space-y-2 md:space-y-4">
+          <UnifiedApiSettingsCard onToast={onToast} />
+
           <section className="space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="break-keep text-[16px] font-bold text-[#191F28]">

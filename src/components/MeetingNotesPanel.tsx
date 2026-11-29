@@ -40,6 +40,7 @@ import {
 } from '../repositories/MeetingAiAdapter';
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
 import { formatFileSize } from '../utils/fileFormatters';
+import { useUnifiedApiConfig } from '../utils/unifiedApiConfig';
 import { TdsModal } from './TdsModal';
 import { EmptyStateCard, MemberAvatar, RolePill } from './UiPrimitives';
 
@@ -163,6 +164,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 }) => {
   const today = todayPlainDateIso();
   const isSupabaseConfigured = getSupabaseEnvConfig().isConfigured;
+  const [unifiedApi] = useUnifiedApiConfig();
+  const hasUnifiedGeminiKey = Boolean(unifiedApi.geminiApiKey.trim());
 
   const notes = useMemo(() => {
     return (snapshot.meetingNotes || [])
@@ -1106,37 +1109,51 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             </label>
           )}
 
-          {/* 테스트용 일회성 API 키 입력 (접이식) */}
+          {/* 통합 Gemini API 연동 상태 또는 테스트용 키 입력 */}
           {!isSupabaseConfigured && (
-            <div className="rounded-xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2">
-              <button
-                type="button"
-                onClick={() => setAiShowTestKey((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 text-[12px] font-semibold text-[#4E5968]"
-              >
+            hasUnifiedGeminiKey ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#B7EBD4] bg-[#E6F9F1]/70 px-3 py-2 text-[12px] font-semibold text-[#007A52]">
                 <span className="inline-flex items-center gap-1.5">
-                  <KeyRound className="h-3.5 w-3.5 text-[#8B95A1]" />
-                  <span>테스트용 Gemini API 키 직접 입력 (선택)</span>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    통합 Gemini API 연결됨 ({unifiedApi.geminiModel})
+                  </span>
                 </span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 text-[#8B95A1] transition-transform ${
-                    aiShowTestKey ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {aiShowTestKey && (
-                <div className="mt-2">
-                  <input
-                    type="password"
-                    value={aiTempKey}
-                    onChange={(e) => setAiTempKey(e.target.value)}
-                    placeholder="AIza... (미저장 · 비워두면 데모 초안 생성)"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] outline-none focus:border-[#3182F6]"
+                <span className="text-[11px] font-medium opacity-80">
+                  협업·회계 공용
+                </span>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => setAiShowTestKey((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 text-[12px] font-semibold text-[#4E5968]"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <KeyRound className="h-3.5 w-3.5 text-[#8B95A1]" />
+                    <span>Gemini API 키 직접 입력 (맞춤 설정·회계 설정에서 한 번만 등록 가능)</span>
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-[#8B95A1] transition-transform ${
+                      aiShowTestKey ? 'rotate-180' : ''
+                    }`}
                   />
-                </div>
-              )}
-            </div>
+                </button>
+
+                {aiShowTestKey && (
+                  <div className="mt-2">
+                    <input
+                      type="password"
+                      value={aiTempKey}
+                      onChange={(e) => setAiTempKey(e.target.value)}
+                      placeholder="AIza... (비워두면 데모 초안 생성 · 영구 등록은 맞춤 설정)"
+                      className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] outline-none focus:border-[#3182F6]"
+                    />
+                  </div>
+                )}
+              </div>
+            )
           )}
 
           {/* 진행 단계 표시 */}

@@ -34,9 +34,15 @@ import {
   MeetingActionItem,
   MeetingNote,
   Member,
+  PlanUpdatePushPayload,
+  PushAudienceGroup,
   TaskItem,
   TaskOwnerKind,
 } from '../types/domain';
+import {
+  resolvePushAudienceMembers,
+  summarizeEventChanges,
+} from '../utils/audienceResolver';
 import {
   generateEventTags,
   getEventModeColorToken,
@@ -44,7 +50,6 @@ import {
   OPERATION_MODE_META,
 } from '../utils/planTagEngine';
 import {
-  MANUAL_REMINDER_TARGET_LABELS,
   ROLE_TERMS,
   TASK_OWNER_KIND_SHORT_LABELS,
 } from '../constants/terminology';
@@ -69,6 +74,10 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { DriveFilesPanel } from '../components/DriveFilesPanel';
+import {
+  AudienceGroupSelector,
+  ChangePushComposer,
+} from '../components/ChangePushComposer';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
@@ -105,7 +114,11 @@ interface EventWorkspaceViewProps {
     planMeta?: EventPlanMeta;
     templateId?: string;
   }) => void;
-  onUpdateEvent: (updated: EventItem, cascadeTaskDates: boolean) => void;
+  onUpdateEvent: (
+    updated: EventItem,
+    cascadeTaskDates: boolean,
+    pushPayload?: PlanUpdatePushPayload
+  ) => void;
   onSaveMeetingNote: (note: MeetingNote) => void;
   onDeleteMeetingNote: (noteId: string) => void;
   onConvertMeetingActionToTask: (
@@ -291,6 +304,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [editLeadStandingIds, setEditLeadStandingIds] = useState<string[]>([]);
   const [editRecruit, setEditRecruit] = useState(true);
   const [cascadeDates, setCascadeDates] = useState(true);
+  const [editPushEnabled, setEditPushEnabled] = useState(false);
+  const [editPushGroups, setEditPushGroups] = useState<PushAudienceGroup[]>([
+    'EVENT_TF',
+    'EXECUTIVES',
+  ]);
+  const [editPushMessage, setEditPushMessage] = useState('');
 
   // 새 업무 추가 모달 상태
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
@@ -301,11 +320,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [newTaskDue, setNewTaskDue] = useState('');
   const [newTaskHandoff, setNewTaskHandoff] = useState(false);
 
-  // 수동 역할별 · 특정 인원 알림 발송 상태
-  const [remTargetType, setRemTargetType] = useState<
-    'ALL_TF' | 'TF_ROLE' | 'STANDING_ROLE' | 'SELECTED_MEMBERS'
-  >('ALL_TF');
-  const [remRoleId, setRemRoleId] = useState('');
+  // TF 공지 · 푸시 발송 상태 (그룹 다중 선택 / 특정 인원 직접 선택)
+  const [remTargetMode, setRemTargetMode] = useState<'GROUPS' | 'MEMBERS'>(
+    'GROUPS'
+  );
+  const [remAudienceGroups, setRemAudienceGroups] = useState<PushAudienceGroup[]>([
+    'EVENT_TF',
+    'EXECUTIVES',
+  ]);
   const [remSelectedMemberIds, setRemSelectedMemberIds] = useState<string[]>([]);
   const [remTitle, setRemTitle] = useState('');
   const [remBody, setRemBody] = useState('');
@@ -383,6 +405,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setEditLeadStandingIds(activeEvent.planMeta?.leadStandingRoleIds || []);
     setEditRecruit(mode === 'TF_LED' ? activeEvent.isRecruitingTf : false);
     setCascadeDates(true);
+    setEditPushEnabled(false);
+    const hasTfMembers = snapshot.tfAssignments.some(
+      (a) => a.eventId === activeEvent.id
+    );
+    setEditPushGroups(hasTfMembers ? ['EVENT_TF', 'EXECUTIVES'] : ['EXECUTIVES']);
+    setEditPushMessage('');
     setEditEventOpen(true);
   };
 
@@ -472,40 +500,21 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   const resolvedReminderRecipients = useMemo(() => {
     if (!activeEvent) return [];
-    if (remTargetType === 'SELECTED_MEMBERS') {
+    if (remTargetMode === 'MEMBERS') {
       return Array.from(new Set(remSelectedMemberIds));
     }
-    if (remTargetType === 'ALL_TF') {
-      return Array.from(new Set(eventAssignments.map((a) => a.memberId)));
-    }
-    if (remTargetType === 'TF_ROLE') {
-      const targetTfId = remRoleId || tfRoles[0]?.id;
-      return Array.from(
-        new Set(
-          eventAssignments
-            .filter((a) => a.tfRoleId === targetTfId)
-            .map((a) => a.memberId)
-        )
-      );
-    }
-    const targetSrId = remRoleId || standingRoles[0]?.id;
-    return Array.from(
-      new Set(
-        snapshot.memberStandingRoles
-          .filter((msr) => msr.termId === activeTerm.id && msr.standingRoleId === targetSrId)
-          .map((msr) => msr.memberId)
-      )
-    );
+    return resolvePushAudienceMembers(snapshot, activeTerm.id, remAudienceGroups, {
+      eventId: activeEvent.id,
+      excludeMemberId: currentMember.id,
+    }).memberIds;
   }, [
     activeEvent,
-    remTargetType,
+    remTargetMode,
     remSelectedMemberIds,
-    eventAssignments,
-    remRoleId,
-    tfRoles,
-    standingRoles,
-    snapshot.memberStandingRoles,
+    snapshot,
     activeTerm.id,
+    remAudienceGroups,
+    currentMember.id,
   ]);
 
   const handleSendManualReminderSubmit = async (e: React.FormEvent) => {
@@ -514,9 +523,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
     if (resolvedReminderRecipients.length === 0) {
       onToast(
-        remTargetType === 'SELECTED_MEMBERS'
+        remTargetMode === 'MEMBERS'
           ? '알림을 받을 리더를 1명 이상 선택해 주세요.'
-          : '선택한 역할에 배정된 멤버가 없습니다.'
+          : '선택한 수신 대상에 해당하는 멤버가 없습니다.'
       );
       return;
     }
@@ -800,7 +809,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setReminderModalOpen(true)}
-                        aria-label="역할별 알림 보내기"
+                        aria-label="TF 공지 · 푸시 보내기"
                         className="flex h-[34px] w-[34px] items-center justify-center rounded-full border border-[#E5E8EB] bg-white text-[#4E5968]"
                       >
                         <Bell className="h-3.5 w-3.5" />
@@ -980,7 +989,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
                     >
                       <Bell className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
-                      <span>알림 보내기</span>
+                      <span>TF 공지 · 푸시</span>
                     </button>
                   )}
                   {canManage && (
@@ -1487,81 +1496,63 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       <TdsModal
         open={reminderModalOpen}
         onClose={() => setReminderModalOpen(false)}
-        title="준비 알림 · 푸시 보내기"
-        subtitle={activeEvent?.title}
+        title="TF 공지 · 푸시 보내기"
+        subtitle={
+          activeEvent
+            ? `${activeEvent.title} · 진행상황 변동이나 공지사항을 원하는 대상에게 발송합니다.`
+            : undefined
+        }
       >
         <form
           onSubmit={handleSendManualReminderSubmit}
           className="space-y-3.5"
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div
-              className={`min-w-0 ${
-                remTargetType === 'ALL_TF' || remTargetType === 'SELECTED_MEMBERS'
-                  ? 'sm:col-span-2'
-                  : ''
+          {/* 대상 선택 방식 전환 (그룹 다중 선택 / 특정 인원 직접 선택) */}
+          <div
+            role="tablist"
+            aria-label="알림 수신 대상 선택 방식"
+            className="grid grid-cols-2 gap-1 rounded-xl bg-[#F2F4F6] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={remTargetMode === 'GROUPS'}
+              onClick={() => setRemTargetMode('GROUPS')}
+              className={`rounded-lg py-1.5 text-[12px] font-bold transition ${
+                remTargetMode === 'GROUPS'
+                  ? 'bg-white text-[#191F28] shadow-2xs'
+                  : 'text-[#6B7684]'
               }`}
             >
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                수신 대상 유형
-              </label>
-              <select
-                value={remTargetType}
-                onChange={(e) => {
-                  const next = e.target.value as
-                    | 'ALL_TF'
-                    | 'TF_ROLE'
-                    | 'STANDING_ROLE'
-                    | 'SELECTED_MEMBERS';
-                  setRemTargetType(next);
-                  setRemRoleId(
-                    next === 'TF_ROLE'
-                      ? tfRoles[0]?.id || ''
-                      : next === 'STANDING_ROLE'
-                      ? standingRoles[0]?.id || ''
-                      : ''
-                  );
-                }}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
-              >
-                <option value="ALL_TF">{MANUAL_REMINDER_TARGET_LABELS.ALL_TF}</option>
-                <option value="TF_ROLE">{MANUAL_REMINDER_TARGET_LABELS.TF_ROLE}</option>
-                <option value="STANDING_ROLE">
-                  {MANUAL_REMINDER_TARGET_LABELS.STANDING_ROLE}
-                </option>
-                <option value="SELECTED_MEMBERS">
-                  {MANUAL_REMINDER_TARGET_LABELS.SELECTED_MEMBERS}
-                </option>
-              </select>
-            </div>
-
-            {(remTargetType === 'TF_ROLE' || remTargetType === 'STANDING_ROLE') && (
-              <div className="min-w-0">
-                <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                  대상 역할 선택
-                </label>
-                <select
-                  value={remRoleId}
-                  onChange={(e) => setRemRoleId(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
-                >
-                  {remTargetType === 'TF_ROLE'
-                    ? tfRoles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))
-                    : standingRoles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                </select>
-              </div>
-            )}
+              대상 그룹 (중복 선택)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={remTargetMode === 'MEMBERS'}
+              onClick={() => setRemTargetMode('MEMBERS')}
+              className={`rounded-lg py-1.5 text-[12px] font-bold transition ${
+                remTargetMode === 'MEMBERS'
+                  ? 'bg-white text-[#191F28] shadow-2xs'
+                  : 'text-[#6B7684]'
+              }`}
+            >
+              특정 인원 직접 선택
+            </button>
           </div>
 
-          {remTargetType === 'SELECTED_MEMBERS' && (
+          {remTargetMode === 'GROUPS' ? (
+            <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
+              <AudienceGroupSelector
+                snapshot={snapshot}
+                termId={activeTerm.id}
+                eventId={activeEvent?.id}
+                excludeMemberId={currentMember.id}
+                selectedGroups={remAudienceGroups}
+                onChangeGroups={setRemAudienceGroups}
+              />
+            </div>
+          ) : (
             <MemberMultiSelectPicker
               snapshot={snapshot}
               activeTerm={activeTerm}
@@ -1853,35 +1844,58 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              onUpdateEvent(
-                {
-                  ...activeEvent,
-                  title: editTitle.trim() || activeEvent.title,
-                  location: editLocation.trim(),
-                  startDate: editStart,
-                  endDate:
-                    compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
-                  prepLeadDays: editPrepDays,
-                  postSettleDays: editPostDays,
-                  colorToken: getEventModeColorToken(editOperationMode),
-                  operationMode: editOperationMode,
-                  isRecruitingTf:
-                    editOperationMode === 'EXEC_ONLY' ? false : editRecruit,
-                  planMeta:
-                    editOperationMode === 'EXEC_ONLY'
-                      ? {
-                          category: activeEvent.planMeta?.category || 'LEADERSHIP',
-                          purpose:
-                            activeEvent.planMeta?.purpose || activeEvent.description,
-                          targetAudience:
-                            activeEvent.planMeta?.targetAudience || '청년부',
-                          ...activeEvent.planMeta,
-                          leadStandingRoleIds: editLeadStandingIds,
-                        }
-                      : activeEvent.planMeta,
-                },
-                cascadeDates
-              );
+              const updatedEvent: EventItem = {
+                ...activeEvent,
+                title: editTitle.trim() || activeEvent.title,
+                location: editLocation.trim(),
+                startDate: editStart,
+                endDate:
+                  compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
+                prepLeadDays: editPrepDays,
+                postSettleDays: editPostDays,
+                colorToken: getEventModeColorToken(editOperationMode),
+                operationMode: editOperationMode,
+                isRecruitingTf:
+                  editOperationMode === 'EXEC_ONLY' ? false : editRecruit,
+                planMeta:
+                  editOperationMode === 'EXEC_ONLY'
+                    ? {
+                        category: activeEvent.planMeta?.category || 'LEADERSHIP',
+                        purpose:
+                          activeEvent.planMeta?.purpose || activeEvent.description,
+                        targetAudience:
+                          activeEvent.planMeta?.targetAudience || '청년부',
+                        ...activeEvent.planMeta,
+                        leadStandingRoleIds: editLeadStandingIds,
+                      }
+                    : activeEvent.planMeta,
+              };
+
+              let pushPayload: PlanUpdatePushPayload | undefined;
+              if (editPushEnabled) {
+                const resolved = resolvePushAudienceMembers(
+                  snapshot,
+                  activeTerm.id,
+                  editPushGroups,
+                  { eventId: activeEvent.id, excludeMemberId: currentMember.id }
+                );
+                if (resolved.memberIds.length === 0) {
+                  onToast('변경 내용 푸시를 받을 대상을 1개 이상 선택해 주세요.');
+                  return;
+                }
+                const autoSummary = summarizeEventChanges(
+                  activeEvent,
+                  updatedEvent
+                );
+                pushPayload = {
+                  audienceGroups: editPushGroups,
+                  recipientMemberIds: resolved.memberIds,
+                  title: `[계획 변경] ${updatedEvent.title}`,
+                  body: editPushMessage.trim() || autoSummary,
+                };
+              }
+
+              onUpdateEvent(updatedEvent, cascadeDates, pushPayload);
               setEditEventOpen(false);
             }}
             className="space-y-4"
@@ -2016,11 +2030,39 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 </div>
               </div>
             )}
+            <ChangePushComposer
+              snapshot={snapshot}
+              termId={activeTerm.id}
+              eventId={activeEvent.id}
+              currentMemberId={currentMember.id}
+              enabled={editPushEnabled}
+              onChangeEnabled={setEditPushEnabled}
+              selectedGroups={editPushGroups}
+              onChangeGroups={setEditPushGroups}
+              message={editPushMessage}
+              onChangeMessage={setEditPushMessage}
+              autoSummary={summarizeEventChanges(activeEvent, {
+                ...activeEvent,
+                title: editTitle.trim() || activeEvent.title,
+                location: editLocation.trim(),
+                startDate: editStart,
+                endDate:
+                  compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
+                prepLeadDays: editPrepDays,
+                postSettleDays: editPostDays,
+                operationMode: editOperationMode,
+              })}
+            />
+
             <button
               type="submit"
-              className="w-full rounded-2xl bg-[#191F28] py-3 text-[14px] font-bold text-white"
+              className={`w-full rounded-2xl py-3 text-[14px] font-bold text-white transition ${
+                editPushEnabled
+                  ? 'bg-[#3182F6] hover:bg-[#1B64DA]'
+                  : 'bg-[#191F28] hover:bg-[#333D4B]'
+              }`}
             >
-              변경 사항 저장
+              {editPushEnabled ? '저장 후 변경 내용 푸시' : '변경 사항 저장'}
             </button>
           </form>
         )}

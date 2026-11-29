@@ -31,6 +31,10 @@ import {
   INITIAL_RETREAT_BUDGET,
   INITIAL_TRANSACTIONS,
 } from './sampleData';
+import {
+  loadUnifiedApiConfig,
+  saveUnifiedApiConfig,
+} from '../../utils/unifiedApiConfig';
 
 export const FINANCE_DATA_CHANGED_EVENT = 'deungju-finance-data-changed';
 
@@ -1159,23 +1163,39 @@ export const SyncManager = {
 
   loadSettings(): AppSettings {
     ensureLegacyMigratedToFiscalYear();
+    const unified = loadUnifiedApiConfig();
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+      const base: AppSettings = raw
+        ? {
+            ...DEFAULT_SETTINGS,
+            ...JSON.parse(raw),
+            fiscalYearWorkspaces: JSON.parse(raw).fiscalYearWorkspaces || {},
+          }
+        : DEFAULT_SETTINGS;
+
+      const hydrated: AppSettings = {
+        ...base,
+        geminiApiKey: unified.geminiApiKey || base.geminiApiKey || '',
+        geminiModel: unified.geminiModel || base.geminiModel || 'gemini-3-flash-preview',
+        availableGeminiModels:
+          unified.availableGeminiModels.length > 0
+            ? unified.availableGeminiModels
+            : base.availableGeminiModels,
+        googleClientId: unified.googleClientId || base.googleClientId || '',
+      };
+
       if (!raw) {
-        localStorage.setItem(
-          STORAGE_KEYS.SETTINGS,
-          JSON.stringify(DEFAULT_SETTINGS)
-        );
-        return DEFAULT_SETTINGS;
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(hydrated));
       }
-      const parsed = JSON.parse(raw);
+      return hydrated;
+    } catch {
       return {
         ...DEFAULT_SETTINGS,
-        ...parsed,
-        fiscalYearWorkspaces: parsed.fiscalYearWorkspaces || {},
+        geminiApiKey: unified.geminiApiKey || '',
+        geminiModel: unified.geminiModel || 'gemini-3-flash-preview',
+        googleClientId: unified.googleClientId || '',
       };
-    } catch {
-      return DEFAULT_SETTINGS;
     }
   },
 
@@ -1183,6 +1203,15 @@ export const SyncManager = {
     ensureLegacyMigratedToFiscalYear();
     try {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      saveUnifiedApiConfig(
+        {
+          geminiApiKey: settings.geminiApiKey || '',
+          geminiModel: settings.geminiModel || 'gemini-3-flash-preview',
+          availableGeminiModels: settings.availableGeminiModels || [],
+          googleClientId: settings.googleClientId || '',
+        },
+        { skipFinanceMirror: true }
+      );
     } catch (e) {
       console.error('LocalStorage 설정 저장 실패:', e);
     }

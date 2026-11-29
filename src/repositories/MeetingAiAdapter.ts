@@ -6,6 +6,10 @@ import {
   MeetingNoteScope,
 } from '../types/domain';
 import { getSupabaseEnvConfig } from './DataRepository';
+import {
+  getEffectiveUnifiedGeminiKey,
+  loadUnifiedApiConfig,
+} from '../utils/unifiedApiConfig';
 
 export const GEMINI_MEETING_MODEL = 'gemini-4-hydrogen';
 
@@ -308,10 +312,13 @@ export async function generateMeetingMinutesFromAudio(
     };
   }
 
-  // 2) 로컬 테스트 중 사용자가 일회성 Gemini API 키를 직접 넣어 시험하는 경우 (메모리 전용, 저장 안 함)
-  const tempKey = params.temporaryTestApiKey?.trim();
-  if (tempKey) {
+  // 2) 통합 등록된 Gemini API 키 또는 일회성 테스트 키 직접 호출
+  const unifiedCfg = loadUnifiedApiConfig();
+  const resolvedKey =
+    params.temporaryTestApiKey?.trim() || getEffectiveUnifiedGeminiKey();
+  if (resolvedKey) {
     const mimeType = params.audioFile.type || 'audio/mp4';
+    const selectedModel = unifiedCfg.geminiModel || GEMINI_MEETING_MODEL;
     params.onStageChange?.('uploading');
     const base64Audio = await fileToBase64(params.audioFile);
 
@@ -328,40 +335,76 @@ export async function generateMeetingMinutesFromAudio(
       `- 주요 행사 목록: ${eventTitles.join(', ')}`,
     ].join('\n');
 
-    const resp = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-      method: 'POST',
-      headers: {
-        'x-goog-api-key': tempKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: GEMINI_MEETING_MODEL,
-        input: [
-          { type: 'text', text: promptText },
-          {
-            type: 'audio',
-            data: base64Audio,
-            mime_type: mimeType,
-          },
-        ],
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: MEETING_MINUTES_JSON_SCHEMA,
+    let rawText = '';
+    if (selectedModel === GEMINI_MEETING_MODEL) {
+      const resp = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+        method: 'POST',
+        headers: {
+          'x-goog-api-key': resolvedKey,
+          'Content-Type': 'application/json',
         },
-        store: false,
-      }),
-    });
+        body: JSON.stringify({
+          model: selectedModel,
+          input: [
+            { type: 'text', text: promptText },
+            {
+              type: 'audio',
+              data: base64Audio,
+              mime_type: mimeType,
+            },
+          ],
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: MEETING_MINUTES_JSON_SCHEMA,
+          },
+          store: false,
+        }),
+      });
 
-    const json = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(
-        `Gemini API 호출 실패: ${json.error?.message || resp.status}`
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(
+          `Gemini API 호출 실패: ${json.error?.message || resp.status}`
+        );
+      }
+      rawText = extractInteractionText(json);
+    } else {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        selectedModel
+      )}:generateContent?key=${encodeURIComponent(resolvedKey)}`;
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: promptText },
+                { inline_data: { mime_type: mimeType, data: base64Audio } },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: MEETING_MINUTES_JSON_SCHEMA,
+          },
+        }),
+      });
+
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(
+          `Gemini API 호출 실패: ${json.error?.message || resp.status}`
+        );
+      }
+      rawText = String(
+        json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
       );
     }
 
     params.onStageChange?.('structuring');
-    const text = extractInteractionText(json)
+    const text = rawText
       .trim()
       .replace(/^```json\s*/i, '')
       .replace(/```$/, '')
@@ -377,7 +420,7 @@ export async function generateMeetingMinutesFromAudio(
       body: String(parsed.body || ''),
       attendeeNames: Array.isArray(parsed.attendeeNames) ? parsed.attendeeNames : [],
       actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems : [],
-      modelUsed: `${GEMINI_MEETING_MODEL} (직접 테스트 키)`,
+      modelUsed: `${selectedModel} (통합 Gemini API)`,
       sourceMode: 'direct_test_key',
     };
   }

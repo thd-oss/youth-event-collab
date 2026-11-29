@@ -28,6 +28,7 @@ import {
   sanitizeReceiptMetadata,
 } from './syncManager';
 import { primeDriveImageCache } from './driveImageCache';
+import { getEffectiveUnifiedGoogleClientId } from '../../utils/unifiedApiConfig';
 
 // 빌드 시 환경변수(VITE_GOOGLE_CLIENT_ID)로 기본 클라이언트 ID를 내장할 수 있습니다.
 export const BUILTIN_GOOGLE_CLIENT_ID: string =
@@ -116,7 +117,11 @@ declare global {
 }
 
 export function getEffectiveGoogleClientId(settings?: AppSettings): string {
-  return (settings?.googleClientId || '').trim() || BUILTIN_GOOGLE_CLIENT_ID;
+  return (
+    (settings?.googleClientId || '').trim() ||
+    getEffectiveUnifiedGoogleClientId() ||
+    BUILTIN_GOOGLE_CLIENT_ID
+  );
 }
 
 export function loadGoogleSession(): GoogleSession | null {

@@ -132,6 +132,8 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
     // 팀장·부팀장 (2명)
     { id: 'mem_juhyang', name: '차주향', email: 'juhyang@deungju.church', color: 'violet', standingRoles: [] },
     { id: 'mem_hyerim', name: '김혜림', email: 'hyerim@deungju.church', color: 'rose', standingRoles: [] },
+    // 교역자 (1명 — 조직도 및 교역자 푸시 수신 계정)
+    { id: 'mem_pastor', name: '담당 목사님', email: 'pastor@deungju.church', color: 'blue', standingRoles: [] },
   ];
 
   const members: Member[] = memberSeeds.map((m, idx) => ({
@@ -141,7 +143,7 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
     email: m.email,
     avatarColor: m.color,
     icalToken: `ical_deungju_2026_${String(idx + 1).padStart(2, '0')}`,
-    pushEnabled: idx < 5,
+    pushEnabled: idx < 5 || m.id === 'mem_pastor',
     joinedAt: nowIso,
   }));
 
@@ -1200,14 +1202,15 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
   const orgChart: OrgChartConfig = {
     termId,
     pastor: {
+      memberId: 'mem_pastor',
       name: '담당 목사님',
-      roleTitle: '청년부 담당 교역자',
-      note: '행정팀 · 목양팀 양측 전체 총괄 및 말씀·영적 지도',
+      roleTitle: '담당 교역자',
+      note: '행정·목양 양측 총괄',
     },
     directorDeacon: {
       name: '부장 집사님',
-      roleTitle: '청년부 부장집사',
-      note: '행정팀 총괄 · 교회 당회/재정부 연계 및 행정 결재',
+      roleTitle: '부장집사',
+      note: '행정팀 총괄',
     },
     functionalTeams: [
       {

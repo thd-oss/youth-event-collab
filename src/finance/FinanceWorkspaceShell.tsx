@@ -72,6 +72,10 @@ import {
 } from './components/SyncSettingsModal';
 import { TdsDialog } from './components/TdsDialog';
 import { TransactionBottomSheet } from './components/TransactionBottomSheet';
+import {
+  loadUnifiedApiConfig,
+  UNIFIED_API_CONFIG_CHANGED_EVENT,
+} from '../utils/unifiedApiConfig';
 
 const AUTO_SYNC_DEBOUNCE_MS = 2000;
 const VISIBILITY_PULL_THROTTLE_MS = 15_000;
@@ -222,6 +226,27 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   });
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
+
+  // 행사 협업 '맞춤 설정' 등에서 통합 API 설정이 변경되면 즉시 회계 settings에 반영
+  useEffect(() => {
+    const syncUnifiedApi = () => {
+      const unified = loadUnifiedApiConfig();
+      setSettings((prev) => ({
+        ...prev,
+        geminiApiKey: unified.geminiApiKey,
+        geminiModel: unified.geminiModel || prev.geminiModel,
+        availableGeminiModels:
+          unified.availableGeminiModels.length > 0
+            ? unified.availableGeminiModels
+            : prev.availableGeminiModels,
+        googleClientId: unified.googleClientId,
+      }));
+    };
+    window.addEventListener(UNIFIED_API_CONFIG_CHANGED_EVENT, syncUnifiedApi);
+    return () => {
+      window.removeEventListener(UNIFIED_API_CONFIG_CHANGED_EVENT, syncUnifiedApi);
+    };
+  }, []);
 
   const [yearMonth, setYearMonth] = useState<string>(() => {
     const fy = SyncManager.loadActiveFiscalYear();

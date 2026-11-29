@@ -41,13 +41,14 @@ import {
   MeetingActionItem,
   MeetingNote,
   MinistryBudgetPolicy,
-  OrgChartConfig,
+  PlanUpdatePushPayload,
   RotationSchedule,
   RotationSlot,
   TaskItem,
   TfAssignmentMode,
 } from './types/domain';
 import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance';
+import { syncOrgMokjangLeadersToFinance } from './finance/useFinanceBridge';
 import {
   AuthSession,
   DataRepository,
@@ -97,6 +98,7 @@ import { TfRosterView } from './views/TfRosterView';
 import { NotificationsView } from './views/NotificationsView';
 import { TermStudioView } from './views/TermStudioView';
 import { TaskDetailModal } from './components/TaskDetailModal';
+import { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { TdsModal } from './components/TdsModal';
 import { MemberAvatar } from './components/UiPrimitives';
 
@@ -971,7 +973,11 @@ export default function App() {
     showToast('연간계획안 표어와 목표를 저장했습니다.');
   };
 
-  const handleUpdateEvent = (updated: EventItem, cascadeTaskDates: boolean) => {
+  const handleUpdateEvent = (
+    updated: EventItem,
+    cascadeTaskDates: boolean,
+    pushPayload?: PlanUpdatePushPayload
+  ) => {
     const normalizedEvent: EventItem = {
       ...updated,
       colorToken: getEventModeColorToken(updated),
@@ -994,6 +1000,35 @@ export default function App() {
             : prev.tasks,
       };
     });
+
+    const latest = snapshotRef.current || snapshot;
+    if (
+      pushPayload &&
+      pushPayload.recipientMemberIds.length > 0 &&
+      latest &&
+      activeTerm &&
+      currentMember
+    ) {
+      void enqueueRepoOperation(async () => {
+        const res = await repo.dispatchReminder({
+          workspaceId: latest.workspace.id,
+          termId: activeTerm.id,
+          eventId: normalizedEvent.id,
+          recipientMemberIds: pushPayload.recipientMemberIds,
+          senderMemberId: currentMember.id,
+          kind: 'PLAN_UPDATE',
+          title: pushPayload.title,
+          body: pushPayload.body,
+        });
+        const refreshed = await repo.loadSnapshot();
+        applySnapshotState(refreshed);
+        showToast(
+          `변경 내용을 저장하고 ${res.sentCount}명에게 푸시 알림을 발송했습니다.`
+        );
+      });
+      return;
+    }
+
     showToast(
       cascadeTaskDates
         ? '행사 일정과 하위 상대 일정(D-N)을 자동 업데이트했습니다.'
@@ -1049,16 +1084,39 @@ export default function App() {
     showToast('목장 사역비 집행규정을 저장했습니다.');
   };
 
-  const handleSaveOrgChart = (orgChart: OrgChartConfig) => {
+  const handleSaveOrgChartBundle = (bundle: OrgChartSaveBundle) => {
+    const latest = snapshotRef.current || snapshot;
+    const mergedMembers = [
+      ...(latest?.members || []),
+      ...bundle.addedMembers.filter(
+        (added) => !(latest?.members || []).some((m) => m.id === added.id)
+      ),
+    ];
+
     commitSnapshot((prev) => ({
       ...prev,
-      orgChart,
+      members: [
+        ...prev.members,
+        ...bundle.addedMembers.filter(
+          (added) => !prev.members.some((m) => m.id === added.id)
+        ),
+      ],
+      standingRoles: bundle.standingRoles,
+      memberStandingRoles: bundle.memberStandingRoles,
+      orgChart: bundle.orgChart,
     }));
-    showToast('청년부 조직도를 저장했습니다.');
+
+    syncOrgMokjangLeadersToFinance(bundle.orgChart, mergedMembers);
+    showToast('청년부 조직도·임원·목장 배정을 저장했습니다.');
   };
 
   const handleOpenBudgetStatusTab = useCallback(() => {
     setAnnualPlanSectionReq({ section: 'budget', nonce: Date.now() });
+    setActiveTab('annual_plan');
+  }, []);
+
+  const handleOpenOrgChartTab = useCallback(() => {
+    setAnnualPlanSectionReq({ section: 'org', nonce: Date.now() });
     setActiveTab('annual_plan');
   }, []);
 
@@ -1645,6 +1703,10 @@ export default function App() {
                     const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id);
                     const suffix = roles.length
                       ? ` (${roles.map((r) => r.name).join('·')})`
+                      : snapshot.orgChart?.pastor.memberId === m.id
+                      ? ' (교역자)'
+                      : snapshot.orgChart?.directorDeacon.memberId === m.id
+                      ? ' (부장집사)'
                       : ' (리더)';
                     return (
                       <option key={m.id} value={m.id}>
@@ -1817,7 +1879,7 @@ export default function App() {
               onSaveMeetingNote={handleSaveMeetingNote}
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
-              onSaveOrgChart={handleSaveOrgChart}
+              onSaveOrgChartBundle={handleSaveOrgChartBundle}
               onOpenFinanceMode={
                 capabilities.canManageFinance
                   ? () => handleOpenFinanceMode('mokjang_share')
@@ -1974,6 +2036,7 @@ export default function App() {
                 showToast('회기를 전환했습니다.');
               }}
               onSyncMasterSheet={handleSyncMasterSheet}
+              onOpenOrgChart={handleOpenOrgChartTab}
               onToast={showToast}
             />
           )}

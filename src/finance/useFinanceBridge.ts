@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Member, OrgChartConfig } from '../types/domain';
 import { MokjangGroup, ProcessedTransaction, Transaction } from './types/finance';
 import {
   computeMokjangSummary,
@@ -8,6 +9,60 @@ import {
   MokjangSpendStat,
   SyncManager,
 } from './utils/syncManager';
+
+/**
+ * 조직도 편집에서 목장 리더·부리더가 변경될 때 회계 모듈 MokjangGroup의
+ * leaderMemberId / assistantMemberIds / leaderName / memberCount 를 일관되게 동기화한다.
+ */
+export function syncOrgMokjangLeadersToFinance(
+  orgChart: OrgChartConfig,
+  members: Member[],
+  fiscalYear: number = DEFAULT_FISCAL_YEAR
+): void {
+  const memberById = new Map(members.map((m) => [m.id, m]));
+  const currentMokjangs = SyncManager.loadMokjangs(fiscalYear);
+  const unitByMokjangId = new Map(
+    orgChart.mokjangUnits
+      .filter((u) => Boolean(u.mokjangId))
+      .map((u) => [u.mokjangId!, u])
+  );
+
+  let changed = false;
+  const nextMokjangs: MokjangGroup[] = currentMokjangs.map((mj) => {
+    const unit = unitByMokjangId.get(mj.id);
+    if (!unit) return mj;
+    const leader = unit.leaderMemberId
+      ? memberById.get(unit.leaderMemberId)
+      : undefined;
+    const nextAssistants = unit.assistantMemberIds || [];
+    const nextLeaderName = leader ? leader.name : mj.leaderName;
+    const nextCount =
+      typeof unit.memberCount === 'number' && unit.memberCount > 0
+        ? unit.memberCount
+        : mj.memberCount;
+
+    if (
+      mj.leaderMemberId !== unit.leaderMemberId ||
+      mj.leaderName !== nextLeaderName ||
+      mj.memberCount !== nextCount ||
+      JSON.stringify(mj.assistantMemberIds || []) !== JSON.stringify(nextAssistants)
+    ) {
+      changed = true;
+      return {
+        ...mj,
+        leaderMemberId: unit.leaderMemberId,
+        assistantMemberIds: nextAssistants,
+        leaderName: nextLeaderName,
+        memberCount: nextCount,
+      };
+    }
+    return mj;
+  });
+
+  if (changed) {
+    SyncManager.saveMokjangs(nextMokjangs, fiscalYear);
+  }
+}
 
 export interface FinanceBridgeSnapshot {
   fiscalYear: number;

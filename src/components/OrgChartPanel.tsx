@@ -1,50 +1,70 @@
 import React, { useMemo, useState } from 'react';
 import {
   Building2,
-  Crown,
   Edit3,
   HeartHandshake,
+  Lock,
   Plus,
   Trash2,
+  UserPlus,
   Users,
   Wallet,
 } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
+  COLOR_TOKENS,
   ColorToken,
   FiscalTerm,
   Member,
+  MemberStandingRole,
   OrgChartConfig,
   OrgFunctionalTeam,
   OrgMokjangUnit,
+  StandingRoleDef,
 } from '../types/domain';
 import { createId } from '../utils/scheduleEngine';
 import { TdsModal } from './TdsModal';
-import { MemberAvatar } from './UiPrimitives';
+
+export interface OrgChartSaveBundle {
+  orgChart: OrgChartConfig;
+  standingRoles: StandingRoleDef[];
+  memberStandingRoles: MemberStandingRole[];
+  addedMembers: Member[];
+}
 
 interface OrgChartPanelProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   currentMember: Member;
   canEdit: boolean;
-  onSaveOrgChart: (orgChart: OrgChartConfig) => void;
+  onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onOpenBudgetStatusTab?: () => void;
 }
 
-const TEAM_COLORS: ColorToken[] = ['blue', 'emerald', 'violet', 'cyan', 'amber', 'orange', 'rose'];
+type OrgEditTab = 'leadership' | 'executives' | 'teams' | 'mokjangs';
+
+const TEAM_COLORS: ColorToken[] = [
+  'blue',
+  'emerald',
+  'violet',
+  'cyan',
+  'amber',
+  'orange',
+  'rose',
+];
 
 function buildFallbackOrgChart(termId: string): OrgChartConfig {
   return {
     termId,
     pastor: {
       name: '담당 목사님',
-      roleTitle: '청년부 담당 교역자',
-      note: '행정팀 · 목양팀 양측 총괄',
+      roleTitle: '담당 교역자',
+      note: '행정·목양 양측 총괄',
     },
     directorDeacon: {
       name: '부장 집사님',
-      roleTitle: '청년부 부장집사',
+      roleTitle: '부장집사',
       note: '행정팀 총괄',
     },
     functionalTeams: [],
@@ -53,12 +73,48 @@ function buildFallbackOrgChart(termId: string): OrgChartConfig {
   };
 }
 
+/** 사람 이름을 간결한 태그(Pill) 형태로 통일 표기 */
+const NameTag: React.FC<{
+  name: string;
+  isMe?: boolean;
+  tone?: 'blue' | 'emerald' | 'slate' | 'violet';
+  prefix?: string;
+}> = ({ name, isMe = false, tone = 'slate', prefix }) => {
+  const toneClass = isMe
+    ? 'bg-[#3182F6] text-white ring-1 ring-[#3182F6]'
+    : tone === 'blue'
+    ? 'bg-[#EEF5FF] text-[#1B64DA] ring-1 ring-[#D4E6FF]'
+    : tone === 'emerald'
+    ? 'bg-[#E6F9F1] text-[#007A52] ring-1 ring-[#B7EBD4]'
+    : tone === 'violet'
+    ? 'bg-[#F3E8FF] text-[#6D28D9] ring-1 ring-[#E2D0FE]'
+    : 'bg-[#F2F4F6] text-[#191F28] ring-1 ring-[#E5E8EB]';
+
+  return (
+    <span
+      className={`inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-bold leading-tight whitespace-nowrap ${toneClass}`}
+    >
+      {prefix && (
+        <span
+          className={`text-[10px] font-semibold ${
+            isMe ? 'text-white/80' : 'opacity-70'
+          }`}
+        >
+          {prefix}
+        </span>
+      )}
+      <span className="truncate">{name}</span>
+      {isMe && <span className="text-[9.5px] font-extrabold opacity-90">·나</span>}
+    </span>
+  );
+};
+
 export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   snapshot,
   activeTerm,
   currentMember,
   canEdit,
-  onSaveOrgChart,
+  onSaveOrgChartBundle,
   onOpenBudgetStatusTab,
 }) => {
   const [mobileTrack, setMobileTrack] = useState<'all' | 'admin' | 'shepherding'>(
@@ -75,59 +131,96 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
     [snapshot.members]
   );
 
-  // 임원단(상시 직책) 자동 집계
-  const executiveMembers = useMemo(() => {
+  // 직책 우선(직함 → 담당자 태그 목록) 임원단 집계
+  const roleGroups = useMemo(() => {
     const roles = snapshot.standingRoles
       .filter((r) => r.termId === activeTerm.id)
       .sort((a, b) => a.sortOrder - b.sortOrder);
 
-    const roleById = new Map(roles.map((r) => [r.id, r]));
-    const byMember = new Map<
-      string,
-      { member: Member; roleNames: string[]; primaryColor: ColorToken; order: number }
-    >();
-
-    snapshot.memberStandingRoles
-      .filter((msr) => msr.termId === activeTerm.id)
-      .forEach((msr) => {
-        const mem = memberById.get(msr.memberId);
-        const role = roleById.get(msr.standingRoleId);
-        if (!mem || !role) return;
-        const prev = byMember.get(mem.id);
-        if (prev) {
-          prev.roleNames.push(role.name);
-          prev.order = Math.min(prev.order, role.sortOrder);
-        } else {
-          byMember.set(mem.id, {
-            member: mem,
-            roleNames: [role.name],
-            primaryColor: role.colorToken,
-            order: role.sortOrder,
-          });
-        }
-      });
-
-    return Array.from(byMember.values()).sort((a, b) => a.order - b.order);
+    return roles.map((role) => {
+      const assignedMembers = snapshot.memberStandingRoles
+        .filter(
+          (msr) => msr.termId === activeTerm.id && msr.standingRoleId === role.id
+        )
+        .map((msr) => memberById.get(msr.memberId))
+        .filter((m): m is Member => Boolean(m));
+      return { role, members: assignedMembers };
+    });
   }, [snapshot.standingRoles, snapshot.memberStandingRoles, activeTerm.id, memberById]);
 
-  // 편집 모달 상태
+  const pastorDisplayName =
+    (orgChart.pastor.memberId && memberById.get(orgChart.pastor.memberId)?.name) ||
+    orgChart.pastor.name;
+  const deaconDisplayName =
+    (orgChart.directorDeacon.memberId &&
+      memberById.get(orgChart.directorDeacon.memberId)?.name) ||
+    orgChart.directorDeacon.name;
+
+  // =========================================================================
+  // 원스톱 조직도 편집 모달 상태 (교역자·부장 / 임원단 / 기능팀 / 목양팀)
+  // =========================================================================
   const [editOpen, setEditOpen] = useState(false);
+  const [editTab, setEditTab] = useState<OrgEditTab>('leadership');
+
+  // 빠른 구성원 추가 (모달 내 새 인물 즉시 등록)
+  const [dAddedMembers, setDAddedMembers] = useState<Member[]>([]);
+  const [quickMemberName, setQuickMemberName] = useState('');
+
+  // Tab 1: 교역자 · 부장집사
+  const [dPastorMemberId, setDPastorMemberId] = useState('');
   const [dPastorName, setDPastorName] = useState('');
   const [dPastorRole, setDPastorRole] = useState('');
   const [dPastorNote, setDPastorNote] = useState('');
+  const [dDeaconMemberId, setDDeaconMemberId] = useState('');
   const [dDeaconName, setDDeaconName] = useState('');
   const [dDeaconRole, setDDeaconRole] = useState('');
   const [dDeaconNote, setDDeaconNote] = useState('');
+
+  // Tab 2: 임원단 (standingRoles + memberStandingRoles)
+  const [dStandingRoles, setDStandingRoles] = useState<StandingRoleDef[]>([]);
+  const [dMemberStandingRoles, setDMemberStandingRoles] = useState<
+    MemberStandingRole[]
+  >([]);
+  const [newExecRoleName, setNewExecRoleName] = useState('');
+
+  // Tab 3: 기능팀
   const [dTeams, setDTeams] = useState<OrgFunctionalTeam[]>([]);
+
+  // Tab 4: 목양팀(목장)
   const [dMokjangs, setDMokjangs] = useState<OrgMokjangUnit[]>([]);
 
-  const openEditModal = () => {
+  const allEditableMembers = useMemo(
+    () => [...snapshot.members, ...dAddedMembers],
+    [snapshot.members, dAddedMembers]
+  );
+
+  const openEditModal = (initialTab: OrgEditTab = 'leadership') => {
+    setEditTab(initialTab);
+    setDAddedMembers([]);
+    setQuickMemberName('');
+    setNewExecRoleName('');
+
+    setDPastorMemberId(orgChart.pastor.memberId || '');
     setDPastorName(orgChart.pastor.name);
-    setDPastorRole(orgChart.pastor.roleTitle);
+    setDPastorRole(orgChart.pastor.roleTitle || '담당 교역자');
     setDPastorNote(orgChart.pastor.note || '');
+
+    setDDeaconMemberId(orgChart.directorDeacon.memberId || '');
     setDDeaconName(orgChart.directorDeacon.name);
-    setDDeaconRole(orgChart.directorDeacon.roleTitle);
+    setDDeaconRole(orgChart.directorDeacon.roleTitle || '부장집사');
     setDDeaconNote(orgChart.directorDeacon.note || '');
+
+    setDStandingRoles(
+      snapshot.standingRoles
+        .filter((r) => r.termId === activeTerm.id)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((r) => ({ ...r, capabilities: { ...r.capabilities } }))
+    );
+    setDMemberStandingRoles(
+      snapshot.memberStandingRoles
+        .filter((msr) => msr.termId === activeTerm.id)
+        .map((msr) => ({ ...msr }))
+    );
     setDTeams(orgChart.functionalTeams.map((t) => ({ ...t })));
     setDMokjangs(
       orgChart.mokjangUnits.map((m) => ({
@@ -138,23 +231,122 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
     setEditOpen(true);
   };
 
+  const handleQuickAddMember = () => {
+    const trimmed = quickMemberName.trim();
+    if (!trimmed) return;
+    if (allEditableMembers.some((m) => m.name === trimmed)) {
+      setQuickMemberName('');
+      return;
+    }
+    const newId = createId('mem');
+    const created: Member = {
+      id: newId,
+      workspaceId: snapshot.workspace.id,
+      name: trimmed,
+      email: `${newId}@youth.local`,
+      avatarColor: COLOR_TOKENS[allEditableMembers.length % COLOR_TOKENS.length],
+      icalToken: `ical_${newId}`,
+      pushEnabled: false,
+      joinedAt: new Date().toISOString(),
+    };
+    setDAddedMembers((prev) => [...prev, created]);
+    setQuickMemberName('');
+  };
+
+  const toggleExecRoleMember = (standingRoleId: string, memberId: string) => {
+    setDMemberStandingRoles((prev) => {
+      const exists = prev.find(
+        (x) => x.standingRoleId === standingRoleId && x.memberId === memberId
+      );
+      if (exists) {
+        return prev.filter((x) => x.id !== exists.id);
+      }
+      return [
+        ...prev,
+        {
+          id: createId('msr'),
+          termId: activeTerm.id,
+          standingRoleId,
+          memberId,
+        },
+      ];
+    });
+  };
+
+  const handleAddStandingRole = () => {
+    const trimmed = newExecRoleName.trim();
+    if (!trimmed) return;
+    const created: StandingRoleDef = {
+      id: createId('sr'),
+      termId: activeTerm.id,
+      name: trimmed,
+      description: `${trimmed} 직책`,
+      colorToken: TEAM_COLORS[dStandingRoles.length % TEAM_COLORS.length],
+      sortOrder: dStandingRoles.length + 1,
+      capabilities: {
+        canManageTerm: false,
+        canManageAllEvents: false,
+        canReceiveHandoff: true,
+        canSendReminders: true,
+        canManageFinance: false,
+      },
+    };
+    setDStandingRoles((prev) => [...prev, created]);
+    setNewExecRoleName('');
+  };
+
+  const handleDeleteStandingRole = (roleId: string) => {
+    setDStandingRoles((prev) => prev.filter((r) => r.id !== roleId));
+    setDMemberStandingRoles((prev) =>
+      prev.filter((msr) => msr.standingRoleId !== roleId)
+    );
+  };
+
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveOrgChart({
-      termId: activeTerm.id,
-      pastor: {
-        name: dPastorName.trim() || '담당 목사님',
-        roleTitle: dPastorRole.trim() || '청년부 담당 교역자',
-        note: dPastorNote.trim() || undefined,
+    const validRoleIds = new Set(dStandingRoles.map((r) => r.id));
+    const otherTermRoles = snapshot.standingRoles.filter(
+      (r) => r.termId !== activeTerm.id
+    );
+    const otherTermMsr = snapshot.memberStandingRoles.filter(
+      (msr) => msr.termId !== activeTerm.id
+    );
+
+    const linkedPastor = dPastorMemberId
+      ? allEditableMembers.find((m) => m.id === dPastorMemberId)
+      : undefined;
+    const linkedDeacon = dDeaconMemberId
+      ? allEditableMembers.find((m) => m.id === dDeaconMemberId)
+      : undefined;
+
+    onSaveOrgChartBundle({
+      orgChart: {
+        termId: activeTerm.id,
+        pastor: {
+          memberId: dPastorMemberId || undefined,
+          name: dPastorName.trim() || linkedPastor?.name || '담당 목사님',
+          roleTitle: dPastorRole.trim() || '담당 교역자',
+          note: dPastorNote.trim() || undefined,
+        },
+        directorDeacon: {
+          memberId: dDeaconMemberId || undefined,
+          name: dDeaconName.trim() || linkedDeacon?.name || '부장 집사님',
+          roleTitle: dDeaconRole.trim() || '부장집사',
+          note: dDeaconNote.trim() || undefined,
+        },
+        functionalTeams: dTeams.filter((t) => t.name.trim()),
+        mokjangUnits: dMokjangs.filter((m) => m.name.trim()),
+        updatedAt: new Date().toISOString(),
       },
-      directorDeacon: {
-        name: dDeaconName.trim() || '부장 집사님',
-        roleTitle: dDeaconRole.trim() || '청년부 부장집사',
-        note: dDeaconNote.trim() || undefined,
-      },
-      functionalTeams: dTeams.filter((t) => t.name.trim()),
-      mokjangUnits: dMokjangs.filter((m) => m.name.trim()),
-      updatedAt: new Date().toISOString(),
+      standingRoles: [
+        ...otherTermRoles,
+        ...dStandingRoles.map((r, idx) => ({ ...r, sortOrder: idx + 1 })),
+      ],
+      memberStandingRoles: [
+        ...otherTermMsr,
+        ...dMemberStandingRoles.filter((msr) => validRoleIds.has(msr.standingRoleId)),
+      ],
+      addedMembers: dAddedMembers,
     });
     setEditOpen(false);
   };
@@ -163,41 +355,44 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   const showShepherding = mobileTrack === 'all' || mobileTrack === 'shepherding';
 
   return (
-    <div className="space-y-2 md:space-y-4">
-      {/* 상단 요약 헤더 + 모바일 필터 */}
-      <section className="space-y-3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[16.5px] font-bold tracking-tight text-[#191F28] md:text-[18px]">
-                {activeTerm.name} 청년부 조직도
-              </h3>
-              <span className="rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
-                행정팀 · 목양팀 이원화
-              </span>
-            </div>
-            <p className="mt-1 text-[12.5px] text-[#6B7684] break-keep">
-              교역자(목사님)가 행정팀과 목양팀을 함께 총괄하고, 행정팀은 부장집사–임원단–기능팀, 목양팀은 리더(목자)–부리더로 구성됩니다.
-            </p>
+    <div className="space-y-2 md:space-y-3">
+      {/* ============================================================ */}
+      {/* 조직도 통합 단일 카드: 한 화면 '전체 보기' 최적화 레이아웃     */}
+      {/* ============================================================ */}
+      <section className="space-y-3 bg-white px-3.5 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+        {/* 상단 1줄 헤더 */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <h3 className="text-[15.5px] font-extrabold tracking-tight text-[#191F28] md:text-[17px]">
+              {activeTerm.name} 조직도
+            </h3>
+            <span className="rounded-full bg-[#F2F4F6] px-2 py-0.5 text-[10.5px] font-bold text-[#4E5968]">
+              행정 · 목양 이원화
+            </span>
           </div>
 
-          {canEdit && (
+          {canEdit ? (
             <button
               type="button"
-              onClick={openEditModal}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+              onClick={() => openEditModal('leadership')}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
             >
               <Edit3 className="h-3.5 w-3.5" />
               <span>조직도 편집</span>
             </button>
+          ) : (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F9FAFB] px-2.5 py-1 text-[11px] font-medium text-[#8B95A1] ring-1 ring-[#E5E8EB]">
+              <Lock className="h-3 w-3" />
+              <span>임원단 편집 권한</span>
+            </span>
           )}
         </div>
 
-        {/* 모바일 전용: 행정팀 | 목양팀 세그먼트 필터 */}
+        {/* 모바일 축 선택 (컴팩트 3탭) */}
         <div
           role="group"
           aria-label="조직도 축 선택"
-          className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F2F4F6] p-1 md:hidden"
+          className="grid grid-cols-3 gap-1 rounded-xl bg-[#F2F4F6] p-0.5 md:hidden"
         >
           {(
             [
@@ -210,7 +405,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               key={key}
               type="button"
               onClick={() => setMobileTrack(key)}
-              className={`rounded-xl py-1.5 text-[12px] font-bold transition ${
+              className={`rounded-[10px] py-1 text-[11.5px] font-bold transition ${
                 mobileTrack === key
                   ? 'bg-white text-[#191F28] shadow-2xs'
                   : 'text-[#6B7684]'
@@ -220,337 +415,333 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             </button>
           ))}
         </div>
-      </section>
 
-      {/* ============================================================ */}
-      {/* 조직도 본문: 중앙 교역자(목사님) 총괄 노드 + 좌(행정)/우(목양) */}
-      {/* ============================================================ */}
-      <section className="bg-white px-4 py-5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6 md:shadow-xs">
-        {/* 1) 최상위 공통 총괄 노드: 교역자 (목사님) */}
-        <div className="mx-auto max-w-md">
-          <div className="relative rounded-2xl border-2 border-[#3182F6] bg-[#F5F9FF] px-4 py-3.5 text-center shadow-2xs">
-            <div className="mb-1.5 flex flex-wrap items-center justify-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#3182F6] px-2.5 py-0.5 text-[10.5px] font-bold text-white">
-                <Crown className="h-3 w-3" />
-                <span>행정 · 목양 양측 총괄</span>
+        {/* ============================================================ */}
+        {/* Tier 0: 최상단 병렬 리더십 — 부장집사(좌) ∥ 담당 교역자(우)   */}
+        {/* ============================================================ */}
+        <div className="pt-0.5">
+          <div className="grid grid-cols-2 gap-2 md:gap-4">
+            {/* 좌측: 부장집사 (행정팀 총괄) */}
+            <div className="flex flex-col justify-center rounded-2xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
+                  {orgChart.directorDeacon.roleTitle || '부장집사'}
+                </span>
+                <NameTag
+                  name={deaconDisplayName}
+                  isMe={orgChart.directorDeacon.memberId === currentMember.id}
+                  tone="blue"
+                />
+              </div>
+              <span className="mt-1 inline-flex w-fit items-center rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE] md:mt-0">
+                행정 총괄
               </span>
             </div>
-            <p className="text-[16px] font-extrabold text-[#191F28]">
-              {orgChart.pastor.name}
-            </p>
-            <p className="text-[12px] font-semibold text-[#1B64DA]">
-              {orgChart.pastor.roleTitle}
-            </p>
-            {orgChart.pastor.note && (
-              <p className="mt-1 text-[11.5px] text-[#4E5968] break-keep">
-                {orgChart.pastor.note}
-              </p>
-            )}
-          </div>
-        </div>
 
-        {/* 데스크톱 2갈래 T-분지 연결선 (교역자 → 좌 행정팀 / 우 목양팀) */}
-        <div className="hidden md:block" aria-hidden="true">
-          <div className="mx-auto h-6 w-0.5 bg-[#BFDBFE]" />
-          <div className="mx-auto grid max-w-4xl grid-cols-2">
-            <div className="flex justify-center">
-              <div className="h-6 w-1/2 translate-x-1/2 border-t-2 border-l-2 border-[#BFDBFE] rounded-tl-xl" />
-            </div>
-            <div className="flex justify-center">
-              <div className="h-6 w-1/2 -translate-x-1/2 border-t-2 border-r-2 border-[#A7F3D0] rounded-tr-xl" />
+            {/* 우측: 담당 교역자 (행정·목양 양측 총괄) */}
+            <div className="flex flex-col justify-center rounded-2xl border-2 border-[#3182F6] bg-[#EEF5FF]/70 px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
+                  {orgChart.pastor.roleTitle || '담당 교역자'}
+                </span>
+                <NameTag
+                  name={pastorDisplayName}
+                  isMe={orgChart.pastor.memberId === currentMember.id}
+                  tone="blue"
+                />
+              </div>
+              <span className="mt-1 inline-flex w-fit items-center rounded-md bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold text-white md:mt-0">
+                행정 · 목양 총괄
+              </span>
             </div>
           </div>
-        </div>
 
-        {/* 모바일 세로 연결선 */}
-        <div className="mx-auto h-4 w-0.5 bg-[#D1D6DB] md:hidden" aria-hidden="true" />
+          {/* 병렬 트리 연결선: 부장→행정 직하 + 교역자→행정 협의 합류 + 교역자→목양 직하 */}
+          <div className="relative hidden h-6 md:block" aria-hidden="true">
+            {/* 좌측 부장집사 → 행정팀 수직선 (25% 위치) */}
+            <div className="absolute top-0 left-1/4 h-full w-0.5 -translate-x-1/2 bg-[#93C5FD]" />
+            {/* 우측 교역자 → 목양팀 수직선 (75% 위치) */}
+            <div className="absolute top-0 left-3/4 h-full w-0.5 -translate-x-1/2 bg-[#34D399]" />
+            {/* 교역자(75%) → 행정팀(25%) 관여·협의 가로 연결선 */}
+            <div className="absolute top-1/2 left-1/4 right-1/4 h-0 border-t-2 border-dashed border-[#93C5FD]" />
+            <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#3182F6] ring-1 ring-[#DBEAFE]">
+              교역자 행정·목양 협의
+            </span>
+          </div>
+          <div className="h-2 md:hidden" aria-hidden="true" />
 
-        {/* 2) 좌측: 행정팀 / 우측: 목양팀 2열 트리 */}
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
-          {/* -------------------- 좌측: 행정팀 -------------------- */}
-          <div className={`${showAdmin ? 'block' : 'hidden md:block'}`}>
-            <div className="space-y-3 rounded-3xl border border-[#DBEAFE] bg-[#FAFBFD] p-4">
-              {/* 행정팀 헤더 */}
-              <div className="flex items-center justify-between gap-2 border-b border-[#E5E8EB] pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#E8F3FF] text-[#1B64DA]">
-                    <Building2 className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h4 className="text-[14.5px] font-extrabold text-[#191F28]">
+          {/* ============================================================ */}
+          {/* Tier 1+: 좌측 행정팀 / 우측 목양팀 — 한 화면 고밀도 2열 그리드  */}
+          {/* ============================================================ */}
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-4">
+            {/* -------------------- 좌측: 행정팀 -------------------- */}
+            <div className={`${showAdmin ? 'block' : 'hidden md:block'}`}>
+              <div className="flex h-full flex-col gap-2.5 rounded-2xl border border-[#DBEAFE] bg-[#FAFBFD] p-3">
+                {/* 행정팀 컴팩트 헤더 */}
+                <div className="flex items-center justify-between gap-2 border-b border-[#E5E8EB] pb-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F3FF] text-[#1B64DA]">
+                      <Building2 className="h-3.5 w-3.5" />
+                    </span>
+                    <h4 className="text-[13.5px] font-extrabold text-[#191F28]">
                       행정팀
                     </h4>
-                    <p className="text-[11px] font-medium text-[#6B7684]">
-                      교역자 협의 · 부장집사 – 임원단 – 기능팀
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
-                  행정 축
-                </span>
-              </div>
-
-              {/* Tier 1: 부장집사 (행정 전담 총괄) */}
-              <div className="rounded-2xl border border-[#BFDBFE] bg-white p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
-                      행정 총괄
+                    <span className="text-[10.5px] font-medium text-[#8B95A1]">
+                      임원단 → 기능팀
                     </span>
-                    <p className="mt-1 text-[14.5px] font-extrabold text-[#191F28]">
-                      {orgChart.directorDeacon.name}
-                    </p>
-                    <p className="text-[12px] font-semibold text-[#4E5968]">
-                      {orgChart.directorDeacon.roleTitle}
-                    </p>
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal('executives')}
+                      className="text-[11px] font-semibold text-[#1B64DA] hover:underline"
+                    >
+                      편집
+                    </button>
+                  )}
+                </div>
+
+                {/* 행정 Tier 1: 회장 · 임원단 (직함 우선 + 이름 태그) */}
+                <div className="rounded-xl border border-[#E5E8EB] bg-white p-2.5">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="text-[11.5px] font-extrabold text-[#333D4B]">
+                      회장 · 임원단
+                    </span>
+                    <span className="text-[10px] font-semibold text-[#8B95A1]">
+                      직함 · 담당자
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {roleGroups.map(({ role, members }) => (
+                      <div
+                        key={role.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#F2F4F6] bg-[#FAFBFD] px-2 py-1"
+                      >
+                        <span className="text-[11.5px] font-extrabold text-[#333D4B]">
+                          {role.name}
+                        </span>
+                        {members.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {members.map((m) => (
+                              <NameTag
+                                key={m.id}
+                                name={m.name}
+                                isMe={m.id === currentMember.id}
+                                tone="blue"
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[10.5px] text-[#B0B8C1]">미지정</span>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
-                {orgChart.directorDeacon.note && (
-                  <p className="mt-1.5 text-[11.5px] text-[#6B7684] break-keep">
-                    {orgChart.directorDeacon.note}
-                  </p>
-                )}
-              </div>
 
-              <div className="mx-auto h-3 w-0.5 bg-[#BFDBFE]" aria-hidden="true" />
+                {/* 임원단 → 기능팀 컴팩트 연결선 */}
+                <div
+                  className="mx-auto -my-1 h-2.5 w-0.5 bg-[#BFDBFE]"
+                  aria-hidden="true"
+                />
 
-              {/* Tier 2: 회장 · 임원단 */}
-              <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-white p-3.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-[12.5px] font-bold text-[#191F28]">
-                    회장 · 임원단 ({executiveMembers.length}명)
-                  </p>
-                  <span className="text-[11px] font-medium text-[#8B95A1]">
-                    회기 직책 연동
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {executiveMembers.map(({ member, roleNames, primaryColor }) => {
-                    const pal = COLOR_PALETTE[primaryColor] || COLOR_PALETTE.blue;
-                    const isMe = member.id === currentMember.id;
-                    return (
-                      <div
-                        key={member.id}
-                        className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 ${
-                          isMe
-                            ? 'border-[#3182F6] bg-[#F5F9FF]'
-                            : 'border-[#F2F4F6] bg-[#FAFBFD]'
-                        }`}
+                {/* 행정 Tier 2: 기능팀 (팀명 우선 + 팀장/부팀장 태그) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-[11.5px] font-extrabold text-[#333D4B]">
+                      기능팀 ({orgChart.functionalTeams.length})
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal('teams')}
+                        className="text-[10.5px] font-semibold text-[#6B7684] hover:text-[#1B64DA]"
                       >
-                        <MemberAvatar
-                          name={member.name}
-                          colorToken={member.avatarColor}
-                          size="xs"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1">
-                            <span className="truncate text-[13px] font-bold text-[#191F28]">
-                              {member.name}
-                            </span>
-                            {isMe && (
-                              <span className="rounded bg-[#3182F6] px-1 py-0.2 text-[9.5px] font-bold text-white">
-                                나
+                        팀 추가/수정
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {orgChart.functionalTeams.map((team) => {
+                      const pal = COLOR_PALETTE[team.colorToken] || COLOR_PALETTE.blue;
+                      const lead = team.leadMemberId
+                        ? memberById.get(team.leadMemberId)
+                        : undefined;
+                      const subLead = team.subLeadMemberId
+                        ? memberById.get(team.subLeadMemberId)
+                        : undefined;
+
+                      return (
+                        <div
+                          key={team.id}
+                          title={team.description || undefined}
+                          className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: pal.bg }}
+                              />
+                              <span className="truncate text-[12.5px] font-extrabold text-[#191F28]">
+                                {team.name}
                               </span>
-                            )}
+                            </div>
                           </div>
-                          <span
-                            className="inline-block truncate text-[11px] font-bold"
-                            style={{ color: pal.text }}
-                          >
-                            {roleNames.join(' · ')}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="mx-auto h-3 w-0.5 bg-[#BFDBFE]" aria-hidden="true" />
-
-              {/* Tier 3: 기능팀 (새가족팀 · 안내팀 · 체육친교팀 등) */}
-              <div className="space-y-2">
-                <p className="px-0.5 text-[12.5px] font-bold text-[#191F28]">
-                  기능팀 ({orgChart.functionalTeams.length}개 팀)
-                </p>
-                <div className="space-y-2 border-l-2 border-[#BFDBFE] pl-3">
-                  {orgChart.functionalTeams.map((team) => {
-                    const pal = COLOR_PALETTE[team.colorToken] || COLOR_PALETTE.blue;
-                    const lead = team.leadMemberId
-                      ? memberById.get(team.leadMemberId)
-                      : undefined;
-                    const subLead = team.subLeadMemberId
-                      ? memberById.get(team.subLeadMemberId)
-                      : undefined;
-
-                    return (
-                      <div
-                        key={team.id}
-                        className="rounded-2xl border border-[#E5E8EB] bg-white p-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: pal.bg }}
-                            />
-                            <h5 className="text-[13.5px] font-bold text-[#191F28]">
-                              {team.name}
-                            </h5>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
-                            {lead && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F2F4F6] px-2 py-0.5 text-[#191F28]">
-                                <span className="text-[#6B7684]">팀장</span>
-                                <span>{lead.name}</span>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                            {lead ? (
+                              <NameTag
+                                name={lead.name}
+                                prefix="팀장"
+                                isMe={lead.id === currentMember.id}
+                                tone="slate"
+                              />
+                            ) : (
+                              <span className="text-[10.5px] text-[#B0B8C1]">
+                                팀장 미지정
                               </span>
                             )}
                             {subLead && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FAFBFD] px-2 py-0.5 text-[#4E5968] ring-1 ring-[#E5E8EB]">
-                                <span className="text-[#8B95A1]">부팀장</span>
-                                <span>{subLead.name}</span>
-                              </span>
+                              <NameTag
+                                name={subLead.name}
+                                prefix="부팀장"
+                                isMe={subLead.id === currentMember.id}
+                                tone="slate"
+                              />
                             )}
                           </div>
                         </div>
-                        {team.description && (
-                          <p className="mt-1 text-[12px] leading-snug text-[#6B7684] break-keep">
-                            {team.description}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                    {orgChart.functionalTeams.length === 0 && (
+                      <p className="col-span-full rounded-xl border border-dashed border-[#D1D6DB] py-3 text-center text-[11.5px] text-[#8B95A1]">
+                        등록된 기능팀이 없습니다.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* -------------------- 우측: 목양팀 -------------------- */}
-          <div className={`${showShepherding ? 'block' : 'hidden md:block'}`}>
-            <div className="space-y-3 rounded-3xl border border-[#A7F3D0] bg-[#F7FDF9] p-4">
-              {/* 목양팀 헤더 */}
-              <div className="flex items-center justify-between gap-2 border-b border-[#D1FAE5] pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#E6F9F1] text-[#007A52]">
-                    <HeartHandshake className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h4 className="text-[14.5px] font-extrabold text-[#191F28]">
+            {/* -------------------- 우측: 목양팀 -------------------- */}
+            <div className={`${showShepherding ? 'block' : 'hidden md:block'}`}>
+              <div className="flex h-full flex-col gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#F7FDF9] p-3">
+                {/* 목양팀 컴팩트 헤더 */}
+                <div className="flex items-center justify-between gap-2 border-b border-[#D1FAE5] pb-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E6F9F1] text-[#007A52]">
+                      <HeartHandshake className="h-3.5 w-3.5" />
+                    </span>
+                    <h4 className="text-[13.5px] font-extrabold text-[#191F28]">
                       목양팀
                     </h4>
-                    <p className="text-[11px] font-medium text-[#6B7684]">
-                      교역자(목사님) 직속 · 리더(목자) – (일부) 부리더
-                    </p>
+                    <span className="text-[10.5px] font-medium text-[#6B7684]">
+                      리더(목자) – 부리더
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] tabular-nums">
+                      {orgChart.mokjangUnits.length}개 목장
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal('mokjangs')}
+                        className="text-[11px] font-semibold text-[#007A52] hover:underline"
+                      >
+                        편집
+                      </button>
+                    )}
                   </div>
                 </div>
-                <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] tabular-nums">
-                  {orgChart.mokjangUnits.length}개 목장
-                </span>
-              </div>
 
-              {/* 목장별 리더(목자) → (일부) 부리더 트리 */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {orgChart.mokjangUnits.map((unit) => {
-                  const leader = unit.leaderMemberId
-                    ? memberById.get(unit.leaderMemberId)
-                    : undefined;
-                  const assistants = (unit.assistantMemberIds || [])
-                    .map((id) => memberById.get(id))
-                    .filter((m): m is Member => Boolean(m));
-                  const isMyMokjang =
-                    unit.leaderMemberId === currentMember.id ||
-                    (unit.assistantMemberIds || []).includes(currentMember.id);
+                {/* 10개 목장 초고밀도 2열 그리드 (직함 우선 + 이름 태그) */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {orgChart.mokjangUnits.map((unit) => {
+                    const leader = unit.leaderMemberId
+                      ? memberById.get(unit.leaderMemberId)
+                      : undefined;
+                    const assistants = (unit.assistantMemberIds || [])
+                      .map((id) => memberById.get(id))
+                      .filter((m): m is Member => Boolean(m));
+                    const isMyMokjang =
+                      unit.leaderMemberId === currentMember.id ||
+                      (unit.assistantMemberIds || []).includes(currentMember.id);
+                    const shortName = unit.name.split(' ')[0];
 
-                  return (
-                    <div
-                      key={unit.id}
-                      className={`rounded-2xl border bg-white p-3 transition ${
-                        isMyMokjang
-                          ? 'border-[#00A870] ring-1 ring-[#00A870]/20'
-                          : 'border-[#E5E8EB]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-[13px] font-extrabold text-[#191F28]">
-                            {unit.name.split(' ')[0]}
-                          </span>
-                          {isMyMokjang && (
-                            <span className="shrink-0 rounded-full bg-[#00A870] px-1.5 py-0.5 text-[9.5px] font-bold text-white">
-                              내 목장
+                    return (
+                      <div
+                        key={unit.id}
+                        className={`rounded-xl border bg-white px-2.5 py-2 transition ${
+                          isMyMokjang
+                            ? 'border-[#00A870] bg-[#FAFFFC] ring-1 ring-[#00A870]/25'
+                            : 'border-[#E5E8EB]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex min-w-0 items-center gap-1">
+                            <span className="truncate text-[12px] font-extrabold text-[#191F28]">
+                              {shortName}
+                            </span>
+                            {isMyMokjang && (
+                              <span className="shrink-0 rounded bg-[#00A870] px-1 py-0.2 text-[9px] font-bold text-white">
+                                내 목장
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {unit.memberCount ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#8B95A1] tabular-nums">
+                                <Users className="h-2.5 w-2.5" />
+                                {unit.memberCount}
+                              </span>
+                            ) : null}
+                            {isMyMokjang && onOpenBudgetStatusTab && (
+                              <button
+                                type="button"
+                                onClick={onOpenBudgetStatusTab}
+                                title="우리 목장 사역비 보기"
+                                className="inline-flex items-center gap-0.5 rounded bg-[#E6F9F1] px-1.5 py-0.5 text-[9.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
+                              >
+                                <Wallet className="h-2.5 w-2.5" />
+                                <span>사역비</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                          {leader ? (
+                            <NameTag
+                              name={leader.name}
+                              prefix="리더"
+                              isMe={leader.id === currentMember.id}
+                              tone="emerald"
+                            />
+                          ) : (
+                            <span className="text-[10.5px] text-[#B0B8C1]">
+                              리더 미지정
                             </span>
                           )}
-                        </div>
-                        {unit.memberCount ? (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[#8B95A1] tabular-nums">
-                            <Users className="h-3 w-3" />
-                            {unit.memberCount}명
-                          </span>
-                        ) : null}
-                      </div>
-
-                      {/* 리더 (목자) */}
-                      <div className="mt-2 flex items-center gap-2">
-                        {leader ? (
-                          <>
-                            <MemberAvatar
-                              name={leader.name}
-                              colorToken={leader.avatarColor}
-                              size="xs"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-[13px] font-bold text-[#191F28]">
-                                {leader.name}{' '}
-                                <span className="text-[11px] font-semibold text-[#007A52]">
-                                  리더(목자)
-                                </span>
-                              </p>
-                            </div>
-                          </>
-                        ) : (
-                          <span className="text-[12px] text-[#8B95A1]">리더 미지정</span>
-                        )}
-                      </div>
-
-                      {/* 부리더 (부목자) — 일부 목장만 존재 */}
-                      {assistants.length > 0 && (
-                        <div className="mt-2 ml-2.5 space-y-1 border-l-2 border-[#A7F3D0] pl-2.5">
                           {assistants.map((asst) => (
-                            <div
+                            <NameTag
                               key={asst.id}
-                              className="flex items-center gap-1.5 text-[12px]"
-                            >
-                              <MemberAvatar
-                                name={asst.name}
-                                colorToken={asst.avatarColor}
-                                size="xs"
-                              />
-                              <span className="font-semibold text-[#333D4B]">
-                                {asst.name}
-                              </span>
-                              <span className="rounded bg-[#F2F4F6] px-1.5 py-0.5 text-[10px] font-bold text-[#6B7684]">
-                                부리더
-                              </span>
-                            </div>
+                              name={asst.name}
+                              prefix="부리더"
+                              isMe={asst.id === currentMember.id}
+                              tone="slate"
+                            />
                           ))}
                         </div>
-                      )}
-
-                      {isMyMokjang && onOpenBudgetStatusTab && (
-                        <button
-                          type="button"
-                          onClick={onOpenBudgetStatusTab}
-                          className="mt-2.5 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-[#E6F9F1] py-1.5 text-[11.5px] font-bold text-[#007A52] transition hover:bg-[#D1FAE5]"
-                        >
-                          <Wallet className="h-3 w-3" />
-                          <span>우리 목장 사역비 보기</span>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+                      </div>
+                    );
+                  })}
+                  {orgChart.mokjangUnits.length === 0 && (
+                    <p className="col-span-full rounded-xl border border-dashed border-[#A7F3D0] py-3 text-center text-[11.5px] text-[#8B95A1]">
+                      등록된 목장이 없습니다.
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -558,315 +749,549 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
       </section>
 
       {/* ============================================================ */}
-      {/* 조직도 편집 모달 (임원/관리자 전용)                            */}
+      {/* 원스톱 조직도 편집 모달 (교역자·부장 / 임원단 / 기능팀 / 목장)  */}
       {/* ============================================================ */}
       <TdsModal
         open={editOpen}
         onClose={() => setEditOpen(false)}
         title="청년부 조직도 편집"
-        subtitle="교역자 · 부장집사 · 행정 기능팀 · 목양팀(리더/부리더)을 수정합니다."
+        subtitle="부장집사·교역자, 회장·임원단, 기능팀 신설/폐지, 목장 리더·부리더를 한 번에 수정합니다."
         wide
       >
         <form onSubmit={handleSaveSubmit} className="space-y-4">
-          {/* 교역자 & 부장집사 */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3">
-              <p className="text-[12px] font-bold text-[#1B64DA]">
-                교역자 (목사님 · 행정/목양 총괄)
-              </p>
-              <input
-                type="text"
-                value={dPastorName}
-                onChange={(e) => setDPastorName(e.target.value)}
-                placeholder="성함 (예: 홍길동 목사)"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[13px] font-bold"
-              />
-              <input
-                type="text"
-                value={dPastorRole}
-                onChange={(e) => setDPastorRole(e.target.value)}
-                placeholder="직책 표기"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
-              />
-              <input
-                type="text"
-                value={dPastorNote}
-                onChange={(e) => setDPastorNote(e.target.value)}
-                placeholder="설명 (선택)"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
-              />
-            </div>
-
-            <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
-              <p className="text-[12px] font-bold text-[#191F28]">
-                부장집사 (행정팀 총괄)
-              </p>
-              <input
-                type="text"
-                value={dDeaconName}
-                onChange={(e) => setDDeaconName(e.target.value)}
-                placeholder="성함 (예: 김부장 집사)"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[13px] font-bold"
-              />
-              <input
-                type="text"
-                value={dDeaconRole}
-                onChange={(e) => setDDeaconRole(e.target.value)}
-                placeholder="직책 표기"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
-              />
-              <input
-                type="text"
-                value={dDeaconNote}
-                onChange={(e) => setDDeaconNote(e.target.value)}
-                placeholder="설명 (선택)"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
-              />
-            </div>
+          {/* 섹션 전환 탭 */}
+          <div
+            role="tablist"
+            aria-label="조직도 편집 항목"
+            className="grid grid-cols-4 gap-1 rounded-2xl bg-[#F2F4F6] p-1"
+          >
+            {(
+              [
+                ['leadership', '부장·교역자'],
+                ['executives', `임원단 (${dStandingRoles.length})`],
+                ['teams', `기능팀 (${dTeams.length})`],
+                ['mokjangs', `목양팀 (${dMokjangs.length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={editTab === key}
+                onClick={() => setEditTab(key)}
+                className={`rounded-xl py-1.5 text-[11.5px] font-bold transition sm:text-[12px] ${
+                  editTab === key
+                    ? 'bg-white text-[#191F28] shadow-2xs'
+                    : 'text-[#6B7684]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          {/* 행정팀 기능팀 편집 */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[12.5px] font-bold text-[#191F28]">
-                행정팀 · 기능팀 ({dTeams.length})
-              </span>
+          {/* 명단에 없는 새 구성원 빠른 추가 바 */}
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#4E5968]">
+              <UserPlus className="h-3.5 w-3.5 text-[#3182F6]" />
+              <span>명단에 없는 인물 빠른 추가</span>
+            </span>
+            <div className="flex flex-1 items-center gap-1.5">
+              <input
+                type="text"
+                value={quickMemberName}
+                onChange={(e) => setQuickMemberName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleQuickAddMember();
+                  }
+                }}
+                placeholder="새 구성원 이름 입력 (예: 홍길동)"
+                className="min-w-[140px] flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px]"
+              />
               <button
                 type="button"
-                onClick={() =>
-                  setDTeams((prev) => [
-                    ...prev,
-                    {
-                      id: createId('fteam'),
-                      name: '',
-                      description: '',
-                      colorToken: TEAM_COLORS[prev.length % TEAM_COLORS.length],
-                    },
-                  ])
-                }
-                className="inline-flex items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA]"
+                onClick={handleQuickAddMember}
+                className="shrink-0 rounded-lg bg-[#191F28] px-2.5 py-1 text-[11.5px] font-bold text-white"
               >
-                <Plus className="h-3 w-3" />
-                <span>기능팀 추가</span>
+                + 등록
               </button>
             </div>
+            {dAddedMembers.length > 0 && (
+              <span className="text-[11px] font-semibold text-[#007A52]">
+                신규 {dAddedMembers.length}명 추가 대기
+              </span>
+            )}
+          </div>
 
-            <div className="space-y-2">
-              {dTeams.map((team, idx) => (
-                <div
-                  key={team.id}
-                  className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
+          {/* ---------------- Tab 1: 부장집사 · 담당 교역자 ---------------- */}
+          {editTab === 'leadership' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-2 rounded-2xl border border-[#DBEAFE] bg-[#F8FBFF] p-3.5">
+                <p className="text-[12.5px] font-extrabold text-[#191F28]">
+                  좌측 상단 · 부장집사 (행정 총괄)
+                </p>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#6B7684]">
+                    직함 표기
+                  </label>
+                  <input
+                    type="text"
+                    value={dDeaconRole}
+                    onChange={(e) => setDDeaconRole(e.target.value)}
+                    placeholder="예: 부장집사"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#6B7684]">
+                    표시 이름 (태그)
+                  </label>
+                  <input
+                    type="text"
+                    value={dDeaconName}
+                    onChange={(e) => setDDeaconName(e.target.value)}
+                    placeholder="예: 김부장 집사"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#6B7684]">
+                    허브 계정 연결 (선택)
+                  </label>
+                  <select
+                    value={dDeaconMemberId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setDDeaconMemberId(id);
+                      const found = allEditableMembers.find((m) => m.id === id);
+                      if (found) setDDeaconName(found.name);
+                    }}
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                  >
+                    <option value="">계정 미연결 (이름만 표기)</option>
+                    {allEditableMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  value={dDeaconNote}
+                  onChange={(e) => setDDeaconNote(e.target.value)}
+                  placeholder="비고 (선택)"
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
+                />
+              </div>
+
+              <div className="space-y-2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
+                <p className="text-[12.5px] font-extrabold text-[#1B64DA]">
+                  우측 상단 · 담당 교역자 (행정 · 목양 총괄)
+                </p>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#4E5968]">
+                    직함 표기
+                  </label>
+                  <input
+                    type="text"
+                    value={dPastorRole}
+                    onChange={(e) => setDPastorRole(e.target.value)}
+                    placeholder="예: 담당 교역자"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#4E5968]">
+                    표시 이름 (태그)
+                  </label>
+                  <input
+                    type="text"
+                    value={dPastorName}
+                    onChange={(e) => setDPastorName(e.target.value)}
+                    placeholder="예: 홍길동 목사"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#4E5968]">
+                    교역자 푸시 수신 계정 연결
+                  </label>
+                  <select
+                    value={dPastorMemberId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setDPastorMemberId(id);
+                      const found = allEditableMembers.find((m) => m.id === id);
+                      if (found) setDPastorName(found.name);
+                    }}
+                    className="w-full rounded-xl border border-[#BFDBFE] bg-white px-2.5 py-1.5 text-[12px] font-semibold"
+                  >
+                    <option value="">계정 미연결</option>
+                    {allEditableMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  value={dPastorNote}
+                  onChange={(e) => setDPastorNote(e.target.value)}
+                  placeholder="비고 (선택)"
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* ---------------- Tab 2: 회장 · 임원단 ---------------- */}
+          {editTab === 'executives' && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newExecRoleName}
+                  onChange={(e) => setNewExecRoleName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddStandingRole();
+                    }
+                  }}
+                  placeholder="새 임원 직책명 (예: 기획부장, 홍보부장)"
+                  className="flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddStandingRole}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA]"
                 >
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_130px_130px_auto]">
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>직책 추가</span>
+                </button>
+              </div>
+
+              <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+                {dStandingRoles.map((role, idx) => {
+                  const assignedIds = new Set(
+                    dMemberStandingRoles
+                      .filter((msr) => msr.standingRoleId === role.id)
+                      .map((msr) => msr.memberId)
+                  );
+                  return (
+                    <div
+                      key={role.id}
+                      className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <input
+                          type="text"
+                          value={role.name}
+                          onChange={(e) =>
+                            setDStandingRoles((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, name: e.target.value } : r
+                              )
+                            )
+                          }
+                          className="w-40 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[13px] font-extrabold text-[#191F28]"
+                        />
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-semibold text-[#6B7684]">
+                            배정 {assignedIds.size}명
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteStandingRole(role.id)}
+                            aria-label={`${role.name} 직책 삭제`}
+                            className="rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {allEditableMembers.map((m) => {
+                          const active = assignedIds.has(m.id);
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => toggleExecRoleMember(role.id, m.id)}
+                              className={`rounded-lg px-2 py-1 text-[11.5px] font-semibold transition ${
+                                active
+                                  ? 'bg-[#3182F6] text-white'
+                                  : 'bg-white text-[#4E5968] ring-1 ring-[#E5E8EB] hover:bg-[#F2F4F6]'
+                              }`}
+                            >
+                              {m.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#8B95A1]">
+                ※ 임원 직책의 세부 권한(회계 모드·맞춤 설정 권한)은 ‘맞춤 설정’ 탭에서 계속 세밀하게 조정할 수 있습니다.
+              </p>
+            </div>
+          )}
+
+          {/* ---------------- Tab 3: 행정 기능팀 ---------------- */}
+          {editTab === 'teams' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] font-bold text-[#191F28]">
+                  행정팀 · 기능팀 신설 / 폐지 / 팀장 변경
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDTeams((prev) => [
+                      ...prev,
+                      {
+                        id: createId('fteam'),
+                        name: '',
+                        description: '',
+                        colorToken: TEAM_COLORS[prev.length % TEAM_COLORS.length],
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] font-bold text-[#1B64DA]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>기능팀 신설</span>
+                </button>
+              </div>
+
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {dTeams.map((team, idx) => (
+                  <div
+                    key={team.id}
+                    className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
+                  >
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_130px_130px_auto]">
+                      <input
+                        type="text"
+                        value={team.name}
+                        onChange={(e) =>
+                          setDTeams((prev) =>
+                            prev.map((t, i) =>
+                              i === idx ? { ...t, name: e.target.value } : t
+                            )
+                          )
+                        }
+                        placeholder="팀명 (예: 새가족팀)"
+                        className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[13px] font-bold"
+                      />
+                      <select
+                        value={team.leadMemberId || ''}
+                        onChange={(e) =>
+                          setDTeams((prev) =>
+                            prev.map((t, i) =>
+                              i === idx
+                                ? { ...t, leadMemberId: e.target.value || undefined }
+                                : t
+                            )
+                          )
+                        }
+                        aria-label="팀장"
+                        className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                      >
+                        <option value="">팀장 미지정</option>
+                        {allEditableMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            팀장 {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={team.subLeadMemberId || ''}
+                        onChange={(e) =>
+                          setDTeams((prev) =>
+                            prev.map((t, i) =>
+                              i === idx
+                                ? {
+                                    ...t,
+                                    subLeadMemberId: e.target.value || undefined,
+                                  }
+                                : t
+                            )
+                          )
+                        }
+                        aria-label="부팀장"
+                        className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                      >
+                        <option value="">부팀장 없음</option>
+                        {allEditableMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            부팀장 {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDTeams((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label="기능팀 폐지"
+                        className="rounded-lg p-1.5 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                     <input
                       type="text"
-                      value={team.name}
+                      value={team.description}
                       onChange={(e) =>
                         setDTeams((prev) =>
                           prev.map((t, i) =>
-                            i === idx ? { ...t, name: e.target.value } : t
+                            i === idx ? { ...t, description: e.target.value } : t
                           )
                         )
                       }
-                      placeholder="팀명 (예: 새가족팀)"
-                      className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[13px] font-bold"
+                      placeholder="팀 역할 설명 (마우스 오버 안내)"
+                      className="w-full rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ---------------- Tab 4: 목양팀(목장) ---------------- */}
+          {editTab === 'mokjangs' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] font-bold text-[#191F28]">
+                  목양팀 · 목장 신설 / 폐지 / 리더·부리더 변경
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDMokjangs((prev) => [
+                      ...prev,
+                      {
+                        id: createId('omj'),
+                        name: `${prev.length + 1}목장`,
+                        memberCount: 8,
+                        assistantMemberIds: [],
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#E6F9F1] px-3 py-1.5 text-[11.5px] font-bold text-[#007A52]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>목장 신설</span>
+                </button>
+              </div>
+
+              <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                {dMokjangs.map((unit, idx) => (
+                  <div
+                    key={unit.id}
+                    className="grid grid-cols-1 gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5 sm:grid-cols-[1fr_130px_130px_68px_auto]"
+                  >
+                    <input
+                      type="text"
+                      value={unit.name}
+                      onChange={(e) =>
+                        setDMokjangs((prev) =>
+                          prev.map((m, i) =>
+                            i === idx ? { ...m, name: e.target.value } : m
+                          )
+                        )
+                      }
+                      placeholder="목장명"
+                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12.5px] font-bold"
                     />
                     <select
-                      value={team.leadMemberId || ''}
+                      value={unit.leaderMemberId || ''}
                       onChange={(e) =>
-                        setDTeams((prev) =>
-                          prev.map((t, i) =>
+                        setDMokjangs((prev) =>
+                          prev.map((m, i) =>
                             i === idx
-                              ? { ...t, leadMemberId: e.target.value || undefined }
-                              : t
+                              ? { ...m, leaderMemberId: e.target.value || undefined }
+                              : m
                           )
                         )
                       }
-                      aria-label="팀장"
-                      className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                      aria-label="리더(목자)"
+                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px] font-semibold"
                     >
-                      <option value="">팀장 미지정</option>
-                      {snapshot.members.map((m) => (
+                      <option value="">리더 미지정</option>
+                      {allEditableMembers.map((m) => (
                         <option key={m.id} value={m.id}>
-                          팀장 {m.name}
+                          리더 {m.name}
                         </option>
                       ))}
                     </select>
                     <select
-                      value={team.subLeadMemberId || ''}
+                      value={unit.assistantMemberIds?.[0] || ''}
                       onChange={(e) =>
-                        setDTeams((prev) =>
-                          prev.map((t, i) =>
+                        setDMokjangs((prev) =>
+                          prev.map((m, i) =>
                             i === idx
                               ? {
-                                  ...t,
-                                  subLeadMemberId: e.target.value || undefined,
+                                  ...m,
+                                  assistantMemberIds: e.target.value
+                                    ? [e.target.value]
+                                    : [],
                                 }
-                              : t
+                              : m
                           )
                         )
                       }
-                      aria-label="부팀장"
-                      className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                      aria-label="부리더"
+                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px]"
                     >
-                      <option value="">부팀장 없음</option>
-                      {snapshot.members.map((m) => (
+                      <option value="">부리더 없음</option>
+                      {allEditableMembers.map((m) => (
                         <option key={m.id} value={m.id}>
-                          부팀장 {m.name}
+                          부리더 {m.name}
                         </option>
                       ))}
                     </select>
+                    <input
+                      type="number"
+                      min={0}
+                      value={unit.memberCount ?? ''}
+                      onChange={(e) =>
+                        setDMokjangs((prev) =>
+                          prev.map((m, i) =>
+                            i === idx
+                              ? { ...m, memberCount: Number(e.target.value) || 0 }
+                              : m
+                          )
+                        )
+                      }
+                      placeholder="인원"
+                      className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-center text-[12px] tabular-nums"
+                    />
                     <button
                       type="button"
                       onClick={() =>
-                        setDTeams((prev) => prev.filter((_, i) => i !== idx))
+                        setDMokjangs((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      aria-label="기능팀 삭제"
-                      className="rounded-lg p-1.5 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                      aria-label="목장 폐지"
+                      className="rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    value={team.description}
-                    onChange={(e) =>
-                      setDTeams((prev) =>
-                        prev.map((t, i) =>
-                          i === idx ? { ...t, description: e.target.value } : t
-                        )
-                      )
-                    }
-                    placeholder="팀 역할 설명"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
-                  />
-                </div>
-              ))}
+                ))}
+              </div>
+              <p className="text-[11px] text-[#8B95A1]">
+                ※ 목장 리더·부리더를 변경하면 홈 및 ‘사역비 현황’ 열람 권한에도 자동 반영됩니다.
+              </p>
             </div>
-          </div>
-
-          {/* 목양팀 목장 리더/부리더 편집 */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[12.5px] font-bold text-[#191F28]">
-                목양팀 · 목장 리더 / 부리더 ({dMokjangs.length})
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setDMokjangs((prev) => [
-                    ...prev,
-                    {
-                      id: createId('omj'),
-                      name: `${prev.length + 1}목장`,
-                      memberCount: 8,
-                      assistantMemberIds: [],
-                    },
-                  ])
-                }
-                className="inline-flex items-center gap-1 rounded-lg bg-[#E6F9F1] px-2.5 py-1 text-[11.5px] font-bold text-[#007A52]"
-              >
-                <Plus className="h-3 w-3" />
-                <span>목장 추가</span>
-              </button>
-            </div>
-
-            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
-              {dMokjangs.map((unit, idx) => (
-                <div
-                  key={unit.id}
-                  className="grid grid-cols-1 gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5 sm:grid-cols-[1fr_130px_130px_68px_auto]"
-                >
-                  <input
-                    type="text"
-                    value={unit.name}
-                    onChange={(e) =>
-                      setDMokjangs((prev) =>
-                        prev.map((m, i) =>
-                          i === idx ? { ...m, name: e.target.value } : m
-                        )
-                      )
-                    }
-                    placeholder="목장명"
-                    className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12.5px] font-bold"
-                  />
-                  <select
-                    value={unit.leaderMemberId || ''}
-                    onChange={(e) =>
-                      setDMokjangs((prev) =>
-                        prev.map((m, i) =>
-                          i === idx
-                            ? { ...m, leaderMemberId: e.target.value || undefined }
-                            : m
-                        )
-                      )
-                    }
-                    aria-label="리더(목자)"
-                    className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px] font-semibold"
-                  >
-                    <option value="">리더 미지정</option>
-                    {snapshot.members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        목자 {m.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={unit.assistantMemberIds?.[0] || ''}
-                    onChange={(e) =>
-                      setDMokjangs((prev) =>
-                        prev.map((m, i) =>
-                          i === idx
-                            ? {
-                                ...m,
-                                assistantMemberIds: e.target.value
-                                  ? [e.target.value]
-                                  : [],
-                              }
-                            : m
-                        )
-                      )
-                    }
-                    aria-label="부리더"
-                    className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px]"
-                  >
-                    <option value="">부리더 없음</option>
-                    {snapshot.members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        부리더 {m.name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    min={0}
-                    value={unit.memberCount ?? ''}
-                    onChange={(e) =>
-                      setDMokjangs((prev) =>
-                        prev.map((m, i) =>
-                          i === idx
-                            ? { ...m, memberCount: Number(e.target.value) || 0 }
-                            : m
-                        )
-                      )
-                    }
-                    placeholder="인원"
-                    className="rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-center text-[12px] tabular-nums"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDMokjangs((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    aria-label="목장 삭제"
-                    className="rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
 
           <button
             type="submit"
