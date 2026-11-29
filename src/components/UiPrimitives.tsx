@@ -215,15 +215,20 @@ export const KpiTile: React.FC<{
     },
   };
   const st = toneStyles[tone];
-  const baseClass = `flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 sm:py-3.5 ${
+  const baseClass = `flex w-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border px-3.5 py-3 text-left transition @container sm:px-4 sm:py-3.5 ${
     active
       ? st.activeSurface
       : 'border-[#E5E8EB] bg-white hover:border-[#C9CFD6]'
   }`;
 
+  const valueTitle =
+    typeof value === 'string' || typeof value === 'number'
+      ? String(value)
+      : undefined;
+
   const content = (
     <>
-      <span className="flex items-center gap-1.5 text-[12px] font-medium leading-snug text-[#6B7684] break-keep">
+      <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium leading-snug text-[#6B7684] break-keep">
         {st.dot && (
           <span
             aria-hidden="true"
@@ -233,15 +238,19 @@ export const KpiTile: React.FC<{
         )}
         <span className="truncate">{label}</span>
       </span>
-      <div className="mt-1.5 flex items-baseline justify-between gap-2">
+      <div className="mt-1.5 flex min-w-0 items-baseline justify-between gap-2">
         <span
-          className={`whitespace-nowrap text-[20px] font-bold tracking-tight tabular-nums leading-tight sm:text-[22px] ${st.num}`}
+          title={valueTitle}
+          className={`min-w-0 truncate text-[15px] font-bold tracking-tight tabular-nums leading-tight @[145px]:text-[17px] @[175px]:text-[19px] @[210px]:text-[22px] ${st.num}`}
         >
           {value}
         </span>
       </div>
       {sublabel && (
-        <span className="mt-1 truncate text-[11.5px] font-medium text-[#8B95A1]">
+        <span
+          title={sublabel}
+          className="mt-1 truncate text-[11.5px] font-medium text-[#8B95A1]"
+        >
           {sublabel}
         </span>
       )}

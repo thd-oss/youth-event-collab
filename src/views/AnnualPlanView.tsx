@@ -941,7 +941,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-2.5 border-t border-[#F2F4F6] pt-3.5">
+        <div className="grid grid-cols-2 gap-2.5 border-t border-[#F2F4F6] pt-3.5 xl:grid-cols-4">
           <KpiTile
             label="전체 연간 행사"
             value={`${fullStats.totalEvents}건`}

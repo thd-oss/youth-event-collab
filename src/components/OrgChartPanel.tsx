@@ -420,9 +420,17 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         {/* Tier 0: 최상단 병렬 리더십 — 부장집사(좌) ∥ 담당 교역자(우)   */}
         {/* ============================================================ */}
         <div className="pt-0.5">
-          <div className="grid grid-cols-2 gap-2 md:gap-4">
-            {/* 좌측: 부장집사 (행정팀 총괄) */}
-            <div className="flex flex-col justify-center rounded-2xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4">
+          <div
+            className={`grid gap-2 md:grid-cols-2 md:gap-4 ${
+              mobileTrack === 'shepherding' ? 'grid-cols-1' : 'grid-cols-2'
+            }`}
+          >
+            {/* 좌측: 부장집사 (행정팀 총괄 — 모바일 '목양팀' 단독 보기에서는 숨김) */}
+            <div
+              className={`${
+                mobileTrack === 'shepherding' ? 'hidden md:flex' : 'flex'
+              } flex-col justify-center rounded-2xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4`}
+            >
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
                   {orgChart.directorDeacon.roleTitle || '부장집사'}
@@ -438,7 +446,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               </span>
             </div>
 
-            {/* 우측: 담당 교역자 (행정·목양 양측 총괄) */}
+            {/* 우측: 담당 교역자 (행정·목양 양측 직결 총괄) */}
             <div className="flex flex-col justify-center rounded-2xl border-2 border-[#3182F6] bg-[#EEF5FF]/70 px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
@@ -456,27 +464,90 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             </div>
           </div>
 
-          {/* 병렬 트리 연결선: 부장→행정 직하 + 교역자→행정 협의 합류 + 교역자→목양 직하 */}
-          <div className="relative hidden h-6 md:block" aria-hidden="true">
-            {/* 좌측 부장집사 → 행정팀 수직선 (25% 위치) */}
-            <div className="absolute top-0 left-1/4 h-full w-0.5 -translate-x-1/2 bg-[#93C5FD]" />
-            {/* 우측 교역자 → 목양팀 수직선 (75% 위치) */}
-            <div className="absolute top-0 left-3/4 h-full w-0.5 -translate-x-1/2 bg-[#34D399]" />
-            {/* 교역자(75%) → 행정팀(25%) 관여·협의 가로 연결선 */}
-            <div className="absolute top-1/2 left-1/4 right-1/4 h-0 border-t-2 border-dashed border-[#93C5FD]" />
-            <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#3182F6] ring-1 ring-[#DBEAFE]">
-              교역자 행정·목양 협의
-            </span>
-          </div>
-          <div className="h-2 md:hidden" aria-hidden="true" />
+          {/* 데스크톱 실선 직결 커넥터:
+              - 부장집사(245) → 행정팀(245) 실선 직결
+              - 담당 교역자 좌측 분기(640) → 행정팀(245) 동등 실선 합류 직결 (점선/협의 표기 제거)
+              - 담당 교역자 우측 분기(760) → 목양팀(760) 에메랄드 실선 직결 */}
+          <svg
+            viewBox="0 0 1000 38"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="hidden h-9 w-full md:block"
+          >
+            {/* 부장집사 → 행정팀 실선 */}
+            <path
+              d="M 245 0 V 34"
+              fill="none"
+              stroke="#3B82F6"
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+            {/* 담당 교역자 → 행정팀 동등 실선 직결 합류 */}
+            <path
+              d="M 640 0 V 17 H 245"
+              fill="none"
+              stroke="#3B82F6"
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+            {/* 행정팀 진입 화살표 */}
+            <polygon points="239,30 251,30 245,38" fill="#3B82F6" />
+
+            {/* 담당 교역자 → 목양팀 에메랄드 실선 직결 */}
+            <path
+              d="M 760 0 V 34"
+              fill="none"
+              stroke="#10B981"
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+            {/* 목양팀 진입 화살표 */}
+            <polygon points="754,30 766,30 760,38" fill="#10B981" />
+          </svg>
+
+          {/* 모바일 전용 상단 트리 실선 커넥터 */}
+          {mobileTrack === 'shepherding' ? (
+            /* 목양팀 단독 보기: 담당 교역자 → 목양팀 세로 실선 직결 */
+            <div
+              className="flex flex-col items-center py-0.5 md:hidden"
+              aria-hidden="true"
+            >
+              <div className="h-4 w-0.5 bg-[#10B981]" />
+              <div className="h-0 w-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#10B981]" />
+            </div>
+          ) : (
+            /* 전체 보기 · 행정팀 보기: 부장집사(25%) + 담당 교역자(75%) 실선 합류(└─┬─┘) → 행정팀 */
+            <svg
+              viewBox="0 0 360 28"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="block h-7 w-full md:hidden"
+            >
+              <path
+                d="M 88 0 V 12 H 272 V 0"
+                fill="none"
+                stroke="#3B82F6"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path
+                d="M 180 12 V 23"
+                fill="none"
+                stroke="#3B82F6"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+              <polygon points="175,21 185,21 180,28" fill="#3B82F6" />
+            </svg>
+          )}
 
           {/* ============================================================ */}
           {/* Tier 1+: 좌측 행정팀 / 우측 목양팀 — 한 화면 고밀도 2열 그리드  */}
           {/* ============================================================ */}
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
             {/* -------------------- 좌측: 행정팀 -------------------- */}
             <div className={`${showAdmin ? 'block' : 'hidden md:block'}`}>
-              <div className="flex h-full flex-col gap-2.5 rounded-2xl border border-[#DBEAFE] bg-[#FAFBFD] p-3">
+              <div className="flex h-full flex-col gap-2 rounded-2xl border border-[#DBEAFE] bg-[#FAFBFD] p-3">
                 {/* 행정팀 컴팩트 헤더 */}
                 <div className="flex items-center justify-between gap-2 border-b border-[#E5E8EB] pb-2">
                   <div className="flex items-center gap-1.5">
@@ -539,13 +610,16 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   </div>
                 </div>
 
-                {/* 임원단 → 기능팀 컴팩트 연결선 */}
+                {/* 임원단 → 기능팀 실선 화살표 연결 */}
                 <div
-                  className="mx-auto -my-1 h-2.5 w-0.5 bg-[#BFDBFE]"
+                  className="-my-1 flex flex-col items-center"
                   aria-hidden="true"
-                />
+                >
+                  <div className="h-3 w-0.5 bg-[#60A5FA]" />
+                  <div className="h-0 w-0 border-x-[4px] border-t-[5px] border-x-transparent border-t-[#60A5FA]" />
+                </div>
 
-                {/* 행정 Tier 2: 기능팀 (팀명 우선 + 팀장/부팀장 태그) */}
+                {/* 행정 Tier 2: 기능팀 (팀명 우선 + 팀장 → 부팀장 위계) */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between px-0.5">
                     <span className="text-[11.5px] font-extrabold text-[#333D4B]">
@@ -588,26 +662,30 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                               </span>
                             </div>
                           </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                            {lead ? (
-                              <NameTag
-                                name={lead.name}
-                                prefix="팀장"
-                                isMe={lead.id === currentMember.id}
-                                tone="slate"
-                              />
-                            ) : (
-                              <span className="text-[10.5px] text-[#B0B8C1]">
-                                팀장 미지정
-                              </span>
-                            )}
+                          <div className="mt-1.5 space-y-1">
+                            <div>
+                              {lead ? (
+                                <NameTag
+                                  name={lead.name}
+                                  prefix="팀장"
+                                  isMe={lead.id === currentMember.id}
+                                  tone="slate"
+                                />
+                              ) : (
+                                <span className="text-[10.5px] text-[#B0B8C1]">
+                                  팀장 미지정
+                                </span>
+                              )}
+                            </div>
                             {subLead && (
-                              <NameTag
-                                name={subLead.name}
-                                prefix="부팀장"
-                                isMe={subLead.id === currentMember.id}
-                                tone="slate"
-                              />
+                              <div className="ml-1.5 flex items-center gap-1 border-l-2 border-[#BFDBFE] pl-2">
+                                <NameTag
+                                  name={subLead.name}
+                                  prefix="부팀장"
+                                  isMe={subLead.id === currentMember.id}
+                                  tone="slate"
+                                />
+                              </div>
                             )}
                           </div>
                         </div>
@@ -625,7 +703,31 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
             {/* -------------------- 우측: 목양팀 -------------------- */}
             <div className={`${showShepherding ? 'block' : 'hidden md:block'}`}>
-              <div className="flex h-full flex-col gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#F7FDF9] p-3">
+              {/* 모바일 '전체 보기' 전용: 목양팀이 행정팀 하위가 아닌 '담당 교역자 직속'임을 실선으로 명시 */}
+              {mobileTrack === 'all' && (
+                <div className="mb-0.5 flex flex-col items-center pt-1 md:hidden">
+                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#3182F6] bg-[#EEF5FF] px-3 py-1.5">
+                    <span className="text-[12px] font-extrabold text-[#191F28]">
+                      {orgChart.pastor.roleTitle || '담당 교역자'}
+                    </span>
+                    <NameTag
+                      name={pastorDisplayName}
+                      isMe={orgChart.pastor.memberId === currentMember.id}
+                      tone="blue"
+                    />
+                    <span className="rounded bg-[#00A870] px-1.5 py-0.5 text-[9.5px] font-bold text-white">
+                      목양 직속
+                    </span>
+                  </div>
+                  <div className="h-3.5 w-0.5 bg-[#10B981]" aria-hidden="true" />
+                  <div
+                    className="h-0 w-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#10B981]"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
+
+              <div className="flex h-full flex-col gap-2 rounded-2xl border border-[#A7F3D0] bg-[#F7FDF9] p-3">
                 {/* 목양팀 컴팩트 헤더 */}
                 <div className="flex items-center justify-between gap-2 border-b border-[#D1FAE5] pb-2">
                   <div className="flex items-center gap-1.5">
@@ -636,7 +738,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       목양팀
                     </h4>
                     <span className="text-[10.5px] font-medium text-[#6B7684]">
-                      리더(목자) – 부리더
+                      리더(목자) → 부리더
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -655,7 +757,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   </div>
                 </div>
 
-                {/* 10개 목장 초고밀도 2열 그리드 (직함 우선 + 이름 태그) */}
+                {/* 10개 목장 초고밀도 2열 그리드 (리더 → 부리더 상하 위계 브랜치) */}
                 <div className="grid grid-cols-2 gap-1.5">
                   {orgChart.mokjangUnits.map((unit) => {
                     const leader = unit.leaderMemberId
@@ -710,28 +812,36 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                           </div>
                         </div>
 
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                          {leader ? (
-                            <NameTag
-                              name={leader.name}
-                              prefix="리더"
-                              isMe={leader.id === currentMember.id}
-                              tone="emerald"
-                            />
-                          ) : (
-                            <span className="text-[10.5px] text-[#B0B8C1]">
-                              리더 미지정
-                            </span>
+                        {/* 리더(목자) → (일부) 부리더 상하 계층 트리 */}
+                        <div className="mt-1.5 space-y-1">
+                          <div>
+                            {leader ? (
+                              <NameTag
+                                name={leader.name}
+                                prefix="리더"
+                                isMe={leader.id === currentMember.id}
+                                tone="emerald"
+                              />
+                            ) : (
+                              <span className="text-[10.5px] text-[#B0B8C1]">
+                                리더 미지정
+                              </span>
+                            )}
+                          </div>
+                          {assistants.length > 0 && (
+                            <div className="ml-1.5 space-y-1 border-l-2 border-[#6EE7B7] pl-2">
+                              {assistants.map((asst) => (
+                                <div key={asst.id}>
+                                  <NameTag
+                                    name={asst.name}
+                                    prefix="부리더"
+                                    isMe={asst.id === currentMember.id}
+                                    tone="slate"
+                                  />
+                                </div>
+                              ))}
+                            </div>
                           )}
-                          {assistants.map((asst) => (
-                            <NameTag
-                              key={asst.id}
-                              name={asst.name}
-                              prefix="부리더"
-                              isMe={asst.id === currentMember.id}
-                              tone="slate"
-                            />
-                          ))}
                         </div>
                       </div>
                     );
