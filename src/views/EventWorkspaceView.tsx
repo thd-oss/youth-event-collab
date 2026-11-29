@@ -33,6 +33,7 @@ import {
 } from '../types/domain';
 import {
   generateEventTags,
+  getEventModeColorToken,
   getEventOperationMode,
   OPERATION_MODE_META,
 } from '../utils/planTagEngine';
@@ -65,7 +66,6 @@ import { DriveFilesPanel } from '../components/DriveFilesPanel';
 import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
 import { TdsModal } from '../components/TdsModal';
 import {
-  ColorTokenPicker,
   EmptyStateCard,
   HandoffStatusBadge,
   MemberAvatar,
@@ -87,7 +87,7 @@ interface EventWorkspaceViewProps {
     location: string;
     startDate: string;
     endDate: string;
-    colorToken: ColorToken;
+    colorToken?: ColorToken;
     operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
@@ -245,7 +245,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [newEvtLocation, setNewEvtLocation] = useState('');
   const [newEvtStart, setNewEvtStart] = useState(addDaysIso(today, 45));
   const [newEvtEnd, setNewEvtEnd] = useState(addDaysIso(today, 45));
-  const [newEvtColor, setNewEvtColor] = useState<ColorToken>('blue');
   const [newEvtOperationMode, setNewEvtOperationMode] =
     useState<EventOperationMode>('TF_LED');
   const [newEvtLeadStandingIds, setNewEvtLeadStandingIds] = useState<string[]>([]);
@@ -507,9 +506,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     ? (snapshot.driveFiles || []).filter((f) => f.eventId === activeEvent.id).length
     : 0;
 
-  const activeEventPalette = activeEvent
-    ? COLOR_PALETTE[activeEvent.colorToken] || COLOR_PALETTE.blue
-    : COLOR_PALETTE.blue;
+  const activeEventColorToken = activeEvent
+    ? getEventModeColorToken(activeEvent)
+    : 'blue';
+  const activeEventPalette =
+    COLOR_PALETTE[activeEventColorToken] || COLOR_PALETTE.blue;
 
   const activeEventProgress = activeEvent
     ? getEventProgress(snapshot, activeEvent.id)
@@ -550,7 +551,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           {termEvents.map((evt) => {
             const selected = activeEvent?.id === evt.id;
-            const palette = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+            const palette =
+              COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
             return (
               <button
                 key={evt.id}
@@ -801,14 +803,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     </h2>
                     <RolePill
                       label={formatDDayLabel(activeEvent.startDate, today)}
-                      colorToken={activeEvent.colorToken}
+                      colorToken={activeEventColorToken}
                     />
-                    {activeEventMode === 'EXEC_ONLY' ? (
-                      <RolePill label="임원 주관" colorToken="violet" />
-                    ) : (
-                      activeEvent.isRecruitingTf && (
-                        <RolePill label="TF 모집중" colorToken="emerald" />
-                      )
+                    <RolePill
+                      label={OPERATION_MODE_META[activeEventMode].shortLabel}
+                      colorToken={OPERATION_MODE_META[activeEventMode].colorToken}
+                    />
+                    {activeEventMode === 'TF_LED' && activeEvent.isRecruitingTf && (
+                      <RolePill label="TF 모집중" colorToken="slate" />
                     )}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12px] text-[#6B7684]">
@@ -1519,7 +1521,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               startDate: newEvtStart,
               endDate:
                 compareIsoDates(newEvtEnd, newEvtStart) < 0 ? newEvtStart : newEvtEnd,
-              colorToken: newEvtColor,
+              colorToken: getEventModeColorToken(newEvtOperationMode),
               operationMode: newEvtOperationMode,
               isRecruitingTf:
                 newEvtOperationMode === 'EXEC_ONLY' ? false : newEvtRecruit,
@@ -1698,11 +1700,15 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             </div>
           )}
 
-          <div>
-            <label className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
-              타임라인 테마 색상
-            </label>
-            <ColorTokenPicker value={newEvtColor} onChange={setNewEvtColor} />
+          <div className="flex items-center justify-between rounded-2xl bg-[#F7F8FA] px-3.5 py-2.5 text-[12px]">
+            <span className="font-medium text-[#6B7684]">
+              운영 방식에 따라 행사 색깔 태그가 자동 지정됩니다
+            </span>
+            <RolePill
+              label={OPERATION_MODE_META[newEvtOperationMode].shortLabel}
+              colorToken={OPERATION_MODE_META[newEvtOperationMode].colorToken}
+              prefixDot
+            />
           </div>
 
           <button
@@ -1732,6 +1738,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   startDate: editStart,
                   endDate:
                     compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
+                  colorToken: getEventModeColorToken(editOperationMode),
                   operationMode: editOperationMode,
                   isRecruitingTf:
                     editOperationMode === 'EXEC_ONLY' ? false : editRecruit,

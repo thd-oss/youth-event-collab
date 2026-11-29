@@ -16,6 +16,7 @@ import {
 } from '../types/domain';
 import { addDaysIso, todayPlainDateIso } from '../utils/temporalBridge';
 import { createId, instantiateFromTemplate } from '../utils/scheduleEngine';
+import { getEventModeColorToken } from '../utils/planTagEngine';
 
 export interface TermBlueprintBundle {
   standingRoles: StandingRoleDef[];
@@ -738,7 +739,10 @@ export function createDemoSnapshot(): AppSnapshot {
     evtWinterRetreat,
     evtWelcome,
     evtPicnic,
-  ];
+  ].map((evt) => ({
+    ...evt,
+    colorToken: getEventModeColorToken(evt),
+  }));
 
   // 비차단 하이브리드 TF 배정 예시: 1개 참여(강현우), 2개 참여(한유진), 3개 참여(오수빈) 모두 자연스럽게 표현
   const tfAssignments: TfAssignment[] = [

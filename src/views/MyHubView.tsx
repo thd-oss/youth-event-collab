@@ -17,6 +17,7 @@ import {
   TaskItem,
 } from '../types/domain';
 import { getMemberEffectiveCapabilities } from '../utils/permissions';
+import { getEventModeColorToken } from '../utils/planTagEngine';
 import {
   getEventProgress,
   getMemberTermTfEvents,
@@ -168,7 +169,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   const renderTaskRow = (task: TaskItem) => {
     const evt = eventMap.get(task.eventId);
     const evtPalette = evt
-      ? COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue
+      ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
       : COLOR_PALETTE.slate;
     const owner = getTaskOwnerLabel(snapshot, task);
     const diff = diffCalendarDays(today, task.dueDate);
@@ -421,7 +422,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                   {actionableInbox.map((task) => {
                     const evt = eventMap.get(task.eventId);
                     const palette = evt
-                      ? COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue
+                      ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
                       : COLOR_PALETTE.blue;
                     return (
                       <div
@@ -658,7 +659,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                 {myTfEvents.map(({ event, tfRoleId }) => {
                   const tfRole = snapshot.tfRoles.find((r) => r.id === tfRoleId);
                   const prog = getEventProgress(snapshot, event.id);
-                  const palette = COLOR_PALETTE[event.colorToken] || COLOR_PALETTE.blue;
+                  const palette =
+                    COLOR_PALETTE[getEventModeColorToken(event)] || COLOR_PALETTE.blue;
                   const nextTask = snapshot.tasks
                     .filter((t) => t.eventId === event.id && t.status !== 'DONE')
                     .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate))[0];

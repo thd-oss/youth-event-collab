@@ -19,7 +19,11 @@ import {
   getMemberStandingRoles,
 } from '../utils/permissions';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
-import { generateEventTags, getEventOperationMode } from '../utils/planTagEngine';
+import {
+  generateEventTags,
+  getEventModeColorToken,
+  getEventOperationMode,
+} from '../utils/planTagEngine';
 import {
   compareIsoDates,
   formatDDayLabel,
@@ -316,7 +320,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                 ? tfRoles.find((r) => r.id === myAssignment.tfRoleId)
                 : undefined;
               const hasLead = eventMembers.some((a) => leadRoleIds.has(a.tfRoleId));
-              const pal = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+              const pal =
+                COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
               const memberSummary = eventMembers
                 .map((a) => {
                   const m = snapshot.members.find((x) => x.id === a.memberId);
@@ -414,7 +419,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {tfLedEvents.map((evt) => {
                   const joined = myEventIdSet.has(evt.id);
-                  const pal = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+                  const pal =
+                    COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
                   return (
                     <div
                       key={evt.id}
@@ -492,7 +498,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                           evt.startDate,
                           today
                         )}`}
-                        colorToken={evt.colorToken}
+                        colorToken={getEventModeColorToken(evt)}
                         prefixDot
                       />
                       <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] font-bold tabular-nums">
@@ -631,7 +637,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               <div className="divide-y divide-[#F2F4F6]">
                 {execOnlyEvents.map((evt) => {
                   const tags = generateEventTags(snapshot, activeTerm.id, evt);
-                  const pal = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.violet;
+                  const pal =
+                    COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.violet;
                   return (
                     <div
                       key={evt.id}

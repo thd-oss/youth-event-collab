@@ -32,6 +32,7 @@ import {
 } from '../utils/temporalBridge';
 import { TdsModal } from '../components/TdsModal';
 import { ROLE_TERMS } from '../constants/terminology';
+import { getEventModeColorToken } from '../utils/planTagEngine';
 import {
   EmptyStateCard,
   HandoffStatusBadge,
@@ -530,7 +531,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 {/* 행사별 스윔레인 트랙 */}
                 <div className="divide-y divide-[#F2F4F6]">
                   {termEvents.map((evt) => {
-                    const palette = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+                    const palette =
+                      COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
                     const progress = getEventProgress(snapshot, evt.id);
                     const { spanStart, spanEnd } = getEventTimelineSpan(snapshot, evt);
 
@@ -751,7 +753,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 {panelTasks.map((task) => {
                   const evt = eventMap.get(task.eventId);
                   const evtPal = evt
-                    ? COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue
+                    ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
                     : COLOR_PALETTE.slate;
                   const owner = getTaskOwnerLabel(snapshot, task);
                   const ownerPal =
@@ -891,7 +893,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     {/* 모바일: 깔끔한 컬러 바 + 점 인디케이터 (좁은 셀 텍스트 깨짐 방지) */}
                     <div className="mt-1 flex w-full flex-col gap-0.5 px-0.5 sm:hidden">
                       {dayEvents.slice(0, 2).map((evt) => {
-                        const p = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+                        const p =
+                          COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
                         return (
                           <span
                             key={evt.id}
@@ -929,7 +932,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     {/* 데스크톱/태블릿: 행사명 라벨 + 업무 점 */}
                     <div className="mt-1 hidden w-full flex-col gap-0.5 sm:flex">
                       {dayEvents.slice(0, 2).map((evt) => {
-                        const p = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+                        const p =
+                          COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
                         return (
                           <span
                             key={evt.id}
@@ -989,7 +993,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
             <div className="mt-3 divide-y divide-[#F2F4F6] md:mt-3.5 md:space-y-2.5 md:divide-y-0">
               {selectedDayEvents.map((evt) => {
-                const evtPal = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+                const evtPal =
+                  COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
                 return (
                   <button
                     key={evt.id}
@@ -1017,7 +1022,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               {selectedDayTasks.map((task) => {
                 const evt = eventMap.get(task.eventId);
                 const evtPal = evt
-                  ? COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue
+                  ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
                   : COLOR_PALETTE.slate;
                 const owner = getTaskOwnerLabel(snapshot, task);
                 return (

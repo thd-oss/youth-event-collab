@@ -25,6 +25,7 @@ import {
   buildMonthlyRotationSlots,
   buildWeeklySundaySlots,
 } from '../utils/rotationEngine';
+import { getEventModeColorToken } from '../utils/planTagEngine';
 
 interface TestEventBlueprint {
   id: string;
@@ -566,7 +567,7 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
       title: bp.title,
       description: bp.description,
       location: bp.location,
-      colorToken: bp.colorToken,
+      colorToken: getEventModeColorToken(bp.operationMode),
       startDate: bp.startDate,
       endDate: bp.endDate,
       operationMode: bp.operationMode,

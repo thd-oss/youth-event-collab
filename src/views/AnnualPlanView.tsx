@@ -1,15 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUpRight,
   Check,
+  CheckCircle2,
+  ChevronDown,
   Copy,
   Edit3,
   FileSpreadsheet,
   FileText,
   Hash,
+  LayoutGrid,
+  MapPin,
   Plus,
   Printer,
   Search,
+  Table2,
   Users,
   X,
 } from 'lucide-react';
@@ -32,6 +38,7 @@ import {
   addDaysIso,
   compareIsoDates,
   formatDDayLabel,
+  getYearMonthOf,
   isValidIsoDate,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
@@ -40,7 +47,9 @@ import {
   EVENT_CATEGORY_LIST,
   EVENT_CATEGORY_META,
   generateEventTags,
+  getEventModeColorToken,
   getEventOperationMode,
+  getEventOwnerSummaryText,
   getQuarterInfo,
   normalizeTagToken,
   OPERATION_MODE_META,
@@ -58,7 +67,6 @@ import { TdsModal } from '../components/TdsModal';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
 import { getTermRotationSchedules } from '../utils/rotationEngine';
 import {
-  ColorTokenPicker,
   EmptyStateCard,
   KpiTile,
   RolePill,
@@ -77,7 +85,7 @@ interface AnnualPlanViewProps {
     location: string;
     startDate: string;
     endDate: string;
-    colorToken: ColorToken;
+    colorToken?: ColorToken;
     operationMode: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
@@ -99,6 +107,67 @@ interface AnnualPlanViewProps {
 }
 
 type ExportTab = 'print' | 'kakao' | 'markdown' | 'csv';
+type DesktopViewMode = 'board' | 'table';
+
+const QUARTER_MONTH_RANGES: Record<number, string> = {
+  1: '1~3월',
+  2: '4~6월',
+  3: '7~9월',
+  4: '10~12월',
+};
+
+function formatBudgetCompact(amount?: number): string {
+  if (!amount || amount <= 0) return '-';
+  if (amount >= 10_000) {
+    const man = Math.round(amount / 10_000);
+    return `${man.toLocaleString('ko-KR')}만`;
+  }
+  return `${amount.toLocaleString('ko-KR')}원`;
+}
+
+function getShortOwnerBadge(
+  snapshot: AppSnapshot,
+  activeTermId: string,
+  event: EventItem
+): string {
+  const mode = getEventOperationMode(event);
+  if (mode === 'EXEC_ONLY') {
+    const roleIds = event.planMeta?.leadStandingRoleIds || [];
+    if (roleIds.length === 0) return '임원단 전체';
+    const names = snapshot.standingRoles
+      .filter((r) => r.termId === activeTermId && roleIds.includes(r.id))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((r) => r.name);
+    if (names.length === 0) return '임원단 전체';
+    if (names.length <= 2) return names.join('·');
+    return `${names[0]} 외 ${names.length - 1}`;
+  }
+
+  const tfRoles = snapshot.tfRoles
+    .filter((r) => r.termId === activeTermId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const roleMap = new Map(tfRoles.map((r) => [r.id, r]));
+  const assigns = snapshot.tfAssignments
+    .filter((a) => a.eventId === event.id)
+    .sort(
+      (a, b) =>
+        (roleMap.get(a.tfRoleId)?.sortOrder ?? 99) -
+        (roleMap.get(b.tfRoleId)?.sortOrder ?? 99)
+    );
+
+  if (assigns.length === 0) {
+    return event.isRecruitingTf ? 'TF 모집 중' : 'TF 미배정';
+  }
+  const leadAssign =
+    assigns.find((a) => roleMap.get(a.tfRoleId)?.capabilities.canManageEventTasks) ||
+    assigns[0];
+  const leadMember = snapshot.members.find((m) => m.id === leadAssign.memberId);
+  const leadRole = roleMap.get(leadAssign.tfRoleId);
+  const baseLabel = leadMember
+    ? `${leadRole?.name || 'TF'} ${leadMember.name}`
+    : `TF ${assigns.length}명`;
+  return assigns.length > 1 ? `${baseLabel} 외 ${assigns.length - 1}` : baseLabel;
+}
 
 export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   snapshot,
@@ -114,7 +183,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onToast,
 }) => {
   const today = todayPlainDateIso();
+  const todayQuarter = getQuarterInfo(today);
+  const todayQuarterKey = `${todayQuarter.year}-${todayQuarter.quarter}`;
+
   const [planSection, setPlanSection] = useState<'events' | 'rotations'>('events');
+  const [desktopViewMode, setDesktopViewMode] = useState<DesktopViewMode>('board');
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+  const [tagDrawerOpen, setTagDrawerOpen] = useState(false);
+
   const termRotations = useMemo(
     () => getTermRotationSchedules(snapshot, activeTerm),
     [snapshot, activeTerm]
@@ -178,7 +254,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [fBudget, setFBudget] = useState<string>('');
   const [fPurpose, setFPurpose] = useState('');
   const [fNotes, setFNotes] = useState('');
-  const [fColor, setFColor] = useState<ColorToken>('blue');
   const [fRecruitTf, setFRecruitTf] = useState(true);
   const [fCapacity, setFCapacity] = useState<string>('4');
   const [fLeadStandingIds, setFLeadStandingIds] = useState<string[]>([]);
@@ -199,24 +274,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     [snapshot, activeTerm.id, termEvents]
   );
 
-  const quarterOptions = useMemo(() => {
-    const set = new Set<string>();
-    termEvents.forEach((e) => {
-      const q = getQuarterInfo(e.startDate);
-      set.add(`${q.year}-${q.quarter}`);
-    });
-    return Array.from(set).sort();
-  }, [termEvents]);
-
-  const filteredEvents = useMemo(() => {
+  // 분기 선택을 제외한 1차 필터 결과 (상단 4분기 흐름 미니맵에 반영)
+  const preQuarterFilteredEvents = useMemo(() => {
     const qLower = searchQuery.trim().toLowerCase();
     return termEvents.filter((evt) => {
       const mode = getEventOperationMode(evt);
       if (modeFilter !== 'all' && mode !== modeFilter) return false;
-      if (quarterFilter !== 'all') {
-        const q = getQuarterInfo(evt.startDate);
-        if (`${q.year}-${q.quarter}` !== quarterFilter) return false;
-      }
       const tags = allEventTagsMap.get(evt.id) || [];
       if (selectedTag && !tags.some((t) => t.plainText === selectedTag)) {
         return false;
@@ -237,25 +300,100 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       }
       return true;
     });
-  }, [termEvents, modeFilter, quarterFilter, selectedTag, searchQuery, allEventTagsMap]);
+  }, [termEvents, modeFilter, selectedTag, searchQuery, allEventTagsMap]);
 
-  const groupedByQuarter = useMemo(() => {
-    const groups: Array<{ key: string; label: string; items: EventItem[] }> = [];
-    const indexMap = new Map<string, number>();
-    filteredEvents.forEach((evt) => {
+  const filteredEvents = useMemo(() => {
+    if (quarterFilter === 'all') return preQuarterFilteredEvents;
+    return preQuarterFilteredEvents.filter((evt) => {
       const q = getQuarterInfo(evt.startDate);
-      const key = `${q.year}-${q.quarter}`;
-      const label = `${q.year}년 ${q.quarterLabel}`;
-      const idx = indexMap.get(key);
-      if (idx === undefined) {
-        indexMap.set(key, groups.length);
-        groups.push({ key, label, items: [evt] });
-      } else {
-        groups[idx].items.push(evt);
-      }
+      return `${q.year}-${q.quarter}` === quarterFilter;
     });
-    return groups;
-  }, [filteredEvents]);
+  }, [preQuarterFilteredEvents, quarterFilter]);
+
+  // 시간순 4분기 버킷 (1Q → 2Q → 3Q → 4Q 항상 고정 순서 유지 + 회기 외 연도 보강)
+  const quarterlyBuckets = useMemo(() => {
+    const baseYear = isValidIsoDate(activeTerm.startDate)
+      ? getYearMonthOf(activeTerm.startDate).year
+      : todayQuarter.year;
+
+    const keySet = new Set<string>([
+      `${baseYear}-1`,
+      `${baseYear}-2`,
+      `${baseYear}-3`,
+      `${baseYear}-4`,
+    ]);
+    termEvents.forEach((evt) => {
+      const q = getQuarterInfo(evt.startDate);
+      keySet.add(`${q.year}-${q.quarter}`);
+    });
+
+    const sortedKeys = Array.from(keySet).sort((a, b) => {
+      const [ay, aq] = a.split('-').map(Number);
+      const [by, bq] = b.split('-').map(Number);
+      return ay !== by ? ay - by : aq - bq;
+    });
+
+    return sortedKeys.map((key) => {
+      const [year, quarter] = key.split('-').map(Number);
+      const items = preQuarterFilteredEvents.filter((evt) => {
+        const q = getQuarterInfo(evt.startDate);
+        return q.year === year && q.quarter === quarter;
+      });
+      const allTermQuarterItems = termEvents.filter((evt) => {
+        const q = getQuarterInfo(evt.startDate);
+        return q.year === year && q.quarter === quarter;
+      });
+      const tfCount = items.filter((e) => getEventOperationMode(e) === 'TF_LED').length;
+      const execCount = items.filter(
+        (e) => getEventOperationMode(e) === 'EXEC_ONLY'
+      ).length;
+      const budgetKrw = items.reduce(
+        (sum, e) => sum + (e.planMeta?.estimatedBudgetKrw || 0),
+        0
+      );
+
+      // 분기 내부 월별 그룹핑
+      const monthGroups: Array<{ month: number; monthLabel: string; events: EventItem[] }> =
+        [];
+      const monthIndexMap = new Map<number, number>();
+      items.forEach((evt) => {
+        const q = getQuarterInfo(evt.startDate);
+        const existingIdx = monthIndexMap.get(q.month);
+        if (existingIdx === undefined) {
+          monthIndexMap.set(q.month, monthGroups.length);
+          monthGroups.push({
+            month: q.month,
+            monthLabel: `${q.month}월`,
+            events: [evt],
+          });
+        } else {
+          monthGroups[existingIdx].events.push(evt);
+        }
+      });
+
+      return {
+        key,
+        year,
+        quarter,
+        shortLabel: `${quarter}Q`,
+        title: `${quarter}분기`,
+        fullLabel: year === baseYear ? `${quarter}분기` : `${year}년 ${quarter}분기`,
+        monthsRange: QUARTER_MONTH_RANGES[quarter] || '',
+        isCurrentQuarter: key === todayQuarterKey,
+        totalTermCount: allTermQuarterItems.length,
+        items,
+        monthGroups,
+        tfCount,
+        execCount,
+        budgetKrw,
+      };
+    });
+  }, [activeTerm.startDate, todayQuarter.year, todayQuarterKey, termEvents, preQuarterFilteredEvents]);
+
+  const visibleQuarters = useMemo(() => {
+    if (quarterFilter === 'all') return quarterlyBuckets;
+    return quarterlyBuckets.filter((b) => b.key === quarterFilter);
+  }, [quarterlyBuckets, quarterFilter]);
 
   const fullStats = useMemo(
     () => buildAnnualPlanStats(snapshot, activeTerm.id, termEvents),
@@ -299,20 +437,27 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setTermHeaderOpen(true);
   };
 
-  const openCreatePlanModal = () => {
+  const openCreatePlanModal = (presetQuarter?: number) => {
     setEditingEvent(null);
     setFTitle('');
     setFCategory('WORSHIP');
     setFOperationMode('TF_LED');
-    setFStartDate(addDaysIso(today, 45));
-    setFEndDate(addDaysIso(today, 45));
+    if (presetQuarter && isValidIsoDate(activeTerm.startDate)) {
+      const baseYear = getYearMonthOf(activeTerm.startDate).year;
+      const startMonth = String((presetQuarter - 1) * 3 + 1).padStart(2, '0');
+      const presetIso = `${baseYear}-${startMonth}-15`;
+      setFStartDate(presetIso);
+      setFEndDate(presetIso);
+    } else {
+      setFStartDate(addDaysIso(today, 45));
+      setFEndDate(addDaysIso(today, 45));
+    }
     setFLocation('');
     setFTargetAudience('청년부 전체');
     setFHeadcount('');
     setFBudget('');
     setFPurpose('');
     setFNotes('');
-    setFColor('blue');
     setFRecruitTf(true);
     setFCapacity('4');
     setFLeadStandingIds(standingRoles.slice(0, 2).map((r) => r.id));
@@ -340,7 +485,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     );
     setFPurpose(evt.planMeta?.purpose || evt.description || '');
     setFNotes(evt.planMeta?.notes || '');
-    setFColor(evt.colorToken);
     setFRecruitTf(mode === 'TF_LED' ? evt.isRecruitingTf : false);
     setFCapacity(evt.advisoryTfCapacity ? String(evt.advisoryTfCapacity) : '');
     setFLeadStandingIds(evt.planMeta?.leadStandingRoleIds || []);
@@ -363,7 +507,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       title: fTitle || '새 행사',
       description: fPurpose,
       location: fLocation,
-      colorToken: fColor,
+      colorToken: getEventModeColorToken(fOperationMode),
       startDate: fStartDate,
       endDate: fEndDate,
       operationMode: fOperationMode,
@@ -391,7 +535,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     fTitle,
     fPurpose,
     fLocation,
-    fColor,
     fStartDate,
     fEndDate,
     fOperationMode,
@@ -435,6 +578,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         fOperationMode === 'EXEC_ONLY' ? fLeadStandingIds : undefined,
     };
 
+    const derivedColor = getEventModeColorToken(fOperationMode);
+
     if (editingEvent) {
       onUpdateEvent(
         {
@@ -442,7 +587,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           title: fTitle.trim(),
           description: fPurpose.trim() || editingEvent.description,
           location: fLocation.trim(),
-          colorToken: fColor,
+          colorToken: derivedColor,
           startDate: fStartDate,
           endDate: safeEnd,
           operationMode: fOperationMode,
@@ -462,7 +607,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         location: fLocation.trim(),
         startDate: fStartDate,
         endDate: safeEnd,
-        colorToken: fColor,
+        colorToken: derivedColor,
         operationMode: fOperationMode,
         isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
         advisoryTfCapacity:
@@ -531,8 +676,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     );
   };
 
+  const resetAllFilters = () => {
+    setModeFilter('all');
+    setQuarterFilter('all');
+    setSelectedTag(null);
+    setSearchQuery('');
+  };
+
   return (
-    <div className="space-y-2 md:space-y-5">
+    <div className="space-y-2 md:space-y-4">
       {/* 모바일: 연간 행사 계획 | 정기 순번표 2등분 밑줄 탭 */}
       <nav
         aria-label="연간 계획 보기 전환"
@@ -563,81 +715,81 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         })}
       </nav>
 
-      {/* 모바일: 컴팩트 연간계획안 헤더 + 요약 스트립 + 원클릭 서식/추가 액션 */}
+      {/* 모바일: 컴팩트 연간계획안 요약 헤더 */}
       {planSection === 'events' && (
-      <section className="space-y-3 bg-white px-4 pt-3.5 pb-4 md:hidden">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[11.5px] font-semibold text-[#6B7684]">
-              {activeTerm.name} · {activeTerm.planAuthorLabel || '청년부 임원단'}
-            </p>
-            <p className="mt-0.5 text-[15px] font-bold leading-snug text-[#191F28] break-keep">
-              {activeTerm.themeTitle || '회기 연간 행사 계획안'}
-            </p>
+        <section className="space-y-3 bg-white px-4 pt-3.5 pb-3.5 md:hidden">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11.5px] font-semibold text-[#6B7684]">
+                {activeTerm.name} · {activeTerm.planAuthorLabel || '청년부 임원단'}
+              </p>
+              <p className="mt-0.5 text-[15px] font-bold leading-snug text-[#191F28] break-keep">
+                {activeTerm.themeTitle || '회기 연간 행사 계획안'}
+              </p>
+            </div>
+            {canEditPlan && (
+              <button
+                type="button"
+                onClick={openTermHeaderModal}
+                aria-label="연간계획안 표어 및 목표 편집"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F6] text-[#4E5968]"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-          {canEditPlan && (
+
+          <div className="grid grid-cols-3 divide-x divide-[#E5E8EB]/80 rounded-2xl bg-[#F7F8FA] py-2.5">
+            <div className="px-2 text-center">
+              <p className="text-[11px] font-medium text-[#6B7684]">전체 행사</p>
+              <p className="mt-0.5 text-[15px] font-bold text-[#191F28] tabular-nums">
+                {fullStats.totalEvents}건
+              </p>
+            </div>
+            <div className="px-2 text-center">
+              <p className="text-[11px] font-medium text-[#6B7684]">TF · 임원</p>
+              <p className="mt-0.5 flex items-center justify-center gap-1.5 text-[14px] font-bold tabular-nums">
+                <span className="text-[#1B64DA]">{fullStats.tfLedCount}</span>
+                <span className="text-[#D1D6DB]">·</span>
+                <span className="text-[#6D28D9]">{fullStats.execOnlyCount}</span>
+              </p>
+            </div>
+            <div className="px-2 text-center">
+              <p className="text-[11px] font-medium text-[#6B7684]">총 예산</p>
+              <p className="mt-0.5 truncate text-[13.5px] font-bold text-[#191F28] tabular-nums">
+                {formatBudgetCompact(fullStats.totalBudgetKrw)}
+              </p>
+            </div>
+          </div>
+
+          <div className={`grid gap-2 ${canEditPlan ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <button
               type="button"
-              onClick={openTermHeaderModal}
-              aria-label="연간계획안 표어 및 목표 편집"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F6] text-[#4E5968]"
+              onClick={() => {
+                setExportTab('print');
+                setExportOpen(true);
+              }}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-bold text-[#191F28] transition active:bg-[#F2F4F6]"
             >
-              <Edit3 className="h-3.5 w-3.5" />
+              <Printer className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+              <span>서식 · 출력</span>
             </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-3 divide-x divide-[#E5E8EB]/80 rounded-2xl bg-[#F7F8FA] py-2.5">
-          <div className="px-2 text-center">
-            <p className="text-[11px] font-medium text-[#6B7684]">전체 행사</p>
-            <p className="mt-0.5 text-[15px] font-bold text-[#191F28] tabular-nums">
-              {fullStats.totalEvents}건
-            </p>
+            {canEditPlan && (
+              <button
+                type="button"
+                onClick={() => openCreatePlanModal()}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-2 text-[12.5px] font-bold text-white transition active:bg-[#1B64DA]"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>행사 추가</span>
+              </button>
+            )}
           </div>
-          <div className="px-2 text-center">
-            <p className="text-[11px] font-medium text-[#6B7684]">TF · 임원</p>
-            <p className="mt-0.5 text-[14px] font-bold text-[#191F28] tabular-nums">
-              {fullStats.tfLedCount} · {fullStats.execOnlyCount}
-            </p>
-          </div>
-          <div className="px-2 text-center">
-            <p className="text-[11px] font-medium text-[#6B7684]">총 예산</p>
-            <p className="mt-0.5 truncate text-[13.5px] font-bold text-[#1B64DA] tabular-nums">
-              {fullStats.totalBudgetKrw >= 10_000
-                ? `${Math.round(fullStats.totalBudgetKrw / 10_000).toLocaleString('ko-KR')}만`
-                : formatKrw(fullStats.totalBudgetKrw)}
-            </p>
-          </div>
-        </div>
-
-        <div className={`grid gap-2 ${canEditPlan ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <button
-            type="button"
-            onClick={() => {
-              setExportTab('print');
-              setExportOpen(true);
-            }}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-bold text-[#191F28] transition active:bg-[#F2F4F6]"
-          >
-            <Printer className="h-4 w-4 shrink-0 text-[#3182F6]" />
-            <span>자동 서식 · 출력</span>
-          </button>
-          {canEditPlan && (
-            <button
-              type="button"
-              onClick={openCreatePlanModal}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-2 text-[13px] font-bold text-white transition active:bg-[#1B64DA]"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span>행사 계획 추가</span>
-            </button>
-          )}
-        </div>
-      </section>
+        </section>
       )}
 
-      {/* 데스크톱: 공식 연간계획안 헤더 + 4타일 KPI + 2탭 전환 */}
-      <section className="hidden space-y-4 rounded-3xl border border-[#E5E8EB] bg-white p-5 md:block">
+      {/* 데스크톱: 공식 연간계획안 헤더 + 컴팩트 KPI + 2탭 전환 */}
+      <section className="hidden space-y-3.5 rounded-3xl border border-[#E5E8EB] bg-white p-5 md:block">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -648,17 +800,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 {activeTerm.startDate} ~ {activeTerm.endDate}
               </span>
             </div>
-            <h2 className="mt-1.5 text-[21px] font-extrabold tracking-tight text-[#191F28] break-keep">
+            <h2 className="mt-1 text-[20px] font-extrabold tracking-tight text-[#191F28] break-keep">
               {snapshot.workspace.name} 연간 행사 계획안
             </h2>
             {activeTerm.themeTitle && (
-              <p className="mt-1 text-[13.5px] font-semibold text-[#333D4B] break-keep">
+              <p className="mt-0.5 text-[13px] font-semibold text-[#4E5968] break-keep">
                 표어: {activeTerm.themeTitle}
-              </p>
-            )}
-            {activeTerm.annualGoal && (
-              <p className="mt-0.5 text-[12.5px] text-[#6B7684] break-keep">
-                {activeTerm.annualGoal}
               </p>
             )}
           </div>
@@ -688,7 +835,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             {canEditPlan && (
               <button
                 type="button"
-                onClick={openCreatePlanModal}
+                onClick={() => openCreatePlanModal()}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
               >
                 <Plus className="h-4 w-4 shrink-0" />
@@ -698,11 +845,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-2.5 border-t border-[#F2F4F6] pt-4">
+        <div className="grid grid-cols-4 gap-2.5 border-t border-[#F2F4F6] pt-3.5">
           <KpiTile
             label="전체 연간 행사"
             value={`${fullStats.totalEvents}건`}
-            sublabel={`TF 운영 ${fullStats.tfLedCount} · 임원 주관 ${fullStats.execOnlyCount}`}
+            sublabel={`TF 주관 ${fullStats.tfLedCount} · 임원 주관 ${fullStats.execOnlyCount}`}
             tone="default"
             active={modeFilter === 'all'}
             onClick={() => setModeFilter('all')}
@@ -715,26 +862,26 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 ? `누적 예상 ${fullStats.totalHeadcount.toLocaleString('ko-KR')}명`
                 : '예상 인원 미입력'
             }
-            tone="blue"
+            tone="default"
           />
           <KpiTile
-            label="TF 운영 행사"
+            label="TF 주관 (블루)"
             value={`${fullStats.tfLedCount}건`}
             sublabel={
               fullStats.missingLeadTfCount > 0
                 ? `TF장 필요 ${fullStats.missingLeadTfCount}건`
                 : '전 행사 TF장 배정 완료'
             }
-            tone={fullStats.missingLeadTfCount > 0 ? 'rose' : 'emerald'}
+            tone={fullStats.missingLeadTfCount > 0 ? 'rose' : 'blue'}
             active={modeFilter === 'TF_LED'}
             onClick={() =>
               setModeFilter((prev) => (prev === 'TF_LED' ? 'all' : 'TF_LED'))
             }
           />
           <KpiTile
-            label="임원단 직접 주관"
+            label="임원 주관 (바이올렛)"
             value={`${fullStats.execOnlyCount}건`}
-            sublabel="별도 TF 미모집"
+            sublabel="별도 TF 미모집 · 임원단 운영"
             tone="default"
             active={modeFilter === 'EXEC_ONLY'}
             onClick={() =>
@@ -747,47 +894,62 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         <div
           role="tablist"
           aria-label="연간 계획 하위 영역"
-          className="flex items-center gap-2 border-t border-[#F2F4F6] pt-3"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F4F6] pt-3"
         >
-          {(
-            [
-              {
-                key: 'events',
-                label: '연간 행사 계획',
-                count: `${termEvents.length}건`,
-              },
-              {
-                key: 'rotations',
-                label: '정기 순번표 (기도회·대표기도·간증)',
-                count: `${termRotations.length}종`,
-              },
-            ] as const
-          ).map((tab) => {
-            const active = planSection === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setPlanSection(tab.key)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-bold transition ${
-                  active
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`tabular-nums text-[11.5px] ${
-                    active ? 'text-white/80' : 'text-[#8B95A1]'
+          <div className="flex items-center gap-2">
+            {(
+              [
+                {
+                  key: 'events',
+                  label: '연간 행사 계획',
+                  count: `${termEvents.length}건`,
+                },
+                {
+                  key: 'rotations',
+                  label: '정기 순번표 (기도회·대표기도·간증)',
+                  count: `${termRotations.length}종`,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = planSection === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPlanSection(tab.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold transition ${
+                    active
+                      ? 'bg-[#191F28] text-white'
+                      : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`tabular-nums text-[11.5px] ${
+                      active ? 'text-white/80' : 'text-[#8B95A1]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {planSection === 'events' && (
+            <div className="flex items-center gap-3 text-[11.5px] font-semibold text-[#6B7684]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#3182F6]" />
+                <span>TF 주관</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#7C3AED]" />
+                <span>임원 주관</span>
+              </span>
+            </div>
+          )}
         </div>
       </section>
 
@@ -802,443 +964,1089 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         />
       ) : (
         <>
-          {/* 운영 방식 · 분기 · TF 연동 자동 태그 필터 바 */}
-      <section className="space-y-2.5 bg-white px-4 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-            {(
-              [
-                ['all', `전체 ${termEvents.length}`],
-                ['TF_LED', `TF 운영 ${fullStats.tfLedCount}`],
-                ['EXEC_ONLY', `임원 주관 ${fullStats.execOnlyCount}`],
-              ] as const
-            ).map(([k, label]) => (
+          {/* ========================================================== */}
+          {/* 모바일: 상단 Sticky 4분기 점프 바 + 2색 슬림 필터          */}
+          {/* ========================================================== */}
+          <div className="sticky top-[52px] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md md:hidden">
+            <div
+              role="tablist"
+              aria-label="분기별 빠른 이동"
+              className="grid grid-cols-5 px-2 py-1.5"
+            >
               <button
-                key={k}
                 type="button"
-                onClick={() => setModeFilter(k)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
-                  modeFilter === k
+                role="tab"
+                aria-selected={quarterFilter === 'all'}
+                onClick={() => setQuarterFilter('all')}
+                className={`flex flex-col items-center justify-center rounded-xl py-1.5 transition ${
+                  quarterFilter === 'all'
                     ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                    : 'text-[#6B7684] active:bg-[#F2F4F6]'
                 }`}
               >
-                {label}
-              </button>
-            ))}
-
-            {quarterOptions.length > 1 && (
-              <select
-                aria-label="분기 필터"
-                value={quarterFilter}
-                onChange={(e) => setQuarterFilter(e.target.value)}
-                className="shrink-0 rounded-full border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
-              >
-                <option value="all">전체 분기</option>
-                {quarterOptions.map((qKey) => {
-                  const [y, q] = qKey.split('-');
-                  return (
-                    <option key={qKey} value={qKey}>
-                      {y}년 {q}분기
-                    </option>
-                  );
-                })}
-              </select>
-            )}
-          </div>
-
-          <div className="relative w-full sm:w-56">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="행사명 · 목적 · #태그 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-1.5 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="검색어 지우기"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* TF 연동 자동 생성 태그 스트립 */}
-        {tagCloud.length > 0 && (
-          <div className="flex items-center gap-2 border-t border-[#F2F4F6] pt-2.5">
-            <span className="hidden shrink-0 items-center gap-1 text-[11.5px] font-semibold text-[#8B95A1] sm:inline-flex">
-              <Hash className="h-3.5 w-3.5" />
-              <span>연동 태그</span>
-            </span>
-            <div className="-mx-4 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-              {selectedTag && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTag(null)}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#191F28] px-2 py-1 text-[11px] font-semibold text-white"
+                <span className="text-[12px] font-bold">전체</span>
+                <span
+                  className={`text-[10px] tabular-nums ${
+                    quarterFilter === 'all' ? 'text-white/80' : 'text-[#8B95A1]'
+                  }`}
                 >
-                  <span>#{selectedTag}</span>
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-              {tagCloud
-                .filter((t) => t.plainText !== selectedTag)
-                .slice(0, 14)
-                .map((tag) => {
-                  const pal = COLOR_PALETTE[tag.colorToken] || COLOR_PALETTE.slate;
-                  return (
-                    <button
-                      key={tag.plainText}
-                      type="button"
-                      onClick={() => setSelectedTag(tag.plainText)}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition hover:opacity-85"
-                      style={{
-                        backgroundColor: pal.softBg,
-                        color: pal.text,
-                      }}
-                    >
-                      <span>{tag.label}</span>
-                      {tag.count > 1 && (
-                        <span className="opacity-70 tabular-nums">{tag.count}</span>
+                  {preQuarterFilteredEvents.length}건
+                </span>
+              </button>
+              {quarterlyBuckets.slice(0, 4).map((bucket) => {
+                const active = quarterFilter === bucket.key;
+                return (
+                  <button
+                    key={bucket.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() =>
+                      setQuarterFilter((prev) =>
+                        prev === bucket.key ? 'all' : bucket.key
+                      )
+                    }
+                    className={`relative flex flex-col items-center justify-center rounded-xl py-1.5 transition ${
+                      active
+                        ? 'bg-[#191F28] text-white'
+                        : 'text-[#4E5968] active:bg-[#F2F4F6]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 text-[12px] font-bold">
+                      <span>{bucket.shortLabel}</span>
+                      {bucket.isCurrentQuarter && (
+                        <span
+                          aria-label="현재 분기"
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            active ? 'bg-[#60A5FA]' : 'bg-[#00A870]'
+                          }`}
+                        />
                       )}
-                    </button>
-                  );
-                })}
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums ${
+                        active ? 'text-white/80' : 'text-[#8B95A1]'
+                      }`}
+                    >
+                      {bucket.items.length}건
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        )}
-      </section>
 
-      {filteredEvents.length === 0 ? (
-        <div className="bg-white p-4 md:bg-transparent md:p-0">
-          <EmptyStateCard
-            title="조건에 맞는 연간 행사 계획이 없습니다"
-            description={
-              hasActiveFilters
-                ? '필터나 태그 선택을 초기화하면 전체 연간 행사 계획을 확인할 수 있습니다.'
-                : '행사 계획 추가 버튼으로 첫 회기 행사를 등록해 보세요.'
-            }
-            action={
-              hasActiveFilters ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModeFilter('all');
-                    setQuarterFilter('all');
-                    setSelectedTag(null);
-                    setSearchQuery('');
-                  }}
-                  className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
-                >
-                  필터 초기화
-                </button>
-              ) : undefined
-            }
-          />
-        </div>
-      ) : (
-        <>
-          {/* 모바일: 분기별 풀블리드 연간계획 ListRow */}
-          <div className="space-y-2 md:hidden">
-            {groupedByQuarter.map((group) => (
-              <section key={group.key} className="bg-white">
-                <div className="flex items-center justify-between border-b border-[#F2F4F6] px-4 py-2.5">
-                  <h3 className="text-[13px] font-bold text-[#191F28]">
-                    {group.label}
-                  </h3>
-                  <span className="text-[12px] font-medium text-[#8B95A1] tabular-nums">
-                    {group.items.length}건
-                  </span>
-                </div>
+          {/* ========================================================== */}
+          {/* 데스크톱: 시간 흐름 4분기 미니맵 + 슬림 1줄 컨트롤 바      */}
+          {/* ========================================================== */}
+          <section className="space-y-3 bg-white px-4 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-4">
+            {/* 데스크톱 4분기 시간 흐름 미니맵 (1분기 → 2분기 → 3분기 → 4분기) */}
+            <div className="hidden md:block">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[12px] font-bold text-[#4E5968]">
+                  연간 분기 흐름 (클릭해 분기별 집중 보기)
+                </span>
+                {quarterFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setQuarterFilter('all')}
+                    className="text-[11.5px] font-semibold text-[#3182F6] hover:underline"
+                  >
+                    전체 4분기 모아보기
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {quarterlyBuckets.map((bucket, idx) => {
+                  const selected = quarterFilter === bucket.key;
+                  const total = bucket.items.length;
+                  const tfPct = total > 0 ? Math.round((bucket.tfCount / total) * 100) : 0;
+                  const execPct = total > 0 ? 100 - tfPct : 0;
 
-                <div className="divide-y divide-[#F2F4F6]">
-                  {group.items.map((evt) => {
-                    const mode = getEventOperationMode(evt);
-                    const modeMeta = OPERATION_MODE_META[mode];
-                    const pal = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
-                    const tags = allEventTagsMap.get(evt.id) || [];
-                    const catLabel = evt.planMeta?.category
-                      ? EVENT_CATEGORY_META[evt.planMeta.category].label
-                      : null;
-
-                    return (
-                      <div key={evt.id} className="px-4 py-3.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              canEditPlan
-                                ? openEditPlanModal(evt)
-                                : onSelectEvent(evt.id)
-                            }
-                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: pal.dot }}
-                            />
-                            <span className="truncate text-[15px] font-bold text-[#191F28]">
-                              {evt.title}
-                            </span>
-                          </button>
-                          <RolePill
-                            label={modeMeta.shortLabel}
-                            colorToken={modeMeta.colorToken}
-                          />
-                        </div>
-
-                        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684] tabular-nums">
-                          <span className="font-semibold text-[#4E5968]">
-                            {formatDateRangeShort(evt.startDate, evt.endDate)}
-                          </span>
-                          <span className="text-[#D1D6DB]">·</span>
-                          <span>{formatDDayLabel(evt.startDate, today)}</span>
-                          {catLabel && (
-                            <>
-                              <span className="text-[#D1D6DB]">·</span>
-                              <span>{catLabel}</span>
-                            </>
-                          )}
-                          {evt.planMeta?.estimatedBudgetKrw ? (
-                            <>
-                              <span className="text-[#D1D6DB]">·</span>
-                              <span className="font-semibold text-[#333D4B]">
-                                {formatKrw(evt.planMeta.estimatedBudgetKrw)}
-                              </span>
-                            </>
-                          ) : null}
-                        </p>
-
-                        {(evt.planMeta?.purpose || evt.description) && (
-                          <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-[#6B7684] break-keep">
-                            {evt.planMeta?.purpose || evt.description}
-                          </p>
-                        )}
-
-                        {tags.length > 0 && (
-                          <div className="mt-2 flex flex-wrap items-center gap-1">
-                            {tags.slice(0, 5).map((tag) => renderTagPill(tag))}
-                            {tags.length > 5 && (
-                              <span className="text-[11px] font-semibold text-[#8B95A1]">
-                                +{tags.length - 5}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="mt-2.5 flex items-center justify-end gap-3 text-[12px] font-semibold">
-                          <button
-                            type="button"
-                            onClick={() => onSelectEvent(evt.id)}
-                            className="inline-flex items-center gap-0.5 text-[#4E5968]"
-                          >
-                            <span>작업실 열기</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </button>
-                          {canEditPlan && (
-                            <button
-                              type="button"
-                              onClick={() => openEditPlanModal(evt)}
-                              className="text-[#3182F6]"
-                            >
-                              계획 수정
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
-
-          {/* 데스크톱: 공문서형 연간 행사 계획표 */}
-          <section className="hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white md:block">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-[13px]">
-                <thead>
-                  <tr className="border-b border-[#E5E8EB] bg-[#F9FAFB] text-[12px] font-bold text-[#4E5968]">
-                    <th className="w-[74px] px-4 py-3 text-center whitespace-nowrap">
-                      시기
-                    </th>
-                    <th className="w-[164px] px-3 py-3 whitespace-nowrap">
-                      일정 · 장소
-                    </th>
-                    <th className="min-w-[230px] px-3 py-3">
-                      행사명 · 목적 및 주요 내용
-                    </th>
-                    <th className="w-[106px] px-3 py-3 whitespace-nowrap">
-                      운영 · 분류
-                    </th>
-                    <th className="w-[132px] px-3 py-3 whitespace-nowrap">
-                      대상 · 인원 · 예산
-                    </th>
-                    <th className="min-w-[210px] px-3 py-3">
-                      TF · 임원 연동 태그 (자동)
-                    </th>
-                    <th className="w-[96px] px-3 py-3 text-right whitespace-nowrap">
-                      관리
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F2F4F6]">
-                  {filteredEvents.map((evt) => {
-                    const q = getQuarterInfo(evt.startDate);
-                    const mode = getEventOperationMode(evt);
-                    const modeMeta = OPERATION_MODE_META[mode];
-                    const cat = evt.planMeta?.category
-                      ? EVENT_CATEGORY_META[evt.planMeta.category]
-                      : EVENT_CATEGORY_META.ETC;
-                    const pal = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
-                    const tags = allEventTagsMap.get(evt.id) || [];
-
-                    return (
-                      <tr
-                        key={evt.id}
-                        className="align-top transition hover:bg-[#FAFBFD]"
-                      >
-                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                          <div className="text-[12px] font-bold text-[#191F28]">
-                            {q.quarterLabel}
-                          </div>
-                          <div className="mt-0.5 text-[11.5px] font-medium text-[#8B95A1]">
-                            {q.monthLabel}
-                          </div>
-                        </td>
-
-                        <td className="px-3 py-3.5">
-                          <div className="text-[12.5px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
-                            {formatDateRangeShort(evt.startDate, evt.endDate)}
-                          </div>
-                          <div className="mt-0.5 text-[11.5px] font-medium text-[#6B7684] truncate max-w-[152px]">
-                            {evt.location || '장소 미정'}
-                          </div>
-                          <div className="mt-1 text-[11px] font-semibold text-[#8B95A1] tabular-nums">
-                            {formatDDayLabel(evt.startDate, today)}
-                          </div>
-                        </td>
-
-                        <td className="px-3 py-3.5">
-                          <button
-                            type="button"
-                            onClick={() => onSelectEvent(evt.id)}
-                            className="group inline-flex items-center gap-2 text-left"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: pal.dot }}
-                            />
-                            <span className="text-[14px] font-bold text-[#191F28] break-keep group-hover:text-[#1B64DA]">
-                              {evt.title}
-                            </span>
-                          </button>
-                          <p className="mt-1 text-[12.5px] leading-relaxed text-[#4E5968] break-keep">
-                            {evt.planMeta?.purpose || evt.description || '-'}
-                          </p>
-                          {evt.planMeta?.notes && (
-                            <p className="mt-1 text-[11.5px] text-[#8B95A1] break-keep">
-                              ※ {evt.planMeta.notes}
-                            </p>
-                          )}
-                        </td>
-
-                        <td className="px-3 py-3.5 whitespace-nowrap">
-                          <RolePill
-                            label={modeMeta.shortLabel}
-                            colorToken={modeMeta.colorToken}
-                          />
-                          <div className="mt-1.5 text-[11.5px] font-medium text-[#6B7684]">
-                            {cat.label}
-                          </div>
-                        </td>
-
-                        <td className="px-3 py-3.5">
-                          <div className="text-[12.5px] font-semibold text-[#333D4B] break-keep">
-                            {evt.planMeta?.targetAudience || '청년부 전체'}
-                          </div>
-                          <div className="mt-0.5 text-[11.5px] text-[#6B7684] tabular-nums">
-                            {evt.planMeta?.expectedHeadcount
-                              ? `약 ${evt.planMeta.expectedHeadcount}명`
-                              : '인원 미정'}
-                          </div>
-                          <div className="mt-1 text-[12.5px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
-                            {formatKrw(evt.planMeta?.estimatedBudgetKrw)}
-                          </div>
-                        </td>
-
-                        <td className="px-3 py-3.5">
-                          <div className="flex flex-wrap gap-1">
-                            {tags.map((tag) => renderTagPill(tag))}
-                          </div>
-                        </td>
-
-                        <td className="px-3 py-3.5 text-right whitespace-nowrap">
-                          <div className="flex flex-col items-end gap-1.5">
-                            {canEditPlan && (
-                              <button
-                                type="button"
-                                onClick={() => openEditPlanModal(evt)}
-                                className="rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
-                              >
-                                계획 수정
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onSelectEvent(evt.id)}
-                              className="inline-flex items-center gap-0.5 text-[11.5px] font-semibold text-[#3182F6] hover:underline"
-                            >
-                              <span>작업실 열기</span>
-                              <ArrowUpRight className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-[#E5E8EB] bg-[#FAFBFD] text-[12.5px] font-bold text-[#191F28]">
-                    <td colSpan={4} className="px-4 py-3">
-                      합계 · 표시된 행사 {filteredStats.totalEvents}건 (TF 운영{' '}
-                      {filteredStats.tfLedCount} · 임원 주관 {filteredStats.execOnlyCount})
-                    </td>
-                    <td className="px-3 py-3 tabular-nums whitespace-nowrap">
-                      <div>
-                        {filteredStats.totalHeadcount > 0
-                          ? `총 ${filteredStats.totalHeadcount.toLocaleString('ko-KR')}명`
-                          : '-'}
-                      </div>
-                      <div className="text-[#1B64DA]">
-                        {formatKrw(filteredStats.totalBudgetKrw)}
-                      </div>
-                    </td>
-                    <td colSpan={2} className="px-3 py-3 text-right">
+                  return (
+                    <div key={bucket.key} className="relative flex items-stretch">
                       <button
                         type="button"
-                        onClick={onOpenRoster}
-                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#3182F6] hover:underline"
+                        onClick={() =>
+                          setQuarterFilter((prev) =>
+                            prev === bucket.key ? 'all' : bucket.key
+                          )
+                        }
+                        className={`flex w-full flex-col justify-between rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                          selected
+                            ? 'border-[#191F28] bg-[#191F28] text-white shadow-xs'
+                            : bucket.isCurrentQuarter
+                            ? 'border-[#BFDBFE] bg-[#F5F9FF] hover:border-[#3182F6]'
+                            : 'border-[#E5E8EB] bg-[#FAFBFD] hover:border-[#B0B8C1] hover:bg-white'
+                        }`}
                       >
-                        <Users className="h-3.5 w-3.5" />
-                        <span>TF 자원·매칭 보드에서 배정 수정 →</span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`text-[13px] font-extrabold ${
+                                selected ? 'text-white' : 'text-[#191F28]'
+                              }`}
+                            >
+                              {bucket.fullLabel}
+                            </span>
+                            <span
+                              className={`text-[11px] font-medium ${
+                                selected ? 'text-white/70' : 'text-[#8B95A1]'
+                              }`}
+                            >
+                              {bucket.monthsRange}
+                            </span>
+                          </div>
+                          {bucket.isCurrentQuarter && (
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                selected
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-[#E6F9F1] text-[#007A52]'
+                              }`}
+                            >
+                              진행중
+                            </span>
+                          )}
+                        </div>
+
+                        {/* 2색 비율 바 (블루 TF / 바이올렛 임원) */}
+                        <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E8EB]/70">
+                          {total > 0 && (
+                            <>
+                              {bucket.tfCount > 0 && (
+                                <div
+                                  className="h-full bg-[#3182F6]"
+                                  style={{ width: `${tfPct}%` }}
+                                />
+                              )}
+                              {bucket.execCount > 0 && (
+                                <div
+                                  className="h-full bg-[#7C3AED]"
+                                  style={{ width: `${execPct}%` }}
+                                />
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-1 text-[11.5px] tabular-nums">
+                          <span
+                            className={`font-bold ${
+                              selected ? 'text-white' : 'text-[#333D4B]'
+                            }`}
+                          >
+                            {total}건{' '}
+                            <span
+                              className={`font-medium ${
+                                selected ? 'text-white/75' : 'text-[#8B95A1]'
+                              }`}
+                            >
+                              (TF {bucket.tfCount}·임원 {bucket.execCount})
+                            </span>
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              selected ? 'text-white/90' : 'text-[#6B7684]'
+                            }`}
+                          >
+                            {formatBudgetCompact(bucket.budgetKrw)}
+                          </span>
+                        </div>
                       </button>
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+
+                      {idx < quarterlyBuckets.length - 1 && (
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1/2 -right-2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-[#C9CFD6] xl:block"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* 공용 1줄 슬림 컨트롤 바 (2색 운영 필터 + 검색 + 태그 접기 + 데스크톱 보드/표 전환) */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between md:border-t md:border-[#F2F4F6] md:pt-3">
+              <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+                <button
+                  type="button"
+                  onClick={() => setModeFilter('all')}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                    modeFilter === 'all'
+                      ? 'bg-[#191F28] text-white'
+                      : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                  }`}
+                >
+                  전체 {termEvents.length}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setModeFilter((prev) => (prev === 'TF_LED' ? 'all' : 'TF_LED'))
+                  }
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                    modeFilter === 'TF_LED'
+                      ? 'bg-[#3182F6] text-white'
+                      : 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      modeFilter === 'TF_LED' ? 'bg-white' : 'bg-[#3182F6]'
+                    }`}
+                  />
+                  <span>TF 주관 {fullStats.tfLedCount}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setModeFilter((prev) => (prev === 'EXEC_ONLY' ? 'all' : 'EXEC_ONLY'))
+                  }
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                    modeFilter === 'EXEC_ONLY'
+                      ? 'bg-[#7C3AED] text-white'
+                      : 'bg-[#F3E8FF] text-[#6D28D9] hover:bg-[#E9D5FF]'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      modeFilter === 'EXEC_ONLY' ? 'bg-white' : 'bg-[#7C3AED]'
+                    }`}
+                  />
+                  <span>임원 주관 {fullStats.execOnlyCount}</span>
+                </button>
+
+                {tagCloud.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTagDrawerOpen((v) => !v)}
+                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[12px] font-semibold transition ${
+                      selectedTag || tagDrawerOpen
+                        ? 'border-[#191F28] bg-[#191F28] text-white'
+                        : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F9FAFB]'
+                    }`}
+                  >
+                    <Hash className="h-3 w-3 shrink-0" />
+                    <span>{selectedTag ? selectedTag : '태그'}</span>
+                    {selectedTag && (
+                      <X
+                        className="h-3 w-3 shrink-0"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTag(null);
+                        }}
+                      />
+                    )}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="행사명 · 담당자 · #태그"
+                    aria-label="연간 행사 검색"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-1.5 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="검색어 지우기"
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* 데스크톱: 분기 보드 | 상세 표 전환 */}
+                <div
+                  role="group"
+                  aria-label="연간계획 보기 방식"
+                  className="hidden shrink-0 items-center rounded-xl bg-[#F2F4F6] p-0.5 md:inline-flex"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setDesktopViewMode('board')}
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+                      desktopViewMode === 'board'
+                        ? 'bg-white text-[#191F28] shadow-2xs'
+                        : 'text-[#6B7684] hover:text-[#191F28]'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>분기 보드</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDesktopViewMode('table')}
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+                      desktopViewMode === 'table'
+                        ? 'bg-white text-[#191F28] shadow-2xs'
+                        : 'text-[#6B7684] hover:text-[#191F28]'
+                    }`}
+                  >
+                    <Table2 className="h-3.5 w-3.5" />
+                    <span>상세 표</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 접이식 연동 태그 필터 스트립 */}
+            {tagDrawerOpen && tagCloud.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#F2F4F6] pt-2.5">
+                {selectedTag && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTag(null)}
+                    className="inline-flex items-center gap-1 rounded-md bg-[#191F28] px-2 py-1 text-[11px] font-semibold text-white"
+                  >
+                    <span>#{selectedTag}</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                {tagCloud
+                  .filter((t) => t.plainText !== selectedTag)
+                  .slice(0, 18)
+                  .map((tag) => {
+                    const pal = COLOR_PALETTE[tag.colorToken] || COLOR_PALETTE.slate;
+                    return (
+                      <button
+                        key={tag.plainText}
+                        type="button"
+                        onClick={() => setSelectedTag(tag.plainText)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition hover:opacity-85"
+                        style={{
+                          backgroundColor: pal.softBg,
+                          color: pal.text,
+                        }}
+                      >
+                        <span>{tag.label}</span>
+                        {tag.count > 1 && (
+                          <span className="opacity-70 tabular-nums">{tag.count}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
           </section>
-        </>
-      )}
+
+          {filteredEvents.length === 0 ? (
+            <div className="bg-white p-4 md:bg-transparent md:p-0">
+              <EmptyStateCard
+                title="조건에 맞는 연간 행사 계획이 없습니다"
+                description={
+                  hasActiveFilters
+                    ? '필터나 분기 선택을 초기화하면 전체 연간 행사 계획을 확인할 수 있습니다.'
+                    : '행사 계획 추가 버튼으로 첫 회기 행사를 등록해 보세요.'
+                }
+                action={
+                  hasActiveFilters ? (
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white"
+                    >
+                      필터 초기화
+                    </button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : (
+            <>
+              {/* ========================================================== */}
+              {/* 모바일: 분기별 월단위 세로 타임라인 레일 + 탭 아코디언     */}
+              {/* ========================================================== */}
+              <div className="space-y-2 md:hidden">
+                {visibleQuarters
+                  .filter((b) => b.items.length > 0)
+                  .map((bucket) => (
+                    <section key={bucket.key} className="bg-white">
+                      {/* 분기 헤더 */}
+                      <div className="flex items-center justify-between border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-[13.5px] font-extrabold text-[#191F28]">
+                            {bucket.fullLabel}
+                          </h3>
+                          <span className="text-[11.5px] font-medium text-[#8B95A1]">
+                            {bucket.monthsRange}
+                          </span>
+                          {bucket.isCurrentQuarter && (
+                            <span className="rounded-full bg-[#E6F9F1] px-1.5 py-0.5 text-[10px] font-bold text-[#007A52]">
+                              진행중
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
+                          <span>
+                            {bucket.items.length}건 · {formatBudgetCompact(bucket.budgetKrw)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 월별 세로 타임라인 레일 */}
+                      <div className="divide-y divide-[#F2F4F6] px-4 py-2">
+                        {bucket.monthGroups.map((mg) => (
+                          <div key={mg.month} className="py-2.5 first:pt-1 last:pb-1">
+                            <div className="mb-1.5 flex items-center gap-2">
+                              <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
+                                {mg.monthLabel}
+                              </span>
+                              <span className="h-px flex-1 bg-[#F2F4F6]" />
+                            </div>
+
+                            <div className="ml-2 space-y-1.5 border-l-2 border-[#E5E8EB] pl-3">
+                              {mg.events.map((evt) => {
+                                const mode = getEventOperationMode(evt);
+                                const modeMeta = OPERATION_MODE_META[mode];
+                                const modeColor = getEventModeColorToken(evt);
+                                const pal = COLOR_PALETTE[modeColor];
+                                const expanded = expandedEventId === evt.id;
+                                const isDone = evt.status === 'COMPLETED';
+                                const shortOwner = getShortOwnerBadge(
+                                  snapshot,
+                                  activeTerm.id,
+                                  evt
+                                );
+                                const tags = allEventTagsMap.get(evt.id) || [];
+
+                                return (
+                                  <div key={evt.id} className="relative">
+                                    {/* 타임라인 2색 노드 점 */}
+                                    <span
+                                      aria-hidden="true"
+                                      className="absolute top-3.5 -left-[17px] h-2.5 w-2.5 rounded-full border-2 border-white"
+                                      style={{ backgroundColor: pal.dot }}
+                                    />
+
+                                    <div
+                                      className={`rounded-2xl transition ${
+                                        expanded ? 'bg-[#FAFBFD] p-2.5' : 'py-2'
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedEventId((prev) =>
+                                            prev === evt.id ? null : evt.id
+                                          )
+                                        }
+                                        aria-expanded={expanded}
+                                        className="w-full text-left"
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                            {isDone && (
+                                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#00A870]" />
+                                            )}
+                                            <span
+                                              className={`truncate text-[14.5px] font-bold ${
+                                                isDone
+                                                  ? 'text-[#6B7684]'
+                                                  : 'text-[#191F28]'
+                                              }`}
+                                            >
+                                              {evt.title}
+                                            </span>
+                                          </div>
+                                          <div className="flex shrink-0 items-center gap-1">
+                                            <RolePill
+                                              label={mode === 'EXEC_ONLY' ? '임원' : 'TF'}
+                                              colorToken={modeColor}
+                                            />
+                                            <ChevronDown
+                                              className={`h-4 w-4 text-[#B0B8C1] transition-transform ${
+                                                expanded ? 'rotate-180' : ''
+                                              }`}
+                                            />
+                                          </div>
+                                        </div>
+
+                                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684] tabular-nums">
+                                          <span className="font-semibold text-[#4E5968]">
+                                            {formatDateRangeShort(
+                                              evt.startDate,
+                                              evt.endDate
+                                            )}
+                                          </span>
+                                          <span className="text-[#D1D6DB]">·</span>
+                                          <span className="truncate max-w-[140px]">
+                                            {shortOwner}
+                                          </span>
+                                          {evt.planMeta?.estimatedBudgetKrw ? (
+                                            <>
+                                              <span className="text-[#D1D6DB]">·</span>
+                                              <span className="font-semibold text-[#333D4B]">
+                                                {formatBudgetCompact(
+                                                  evt.planMeta.estimatedBudgetKrw
+                                                )}
+                                              </span>
+                                            </>
+                                          ) : null}
+                                          {!isDone && (
+                                            <>
+                                              <span className="text-[#D1D6DB]">·</span>
+                                              <span className="font-semibold text-[#1B64DA]">
+                                                {formatDDayLabel(evt.startDate, today)}
+                                              </span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </button>
+
+                                      {/* 탭 시 펼쳐지는 상세 정보 & 바로가기 */}
+                                      {expanded && (
+                                        <div className="mt-2.5 space-y-2 border-t border-[#E5E8EB] pt-2.5">
+                                          {(evt.planMeta?.purpose || evt.description) && (
+                                            <p className="text-[12.5px] leading-relaxed text-[#4E5968] break-keep">
+                                              {evt.planMeta?.purpose || evt.description}
+                                            </p>
+                                          )}
+                                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#6B7684]">
+                                            {evt.location && (
+                                              <span className="inline-flex items-center gap-1">
+                                                <MapPin className="h-3 w-3 text-[#8B95A1]" />
+                                                {evt.location}
+                                              </span>
+                                            )}
+                                            <span>
+                                              {modeMeta.shortLabel} ·{' '}
+                                              {evt.planMeta?.expectedHeadcount
+                                                ? `약 ${evt.planMeta.expectedHeadcount}명`
+                                                : evt.planMeta?.targetAudience || '청년부'}
+                                            </span>
+                                          </div>
+                                          {tags.length > 0 && (
+                                            <div className="flex flex-wrap gap-1">
+                                              {tags.slice(0, 6).map((tag) =>
+                                                renderTagPill(tag)
+                                              )}
+                                            </div>
+                                          )}
+                                          <div className="flex items-center justify-end gap-3 pt-1 text-[12px] font-bold">
+                                            <button
+                                              type="button"
+                                              onClick={() => onSelectEvent(evt.id)}
+                                              className="inline-flex items-center gap-0.5 text-[#333D4B]"
+                                            >
+                                              <span>작업실 열기</span>
+                                              <ArrowUpRight className="h-3.5 w-3.5" />
+                                            </button>
+                                            {canEditPlan && (
+                                              <button
+                                                type="button"
+                                                onClick={() => openEditPlanModal(evt)}
+                                                className="text-[#3182F6]"
+                                              >
+                                                계획 수정
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+              </div>
+
+              {/* ========================================================== */}
+              {/* 데스크톱 기본 뷰: 시간순 4분기 병렬 로드맵 보드 (Q1→Q4)     */}
+              {/* ========================================================== */}
+              {desktopViewMode === 'board' ? (
+                <section
+                  aria-label="분기별 연간 행사 로드맵 보드"
+                  className={`hidden gap-3.5 md:grid ${
+                    visibleQuarters.length === 1
+                      ? 'grid-cols-1'
+                      : 'md:grid-cols-2 xl:grid-cols-4'
+                  }`}
+                >
+                  {visibleQuarters.map((bucket) => {
+                    const isFocusedSingle = visibleQuarters.length === 1;
+
+                    return (
+                      <div
+                        key={bucket.key}
+                        className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white ${
+                          bucket.isCurrentQuarter
+                            ? 'border-[#BFDBFE]'
+                            : 'border-[#E5E8EB]'
+                        }`}
+                      >
+                        {/* 분기 컬럼 헤더 */}
+                        <div
+                          className={`border-b px-4 py-3.5 ${
+                            bucket.isCurrentQuarter
+                              ? 'border-[#DBEAFE] bg-[#F5F9FF]'
+                              : 'border-[#F2F4F6] bg-[#FAFBFD]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <h3 className="text-[15px] font-extrabold text-[#191F28]">
+                                {bucket.fullLabel}
+                              </h3>
+                              <span className="text-[12px] font-semibold text-[#8B95A1]">
+                                {bucket.monthsRange}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {bucket.isCurrentQuarter && (
+                                <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52]">
+                                  현재
+                                </span>
+                              )}
+                              {canEditPlan && (
+                                <button
+                                  type="button"
+                                  onClick={() => openCreatePlanModal(bucket.quarter)}
+                                  title={`${bucket.fullLabel} 행사 추가`}
+                                  aria-label={`${bucket.fullLabel} 행사 추가`}
+                                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-[#6B7684] ring-1 ring-[#E5E8EB] transition hover:text-[#3182F6] hover:ring-[#3182F6]"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] tabular-nums">
+                            <div className="flex items-center gap-2 font-semibold">
+                              <span className="inline-flex items-center gap-1 text-[#1B64DA]">
+                                <span className="h-2 w-2 rounded-full bg-[#3182F6]" />
+                                TF {bucket.tfCount}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[#6D28D9]">
+                                <span className="h-2 w-2 rounded-full bg-[#7C3AED]" />
+                                임원 {bucket.execCount}
+                              </span>
+                            </div>
+                            <span className="font-bold text-[#333D4B]">
+                              {formatBudgetCompact(bucket.budgetKrw)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* 분기 컬럼 본문 (월별 시간순 카드) */}
+                        <div className="flex-1 space-y-3 p-3">
+                          {bucket.monthGroups.length === 0 ? (
+                            <div className="flex h-28 items-center justify-center rounded-2xl border border-dashed border-[#E5E8EB] bg-[#FAFBFD] px-3 text-center text-[12px] text-[#8B95A1]">
+                              이 분기에 표시할 행사가 없습니다
+                            </div>
+                          ) : (
+                            bucket.monthGroups.map((mg) => (
+                              <div key={mg.month} className="space-y-2">
+                                <div className="flex items-center gap-2 px-1">
+                                  <span className="text-[11.5px] font-extrabold text-[#4E5968] tabular-nums">
+                                    {mg.monthLabel}
+                                  </span>
+                                  <span className="h-px flex-1 bg-[#F2F4F6]" />
+                                </div>
+
+                                <div
+                                  className={
+                                    isFocusedSingle
+                                      ? 'grid grid-cols-1 gap-2.5 lg:grid-cols-2'
+                                      : 'space-y-2'
+                                  }
+                                >
+                                  {mg.events.map((evt) => {
+                                    const mode = getEventOperationMode(evt);
+                                    const modeMeta = OPERATION_MODE_META[mode];
+                                    const modeColor = getEventModeColorToken(evt);
+                                    const pal = COLOR_PALETTE[modeColor];
+                                    const isDone = evt.status === 'COMPLETED';
+                                    const expanded =
+                                      isFocusedSingle || expandedEventId === evt.id;
+                                    const shortOwner = getShortOwnerBadge(
+                                      snapshot,
+                                      activeTerm.id,
+                                      evt
+                                    );
+                                    const tags = allEventTagsMap.get(evt.id) || [];
+
+                                    return (
+                                      <article
+                                        key={evt.id}
+                                        className={`rounded-2xl border p-3 transition ${
+                                          expanded && !isFocusedSingle
+                                            ? 'border-[#3182F6] bg-[#FAFBFD] shadow-2xs'
+                                            : isDone
+                                            ? 'border-[#F2F4F6] bg-[#FAFBFD] hover:border-[#D1D6DB]'
+                                            : 'border-[#E5E8EB] bg-white hover:border-[#B0B8C1]'
+                                        }`}
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (isFocusedSingle) {
+                                              onSelectEvent(evt.id);
+                                            } else {
+                                              setExpandedEventId((prev) =>
+                                                prev === evt.id ? null : evt.id
+                                              );
+                                            }
+                                          }}
+                                          className="block w-full text-left"
+                                        >
+                                          {/* 1행: 날짜 · 상태 + 2색 주관 배지 */}
+                                          <div className="flex items-center justify-between gap-1.5">
+                                            <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#4E5968] tabular-nums">
+                                              <span
+                                                aria-hidden="true"
+                                                className="h-2 w-2 shrink-0 rounded-full"
+                                                style={{ backgroundColor: pal.dot }}
+                                              />
+                                              <span>
+                                                {formatDateRangeShort(
+                                                  evt.startDate,
+                                                  evt.endDate
+                                                )}
+                                              </span>
+                                            </span>
+                                            <RolePill
+                                              label={modeMeta.shortLabel}
+                                              colorToken={modeColor}
+                                            />
+                                          </div>
+
+                                          {/* 2행: 행사명 */}
+                                          <div className="mt-1.5 flex items-start gap-1.5">
+                                            {isDone && (
+                                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00A870]" />
+                                            )}
+                                            <h4
+                                              className={`text-[13.5px] font-bold leading-snug break-keep ${
+                                                isDone
+                                                  ? 'text-[#6B7684]'
+                                                  : 'text-[#191F28]'
+                                              }`}
+                                            >
+                                              {evt.title}
+                                            </h4>
+                                          </div>
+
+                                          {/* 3행: 핵심 담당 + 예산 / D-Day */}
+                                          <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-[#6B7684] tabular-nums">
+                                            <span className="truncate font-medium">
+                                              {shortOwner}
+                                            </span>
+                                            <span className="shrink-0 font-bold text-[#333D4B]">
+                                              {evt.planMeta?.estimatedBudgetKrw
+                                                ? formatBudgetCompact(
+                                                    evt.planMeta.estimatedBudgetKrw
+                                                  )
+                                                : isDone
+                                                ? '완료'
+                                                : formatDDayLabel(evt.startDate, today)}
+                                            </span>
+                                          </div>
+                                        </button>
+
+                                        {/* 클릭 시 펼쳐지는 상세 요약 + 바로가기 */}
+                                        {expanded && (
+                                          <div className="mt-2.5 space-y-2 border-t border-[#E5E8EB] pt-2.5">
+                                            {(evt.planMeta?.purpose ||
+                                              evt.description) && (
+                                              <p className="text-[12px] leading-relaxed text-[#4E5968] break-keep">
+                                                {evt.planMeta?.purpose ||
+                                                  evt.description}
+                                              </p>
+                                            )}
+                                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#6B7684] tabular-nums">
+                                              {evt.location && (
+                                                <span className="inline-flex items-center gap-0.5">
+                                                  <MapPin className="h-3 w-3 text-[#8B95A1]" />
+                                                  {evt.location}
+                                                </span>
+                                              )}
+                                              {evt.planMeta?.expectedHeadcount ? (
+                                                <span>
+                                                  약 {evt.planMeta.expectedHeadcount}명
+                                                </span>
+                                              ) : null}
+                                              {!isDone && (
+                                                <span className="font-semibold text-[#1B64DA]">
+                                                  {formatDDayLabel(evt.startDate, today)}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {tags.length > 0 && (
+                                              <div className="flex flex-wrap gap-1">
+                                                {tags
+                                                  .filter((t) => t.kind !== 'operation')
+                                                  .slice(0, 5)
+                                                  .map((tag) => renderTagPill(tag))}
+                                              </div>
+                                            )}
+                                            <div className="flex items-center justify-between gap-2 pt-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => onSelectEvent(evt.id)}
+                                                className="inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#3182F6] hover:underline"
+                                              >
+                                                <span>작업실 열기</span>
+                                                <ArrowUpRight className="h-3.5 w-3.5" />
+                                              </button>
+                                              {canEditPlan && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => openEditPlanModal(evt)}
+                                                  className="rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                                                >
+                                                  계획 수정
+                                                </button>
+                                              )}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </article>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              ) : (
+                /* ========================================================== */
+                /* 데스크톱 보조 뷰: 분기 구분선이 포함된 공문서형 상세 표     */
+                /* ========================================================== */
+                <section className="hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white md:block">
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-[13px]">
+                      <thead>
+                        <tr className="border-b border-[#E5E8EB] bg-[#F9FAFB] text-[12px] font-bold text-[#4E5968]">
+                          <th className="w-[74px] px-4 py-3 text-center whitespace-nowrap">
+                            월
+                          </th>
+                          <th className="w-[164px] px-3 py-3 whitespace-nowrap">
+                            일정 · 장소
+                          </th>
+                          <th className="min-w-[230px] px-3 py-3">
+                            행사명 · 목적 및 주요 내용
+                          </th>
+                          <th className="w-[106px] px-3 py-3 whitespace-nowrap">
+                            주관 · 분류
+                          </th>
+                          <th className="w-[132px] px-3 py-3 whitespace-nowrap">
+                            대상 · 인원 · 예산
+                          </th>
+                          <th className="min-w-[200px] px-3 py-3">
+                            담당 · 연동 태그
+                          </th>
+                          <th className="w-[96px] px-3 py-3 text-right whitespace-nowrap">
+                            관리
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F2F4F6]">
+                        {visibleQuarters
+                          .filter((b) => b.items.length > 0)
+                          .map((bucket) => (
+                            <React.Fragment key={bucket.key}>
+                              <tr className="bg-[#FAFBFD]">
+                                <td
+                                  colSpan={7}
+                                  className="px-4 py-2 text-[12px] font-extrabold text-[#191F28]"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span>
+                                        {bucket.fullLabel} ({bucket.monthsRange})
+                                      </span>
+                                      <span className="font-semibold text-[#6B7684] tabular-nums">
+                                        {bucket.items.length}건 · TF {bucket.tfCount} · 임원{' '}
+                                        {bucket.execCount}
+                                      </span>
+                                    </div>
+                                    <span className="font-bold text-[#1B64DA] tabular-nums">
+                                      분기 소계 {formatKrw(bucket.budgetKrw)}
+                                    </span>
+                                  </div>
+                                </td>
+                              </tr>
+                              {bucket.items.map((evt) => {
+                                const q = getQuarterInfo(evt.startDate);
+                                const mode = getEventOperationMode(evt);
+                                const modeMeta = OPERATION_MODE_META[mode];
+                                const modeColor = getEventModeColorToken(evt);
+                                const pal = COLOR_PALETTE[modeColor];
+                                const cat = evt.planMeta?.category
+                                  ? EVENT_CATEGORY_META[evt.planMeta.category]
+                                  : EVENT_CATEGORY_META.ETC;
+                                const tags = allEventTagsMap.get(evt.id) || [];
+
+                                return (
+                                  <tr
+                                    key={evt.id}
+                                    className="align-top transition hover:bg-[#FAFBFD]"
+                                  >
+                                    <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                                      <div className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
+                                        {q.monthLabel}
+                                      </div>
+                                    </td>
+
+                                    <td className="px-3 py-3.5">
+                                      <div className="text-[12.5px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
+                                        {formatDateRangeShort(evt.startDate, evt.endDate)}
+                                      </div>
+                                      <div className="mt-0.5 text-[11.5px] font-medium text-[#6B7684] truncate max-w-[152px]">
+                                        {evt.location || '장소 미정'}
+                                      </div>
+                                      <div className="mt-1 text-[11px] font-semibold text-[#8B95A1] tabular-nums">
+                                        {formatDDayLabel(evt.startDate, today)}
+                                      </div>
+                                    </td>
+
+                                    <td className="px-3 py-3.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => onSelectEvent(evt.id)}
+                                        className="group inline-flex items-center gap-2 text-left"
+                                      >
+                                        <span
+                                          aria-hidden="true"
+                                          className="h-2 w-2 shrink-0 rounded-full"
+                                          style={{ backgroundColor: pal.dot }}
+                                        />
+                                        <span className="text-[14px] font-bold text-[#191F28] break-keep group-hover:text-[#1B64DA]">
+                                          {evt.title}
+                                        </span>
+                                      </button>
+                                      <p className="mt-1 text-[12.5px] leading-relaxed text-[#4E5968] break-keep">
+                                        {evt.planMeta?.purpose || evt.description || '-'}
+                                      </p>
+                                      {evt.planMeta?.notes && (
+                                        <p className="mt-1 text-[11.5px] text-[#8B95A1] break-keep">
+                                          ※ {evt.planMeta.notes}
+                                        </p>
+                                      )}
+                                    </td>
+
+                                    <td className="px-3 py-3.5 whitespace-nowrap">
+                                      <RolePill
+                                        label={modeMeta.shortLabel}
+                                        colorToken={modeColor}
+                                      />
+                                      <div className="mt-1.5 text-[11.5px] font-medium text-[#6B7684]">
+                                        {cat.label}
+                                      </div>
+                                    </td>
+
+                                    <td className="px-3 py-3.5">
+                                      <div className="text-[12.5px] font-semibold text-[#333D4B] break-keep">
+                                        {evt.planMeta?.targetAudience || '청년부 전체'}
+                                      </div>
+                                      <div className="mt-0.5 text-[11.5px] text-[#6B7684] tabular-nums">
+                                        {evt.planMeta?.expectedHeadcount
+                                          ? `약 ${evt.planMeta.expectedHeadcount}명`
+                                          : '인원 미정'}
+                                      </div>
+                                      <div className="mt-1 text-[12.5px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
+                                        {formatKrw(evt.planMeta?.estimatedBudgetKrw)}
+                                      </div>
+                                    </td>
+
+                                    <td className="px-3 py-3.5">
+                                      <p className="mb-1 text-[11.5px] font-semibold text-[#4E5968] break-keep">
+                                        {getEventOwnerSummaryText(
+                                          snapshot,
+                                          activeTerm.id,
+                                          evt
+                                        )}
+                                      </p>
+                                      <div className="flex flex-wrap gap-1">
+                                        {tags
+                                          .filter((t) => t.kind !== 'operation')
+                                          .map((tag) => renderTagPill(tag))}
+                                      </div>
+                                    </td>
+
+                                    <td className="px-3 py-3.5 text-right whitespace-nowrap">
+                                      <div className="flex flex-col items-end gap-1.5">
+                                        {canEditPlan && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openEditPlanModal(evt)}
+                                            className="rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                                          >
+                                            계획 수정
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => onSelectEvent(evt.id)}
+                                          className="inline-flex items-center gap-0.5 text-[11.5px] font-semibold text-[#3182F6] hover:underline"
+                                        >
+                                          <span>작업실 열기</span>
+                                          <ArrowUpRight className="h-3 w-3" />
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </React.Fragment>
+                          ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="border-t border-[#E5E8EB] bg-[#FAFBFD] text-[12.5px] font-bold text-[#191F28]">
+                          <td colSpan={4} className="px-4 py-3">
+                            합계 · 표시된 행사 {filteredStats.totalEvents}건 (TF 주관{' '}
+                            {filteredStats.tfLedCount} · 임원 주관{' '}
+                            {filteredStats.execOnlyCount})
+                          </td>
+                          <td className="px-3 py-3 tabular-nums whitespace-nowrap">
+                            <div>
+                              {filteredStats.totalHeadcount > 0
+                                ? `총 ${filteredStats.totalHeadcount.toLocaleString('ko-KR')}명`
+                                : '-'}
+                            </div>
+                            <div className="text-[#1B64DA]">
+                              {formatKrw(filteredStats.totalBudgetKrw)}
+                            </div>
+                          </td>
+                          <td colSpan={2} className="px-3 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={onOpenRoster}
+                              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#3182F6] hover:underline"
+                            >
+                              <Users className="h-3.5 w-3.5" />
+                              <span>TF 자원·매칭 보드에서 배정 수정 →</span>
+                            </button>
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
         </>
       )}
 
@@ -1329,7 +2137,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     <strong className="text-[#191F28]">TF·임원 연동 자동 태그</strong>
                     {termRotations.length > 0 && (
                       <>
-                        , <strong className="text-[#191F28]">정기 순번표 ({termRotations.length}종)</strong>
+                        ,{' '}
+                        <strong className="text-[#191F28]">
+                          정기 순번표 ({termRotations.length}종)
+                        </strong>
                       </>
                     )}
                     , 합계 행
@@ -1427,7 +2238,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   엑셀 · Google 스프레드시트 바로 열기 지원 (UTF-8 BOM)
                 </p>
                 <p className="mt-1">
-                  분기, 월, 시작/종료일, 행사명, 분류, 운영방식(TF 운영 / 임원 주관), 장소, 대상, 예상 인원, 예상 예산(원), 목적, 담당 TF/임원,{' '}
+                  분기, 월, 시작/종료일, 행사명, 분류, 운영방식(TF 주관 / 임원 주관), 장소, 대상, 예상 인원, 예상 예산(원), 목적, 담당 TF/임원,{' '}
                   <strong className="text-[#191F28]">자동생성 태그</strong>, 진척률, 비고가 16개 컬럼으로 자동 정리됩니다.
                 </p>
               </div>
@@ -1513,23 +2324,24 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         </form>
       </TdsModal>
 
-      {/* 3. 행사 연간계획 추가 / 편집 모달 (TF 운영 vs 임원 주관 지원) */}
+      {/* 3. 행사 연간계획 추가 / 편집 모달 (TF 주관 블루 vs 임원 주관 바이올렛 자동 색상) */}
       <TdsModal
         open={eventModalOpen}
         onClose={() => setEventModalOpen(false)}
         title={editingEvent ? '행사 연간계획 편집' : '새 행사 연간계획 추가'}
-        subtitle="운영 방식(TF 운영 / 임원 주관)에 따라 TF 보드와 자동 태그가 연동됩니다."
+        subtitle="운영 방식(TF 주관 / 임원 주관)에 따라 행사 색깔 태그와 TF 보드가 자동 연동됩니다."
         wide
       >
         <form onSubmit={handleSaveEventPlan} className="space-y-4">
-          {/* 운영 방식 2분할 선택 */}
+          {/* 운영 방식 2분할 선택 (색깔 태그 자동 매핑) */}
           <div>
             <label className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
-              행사 운영 방식
+              행사 운영 방식 (색깔 태그 자동 지정)
             </label>
             <div className="grid grid-cols-2 gap-2">
               {(['TF_LED', 'EXEC_ONLY'] as const).map((mode) => {
                 const meta = OPERATION_MODE_META[mode];
+                const pal = COLOR_PALETTE[meta.colorToken];
                 const active = fOperationMode === mode;
                 return (
                   <button
@@ -1545,19 +2357,32 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     }}
                     className={`rounded-2xl border p-3 text-left transition ${
                       active
-                        ? 'border-[#3182F6] bg-[#F4F8FF]'
+                        ? 'bg-white shadow-2xs'
                         : 'border-[#E5E8EB] bg-white hover:bg-[#F9FAFB]'
                     }`}
+                    style={
+                      active
+                        ? {
+                            borderColor: pal.bg,
+                            backgroundColor: pal.softBg,
+                          }
+                        : undefined
+                    }
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span
-                        className={`text-[13.5px] font-bold ${
-                          active ? 'text-[#1B64DA]' : 'text-[#191F28]'
-                        }`}
+                        className="inline-flex items-center gap-1.5 text-[13.5px] font-bold"
+                        style={{ color: active ? pal.text : '#191F28' }}
                       >
-                        {meta.label}
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: pal.dot }}
+                        />
+                        <span>{meta.shortLabel}</span>
                       </span>
-                      {active && <Check className="h-4 w-4 text-[#3182F6]" />}
+                      {active && (
+                        <Check className="h-4 w-4" style={{ color: pal.bg }} />
+                      )}
                     </div>
                     <p className="mt-1 text-[11.5px] leading-snug text-[#6B7684] break-keep">
                       {meta.description}
@@ -1815,15 +2640,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1">
               {previewModalTags.map((tag) => renderTagPill(tag, false))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                테마 색상
-              </label>
-              <ColorTokenPicker value={fColor} onChange={setFColor} />
             </div>
           </div>
 

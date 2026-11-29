@@ -52,13 +52,13 @@ export const OPERATION_MODE_META: Record<
   }
 > = {
   TF_LED: {
-    label: 'TF 구성 · 협업',
-    shortLabel: 'TF 운영',
+    label: 'TF 주관 · 협업',
+    shortLabel: 'TF 주관',
     description: `리더십 TF를 모집·구성하고 ${ROLE_TERMS.standingGroup}과 협업해 준비합니다.`,
     colorToken: 'blue',
   },
   EXEC_ONLY: {
-    label: '임원단 직접 주관',
+    label: '임원 주관 (직접 운영)',
     shortLabel: '임원 주관',
     description: `별도 TF를 모집하지 않고 ${ROLE_TERMS.standingGroup}끼리 직접 준비·진행합니다.`,
     colorToken: 'violet',
@@ -67,6 +67,21 @@ export const OPERATION_MODE_META: Record<
 
 export function getEventOperationMode(event: EventItem): EventOperationMode {
   return event.operationMode || 'TF_LED';
+}
+
+/**
+ * 행사 색깔 태그 단일 소스(SSOT):
+ * - TF 주관(TF_LED) → 블루('blue')
+ * - 임원 주관(EXEC_ONLY) → 바이올렛('violet')
+ */
+export function getEventModeColorToken(
+  eventOrMode: Pick<EventItem, 'operationMode'> | EventOperationMode
+): ColorToken {
+  const mode: EventOperationMode =
+    typeof eventOrMode === 'string'
+      ? eventOrMode
+      : eventOrMode.operationMode || 'TF_LED';
+  return OPERATION_MODE_META[mode].colorToken;
 }
 
 export function normalizeTagToken(raw: string): string {
@@ -179,7 +194,7 @@ export function generateEventTags(
             label: `#임원_${cleanRole}`,
             plainText: `임원_${cleanRole}`,
             kind: 'exec_lead',
-            colorToken: role.colorToken,
+            colorToken: 'slate',
             roleId: role.id,
             isAuto: true,
           });
@@ -189,7 +204,7 @@ export function generateEventTags(
               label: `#${cleanRole}_${mem.name}`,
               plainText: `${cleanRole}_${mem.name}`,
               kind: 'exec_lead',
-              colorToken: role.colorToken,
+              colorToken: 'slate',
               memberId: mem.id,
               roleId: role.id,
               isAuto: true,
@@ -199,7 +214,15 @@ export function generateEventTags(
       });
     }
   } else {
-    // TF_LED: TF 배정 역할/멤버 및 충원 상태 자동 연동
+    // TF_LED: #TF주관(블루) + TF 배정 역할/멤버(차분한 뉴트럴) 및 충원 상태 자동 연동
+    pushUnique({
+      label: '#TF주관',
+      plainText: 'TF주관',
+      kind: 'operation',
+      colorToken: 'blue',
+      isAuto: true,
+    });
+
     const roleOrderMap = new Map(termTfRoles.map((r) => [r.id, r.sortOrder]));
     const assignments = snapshot.tfAssignments
       .filter((a) => a.eventId === event.id)
@@ -223,7 +246,7 @@ export function generateEventTags(
         label: `#${roleName}_${member.name}`,
         plainText: `${roleName}_${member.name}`,
         kind: isLead ? 'tf_lead' : 'tf_member',
-        colorToken: role?.colorToken || 'slate',
+        colorToken: 'slate',
         memberId: member.id,
         roleId: role?.id,
         isAuto: true,
@@ -250,7 +273,7 @@ export function generateEventTags(
         label: '#충원완료',
         plainText: '충원완료',
         kind: 'tf_status',
-        colorToken: 'emerald',
+        colorToken: 'slate',
         isAuto: true,
       });
     } else if (event.isRecruitingTf) {
@@ -258,7 +281,7 @@ export function generateEventTags(
         label: '#모집중',
         plainText: '모집중',
         kind: 'tf_status',
-        colorToken: 'blue',
+        colorToken: 'slate',
         isAuto: true,
       });
     }

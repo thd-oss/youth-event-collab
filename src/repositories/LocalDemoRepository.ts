@@ -1,5 +1,6 @@
 import { AppSnapshot, COLOR_TOKENS, Member, NotificationLog } from '../types/domain';
 import { createDeungju2026TestSnapshot } from '../presets/deungju2026TestPreset';
+import { getEventModeColorToken } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import {
   AuthSession,
@@ -26,6 +27,12 @@ export class LocalDemoRepository implements DataRepository {
               driveRootFolderName:
                 parsed.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
             },
+            events: Array.isArray(parsed.events)
+              ? parsed.events.map((evt) => ({
+                  ...evt,
+                  colorToken: getEventModeColorToken(evt),
+                }))
+              : [],
             driveFiles: Array.isArray(parsed.driveFiles) ? parsed.driveFiles : [],
             driveFolders: Array.isArray(parsed.driveFolders)
               ? parsed.driveFolders

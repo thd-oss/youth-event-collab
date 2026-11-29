@@ -46,6 +46,7 @@ import {
   DRIVE_ACCESS_ROLE_LABELS,
   ROLE_TERMS,
 } from './constants/terminology';
+import { getEventModeColorToken } from './utils/planTagEngine';
 import { buildRotationNotificationContent } from './utils/rotationEngine';
 import {
   buildDefaultTermPreset,
@@ -857,7 +858,7 @@ export default function App() {
     location: string;
     startDate: string;
     endDate: string;
-    colorToken: ColorToken;
+    colorToken?: ColorToken;
     operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
@@ -875,7 +876,7 @@ export default function App() {
       title: params.title,
       description: params.description,
       location: params.location,
-      colorToken: params.colorToken,
+      colorToken: getEventModeColorToken(operationMode),
       startDate: params.startDate,
       endDate: params.endDate,
       operationMode,
@@ -929,15 +930,25 @@ export default function App() {
   };
 
   const handleUpdateEvent = (updated: EventItem, cascadeTaskDates: boolean) => {
+    const normalizedEvent: EventItem = {
+      ...updated,
+      colorToken: getEventModeColorToken(updated),
+    };
     commitSnapshot((prev) => {
-      const old = prev.events.find((e) => e.id === updated.id);
-      const dateChanged = old && old.startDate !== updated.startDate;
+      const old = prev.events.find((e) => e.id === normalizedEvent.id);
+      const dateChanged = old && old.startDate !== normalizedEvent.startDate;
       return {
         ...prev,
-        events: prev.events.map((e) => (e.id === updated.id ? updated : e)),
+        events: prev.events.map((e) =>
+          e.id === normalizedEvent.id ? normalizedEvent : e
+        ),
         tasks:
           cascadeTaskDates && dateChanged
-            ? cascadeRecalculateTaskDates(prev.tasks, updated.id, updated.startDate)
+            ? cascadeRecalculateTaskDates(
+                prev.tasks,
+                normalizedEvent.id,
+                normalizedEvent.startDate
+              )
             : prev.tasks,
       };
     });
@@ -1202,7 +1213,7 @@ export default function App() {
   ).length;
 
   const activeWorkspacePalette = activeWorkspaceEvent
-    ? COLOR_PALETTE[activeWorkspaceEvent.colorToken] || COLOR_PALETTE.blue
+    ? COLOR_PALETTE[getEventModeColorToken(activeWorkspaceEvent)] || COLOR_PALETTE.blue
     : COLOR_PALETTE.blue;
 
   const mobilePageTitleMap: Record<ActiveTab, string> = {
@@ -1894,7 +1905,8 @@ export default function App() {
           <div className="divide-y divide-[#F2F4F6]">
             {termEvents.map((evt) => {
               const selected = activeWorkspaceEvent?.id === evt.id;
-              const palette = COLOR_PALETTE[evt.colorToken] || COLOR_PALETTE.blue;
+              const palette =
+                COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
               const prog = getEventProgress(snapshot, evt.id);
               return (
                 <button
