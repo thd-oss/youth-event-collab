@@ -55,6 +55,49 @@ export interface ConnectWorkspaceFolderResult {
   rootFolderUrl: string;
 }
 
+export type AccessRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AccessRequestItem {
+  email: string;
+  name: string;
+  picture?: string;
+  status: AccessRequestStatus;
+  requestedAt: string;
+  lastSeenAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  note?: string;
+}
+
+export interface PendingAccessState {
+  email: string;
+  name: string;
+  picture?: string;
+  status: AccessRequestStatus;
+  requestedAt: string;
+  lastSeenAt?: string;
+  note?: string;
+}
+
+export interface ApproveAccessRequestInput {
+  email: string;
+  name?: string;
+  standingRoleIds?: string[];
+}
+
+export interface ApproveAccessRequestsResult {
+  approvedEmails: string[];
+  skippedEmails: string[];
+  requests: AccessRequestItem[];
+  snapshot: AppSnapshot;
+}
+
+export interface RefreshAccessStatusResult {
+  session: AuthSession | null;
+  pendingAccess: PendingAccessState | null;
+  pendingCount: number;
+}
+
 export interface AuthSession {
   mode: RepositoryMode;
   memberId: string;
@@ -104,6 +147,15 @@ export interface DataRepository {
   connectWorkspaceFolder?(
     folderIdOrUrl: string
   ): Promise<ConnectWorkspaceFolderResult>;
+  getPendingAccessState?(): PendingAccessState | null;
+  getPendingAccessCount?(): number;
+  refreshAccessStatus?(): Promise<RefreshAccessStatusResult>;
+  listAccessRequests?(): Promise<AccessRequestItem[]>;
+  approveAccessRequests?(
+    items: ApproveAccessRequestInput[]
+  ): Promise<ApproveAccessRequestsResult>;
+  rejectAccessRequests?(emails: string[]): Promise<AccessRequestItem[]>;
+  removeAccessRequests?(emails: string[]): Promise<AccessRequestItem[]>;
 }
 
 export function getSupabaseEnvConfig(): {

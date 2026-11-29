@@ -22,17 +22,29 @@ import {
   signInWithSharedGoogle,
   trySilentGoogleReconnect,
 } from '../utils/googleAuthSession';
+import {
+  fetchAdminAccessRequests,
+  fetchMyAccessStatus,
+  registerWorkspaceMeta,
+  submitMyAccessRequest,
+  updateAdminAccessRequests,
+} from '../utils/accessRequestClient';
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import {
+  AccessRequestItem,
+  ApproveAccessRequestInput,
+  ApproveAccessRequestsResult,
   AuthSession,
   CloudSyncState,
   CloudWorkspaceStatus,
   ConnectWorkspaceFolderResult,
   DataRepository,
   DispatchReminderPayload,
+  PendingAccessState,
   PendingGoogleProfile,
   PullLatestResult,
+  RefreshAccessStatusResult,
   RemoteUpdateCheckResult,
   SyncWorkspacePermissionsResult,
 } from './DataRepository';
@@ -248,6 +260,9 @@ export class GoogleDirectRepository implements DataRepository {
   private syncState: CloudSyncState = 'idle';
   private lastError?: string;
   private pendingGoogleProfile: PendingGoogleProfile | null = null;
+  private pendingAccessState: PendingAccessState | null = null;
+  private pendingAccessCount = 0;
+  private evaluatedAccessToken: string | null = null;
   private hasAttemptedSilentReconnect = false;
   private hasHydratedFromDriveThisRun = false;
   private pendingSaveSnapshot: AppSnapshot | null = null;
@@ -699,6 +714,11 @@ export class GoogleDirectRepository implements DataRepository {
           return;
         }
 
+        // 미승인 대기 상태에서는 절대 개인 Drive에 새 폴더/스냅샷을 생성하지 않음
+        if (this.pendingAccessState) {
+          return;
+        }
+
         this.setSyncStatus('syncing');
         try {
           const meta = this.readMeta();
@@ -784,26 +804,27 @@ export class GoogleDirectRepository implements DataRepository {
     return this.pendingGoogleProfile;
   }
 
-  async getCurrentSession(): Promise<AuthSession | null> {
-    const googleSession = await this.ensureActiveGoogleSession();
-    if (!googleSession) {
-      this.pendingGoogleProfile = null;
-      this.setSyncStatus('needs_auth');
+  getPendingAccessState(): PendingAccessState | null {
+    if (!loadStoredGoogleSession()) {
+      this.pendingAccessState = null;
       return null;
     }
+    return this.pendingAccessState;
+  }
 
-    let snapshot = this.readCachedSnapshot();
-    if (!snapshot || !this.hasHydratedFromDriveThisRun) {
-      try {
-        snapshot = await this.syncWorkspaceFromDrive(googleSession, {
-          allowFoundingAutoRegister: true,
-        });
-      } catch {
-        // 오프라인/일시 오류 시 기존 로컬 캐시로 폴백
-        snapshot = snapshot || createCleanProductionSnapshot();
-      }
+  getPendingAccessCount(): number {
+    if (!loadStoredGoogleSession()) {
+      this.pendingAccessCount = 0;
+      return 0;
     }
+    return this.pendingAccessCount;
+  }
 
+  private async ensureApprovedMemberAndSession(
+    googleSession: GoogleAuthSession,
+    snapshot: AppSnapshot,
+    options: { autoEnrollIfMissing: boolean }
+  ): Promise<{ session: AuthSession | null; snapshot: AppSnapshot }> {
     const cleanEmail = googleSession.email.trim().toLowerCase();
     const matched = snapshot.members.find(
       (m) => m.email.trim().toLowerCase() === cleanEmail
@@ -812,20 +833,261 @@ export class GoogleDirectRepository implements DataRepository {
     if (matched) {
       this.pendingGoogleProfile = null;
       return {
-        mode: this.mode,
-        memberId: matched.id,
-        email: matched.email,
-        name: matched.name,
+        session: {
+          mode: this.mode,
+          memberId: matched.id,
+          email: matched.email,
+          name: matched.name,
+        },
+        snapshot,
       };
     }
 
-    // Google 로그인은 성공했지만 아직 멤버 명단에 없음 -> 초대 코드 입력 대기 상태
+    if (options.autoEnrollIfMissing && isValidEmailAddress(cleanEmail)) {
+      const enrolledMember: Member = {
+        id: createId('mem'),
+        workspaceId: snapshot.workspace.id,
+        name:
+          googleSession.name.trim() ||
+          cleanEmail.split('@')[0] ||
+          '새 리더',
+        email: cleanEmail,
+        avatarColor: COLOR_TOKENS[snapshot.members.length % COLOR_TOKENS.length],
+        icalToken: `ical_${createId('tok')}`,
+        pushEnabled: false,
+        joinedAt: new Date().toISOString(),
+      };
+
+      const nextSnapshot: AppSnapshot = {
+        ...snapshot,
+        members: [...snapshot.members, enrolledMember],
+      };
+
+      await this.saveSnapshot(nextSnapshot);
+      this.pendingGoogleProfile = null;
+      return {
+        session: {
+          mode: this.mode,
+          memberId: enrolledMember.id,
+          email: enrolledMember.email,
+          name: enrolledMember.name,
+        },
+        snapshot: nextSnapshot,
+      };
+    }
+
+    // 비-Vercel 로컬 폴백 등 Drive 직접 초대코드 플로우
     this.pendingGoogleProfile = {
       email: googleSession.email,
       name: googleSession.name,
       picture: googleSession.picture,
     };
-    return null;
+    return { session: null, snapshot };
+  }
+
+  /**
+   * 서버 승인 대기열(/api/access-requests)을 Zero-Trust로 우선 평가한 뒤
+   * Case A(미승인 대기) / Case B(승인 완료) / Case C(최초 관리자 개설) / Case D(비-Vercel 폴백)로 분기한다.
+   */
+  private async evaluateAccessAndSync(
+    googleSession: GoogleAuthSession,
+    options?: { forceServerCheck?: boolean }
+  ): Promise<{ session: AuthSession | null; snapshot: AppSnapshot | null }> {
+    const forceServerCheck = options?.forceServerCheck ?? false;
+
+    if (
+      !forceServerCheck &&
+      this.evaluatedAccessToken === googleSession.accessToken
+    ) {
+      if (this.pendingAccessState) {
+        return { session: null, snapshot: null };
+      }
+      if (this.hasHydratedFromDriveThisRun) {
+        const cached = this.readCachedSnapshot();
+        if (cached) {
+          const resolved = await this.ensureApprovedMemberAndSession(
+            googleSession,
+            cached,
+            { autoEnrollIfMissing: false }
+          );
+          return resolved;
+        }
+      }
+    }
+
+    const accessStatus = await fetchMyAccessStatus(googleSession.accessToken);
+    this.evaluatedAccessToken = googleSession.accessToken;
+
+    // Case A: 공식 워크스페이스가 존재하나 본인에게 Drive 접근 권한이 없음 -> 절대 개인 폴더 생성 금지!
+    if (
+      accessStatus.available &&
+      accessStatus.initialized &&
+      !accessStatus.hasDriveAccess
+    ) {
+      const submitRes = await submitMyAccessRequest(googleSession.accessToken, {
+        displayName: googleSession.name,
+      });
+
+      // 요청 제출 직전 관리자가 승인 완료한 레이스 컨디션 처리
+      if (submitRes.alreadyApproved && submitRes.rootFolderId) {
+        setStoredWorkspaceFolderId(submitRes.rootFolderId);
+        this.pendingAccessState = null;
+        this.pendingAccessCount = 0;
+
+        const forceFolder: DriveFolderRef =
+          (await this.verifyDriveFolder(
+            googleSession.accessToken,
+            submitRes.rootFolderId
+          )) || {
+            id: submitRes.rootFolderId,
+            name: submitRes.rootFolderName || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+            webViewLink:
+              submitRes.rootFolderUrl ||
+              `https://drive.google.com/drive/folders/${submitRes.rootFolderId}`,
+          };
+
+        const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
+          allowFoundingAutoRegister: true,
+          forceFolder,
+        });
+        return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+          autoEnrollIfMissing: true,
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      this.pendingAccessState = {
+        email: googleSession.email,
+        name: submitRes.request?.name || googleSession.name,
+        picture: submitRes.request?.picture || googleSession.picture,
+        status:
+          submitRes.request?.status ||
+          accessStatus.myRequest?.status ||
+          'pending',
+        requestedAt:
+          submitRes.request?.requestedAt ||
+          accessStatus.myRequest?.requestedAt ||
+          nowIso,
+        lastSeenAt:
+          submitRes.request?.lastSeenAt ||
+          accessStatus.myRequest?.lastSeenAt ||
+          nowIso,
+        note: submitRes.request?.note || accessStatus.myRequest?.note,
+      };
+      this.pendingGoogleProfile = null;
+      this.pendingAccessCount = 0;
+      this.hasHydratedFromDriveThisRun = false;
+      this.setSyncStatus('idle');
+      return { session: null, snapshot: null };
+    }
+
+    // Case B: 공식 워크스페이스 존재 + 본인 Drive 권한 승인됨
+    if (
+      accessStatus.available &&
+      accessStatus.initialized &&
+      accessStatus.hasDriveAccess
+    ) {
+      this.pendingAccessState = null;
+      this.pendingAccessCount = accessStatus.isAdmin
+        ? accessStatus.pendingCount
+        : 0;
+
+      let forceFolder: DriveFolderRef | undefined;
+      if (accessStatus.rootFolderId) {
+        setStoredWorkspaceFolderId(accessStatus.rootFolderId);
+        forceFolder =
+          (await this.verifyDriveFolder(
+            googleSession.accessToken,
+            accessStatus.rootFolderId
+          )) || {
+            id: accessStatus.rootFolderId,
+            name: accessStatus.rootFolderName || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+            webViewLink:
+              accessStatus.rootFolderUrl ||
+              `https://drive.google.com/drive/folders/${accessStatus.rootFolderId}`,
+          };
+      }
+
+      const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
+        allowFoundingAutoRegister: true,
+        forceFolder,
+      });
+      this.notifyStatusChanged();
+      return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+        autoEnrollIfMissing: true,
+      });
+    }
+
+    // Case C: Vercel API 가동 중이나 워크스페이스 최초 미등록 -> 최초 관리자 개설 및 서버 메타 자동 등록
+    if (accessStatus.available && !accessStatus.initialized) {
+      this.pendingAccessState = null;
+      this.pendingAccessCount = 0;
+
+      const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
+        allowFoundingAutoRegister: true,
+      });
+      const meta = this.readMeta();
+      if (meta.rootFolderId) {
+        await registerWorkspaceMeta(googleSession.accessToken, {
+          rootFolderId: meta.rootFolderId,
+          rootFolderName:
+            snapshot.workspace.driveRootFolderName ||
+            DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+          rootFolderUrl: meta.rootFolderUrl,
+        }).catch(() => null);
+      }
+      this.notifyStatusChanged();
+      return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+        autoEnrollIfMissing: false,
+      });
+    }
+
+    // Case D: 비-Vercel 환경(로컬 Vite dev/preview 등) -> 기존 Drive 직접 탐색 폴백
+    this.pendingAccessState = null;
+    this.pendingAccessCount = 0;
+
+    let snapshot = this.readCachedSnapshot();
+    if (!snapshot || !this.hasHydratedFromDriveThisRun || forceServerCheck) {
+      try {
+        snapshot = await this.syncWorkspaceFromDrive(googleSession, {
+          allowFoundingAutoRegister: true,
+        });
+      } catch {
+        snapshot = snapshot || createCleanProductionSnapshot();
+      }
+    }
+
+    return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+      autoEnrollIfMissing: false,
+    });
+  }
+
+  async getCurrentSession(): Promise<AuthSession | null> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      this.pendingGoogleProfile = null;
+      this.pendingAccessState = null;
+      this.pendingAccessCount = 0;
+      this.evaluatedAccessToken = null;
+      this.setSyncStatus('needs_auth');
+      return null;
+    }
+
+    try {
+      const { session } = await this.evaluateAccessAndSync(googleSession, {
+        forceServerCheck: false,
+      });
+      return session;
+    } catch {
+      const cached = this.readCachedSnapshot();
+      if (!cached || this.pendingAccessState) return null;
+      const { session } = await this.ensureApprovedMemberAndSession(
+        googleSession,
+        cached,
+        { autoEnrollIfMissing: false }
+      );
+      return session;
+    }
   }
 
   async signInWithGoogle(): Promise<void> {
@@ -833,9 +1095,8 @@ export class GoogleDirectRepository implements DataRepository {
       prompt: 'select_account',
     });
     this.hasAttemptedSilentReconnect = true;
-    await this.syncWorkspaceFromDrive(googleSession, {
-      allowFoundingAutoRegister: true,
-    });
+    this.evaluatedAccessToken = null;
+    await this.evaluateAccessAndSync(googleSession, { forceServerCheck: true });
   }
 
   async reconnectGoogle(): Promise<AuthSession | null> {
@@ -846,8 +1107,237 @@ export class GoogleDirectRepository implements DataRepository {
   async signOut(): Promise<void> {
     clearSharedGoogleSession({ revokeToken: true, clearLoginHint: true });
     this.pendingGoogleProfile = null;
+    this.pendingAccessState = null;
+    this.pendingAccessCount = 0;
+    this.evaluatedAccessToken = null;
     this.hasHydratedFromDriveThisRun = false;
     this.setSyncStatus('needs_auth');
+  }
+
+  async refreshAccessStatus(): Promise<RefreshAccessStatusResult> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      this.pendingGoogleProfile = null;
+      this.pendingAccessState = null;
+      this.pendingAccessCount = 0;
+      this.evaluatedAccessToken = null;
+      this.setSyncStatus('needs_auth');
+      return { session: null, pendingAccess: null, pendingCount: 0 };
+    }
+
+    const { session } = await this.evaluateAccessAndSync(googleSession, {
+      forceServerCheck: true,
+    });
+    return {
+      session,
+      pendingAccess: this.pendingAccessState,
+      pendingCount: this.pendingAccessCount,
+    };
+  }
+
+  async listAccessRequests(): Promise<AccessRequestItem[]> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      throw new Error('Google 계정에 로그인한 뒤 승인 대기 목록을 확인할 수 있습니다.');
+    }
+
+    const res = await fetchAdminAccessRequests(googleSession.accessToken);
+    if (!res.available) {
+      return [];
+    }
+    if (res.error) {
+      throw new Error(res.error);
+    }
+
+    this.pendingAccessCount = res.requests.filter(
+      (r) => r.status === 'pending'
+    ).length;
+    this.notifyStatusChanged();
+    return res.requests;
+  }
+
+  async approveAccessRequests(
+    items: ApproveAccessRequestInput[]
+  ): Promise<ApproveAccessRequestsResult> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      throw new Error('Google 계정에 로그인한 뒤 접근 요청을 승인할 수 있습니다.');
+    }
+
+    const normalizedMap = new Map<
+      string,
+      { email: string; name?: string; standingRoleIds: string[] }
+    >();
+    for (const item of items) {
+      const cleanEmail = (item.email || '').trim().toLowerCase();
+      if (!cleanEmail || !isValidEmailAddress(cleanEmail)) continue;
+      normalizedMap.set(cleanEmail, {
+        email: cleanEmail,
+        name: item.name?.trim() || undefined,
+        standingRoleIds: Array.isArray(item.standingRoleIds)
+          ? Array.from(new Set(item.standingRoleIds.filter(Boolean)))
+          : [],
+      });
+    }
+
+    const normalizedItems = Array.from(normalizedMap.values());
+    if (normalizedItems.length === 0) {
+      throw new Error('승인할 유효한 Google 이메일을 1개 이상 선택해 주세요.');
+    }
+
+    // Step 1: 공용 Google Drive 폴더에 편집 권한(writer) 부여
+    const permResult = await this.syncWorkspaceFolderPermissions(
+      normalizedItems.map((i) => i.email)
+    );
+    const skippedSet = new Set(
+      permResult.skippedEmails.map((e) => e.trim().toLowerCase())
+    );
+    const approvedItems = normalizedItems.filter(
+      (item) => !skippedSet.has(item.email)
+    );
+    const approvedEmails = approvedItems.map((i) => i.email);
+
+    // Step 2: 스냅샷 최신화 후 미등록 멤버 추가 + 요청 직책(standingRoleIds) 배정
+    let snapshot: AppSnapshot;
+    try {
+      const pulled = await this.pullLatestFromCloud();
+      snapshot = pulled.snapshot;
+    } catch {
+      snapshot = this.readCachedSnapshot() || createCleanProductionSnapshot();
+    }
+
+    const activeTerm =
+      snapshot.terms.find((t) => t.isActive) || snapshot.terms[0];
+    const nowIso = new Date().toISOString();
+    const nextMembers = [...snapshot.members];
+    const nextStandingRoles = [...snapshot.memberStandingRoles];
+    let snapshotChanged = false;
+
+    for (const item of approvedItems) {
+      let member = nextMembers.find(
+        (m) => m.email.trim().toLowerCase() === item.email
+      );
+      if (!member) {
+        member = {
+          id: createId('mem'),
+          workspaceId: snapshot.workspace.id,
+          name: item.name || item.email.split('@')[0] || '새 리더',
+          email: item.email,
+          avatarColor: COLOR_TOKENS[nextMembers.length % COLOR_TOKENS.length],
+          icalToken: `ical_${createId('tok')}`,
+          pushEnabled: false,
+          joinedAt: nowIso,
+        };
+        nextMembers.push(member);
+        snapshotChanged = true;
+      }
+
+      if (activeTerm && item.standingRoleIds.length > 0) {
+        const validRoleIdSet = new Set(
+          snapshot.standingRoles
+            .filter((r) => r.termId === activeTerm.id)
+            .map((r) => r.id)
+        );
+        for (const roleId of item.standingRoleIds) {
+          if (!validRoleIdSet.has(roleId)) continue;
+          const alreadyAssigned = nextStandingRoles.some(
+            (msr) =>
+              msr.termId === activeTerm.id &&
+              msr.memberId === member!.id &&
+              msr.standingRoleId === roleId
+          );
+          if (!alreadyAssigned) {
+            nextStandingRoles.push({
+              id: createId('msr'),
+              termId: activeTerm.id,
+              memberId: member.id,
+              standingRoleId: roleId,
+            });
+            snapshotChanged = true;
+          }
+        }
+      }
+    }
+
+    let finalSnapshot = snapshot;
+    if (snapshotChanged) {
+      finalSnapshot = {
+        ...snapshot,
+        members: nextMembers,
+        memberStandingRoles: nextStandingRoles,
+      };
+      await this.saveSnapshot(finalSnapshot);
+    }
+
+    // Step 3: 서버 승인 대기열 상태 'approved' 갱신
+    let updatedRequests: AccessRequestItem[] = [];
+    if (approvedEmails.length > 0) {
+      const patchRes = await updateAdminAccessRequests(googleSession.accessToken, {
+        action: 'approve',
+        emails: approvedEmails,
+      });
+      if (patchRes.available && !patchRes.ok) {
+        throw new Error(
+          patchRes.error || '승인 대기열 상태 업데이트에 실패했습니다.'
+        );
+      }
+      updatedRequests = patchRes.requests;
+      this.pendingAccessCount = updatedRequests.filter(
+        (r) => r.status === 'pending'
+      ).length;
+      this.notifyStatusChanged();
+    }
+
+    return {
+      approvedEmails,
+      skippedEmails: permResult.skippedEmails,
+      requests: updatedRequests,
+      snapshot: finalSnapshot,
+    };
+  }
+
+  async rejectAccessRequests(emails: string[]): Promise<AccessRequestItem[]> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      throw new Error('Google 계정에 로그인한 뒤 요청을 거절할 수 있습니다.');
+    }
+
+    const res = await updateAdminAccessRequests(googleSession.accessToken, {
+      action: 'reject',
+      emails,
+    });
+    if (!res.available) return [];
+    if (!res.ok) {
+      throw new Error(res.error || '접근 요청 거절 처리에 실패했습니다.');
+    }
+
+    this.pendingAccessCount = res.requests.filter(
+      (r) => r.status === 'pending'
+    ).length;
+    this.notifyStatusChanged();
+    return res.requests;
+  }
+
+  async removeAccessRequests(emails: string[]): Promise<AccessRequestItem[]> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      throw new Error('Google 계정에 로그인한 뒤 요청 기록을 삭제할 수 있습니다.');
+    }
+
+    const res = await updateAdminAccessRequests(googleSession.accessToken, {
+      action: 'remove',
+      emails,
+    });
+    if (!res.available) return [];
+    if (!res.ok) {
+      throw new Error(res.error || '접근 요청 삭제 처리에 실패했습니다.');
+    }
+
+    this.pendingAccessCount = res.requests.filter(
+      (r) => r.status === 'pending'
+    ).length;
+    this.notifyStatusChanged();
+    return res.requests;
   }
 
   async joinWithInviteCode(params: {
@@ -928,12 +1418,20 @@ export class GoogleDirectRepository implements DataRepository {
   }
 
   async loadSnapshot(): Promise<AppSnapshot> {
+    if (this.pendingAccessState) {
+      return createCleanProductionSnapshot();
+    }
+
     const googleSession = await this.ensureActiveGoogleSession();
     if (googleSession && !this.hasHydratedFromDriveThisRun) {
       try {
-        return await this.syncWorkspaceFromDrive(googleSession, {
-          allowFoundingAutoRegister: true,
+        const { snapshot } = await this.evaluateAccessAndSync(googleSession, {
+          forceServerCheck: false,
         });
+        if (snapshot) return snapshot;
+        if (this.pendingAccessState) {
+          return createCleanProductionSnapshot();
+        }
       } catch {
         const cached = this.readCachedSnapshot();
         if (cached) return cached;
@@ -1120,14 +1618,31 @@ export class GoogleDirectRepository implements DataRepository {
       remoteModifiedTime: undefined,
     });
 
+    this.pendingAccessState = null;
+    this.evaluatedAccessToken = googleSession.accessToken;
+
     const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
       allowFoundingAutoRegister: true,
       forceFolder: verified,
     });
-    const session = await this.getCurrentSession();
+
+    // 관리자가 새 공유 폴더를 바인딩한 경우 서버 워크스페이스 메타도 함께 동기화 (권한 부족/비-Vercel 시 안전 무시)
+    await registerWorkspaceMeta(googleSession.accessToken, {
+      rootFolderId: verified.id,
+      rootFolderName:
+        verified.name ||
+        snapshot.workspace.driveRootFolderName ||
+        DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+      rootFolderUrl: verified.webViewLink,
+    }).catch(() => null);
+
+    const { session, snapshot: finalSnapshot } =
+      await this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+        autoEnrollIfMissing: true,
+      });
 
     return {
-      snapshot,
+      snapshot: finalSnapshot,
       session,
       rootFolderId: verified.id,
       rootFolderUrl: verified.webViewLink,

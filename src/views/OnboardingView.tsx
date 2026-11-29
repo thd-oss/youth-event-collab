@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   Bell,
   CalendarDays,
   Check,
+  Clock,
   Copy,
   FolderKanban,
   KeyRound,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AppSnapshot } from '../types/domain';
 import {
+  PendingAccessState,
   PendingGoogleProfile,
   RepositoryMode,
 } from '../repositories/DataRepository';
@@ -33,12 +36,14 @@ interface OnboardingViewProps {
   snapshot: AppSnapshot;
   activeTermId: string;
   pendingGoogleProfile?: PendingGoogleProfile | null;
+  pendingAccessState?: PendingAccessState | null;
   onGoogleLogin: () => Promise<void>;
   onJoinInvite: (params: {
     inviteCode: string;
     name: string;
     email: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  onRefreshAccessStatus?: () => Promise<void>;
   onConnectWorkspaceFolder?: (folderIdOrUrl: string) => Promise<void>;
   onSignOutGoogle?: () => Promise<void>;
   onDemoEnterAsMember?: (memberId: string) => Promise<void>;
@@ -50,13 +55,26 @@ const CORE_FEATURE_CHIPS = [
   { icon: Bell, label: '일정 알림', colorClass: 'text-[#00A870]' },
 ] as const;
 
+function formatShortTimestamp(iso?: string): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mi = String(dt.getMinutes()).padStart(2, '0');
+  return `${mm}.${dd} ${hh}:${mi}`;
+}
+
 export const OnboardingView: React.FC<OnboardingViewProps> = ({
   mode,
   snapshot,
   activeTermId,
   pendingGoogleProfile = null,
+  pendingAccessState = null,
   onGoogleLogin,
   onJoinInvite,
+  onRefreshAccessStatus,
   onConnectWorkspaceFolder,
   onSignOutGoogle,
   onDemoEnterAsMember,
@@ -68,14 +86,20 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   const [inviteCode, setInviteCode] = useState(
     mode === 'local_demo' ? snapshot.inviteCodes[0]?.code || 'YOUTH2026' : ''
   );
-  const [name, setName] = useState(pendingGoogleProfile?.name || '');
-  const [email, setEmail] = useState(pendingGoogleProfile?.email || '');
+  const [name, setName] = useState(
+    pendingAccessState?.name || pendingGoogleProfile?.name || ''
+  );
+  const [email, setEmail] = useState(
+    pendingAccessState?.email || pendingGoogleProfile?.email || ''
+  );
   const [memberSearch, setMemberSearch] = useState('');
   const [clientIdDraft, setClientIdDraft] = useState(effectiveGoogleClientId);
   const [editingClientId, setEditingClientId] = useState(false);
   const [originCopied, setOriginCopied] = useState(false);
   const [folderInput, setFolderInput] = useState('');
   const [connectingFolder, setConnectingFolder] = useState(false);
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -87,11 +111,15 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     typeof window !== 'undefined' ? window.location.origin : '';
 
   useEffect(() => {
-    if (pendingGoogleProfile) {
+    if (pendingAccessState) {
+      setEmail(pendingAccessState.email);
+      setName((prev) => prev.trim() || pendingAccessState.name || '');
+      setAvatarLoadError(false);
+    } else if (pendingGoogleProfile) {
       setEmail(pendingGoogleProfile.email);
       setName((prev) => prev.trim() || pendingGoogleProfile.name || '');
     }
-  }, [pendingGoogleProfile]);
+  }, [pendingAccessState, pendingGoogleProfile]);
 
   const visibleDemoMembers = snapshot.members.filter((m) =>
     !memberSearch.trim()
@@ -158,12 +186,29 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     }
   };
 
+  const handleRefreshStatusClick = async () => {
+    if (!onRefreshAccessStatus) return;
+    setError(null);
+    setRefreshingStatus(true);
+    try {
+      await onRefreshAccessStatus();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : '승인 상태 확인에 실패했습니다.'
+      );
+    } finally {
+      setRefreshingStatus(false);
+    }
+  };
+
   const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const resolvedEmail = pendingGoogleProfile
-      ? pendingGoogleProfile.email
-      : email.trim() || `${name.trim()}@youth.church`;
+    const resolvedEmail =
+      pendingAccessState?.email ||
+      pendingGoogleProfile?.email ||
+      email.trim() ||
+      `${name.trim()}@youth.church`;
     if (!inviteCode.trim() || !name.trim()) {
       setError('초대 코드와 이름을 입력해 주세요.');
       return;
@@ -353,6 +398,190 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
                 {renderFeatureChips()}
               </form>
+            ) : pendingAccessState ? (
+              /* 최우선 Case: 개인 Google 로그인 완료 · 관리자 접근 승인 대기 / 보류 */
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2 text-[16px] font-bold text-[#191F28]">
+                    {pendingAccessState.status === 'rejected' ? (
+                      <AlertCircle className="h-4.5 w-4.5 shrink-0 text-[#F04452]" />
+                    ) : (
+                      <Clock className="h-4.5 w-4.5 shrink-0 text-[#D97706]" />
+                    )}
+                    <span className="text-ko-wrap">
+                      {pendingAccessState.status === 'rejected'
+                        ? '접근 보류'
+                        : '접근 승인 대기 중'}
+                    </span>
+                  </div>
+                  <span
+                    className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                      pendingAccessState.status === 'rejected'
+                        ? 'bg-[#FFF0F1] text-[#C81E2B]'
+                        : 'bg-[#FEF3C7] text-[#B45309]'
+                    }`}
+                  >
+                    {pendingAccessState.status === 'rejected'
+                      ? '접근 보류'
+                      : '승인 대기 중'}
+                  </span>
+                </div>
+
+                <div
+                  className={`flex min-w-0 items-center gap-3 rounded-2xl border px-3.5 py-3 ${
+                    pendingAccessState.status === 'rejected'
+                      ? 'border-[#FECDD3] bg-[#FFF8F8]'
+                      : 'border-[#FDE68A] bg-[#FFFDF5]'
+                  }`}
+                >
+                  {pendingAccessState.picture && !avatarLoadError ? (
+                    <img
+                      src={pendingAccessState.picture}
+                      alt={pendingAccessState.name || pendingAccessState.email}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarLoadError(true)}
+                      className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#E5E8EB]"
+                    />
+                  ) : (
+                    <MemberAvatar
+                      name={pendingAccessState.name || pendingAccessState.email}
+                      colorToken={
+                        pendingAccessState.status === 'rejected' ? 'rose' : 'amber'
+                      }
+                      size="sm"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                      <span className="shrink-0 whitespace-nowrap text-[14px] font-bold text-[#191F28]">
+                        {pendingAccessState.name || 'Google 계정'}
+                      </span>
+                      {formatShortTimestamp(pendingAccessState.requestedAt) && (
+                        <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                          {formatShortTimestamp(pendingAccessState.requestedAt)} 요청
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-[12px] text-[#4E5968]">
+                      {pendingAccessState.email}
+                    </p>
+                  </div>
+                </div>
+
+                {error && (
+                  <p
+                    role="alert"
+                    className="text-ko-wrap rounded-xl bg-[#FFF0F1] px-3 py-2 text-[12px] font-semibold text-[#C81E2B]"
+                  >
+                    {error}
+                  </p>
+                )}
+
+                {onRefreshAccessStatus && (
+                  <button
+                    type="button"
+                    disabled={refreshingStatus}
+                    onClick={() => void handleRefreshStatusClick()}
+                    className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#3182F6] px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 shrink-0 ${
+                        refreshingStatus ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span className="text-ko-wrap">승인 상태 다시 확인</span>
+                  </button>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F4F6] pt-3 text-[12px]">
+                  <button
+                    type="button"
+                    disabled={googleBusy}
+                    onClick={() => void handleTriggerGoogleLogin()}
+                    className="whitespace-nowrap font-semibold text-[#4E5968] hover:text-[#191F28] disabled:opacity-50"
+                  >
+                    다른 Google 계정으로 로그인
+                  </button>
+                  {onSignOutGoogle && (
+                    <button
+                      type="button"
+                      onClick={() => void onSignOutGoogle()}
+                      className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[#8B95A1] hover:text-[#C81E2B]"
+                    >
+                      <LogOut className="h-3.5 w-3.5 shrink-0" />
+                      <span>로그아웃</span>
+                    </button>
+                  )}
+                </div>
+
+                <details className="tds-details">
+                  <summary>
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#4E5968]" />
+                      <span>초대 코드·공유 폴더 직접 연결</span>
+                    </span>
+                  </summary>
+                  <div className="space-y-3 border-t border-[#E5E8EB] p-3">
+                    {onConnectWorkspaceFolder && (
+                      <form
+                        onSubmit={(e) => void handleConnectFolderSubmit(e)}
+                        className="flex flex-col gap-2 @min-[340px]:flex-row"
+                      >
+                        <input
+                          type="text"
+                          value={folderInput}
+                          onChange={(e) => setFolderInput(e.target.value)}
+                          aria-label="공유 Google Drive 폴더 URL 또는 ID"
+                          placeholder="Drive 폴더 URL 또는 ID"
+                          className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6]"
+                        />
+                        <button
+                          type="submit"
+                          disabled={connectingFolder}
+                          className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B] disabled:opacity-60"
+                        >
+                          {connectingFolder ? (
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+                          ) : null}
+                          <span>폴더 연결</span>
+                        </button>
+                      </form>
+                    )}
+
+                    <form
+                      onSubmit={handleJoinSubmit}
+                      className="space-y-2 border-t border-[#F2F4F6] pt-3"
+                    >
+                      <div className="grid grid-cols-1 gap-2 @min-[340px]:grid-cols-2">
+                        <input
+                          type="text"
+                          value={inviteCode}
+                          onChange={(e) => setInviteCode(e.target.value)}
+                          aria-label="청년부 초대 코드"
+                          placeholder="초대 코드"
+                          className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold uppercase tracking-wider text-[#191F28] outline-none focus:border-[#3182F6]"
+                        />
+                        <input
+                          type="text"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          aria-label="이름"
+                          placeholder="이름"
+                          className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6]"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D4E6FF] bg-[#EEF5FF] px-3 py-2 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-60"
+                      >
+                        <span>초대 코드로 합류</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    </form>
+                  </div>
+                </details>
+              </div>
             ) : pendingGoogleProfile ? (
               /* Case 3: 개인 Google 로그인 완료 + 아직 멤버 미등록 */
               <div className="space-y-4">

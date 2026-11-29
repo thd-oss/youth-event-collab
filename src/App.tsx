@@ -53,10 +53,13 @@ import {
 import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance';
 import { syncOrgMokjangLeadersToFinance } from './finance/useFinanceBridge';
 import {
+  AccessRequestItem,
+  ApproveAccessRequestInput,
   AuthSession,
   CloudWorkspaceStatus,
   DataRepository,
   getSupabaseEnvConfig,
+  PendingAccessState,
   PendingGoogleProfile,
 } from './repositories/DataRepository';
 import {
@@ -159,6 +162,15 @@ export default function App() {
     useState<PendingGoogleProfile | null>(
       () => repo.getPendingGoogleProfile?.() ?? null
     );
+  const [pendingAccessState, setPendingAccessState] =
+    useState<PendingAccessState | null>(
+      () => repo.getPendingAccessState?.() ?? null
+    );
+  const [pendingAccessCount, setPendingAccessCount] = useState<number>(
+    () => repo.getPendingAccessCount?.() ?? 0
+  );
+  const [accessRequests, setAccessRequests] = useState<AccessRequestItem[]>([]);
+  const [accessRequestsLoading, setAccessRequestsLoading] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const snapshotRef = useRef<AppSnapshot | null>(null);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -238,6 +250,8 @@ export default function App() {
         setSession(currentSession);
         setCloudStatus(repo.getCloudStatus?.() ?? null);
         setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+        setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+        setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -253,6 +267,8 @@ export default function App() {
     const syncStatus = () => {
       setCloudStatus(repo.getCloudStatus?.() ?? null);
       setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+      setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+      setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
     };
     syncStatus();
     window.addEventListener(GOOGLE_DIRECT_STATUS_CHANGED_EVENT, syncStatus);
@@ -276,7 +292,8 @@ export default function App() {
   }, [repo]);
 
   useEffect(() => {
-    if (repo.mode !== 'google_direct' || !session) return;
+    if (repo.mode !== 'google_direct') return;
+    if (!session && !pendingAccessState) return;
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
       const now = Date.now();
@@ -286,16 +303,44 @@ export default function App() {
 
       void (async () => {
         try {
-          const check = await repo.checkRemoteUpdate?.();
-          if (!check?.hasRemoteUpdate) return;
-          const pulled = await enqueueRepoOperation(async () =>
-            repo.pullLatestFromCloud ? repo.pullLatestFromCloud() : null
-          );
-          if (pulled?.snapshot) {
-            applySnapshotState(pulled.snapshot);
+          if (!session && pendingAccessState && repo.refreshAccessStatus) {
+            const res = await enqueueRepoOperation(() =>
+              repo.refreshAccessStatus!()
+            );
+            setPendingAccessState(res.pendingAccess);
+            setPendingAccessCount(res.pendingCount);
+            setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
             setCloudStatus(repo.getCloudStatus?.() ?? null);
-            showToast('다른 기기의 최신 변경 사항을 반영했습니다.');
+            if (res.session) {
+              const nextSnap = await enqueueRepoOperation(() =>
+                repo.loadSnapshot()
+              );
+              applySnapshotState(nextSnap);
+              const defaultTerm =
+                nextSnap.terms.find((t) => t.isActive) || nextSnap.terms[0];
+              if (defaultTerm) setActiveTermId(defaultTerm.id);
+              setSession(res.session);
+              showToast(`${res.session.name}님, 접근 승인이 완료되어 입장했습니다.`);
+            }
+            return;
           }
+
+          if (!session) return;
+
+          const check = await repo.checkRemoteUpdate?.();
+          if (check?.hasRemoteUpdate) {
+            const pulled = await enqueueRepoOperation(async () =>
+              repo.pullLatestFromCloud ? repo.pullLatestFromCloud() : null
+            );
+            if (pulled?.snapshot) {
+              applySnapshotState(pulled.snapshot);
+              setCloudStatus(repo.getCloudStatus?.() ?? null);
+              showToast('다른 기기의 최신 변경 사항을 반영했습니다.');
+            }
+          }
+
+          setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+          setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
         } catch {
           // 오프라인 또는 인증 만료 시 헤더 상태 칩으로 자연 노출
         }
@@ -306,7 +351,14 @@ export default function App() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [repo, session, enqueueRepoOperation, applySnapshotState, showToast]);
+  }, [
+    repo,
+    session,
+    pendingAccessState,
+    enqueueRepoOperation,
+    applySnapshotState,
+    showToast,
+  ]);
 
   const commitSnapshot = useCallback(
     (
@@ -869,9 +921,13 @@ export default function App() {
       }
       setSession(nextSession);
       setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+      setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+      setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
       setCloudStatus(repo.getCloudStatus?.() ?? null);
       if (nextSession) {
         showToast(`${nextSession.name}님으로 로그인했습니다.`);
+      } else if (repo.getPendingAccessState?.()) {
+        showToast('접근 요청이 접수되었습니다. 관리자 승인을 기다려 주세요.');
       } else if (repo.getPendingGoogleProfile?.()) {
         showToast('Google 인증 완료 — 초대 코드를 입력해 합류해 주세요.');
       }
@@ -904,6 +960,8 @@ export default function App() {
         name: res.member.name,
       });
       setPendingGoogleProfile(null);
+      setPendingAccessState(null);
+      setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
       setCloudStatus(repo.getCloudStatus?.() ?? null);
       showToast(`${res.member.name}님, 청년부 협업 허브에 오신 것을 환영합니다!`);
     }
@@ -922,6 +980,9 @@ export default function App() {
     await repo.signOut();
     setSession(null);
     setPendingGoogleProfile(null);
+    setPendingAccessState(null);
+    setPendingAccessCount(0);
+    setAccessRequests([]);
     setCloudStatus(repo.getCloudStatus?.() ?? null);
   };
 
@@ -970,10 +1031,14 @@ export default function App() {
       }
       setSession(nextSession);
       setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+      setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+      setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
       setCloudStatus(repo.getCloudStatus?.() ?? null);
       showToast(
         nextSession
           ? `${nextSession.name}님 Google 계정을 다시 연결했습니다.`
+          : repo.getPendingAccessState?.()
+          ? '접근 요청이 접수되었습니다. 관리자 승인을 기다려 주세요.'
           : 'Google 인증 완료 — 초대 코드로 합류해 주세요.'
       );
     } catch (err) {
@@ -1032,6 +1097,8 @@ export default function App() {
         if (defaultTerm) setActiveTermId(defaultTerm.id);
         setSession(res.session);
         setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+        setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+        setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
         setCloudStatus(repo.getCloudStatus?.() ?? null);
         showToast('공용 Google Drive 워크스페이스 폴더를 연결했습니다.');
       } catch (err) {
@@ -1051,6 +1118,203 @@ export default function App() {
       showToast,
     ]
   );
+
+  const handleRefreshAccessStatus = useCallback(async () => {
+    if (!repo.refreshAccessStatus) return;
+    setIsSyncingCloud(true);
+    try {
+      const res = await enqueueRepoOperation(() => repo.refreshAccessStatus!());
+      setPendingAccessState(res.pendingAccess);
+      setPendingAccessCount(res.pendingCount);
+      setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+      setCloudStatus(repo.getCloudStatus?.() ?? null);
+      if (res.session) {
+        const nextSnap = await enqueueRepoOperation(() => repo.loadSnapshot());
+        applySnapshotState(nextSnap);
+        const defaultTerm =
+          nextSnap.terms.find((t) => t.isActive) || nextSnap.terms[0];
+        if (defaultTerm && !nextSnap.terms.some((t) => t.id === activeTermId)) {
+          setActiveTermId(defaultTerm.id);
+        }
+        setSession(res.session);
+        showToast(`${res.session.name}님, 접근 승인이 완료되어 입장했습니다.`);
+      } else if (res.pendingAccess?.status === 'rejected') {
+        showToast('접근 요청이 보류되었습니다. 임원에게 문의해 주세요.');
+      } else {
+        showToast('아직 승인 대기 중입니다.');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : '승인 상태 확인에 실패했습니다.'
+      );
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  }, [repo, activeTermId, enqueueRepoOperation, applySnapshotState, showToast]);
+
+  const loadAccessRequests = useCallback(
+    async (silent = false) => {
+      if (!repo.listAccessRequests) return;
+      setAccessRequestsLoading(true);
+      try {
+        const list = await repo.listAccessRequests();
+        setAccessRequests(list);
+        setPendingAccessCount(list.filter((r) => r.status === 'pending').length);
+      } catch (err) {
+        if (!silent) {
+          showToast(
+            err instanceof Error
+              ? err.message
+              : '접근 승인 목록을 불러오지 못했습니다.'
+          );
+        }
+      } finally {
+        setAccessRequestsLoading(false);
+      }
+    },
+    [repo, showToast]
+  );
+
+  const handleRefreshAccessRequests = useCallback(async () => {
+    await loadAccessRequests(false);
+  }, [loadAccessRequests]);
+
+  const handleApproveAccessRequests = useCallback(
+    async (items: ApproveAccessRequestInput[]) => {
+      if (!repo.approveAccessRequests || items.length === 0) return;
+      setAccessRequestsLoading(true);
+      try {
+        await flushPendingCloudSave();
+        const result = await enqueueRepoOperation(() =>
+          repo.approveAccessRequests!(items)
+        );
+        applySnapshotState(result.snapshot);
+        setAccessRequests(result.requests);
+        setPendingAccessCount(
+          result.requests.filter((r) => r.status === 'pending').length
+        );
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+        const skippedNote =
+          result.skippedEmails.length > 0
+            ? ` (제외 ${result.skippedEmails.length}건)`
+            : '';
+        if (result.approvedEmails.length > 0) {
+          showToast(
+            `${result.approvedEmails.length}명에게 접근·드라이브 권한을 부여했습니다.${skippedNote}`
+          );
+        } else {
+          showToast(`권한을 부여할 유효한 이메일이 없습니다.${skippedNote}`);
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : '접근 승인 처리에 실패했습니다.'
+        );
+        throw err;
+      } finally {
+        setAccessRequestsLoading(false);
+      }
+    },
+    [
+      repo,
+      flushPendingCloudSave,
+      enqueueRepoOperation,
+      applySnapshotState,
+      showToast,
+    ]
+  );
+
+  const handleRejectAccessRequests = useCallback(
+    async (emails: string[]) => {
+      if (!repo.rejectAccessRequests || emails.length === 0) return;
+      setAccessRequestsLoading(true);
+      try {
+        const nextList = await enqueueRepoOperation(() =>
+          repo.rejectAccessRequests!(emails)
+        );
+        setAccessRequests(nextList);
+        setPendingAccessCount(
+          nextList.filter((r) => r.status === 'pending').length
+        );
+        showToast(`${emails.length}건의 접근 요청을 보류했습니다.`);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : '접근 요청 보류에 실패했습니다.'
+        );
+        throw err;
+      } finally {
+        setAccessRequestsLoading(false);
+      }
+    },
+    [repo, enqueueRepoOperation, showToast]
+  );
+
+  const handleRemoveAccessRequests = useCallback(
+    async (emails: string[]) => {
+      if (!repo.removeAccessRequests || emails.length === 0) return;
+      setAccessRequestsLoading(true);
+      try {
+        const nextList = await enqueueRepoOperation(() =>
+          repo.removeAccessRequests!(emails)
+        );
+        setAccessRequests(nextList);
+        setPendingAccessCount(
+          nextList.filter((r) => r.status === 'pending').length
+        );
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : '요청 기록 삭제에 실패했습니다.'
+        );
+        throw err;
+      } finally {
+        setAccessRequestsLoading(false);
+      }
+    },
+    [repo, enqueueRepoOperation, showToast]
+  );
+
+  const canManageTermForQueue = Boolean(capabilities?.canManageTerm);
+  const accessQueueAutoLoadedRef = useRef(false);
+
+  // 관리자가 맞춤 설정 탭을 열거나 대기 요청이 감지되면 접근 요청 목록 자동 로드
+  useEffect(() => {
+    if (repo.mode !== 'google_direct' || !session || !canManageTermForQueue) {
+      accessQueueAutoLoadedRef.current = false;
+      return;
+    }
+    if (activeTab === 'studio') {
+      accessQueueAutoLoadedRef.current = true;
+      void loadAccessRequests(true);
+      return;
+    }
+    if (pendingAccessCount > 0 && !accessQueueAutoLoadedRef.current) {
+      accessQueueAutoLoadedRef.current = true;
+      void loadAccessRequests(true);
+    }
+  }, [
+    repo.mode,
+    session,
+    canManageTermForQueue,
+    activeTab,
+    pendingAccessCount,
+    loadAccessRequests,
+  ]);
+
+  // 관리자가 다른 창에서 복귀할 때 대기 인원 배지 자동 최신화
+  useEffect(() => {
+    if (repo.mode !== 'google_direct' || !session || !canManageTermForQueue) return;
+    let lastCheckedAt = 0;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastCheckedAt < VISIBILITY_CHECK_THROTTLE_MS) return;
+      lastCheckedAt = now;
+      void loadAccessRequests(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [repo.mode, session, canManageTermForQueue, loadAccessRequests]);
 
   const handleResetDemo = async () => {
     if (!repo.resetDemoData) return;
@@ -1754,8 +2018,12 @@ export default function App() {
         snapshot={snapshot}
         activeTermId={activeTerm.id}
         pendingGoogleProfile={pendingGoogleProfile}
+        pendingAccessState={pendingAccessState}
         onGoogleLogin={handleGoogleLogin}
         onJoinInvite={handleJoinInvite}
+        onRefreshAccessStatus={
+          repo.mode === 'google_direct' ? handleRefreshAccessStatus : undefined
+        }
         onConnectWorkspaceFolder={
           repo.mode === 'google_direct' ? handleConnectWorkspaceFolder : undefined
         }
@@ -1831,7 +2099,12 @@ export default function App() {
           {
             groupLabel: NAV_LABELS.studio.group,
             items: [
-              { id: 'studio' as const, label: NAV_LABELS.studio.full, icon: Sliders },
+              {
+                id: 'studio' as const,
+                label: NAV_LABELS.studio.full,
+                icon: Sliders,
+                badge: pendingAccessCount > 0 ? pendingAccessCount : undefined,
+              },
             ],
           },
         ]
@@ -2027,14 +2300,21 @@ export default function App() {
             <button
               type="button"
               onClick={() => setProfileSheetOpen(true)}
-              aria-label="프로필, 회기 및 맞춤 설정 열기"
-              className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6]"
+              aria-label={
+                capabilities.canManageTerm && pendingAccessCount > 0
+                  ? `프로필, 회기 및 맞춤 설정 열기 (승인 대기 ${pendingAccessCount}명)`
+                  : '프로필, 회기 및 맞춤 설정 열기'
+              }
+              className="ui-target-btn relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6]"
             >
               <MemberAvatar
                 name={currentMember.name}
                 colorToken={currentMember.avatarColor}
                 size="xs"
               />
+              {capabilities.canManageTerm && pendingAccessCount > 0 && (
+                <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-[#F04452] ring-2 ring-white" />
+              )}
             </button>
           </div>
         </div>
@@ -2517,6 +2797,29 @@ export default function App() {
               onSignOutGoogle={
                 repo.mode === 'google_direct' ? handleSignOut : undefined
               }
+              accessRequests={accessRequests}
+              pendingAccessCount={pendingAccessCount}
+              accessRequestsLoading={accessRequestsLoading}
+              onRefreshAccessRequests={
+                repo.mode === 'google_direct'
+                  ? handleRefreshAccessRequests
+                  : undefined
+              }
+              onApproveAccessRequests={
+                repo.mode === 'google_direct'
+                  ? handleApproveAccessRequests
+                  : undefined
+              }
+              onRejectAccessRequests={
+                repo.mode === 'google_direct'
+                  ? handleRejectAccessRequests
+                  : undefined
+              }
+              onRemoveAccessRequests={
+                repo.mode === 'google_direct'
+                  ? handleRemoveAccessRequests
+                  : undefined
+              }
             />
           )}
         </main>
@@ -2754,7 +3057,14 @@ export default function App() {
                     <Sliders className="h-4 w-4 shrink-0 text-[#4E5968]" />
                     <span className="min-w-0 truncate">{NAV_LABELS.studio.full}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {pendingAccessCount > 0 && (
+                      <span className="shrink-0 rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white tabular-nums">
+                        {pendingAccessCount}
+                      </span>
+                    )}
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
+                  </span>
                 </button>
               )}
 

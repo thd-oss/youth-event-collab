@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   FolderOpen,
   FolderTree,
+  Globe,
   KeyRound,
   Layers,
   Link2,
@@ -26,7 +27,9 @@ import {
   Square,
   Trash2,
   Upload,
+  UserCheck,
   UserPlus,
+  X,
 } from 'lucide-react';
 import {
   AppSnapshot,
@@ -54,6 +57,8 @@ import {
 } from '../utils/sheetsSyncEngine';
 import { ROLE_TERMS } from '../constants/terminology';
 import {
+  AccessRequestItem,
+  ApproveAccessRequestInput,
   CloudWorkspaceStatus,
   RepositoryMode,
 } from '../repositories/DataRepository';
@@ -95,6 +100,13 @@ interface TermStudioViewProps {
   onShareWorkspaceDriveFolder?: () => Promise<void>;
   onConnectWorkspaceFolder?: (folderIdOrUrl: string) => Promise<void>;
   onSignOutGoogle?: () => Promise<void>;
+  accessRequests?: AccessRequestItem[];
+  pendingAccessCount?: number;
+  accessRequestsLoading?: boolean;
+  onRefreshAccessRequests?: () => Promise<void>;
+  onApproveAccessRequests?: (items: ApproveAccessRequestInput[]) => Promise<void>;
+  onRejectAccessRequests?: (emails: string[]) => Promise<void>;
+  onRemoveAccessRequests?: (emails: string[]) => Promise<void>;
 }
 
 type StudioSection = 'standing' | 'tf_template' | 'members' | 'term';
@@ -105,6 +117,376 @@ const PermissionTag: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     {children}
   </span>
 );
+
+function formatCompactRequestTime(iso?: string): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleString('ko-KR', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+interface AccessApprovalQueueCardProps {
+  requests: AccessRequestItem[];
+  pendingCount: number;
+  loading: boolean;
+  standingRoles: StandingRoleDef[];
+  onRefresh?: () => Promise<void>;
+  onApprove?: (items: ApproveAccessRequestInput[]) => Promise<void>;
+  onReject?: (emails: string[]) => Promise<void>;
+  onRemove?: (emails: string[]) => Promise<void>;
+}
+
+const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
+  requests,
+  pendingCount,
+  loading,
+  standingRoles,
+  onRefresh,
+  onApprove,
+  onReject,
+  onRemove,
+}) => {
+  const pendingRequests = useMemo(
+    () => requests.filter((r) => r.status === 'pending'),
+    [requests]
+  );
+  const historyRequests = useMemo(
+    () => requests.filter((r) => r.status !== 'pending'),
+    [requests]
+  );
+
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
+  const [roleIdByEmail, setRoleIdByEmail] = useState<Record<string, string>>({});
+  const [approveBusy, setApproveBusy] = useState(false);
+  const [rejectBusy, setRejectBusy] = useState(false);
+  const [removingEmail, setRemovingEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    const validSet = new Set(pendingRequests.map((r) => r.email));
+    setSelectedEmails((prev) => prev.filter((email) => validSet.has(email)));
+  }, [pendingRequests]);
+
+  const effectivePending = Math.max(pendingCount, pendingRequests.length);
+  const allSelected =
+    pendingRequests.length > 0 && selectedEmails.length === pendingRequests.length;
+
+  const toggleEmail = (email: string) => {
+    setSelectedEmails((prev) =>
+      prev.includes(email) ? prev.filter((e) => e !== email) : [...prev, email]
+    );
+  };
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelectedEmails([]);
+    } else {
+      setSelectedEmails(pendingRequests.map((r) => r.email));
+    }
+  };
+
+  const handleApproveSelected = async () => {
+    if (!onApprove || selectedEmails.length === 0) return;
+    const selectedSet = new Set(selectedEmails);
+    const items: ApproveAccessRequestInput[] = pendingRequests
+      .filter((r) => selectedSet.has(r.email))
+      .map((r) => {
+        const chosenRoleId = roleIdByEmail[r.email];
+        return {
+          email: r.email,
+          name: r.name,
+          standingRoleIds: chosenRoleId ? [chosenRoleId] : [],
+        };
+      });
+    if (items.length === 0) return;
+
+    setApproveBusy(true);
+    try {
+      await onApprove(items);
+      setSelectedEmails([]);
+    } finally {
+      setApproveBusy(false);
+    }
+  };
+
+  const handleRejectSelected = async () => {
+    if (!onReject || selectedEmails.length === 0) return;
+    setRejectBusy(true);
+    try {
+      await onReject(selectedEmails);
+      setSelectedEmails([]);
+    } finally {
+      setRejectBusy(false);
+    }
+  };
+
+  return (
+    <section
+      className={`@container space-y-3 bg-white px-4 py-4 md:rounded-3xl md:border md:p-5 ${
+        effectivePending > 0
+          ? 'md:border-[#FDE68A] md:bg-[#FFFEFA]'
+          : 'md:border-[#E5E8EB]'
+      }`}
+    >
+      {/* 헤더 */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-[min(100%,11rem)] flex-1 flex-wrap items-center gap-2">
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+              effectivePending > 0
+                ? 'bg-[#FEF3C7] text-[#B45309]'
+                : 'bg-[#F2F4F6] text-[#4E5968]'
+            }`}
+          >
+            <UserCheck className="h-[18px] w-[18px]" />
+          </div>
+          <h3 className="text-ko-wrap text-[15.5px] font-bold text-[#191F28]">
+            접근 승인 대기
+          </h3>
+          <RolePill
+            label={effectivePending > 0 ? `대기 ${effectivePending}명` : '0명'}
+            colorToken={effectivePending > 0 ? 'amber' : 'slate'}
+            prefixDot={effectivePending > 0}
+          />
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {pendingRequests.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleAll}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6]"
+            >
+              {allSelected ? (
+                <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+              ) : (
+                <Square className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
+              )}
+              <span>{allSelected ? '선택 해제' : '전체 선택'}</span>
+            </button>
+          )}
+          {onRefresh && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void onRefresh()}
+              aria-label="접근 요청 새로고침"
+              className="ui-target-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+              />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 대기 리스트 / 빈 상태 */}
+      {pendingRequests.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-[#E5E8EB] bg-[#FAFBFD] px-3.5 py-2.5">
+          <span className="text-[12.5px] font-medium text-[#8B95A1]">
+            대기 중인 로그인 요청 없음
+          </span>
+          {onRefresh && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void onRefresh()}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5968] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3 w-3 shrink-0 ${loading ? 'animate-spin' : ''}`}
+              />
+              <span>새로고침</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#E5E8EB] bg-white">
+            {pendingRequests.map((req) => {
+              const checked = selectedEmails.includes(req.email);
+              const displayName = req.name?.trim() || req.email.split('@')[0];
+              const reqTime = formatCompactRequestTime(req.requestedAt);
+
+              return (
+                <div
+                  key={req.email}
+                  className={`@container px-3 py-2.5 transition sm:px-3.5 sm:py-3 ${
+                    checked ? 'bg-[#F5F9FF]' : 'bg-white'
+                  }`}
+                >
+                  <div className="flex flex-col gap-2 @min-[500px]:flex-row @min-[500px]:items-center @min-[500px]:justify-between">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleEmail(req.email)}
+                        aria-label={`${displayName} 접근 승인 선택`}
+                        className="h-4 w-4 shrink-0 rounded accent-[#3182F6]"
+                      />
+                      {req.picture ? (
+                        <img
+                          src={req.picture}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-[#E5E8EB]"
+                        />
+                      ) : (
+                        <MemberAvatar
+                          name={displayName}
+                          colorToken="blue"
+                          size="sm"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
+                            {displayName}
+                          </span>
+                          {reqTime && (
+                            <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                              {reqTime}
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          title={req.email}
+                          className="truncate text-[12px] text-[#6B7684]"
+                        >
+                          {req.email}
+                        </p>
+                      </div>
+                    </label>
+
+                    <div className="flex shrink-0 items-center pl-6 @min-[500px]:pl-0">
+                      <select
+                        aria-label={`${displayName} 승인 직책`}
+                        value={roleIdByEmail[req.email] || ''}
+                        onChange={(e) =>
+                          setRoleIdByEmail((prev) => ({
+                            ...prev,
+                            [req.email]: e.target.value,
+                          }))
+                        }
+                        className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 text-[12px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none @min-[500px]:w-44"
+                      >
+                        <option value="">일반 리더 (직책 없음)</option>
+                        {standingRoles.map((sr) => (
+                          <option key={sr.id} value={sr.id}>
+                            {sr.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 하단 일괄 액션 바 */}
+          <div className="@container flex flex-wrap items-center gap-2">
+            {onApprove && (
+              <button
+                type="button"
+                disabled={selectedEmails.length === 0 || approveBusy || rejectBusy}
+                onClick={() => void handleApproveSelected()}
+                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white tabular-nums transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1] @min-[380px]:flex-none"
+              >
+                {approveBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>선택 {selectedEmails.length}명 접근 권한 부여</span>
+              </button>
+            )}
+            {onReject && (
+              <button
+                type="button"
+                disabled={selectedEmails.length === 0 || approveBusy || rejectBusy}
+                onClick={() => void handleRejectSelected()}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#FFF0F1] px-3.5 py-2 text-[12.5px] font-bold text-[#C81E2B] transition hover:bg-[#FFD7DC] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {rejectBusy && (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                )}
+                <span>선택 거절</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 최근 처리 이력 (approved / rejected) */}
+      {historyRequests.length > 0 && (
+        <details className="tds-details rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-3.5 py-2.5">
+          <summary className="cursor-pointer text-[12px] font-bold text-[#4E5968] tabular-nums">
+            처리 이력 {historyRequests.length}건
+          </summary>
+          <div className="mt-2 divide-y divide-[#E5E8EB]/60">
+            {historyRequests.map((req) => {
+              const displayName = req.name?.trim() || req.email.split('@')[0];
+              const reviewedTime = formatCompactRequestTime(
+                req.reviewedAt || req.lastSeenAt
+              );
+              return (
+                <div
+                  key={req.email}
+                  className="flex items-center justify-between gap-2 py-2 first:pt-1 last:pb-0"
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <RolePill
+                      label={req.status === 'approved' ? '승인됨' : '거절됨'}
+                      colorToken={req.status === 'approved' ? 'emerald' : 'rose'}
+                    />
+                    <span className="shrink-0 whitespace-nowrap text-[12.5px] font-bold text-[#191F28]">
+                      {displayName}
+                    </span>
+                    <span
+                      title={req.email}
+                      className="min-w-0 truncate text-[11.5px] text-[#6B7684]"
+                    >
+                      {req.email}
+                    </span>
+                    {reviewedTime && (
+                      <span className="shrink-0 whitespace-nowrap text-[11px] text-[#8B95A1] tabular-nums">
+                        {reviewedTime}
+                      </span>
+                    )}
+                  </div>
+                  {onRemove && (
+                    <button
+                      type="button"
+                      disabled={removingEmail === req.email}
+                      onClick={async () => {
+                        setRemovingEmail(req.email);
+                        try {
+                          await onRemove([req.email]);
+                        } finally {
+                          setRemovingEmail(null);
+                        }
+                      }}
+                      aria-label={`${displayName} 처리 이력 삭제`}
+                      className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] transition hover:bg-[#FFEBEE] hover:text-[#C81E2B] disabled:opacity-40"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+};
 
 export const TermStudioView: React.FC<TermStudioViewProps> = ({
   snapshot,
@@ -125,6 +507,13 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   onShareWorkspaceDriveFolder,
   onConnectWorkspaceFolder,
   onSignOutGoogle,
+  accessRequests = [],
+  pendingAccessCount,
+  accessRequestsLoading = false,
+  onRefreshAccessRequests,
+  onApproveAccessRequests,
+  onRejectAccessRequests,
+  onRemoveAccessRequests,
 }) => {
   const idPrefix = useId();
   const newTermFormId = `${idPrefix}-new-term-form`;
@@ -138,6 +527,13 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [connectFolderBusy, setConnectFolderBusy] = useState(false);
   const [connectFolderInput, setConnectFolderInput] = useState('');
+  const [appUrlCopied, setAppUrlCopied] = useState(false);
+  const appUrlCopiedTimerRef = useRef<number | null>(null);
+
+  const effectivePendingAccessCount = useMemo(() => {
+    const fromList = accessRequests.filter((r) => r.status === 'pending').length;
+    return Math.max(pendingAccessCount ?? 0, fromList);
+  }, [accessRequests, pendingAccessCount]);
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
   const inviteCopiedTimerRef = useRef<number | null>(null);
   const [templateSubFilter, setTemplateSubFilter] =
@@ -147,6 +543,9 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
     return () => {
       if (inviteCopiedTimerRef.current !== null) {
         window.clearTimeout(inviteCopiedTimerRef.current);
+      }
+      if (appUrlCopiedTimerRef.current !== null) {
+        window.clearTimeout(appUrlCopiedTimerRef.current);
       }
     };
   }, []);
@@ -455,7 +854,13 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
       key: 'members' as const,
       label: '멤버·초대',
       shortLabel: '멤버',
-      metric: `${snapshot.members.length}명`,
+      metric:
+        effectivePendingAccessCount > 0
+          ? `대기 ${effectivePendingAccessCount}명`
+          : `${snapshot.members.length}명`,
+      badgeCount:
+        effectivePendingAccessCount > 0 ? effectivePendingAccessCount : undefined,
+      highlightMetric: effectivePendingAccessCount > 0,
       Icon: KeyRound,
     },
     {
@@ -501,6 +906,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
             id: t.key,
             label: t.label,
             shortLabel: t.shortLabel,
+            count: 'badgeCount' in t ? t.badgeCount : undefined,
           }))}
         />
       </div>
@@ -528,8 +934,11 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
 
         {/* 4개 설정 카테고리 요약 탭 (컨테이너 기반 2→4열) */}
         <div className="grid grid-cols-2 gap-2.5 border-t border-[#F2F4F6] pt-4 @min-[640px]:grid-cols-4">
-          {studioTabs.map(({ key, label, metric, Icon }) => {
+          {studioTabs.map((tab) => {
+            const { key, label, metric, Icon } = tab;
             const active = section === key;
+            const isAlertMetric =
+              'highlightMetric' in tab && Boolean(tab.highlightMetric);
             return (
               <button
                 key={key}
@@ -539,18 +948,28 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 className={`flex min-w-0 flex-col rounded-2xl border px-3.5 py-3 text-left transition ${
                   active
                     ? 'border-[#3182F6] bg-[#F4F8FF]'
+                    : isAlertMetric
+                    ? 'border-[#FDE68A] bg-[#FFFDF5] hover:border-[#F59E0B]'
                     : 'border-[#E5E8EB] bg-white hover:border-[#D1D6DB] hover:bg-[#F9FAFB]'
                 }`}
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      active ? 'text-[#3182F6]' : 'text-[#8B95A1]'
+                      active
+                        ? 'text-[#3182F6]'
+                        : isAlertMetric
+                        ? 'text-[#D97706]'
+                        : 'text-[#8B95A1]'
                     }`}
                   />
                   <span
                     className={`shrink-0 whitespace-nowrap text-[11px] font-bold tabular-nums ${
-                      active ? 'text-[#1B64DA]' : 'text-[#8B95A1]'
+                      isAlertMetric
+                        ? 'rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[#B45309]'
+                        : active
+                        ? 'text-[#1B64DA]'
+                        : 'text-[#8B95A1]'
                     }`}
                   >
                     {metric}
@@ -1233,8 +1652,22 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
 
       {/* 3. 멤버 & 초대 코드 관리 */}
       {section === 'members' && (
-        <div className="grid grid-cols-1 gap-2 md:gap-4 @min-[760px]:grid-cols-2">
-          <section className="min-w-0 space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
+        <div className="space-y-2 md:space-y-4">
+          {repositoryMode === 'google_direct' && (
+            <AccessApprovalQueueCard
+              requests={accessRequests}
+              pendingCount={effectivePendingAccessCount}
+              loading={accessRequestsLoading}
+              standingRoles={standingRoles}
+              onRefresh={onRefreshAccessRequests}
+              onApprove={onApproveAccessRequests}
+              onReject={onRejectAccessRequests}
+              onRemove={onRemoveAccessRequests}
+            />
+          )}
+
+          <div className="grid grid-cols-1 gap-2 md:gap-4 @min-[760px]:grid-cols-2">
+            <section className="min-w-0 space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
             <h3 className="text-ko-wrap text-[16px] font-bold text-[#191F28] tabular-nums">
               초대 코드 ({snapshot.inviteCodes.length})
             </h3>
@@ -1541,6 +1974,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
               </button>
             </div>
           </section>
+          </div>
         </div>
       )}
 
@@ -1661,6 +2095,37 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                       </span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const baseUrl =
+                        typeof window !== 'undefined' && window.location.origin
+                          ? window.location.origin
+                          : 'https://youth-event-collab.vercel.app';
+                      try {
+                        await navigator.clipboard.writeText(baseUrl);
+                        setAppUrlCopied(true);
+                        if (appUrlCopiedTimerRef.current !== null) {
+                          window.clearTimeout(appUrlCopiedTimerRef.current);
+                        }
+                        appUrlCopiedTimerRef.current = window.setTimeout(() => {
+                          setAppUrlCopied(false);
+                        }, 2000);
+                        onToast('접속 주소를 복사했습니다.');
+                      } catch {
+                        onToast('접속 주소 복사에 실패했습니다.');
+                      }
+                    }}
+                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
+                  >
+                    {appUrlCopied ? (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#00A870]" />
+                    ) : (
+                      <Globe className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                    )}
+                    <span>{appUrlCopied ? '복사됨' : '접속 주소 복사'}</span>
+                  </button>
 
                   {cloudStatus?.rootFolderId && (
                     <button
@@ -1796,6 +2261,19 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
               </section>
             );
           })()}
+
+          {repositoryMode === 'google_direct' && (
+            <AccessApprovalQueueCard
+              requests={accessRequests}
+              pendingCount={effectivePendingAccessCount}
+              loading={accessRequestsLoading}
+              standingRoles={standingRoles}
+              onRefresh={onRefreshAccessRequests}
+              onApprove={onApproveAccessRequests}
+              onReject={onRejectAccessRequests}
+              onRemove={onRemoveAccessRequests}
+            />
+          )}
 
           <UnifiedApiSettingsCard onToast={onToast} />
 
