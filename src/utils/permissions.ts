@@ -6,9 +6,11 @@ import {
   TaskItem,
   TfRoleDef,
 } from '../types/domain';
+import type { MokjangGroup } from '../finance/types/finance';
 
 export interface MemberPermissionSummary extends StandingRoleCapabilities {
   standingRoles: StandingRoleDef[];
+  canManageFinance: boolean;
 }
 
 export function getMemberStandingRoles(
@@ -38,6 +40,75 @@ export function getMemberEffectiveCapabilities(
     canManageAllEvents: roles.some((r) => r.capabilities.canManageAllEvents),
     canReceiveHandoff: roles.some((r) => r.capabilities.canReceiveHandoff),
     canSendReminders: roles.some((r) => r.capabilities.canSendReminders),
+    canManageFinance: roles.some((r) =>
+      typeof r.capabilities.canManageFinance === 'boolean'
+        ? r.capabilities.canManageFinance
+        : r.capabilities.canManageTerm
+    ),
+  };
+}
+
+export interface MemberMokjangAccess {
+  /** 회계·임원 등 전체 목장 사역비 조회 권한 여부 */
+  canViewAll: boolean;
+  /** 현재 사용자가 권한을 가진 목장 목록 (목자·부목자는 본인 목장만, 회계·임원은 전체) */
+  accessibleMokjangs: MokjangGroup[];
+  /** 본인이 목자/부목자로 직접 소속된 목장 ID 집합 */
+  myOwnedMokjangIds: Set<string>;
+}
+
+/**
+ * 목장 사역비(심방비·회식비) 열람 권한을 단일 규칙으로 판별한다.
+ * - 회계/관리 권한 보유자: 전체 목장 조회 가능
+ * - 일반 목자/부목자: 본인에게 권한이 연결된 목장만 조회 가능
+ */
+export function getMemberMokjangAccess(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string,
+  mokjangs: MokjangGroup[]
+): MemberMokjangAccess {
+  const cap = getMemberEffectiveCapabilities(snapshot, termId, memberId);
+  const member = snapshot.members.find((m) => m.id === memberId);
+  const myOwnedMokjangIds = new Set<string>();
+
+  // 1) 회계 모듈 MokjangGroup 의 직접 ID / 이름 매칭
+  mokjangs.forEach((mj) => {
+    if (mj.leaderMemberId === memberId) {
+      myOwnedMokjangIds.add(mj.id);
+      return;
+    }
+    if (mj.assistantMemberIds?.includes(memberId)) {
+      myOwnedMokjangIds.add(mj.id);
+      return;
+    }
+    if (member && mj.leaderName && mj.leaderName.includes(member.name)) {
+      myOwnedMokjangIds.add(mj.id);
+    }
+  });
+
+  // 2) 조직도 목양팀 단위 연결 매칭
+  snapshot.orgChart?.mokjangUnits.forEach((unit) => {
+    if (!unit.mokjangId) return;
+    if (
+      unit.leaderMemberId === memberId ||
+      unit.assistantMemberIds?.includes(memberId)
+    ) {
+      myOwnedMokjangIds.add(unit.mokjangId);
+    }
+  });
+
+  const canViewAll =
+    cap.canManageFinance || cap.canManageTerm || cap.canManageAllEvents;
+
+  const accessibleMokjangs = canViewAll
+    ? mokjangs
+    : mokjangs.filter((mj) => myOwnedMokjangIds.has(mj.id));
+
+  return {
+    canViewAll,
+    accessibleMokjangs,
+    myOwnedMokjangIds,
   };
 }
 

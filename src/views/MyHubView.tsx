@@ -42,6 +42,7 @@ import {
   RolePill,
   SectionHeader,
 } from '../components/UiPrimitives';
+import { HomeMokjangBudgetCard } from '../components/HomeMokjangBudgetCard';
 
 interface MyHubViewProps {
   snapshot: AppSnapshot;
@@ -55,6 +56,8 @@ interface MyHubViewProps {
     nextStatus: 'COMPLETED' | 'REVISION_NEEDED'
   ) => void;
   onNavigateTab: (tab: ActiveTab) => void;
+  onOpenBudgetStatusTab: () => void;
+  onOpenFinanceMode?: () => void;
   onToast?: (message: string) => void;
 }
 
@@ -67,6 +70,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   onToggleTaskDone,
   onQuickHandoffAction,
   onNavigateTab,
+  onOpenBudgetStatusTab,
+  onOpenFinanceMode,
   onToast,
 }) => {
   const today = todayPlainDateIso();
@@ -395,6 +400,15 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           />
         </div>
       </section>
+
+      {/* 권한별 목장 사역비(심방비·회식비) 현황 대시보드 카드 */}
+      <HomeMokjangBudgetCard
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        currentMember={currentMember}
+        onOpenBudgetStatusTab={onOpenBudgetStatusTab}
+        onOpenFinanceMode={onOpenFinanceMode}
+      />
 
       {/* L2: 모바일 풀블리드 섹션 / PC 2컬럼 대시보드 */}
       <div className="grid grid-cols-1 gap-2 md:gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,1fr)] lg:items-start">

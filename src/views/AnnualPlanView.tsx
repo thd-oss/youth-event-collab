@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -32,6 +32,8 @@ import {
   FiscalTerm,
   MeetingNote,
   Member,
+  MinistryBudgetPolicy,
+  OrgChartConfig,
   RotationSchedule,
   RotationSlot,
 } from '../types/domain';
@@ -69,6 +71,8 @@ import {
 import { TdsModal } from '../components/TdsModal';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
+import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
+import { OrgChartPanel } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
 import { getTermRotationSchedules } from '../utils/rotationEngine';
 import {
@@ -78,10 +82,18 @@ import {
   TdsSwitch,
 } from '../components/UiPrimitives';
 
+export type AnnualPlanSection =
+  | 'events'
+  | 'rotations'
+  | 'meetings'
+  | 'budget'
+  | 'org';
+
 interface AnnualPlanViewProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   currentMember: Member;
+  requestedSection?: { section: AnnualPlanSection; nonce: number } | null;
   onSelectEvent: (eventId: string) => void;
   onOpenRoster: () => void;
   onCreateEvent: (params: {
@@ -112,6 +124,9 @@ interface AnnualPlanViewProps {
   ) => Promise<void>;
   onSaveMeetingNote: (note: MeetingNote) => void;
   onDeleteMeetingNote: (noteId: string) => void;
+  onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
+  onSaveOrgChart: (orgChart: OrgChartConfig) => void;
+  onOpenFinanceMode?: () => void;
   onToast: (message: string) => void;
 }
 
@@ -182,6 +197,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   snapshot,
   activeTerm,
   currentMember,
+  requestedSection,
   onSelectEvent,
   onOpenRoster,
   onCreateEvent,
@@ -191,15 +207,21 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onSendRotationReminders,
   onSaveMeetingNote,
   onDeleteMeetingNote,
+  onSaveBudgetPolicy,
+  onSaveOrgChart,
+  onOpenFinanceMode,
   onToast,
 }) => {
   const today = todayPlainDateIso();
   const todayQuarter = getQuarterInfo(today);
   const todayQuarterKey = `${todayQuarter.year}-${todayQuarter.quarter}`;
 
-  const [planSection, setPlanSection] = useState<'events' | 'rotations' | 'meetings'>(
-    'events'
-  );
+  const [planSection, setPlanSection] = useState<AnnualPlanSection>('events');
+  useEffect(() => {
+    if (requestedSection) {
+      setPlanSection(requestedSection.section);
+    }
+  }, [requestedSection]);
   const [desktopViewMode, setDesktopViewMode] = useState<DesktopViewMode>('board');
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [tagDrawerOpen, setTagDrawerOpen] = useState(false);
@@ -716,16 +738,18 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
   return (
     <div className="space-y-2 md:space-y-4">
-      {/* 모바일: 연간 행사 | 순번표 | 월례회록 3등분 밑줄 탭 */}
+      {/* 모바일: 연간 행사 | 순번표 | 월례회록 | 사역비 현황 | 조직도 가로 스크롤 5탭 */}
       <nav
         aria-label="연간 계획 보기 전환"
-        className="grid grid-cols-3 border-b border-[#E5E8EB] bg-white md:hidden"
+        className="flex overflow-x-auto border-b border-[#E5E8EB] bg-white px-2 no-scrollbar md:hidden"
       >
         {(
           [
             { key: 'events', label: `연간 행사 (${termEvents.length})` },
             { key: 'rotations', label: `순번표 (${termRotations.length})` },
             { key: 'meetings', label: `월례회록 (${termMonthlyNotesCount})` },
+            { key: 'budget', label: '사역비 현황' },
+            { key: 'org', label: '조직도' },
           ] as const
         ).map((tab) => {
           const active = planSection === tab.key;
@@ -735,7 +759,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               type="button"
               onClick={() => setPlanSection(tab.key)}
               aria-current={active ? 'page' : undefined}
-              className={`whitespace-nowrap border-b-2 px-1 py-3 text-center text-[13px] transition ${
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-center text-[13px] transition ${
                 active
                   ? 'border-[#191F28] font-bold text-[#191F28]'
                   : 'border-transparent font-medium text-[#8B95A1]'
@@ -922,7 +946,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           />
         </div>
 
-        {/* 데스크톱 3탭 전환: 연간 행사 계획 | 정기 순번표 | 월례회 회의록 */}
+        {/* 데스크톱 5탭 전환: 연간 행사 계획 | 정기 순번표 | 월례회 회의록 | 사역비 현황 | 조직도 */}
         <div
           role="tablist"
           aria-label="연간 계획 하위 영역"
@@ -938,13 +962,23 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 },
                 {
                   key: 'rotations',
-                  label: '정기 순번표 (기도회·대표기도·간증)',
+                  label: '정기 순번표',
                   count: `${termRotations.length}종`,
                 },
                 {
                   key: 'meetings',
                   label: '월례회 회의록',
                   count: `${termMonthlyNotesCount}건`,
+                },
+                {
+                  key: 'budget',
+                  label: '사역비 현황',
+                  count: '',
+                },
+                {
+                  key: 'org',
+                  label: '조직도',
+                  count: '',
                 },
               ] as const
             ).map((tab) => {
@@ -963,13 +997,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span
-                    className={`tabular-nums text-[11.5px] ${
-                      active ? 'text-white/80' : 'text-[#8B95A1]'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
+                  {tab.count && (
+                    <span
+                      className={`tabular-nums text-[11.5px] ${
+                        active ? 'text-white/80' : 'text-[#8B95A1]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1009,6 +1045,24 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           onSaveNote={onSaveMeetingNote}
           onDeleteNote={onDeleteMeetingNote}
           onToast={onToast}
+        />
+      ) : planSection === 'budget' ? (
+        <MinistryBudgetStatusPanel
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          currentMember={currentMember}
+          onSavePolicy={onSaveBudgetPolicy}
+          onOpenFinanceMode={onOpenFinanceMode}
+          onToast={onToast}
+        />
+      ) : planSection === 'org' ? (
+        <OrgChartPanel
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          currentMember={currentMember}
+          canEdit={canEditPlan}
+          onSaveOrgChart={onSaveOrgChart}
+          onOpenBudgetStatusTab={() => setPlanSection('budget')}
         />
       ) : (
         <>

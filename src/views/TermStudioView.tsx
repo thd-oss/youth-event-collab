@@ -195,6 +195,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
         canManageAllEvents: false,
         canReceiveHandoff: true,
         canSendReminders: true,
+        canManageFinance: false,
       },
     });
     setSrModalOpen(true);
@@ -1905,6 +1906,17 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 }
                 label="전 행사 대상 수동 알림 발송"
                 description="모든 행사에서 역할별 준비 알림 즉시 발송 가능"
+              />
+              <TdsSwitch
+                checked={Boolean(editingSr.capabilities.canManageFinance)}
+                onChange={(v) =>
+                  setEditingSr({
+                    ...editingSr,
+                    capabilities: { ...editingSr.capabilities, canManageFinance: v },
+                  })
+                }
+                label="회계·결산 모드 및 전체 사역비 관리"
+                description="상단 스위처로 회계·결산 모드(장부·인쇄·예산안) 진입 및 전체 목장 사역비 조회"
               />
             </div>
 

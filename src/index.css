@@ -333,4 +333,219 @@ details.tds-details:not([open])::details-content {
   }
 }
 
+/* ============================================================================
+   통합 회계·결산 모듈 전용 스타일 (영수증 분할 · TDS 다이얼로그 · A4 이중결재 인쇄)
+   ============================================================================ */
+.sticky-bottom-safe {
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.growable-textarea {
+  display: block;
+  width: 100%;
+}
+
+.growable-textarea-mirror {
+  display: none;
+}
+
+.growable-textarea-input {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 1.4em;
+  resize: none;
+  overflow: hidden;
+}
+
+@supports not (field-sizing: content) {
+  .growable-textarea {
+    display: grid;
+  }
+
+  .growable-textarea-mirror,
+  .growable-textarea-input {
+    grid-area: 1 / 1 / 2 / 2;
+    width: 100%;
+  }
+
+  .growable-textarea-mirror {
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+    min-block-size: 1.4em;
+  }
+
+  .growable-textarea-input {
+    height: 100%;
+    resize: none;
+    overflow: hidden;
+  }
+}
+
+dialog.tds-bottom-sheet {
+  margin: auto auto 0 auto;
+  width: 100%;
+  max-width: 600px;
+  border: none;
+  padding: 0;
+  background: #FFFFFF;
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+  color: #191F28;
+  max-height: 92dvh;
+  overflow: hidden;
+}
+
+dialog.tds-modal-sheet {
+  margin: auto;
+  width: calc(100% - 32px);
+  max-width: 680px;
+  border: none;
+  padding: 0;
+  background: #FFFFFF;
+  border-radius: 24px;
+  color: #191F28;
+  max-height: 88dvh;
+  overflow: hidden;
+}
+
+dialog.tds-modal-wide {
+  margin: auto;
+  width: calc(100% - 24px);
+  max-width: 980px;
+  border: none;
+  padding: 0;
+  background: #FFFFFF;
+  border-radius: 24px;
+  color: #191F28;
+  max-height: 92dvh;
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  dialog.tds-modal-wide {
+    margin: auto auto 0 auto;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 28px 28px 0 0;
+    max-height: 92dvh;
+  }
+}
+
+.receipt-scan-filter {
+  filter: grayscale(100%) contrast(145%) brightness(105%);
+}
+
+.a4-page {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 14mm;
+  margin: 0 auto;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  color: #191F28;
+  position: relative;
+}
+
+.a4-page-receipt {
+  height: 297mm;
+  overflow: hidden;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  .print-force-show {
+    display: block !important;
+  }
+
+  .growable-textarea {
+    display: block !important;
+  }
+
+  .growable-textarea-input {
+    display: none !important;
+  }
+
+  .growable-textarea-mirror {
+    display: block !important;
+    visibility: visible !important;
+    height: auto !important;
+    overflow: visible !important;
+    min-block-size: 0 !important;
+  }
+
+  .a4-scale-outer,
+  .a4-scale-inner {
+    width: auto !important;
+    height: auto !important;
+    transform: none !important;
+    overflow: visible !important;
+  }
+
+  .a4-scale-outer {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  .a4-scale-outer:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #FFFFFF !important;
+  }
+
+  .a4-page {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .a4-page-flow {
+    display: block !important;
+    height: auto !important;
+  }
+
+  .a4-page-receipt {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    height: 268.5mm !important;
+    overflow: hidden !important;
+  }
+
+  .receipt-slot-empty {
+    visibility: hidden !important;
+  }
+
+  .receipt-card,
+  .print-avoid-break {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .print-keep-with-next {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+}
+
 

@@ -72,6 +72,8 @@ export interface StandingRoleCapabilities {
   canReceiveHandoff: boolean;
   /** 전 행사 대상 역할별 수동 알림 발송 권한 */
   canSendReminders: boolean;
+  /** 회계·결산 모드(장부·영수증·이중결재 인쇄·예산안) 접근 및 전체 목장 사역비 관리 권한 */
+  canManageFinance?: boolean;
 }
 
 /** 회기별 커스텀 상시 직책(임원) 정의 */
@@ -462,6 +464,69 @@ export interface MeetingNote {
   updatedAt: string;
 }
 
+export type MinistryBudgetClauseCategory =
+  | '심방비'
+  | '회식·모임비'
+  | '증빙·정산'
+  | '공통 원칙';
+
+export interface MinistryBudgetPolicyClause {
+  id: string;
+  category: MinistryBudgetClauseCategory;
+  title: string;
+  detail: string;
+}
+
+/** 회기별 목장 사역비 집행규정 (연간 계획 - 사역비 현황 SSOT) */
+export interface MinistryBudgetPolicy {
+  termId: string;
+  summary: string;
+  settlementDeadlineDays: number;
+  clauses: MinistryBudgetPolicyClause[];
+  updatedAt: string;
+}
+
+export interface OrgLeaderNode {
+  name: string;
+  roleTitle: string;
+  note?: string;
+}
+
+export interface OrgFunctionalTeam {
+  id: string;
+  name: string;
+  description: string;
+  leadMemberId?: string;
+  subLeadMemberId?: string;
+  memberIds?: string[];
+  colorToken: ColorToken;
+}
+
+export interface OrgMokjangUnit {
+  id: string;
+  /** 회계 모듈 MokjangGroup.id 와 1:1 매핑 */
+  mokjangId?: string;
+  name: string;
+  leaderMemberId?: string;
+  assistantMemberIds?: string[];
+  memberCount?: number;
+  note?: string;
+}
+
+/** 행정팀(부장집사-회장/임원단-기능팀) · 목양팀(교역자-리더-부리더) 이원화 조직도 */
+export interface OrgChartConfig {
+  termId: string;
+  /** 교역자(목사님) — 행정팀과 목양팀 양측 모두 관여/총괄 */
+  pastor: OrgLeaderNode;
+  /** 부장집사 — 행정팀 총괄 */
+  directorDeacon: OrgLeaderNode;
+  /** 행정팀 산하 기능팀 */
+  functionalTeams: OrgFunctionalTeam[];
+  /** 목양팀 산하 목장별 리더(목자)·(일부) 부리더 */
+  mokjangUnits: OrgMokjangUnit[];
+  updatedAt: string;
+}
+
 export type ActiveTab =
   | 'hub'
   | 'annual_plan'
@@ -493,6 +558,8 @@ export interface AppSnapshot {
   driveFolderPermissions: DriveFolderPermission[];
   rotationSchedules: RotationSchedule[];
   meetingNotes: MeetingNote[];
+  ministryBudgetPolicy?: MinistryBudgetPolicy;
+  orgChart?: OrgChartConfig;
 }
 
 export const COLOR_PALETTE: Record<

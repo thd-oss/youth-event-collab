@@ -13,8 +13,10 @@ import {
   MeetingNote,
   Member,
   MemberStandingRole,
+  MinistryBudgetPolicy,
   NotificationLog,
   NotificationRule,
+  OrgChartConfig,
   RotationSchedule,
   TaskComment,
   TaskItem,
@@ -1157,6 +1159,166 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
     },
   ];
 
+  const ministryBudgetPolicy: MinistryBudgetPolicy = {
+    termId,
+    summary:
+      '목장 사역비는 목원 심방과 공동체 교제를 위해 목장별로 배정되는 공식 예산입니다. 정해진 항목과 증빙 기한에 맞춰 투명하게 집행해 주세요.',
+    settlementDeadlineDays: DEFAULT_EVENT_POST_DAYS,
+    clauses: [
+      {
+        id: 'pol_visit_1',
+        category: '심방비',
+        title: '심방비 사용 범위 및 기준',
+        detail:
+          '장기결석·새가족·환우·입대·취업/졸업 등 개인 심방 식사·음료 및 격려 선물에 사용합니다. (1회 심방 기준 1인당 15,000원~20,000원 내외 권장)',
+      },
+      {
+        id: 'pol_fellow_1',
+        category: '회식·모임비',
+        title: '목장 회식·모임비 집행 원칙',
+        detail:
+          '주일 목장 모임 다과, 정기 목장 회식 및 아웃팅 식비에 사용합니다. 목장원 과반 이상 참석을 권장하며 주류 구입은 불가합니다.',
+      },
+      {
+        id: 'pol_receipt_1',
+        category: '증빙·정산',
+        title: '영수증 제출 및 정산 기한',
+        detail:
+          '체크카드 결제 또는 개인 선결제 후 7일 이내(월말 지출은 해당 월 마지막 주일까지) 실물·사진 영수증과 참석 인원 메모를 회계에게 제출합니다.',
+      },
+      {
+        id: 'pol_common_1',
+        category: '공통 원칙',
+        title: '예산 초과·이월 및 항목 전용',
+        detail:
+          '배정된 월/분기 예산 범위 내 집행을 원칙으로 하며, 부득이한 초과 지출이나 심방비↔회식비 전용이 필요할 경우 사전에 회계·임원단과 협의합니다.',
+      },
+    ],
+    updatedAt: nowIso,
+  };
+
+  const orgChart: OrgChartConfig = {
+    termId,
+    pastor: {
+      name: '담당 목사님',
+      roleTitle: '청년부 담당 교역자',
+      note: '행정팀 · 목양팀 양측 전체 총괄 및 말씀·영적 지도',
+    },
+    directorDeacon: {
+      name: '부장 집사님',
+      roleTitle: '청년부 부장집사',
+      note: '행정팀 총괄 · 교회 당회/재정부 연계 및 행정 결재',
+    },
+    functionalTeams: [
+      {
+        id: 'fteam_newcomer',
+        name: '새가족팀',
+        description: '새가족 환영, 등록 안내, 초기 정착 케어 및 목장 연계',
+        leadMemberId: 'mem_nahyun',
+        colorToken: 'emerald',
+      },
+      {
+        id: 'fteam_guide',
+        name: '안내팀',
+        description: '주일 청년부 예배 안내, 출석 체크, 주보·공간 세팅',
+        leadMemberId: 'mem_wangyu',
+        colorToken: 'cyan',
+      },
+      {
+        id: 'fteam_sports',
+        name: '체육친교팀',
+        description: '청년부 체육대회, 볼링·친교 프로그램 및 소그룹 교류 기획',
+        leadMemberId: 'mem_juhyang',
+        subLeadMemberId: 'mem_hyerim',
+        colorToken: 'blue',
+      },
+      {
+        id: 'fteam_worship',
+        name: '찬양·미디어팀',
+        description: '주일·기도회 찬양 인도, 음향·영상·홍보 디자인 지원',
+        leadMemberId: 'mem_yumin',
+        colorToken: 'violet',
+      },
+    ],
+    mokjangUnits: [
+      {
+        id: 'omj_1',
+        mokjangId: 'mj-1',
+        name: '1목장 (김송연 목장)',
+        leaderMemberId: 'mem_songyeon',
+        assistantMemberIds: ['mem_gujin'],
+        memberCount: 10,
+        note: '새가족 2명 편성',
+      },
+      {
+        id: 'omj_2',
+        mokjangId: 'mj-2',
+        name: '2목장 (김예은 목장)',
+        leaderMemberId: 'mem_yeeun',
+        assistantMemberIds: ['mem_jeongmin'],
+        memberCount: 9,
+      },
+      {
+        id: 'omj_3',
+        mokjangId: 'mj-3',
+        name: '3목장 (김유희 목장)',
+        leaderMemberId: 'mem_yuhee',
+        assistantMemberIds: ['mem_jonggyun'],
+        memberCount: 8,
+      },
+      {
+        id: 'omj_4',
+        mokjangId: 'mj-4',
+        name: '4목장 (박규언 목장)',
+        leaderMemberId: 'mem_gyueon',
+        memberCount: 9,
+      },
+      {
+        id: 'omj_5',
+        mokjangId: 'mj-5',
+        name: '5목장 (배유민 목장)',
+        leaderMemberId: 'mem_yumin',
+        memberCount: 8,
+      },
+      {
+        id: 'omj_6',
+        mokjangId: 'mj-6',
+        name: '6목장 (이수빈 목장)',
+        leaderMemberId: 'mem_subin',
+        memberCount: 8,
+      },
+      {
+        id: 'omj_7',
+        mokjangId: 'mj-7',
+        name: '7목장 (정하율 목장)',
+        leaderMemberId: 'mem_hayul',
+        memberCount: 9,
+      },
+      {
+        id: 'omj_8',
+        mokjangId: 'mj-8',
+        name: '8목장 (진성윤 목장)',
+        leaderMemberId: 'mem_seongyun',
+        memberCount: 8,
+      },
+      {
+        id: 'omj_9',
+        mokjangId: 'mj-9',
+        name: '9목장 (최준규 목장)',
+        leaderMemberId: 'mem_jungyu',
+        memberCount: 8,
+      },
+      {
+        id: 'omj_10',
+        mokjangId: 'mj-10',
+        name: '10목장 (최예지 목장)',
+        leaderMemberId: 'mem_yeji',
+        memberCount: 8,
+      },
+    ],
+    updatedAt: nowIso,
+  };
+
   return {
     workspace: {
       id: workspaceId,
@@ -1194,5 +1356,7 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
     driveFolderPermissions,
     rotationSchedules,
     meetingNotes,
+    ministryBudgetPolicy,
+    orgChart,
   };
 }
