@@ -40,6 +40,7 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { TdsModal } from '../components/TdsModal';
+import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { ROLE_TERMS } from '../constants/terminology';
 import {
   getEventModeColorToken,
@@ -58,8 +59,14 @@ interface TimelineViewProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   currentMember: Member;
+  canEditEvents?: boolean;
   onSelectEvent: (eventId: string) => void;
   onOpenTask: (taskId: string) => void;
+  onUpdateEventSpan?: (
+    eventId: string,
+    prepLeadDays: number,
+    postSettleDays: number
+  ) => void;
 }
 
 type ScheduleViewMode = 'gantt' | 'calendar';
@@ -114,8 +121,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   snapshot,
   activeTerm,
   currentMember,
+  canEditEvents = false,
   onSelectEvent,
   onOpenTask,
+  onUpdateEventSpan,
 }) => {
   const today = todayPlainDateIso();
   const initialYm = getYearMonthOf(today);
@@ -1060,19 +1069,37 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               <div className="mt-2 space-y-2 rounded-2xl bg-[#FAFBFD] p-2.5 text-[12px]">
                                 <div className="grid grid-cols-2 gap-2 text-[11.5px] tabular-nums">
                                   <div>
-                                    <span className="text-[#8B95A1]">준비 시작</span>
+                                    <span className="text-[#8B95A1]">준비 시작 ({span.prepLeadDays}일)</span>
                                     <p className="font-bold text-[#191F28]">
                                       {formatKoreanShortDate(span.prepStart)}
                                     </p>
                                   </div>
                                   <div>
-                                    <span className="text-[#8B95A1]">본 행사 · 종료</span>
+                                    <span className="text-[#8B95A1]">본 행사 · 정산 ({span.postSettleDays}일)</span>
                                     <p className="font-bold text-[#191F28]">
                                       {formatCompactSpan(span.eventStart, span.postEnd)} (
                                       {span.totalSpanDays}일)
                                     </p>
                                   </div>
                                 </div>
+
+                                {canEditEvents && onUpdateEventSpan && (
+                                  <div className="border-t border-[#E5E8EB] pt-2">
+                                    <EventPrepPostFields
+                                      compact
+                                      startDate={evt.startDate}
+                                      endDate={evt.endDate}
+                                      prepLeadDays={span.prepLeadDays}
+                                      postSettleDays={span.postSettleDays}
+                                      onChangePrepDays={(d) =>
+                                        onUpdateEventSpan(evt.id, d, span.postSettleDays)
+                                      }
+                                      onChangePostDays={(d) =>
+                                        onUpdateEventSpan(evt.id, span.prepLeadDays, d)
+                                      }
+                                    />
+                                  </div>
+                                )}
 
                                 {overlapIds.length > 0 && (
                                   <div className="space-y-1 border-t border-[#E5E8EB] pt-2">
@@ -1501,68 +1528,105 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     })}
                   </div>
 
-                  {/* 선택된 행사 중첩 대조 인스펙터 바 */}
+                  {/* 선택된 행사 중첩 대조 인스펙터 바 (준비·정산 기간 즉시 조절 포함) */}
                   {focusedEvent && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DBEAFE] bg-[#F5F9FF] px-4 py-2.5 text-[12px]">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="font-extrabold text-[#191F28]">
-                          {focusedEvent.title}
-                        </span>
-                        {(() => {
-                          const sp = spanByEventId.get(focusedEvent.id);
-                          return sp ? (
-                            <span className="font-semibold text-[#4E5968] tabular-nums">
-                              준비 {formatCompactMd(sp.prepStart)} → 본 행사{' '}
-                              {formatCompactSpan(sp.eventStart, sp.eventEnd)} → 종료{' '}
-                              {formatCompactMd(sp.postEnd)} ({sp.totalSpanDays}일)
-                            </span>
-                          ) : null;
-                        })()}
-                        {focusedOverlapIds.size > 0 ? (
-                          <span className="inline-flex flex-wrap items-center gap-1 text-[#B45309]">
-                            <span className="font-bold">
-                              · 겹치는 행사({focusedOverlapIds.size}):
-                            </span>
-                            {Array.from(focusedOverlapIds).map((oid) => {
-                              const other = eventMap.get(oid);
-                              if (!other) return null;
-                              return (
-                                <button
-                                  key={oid}
-                                  type="button"
-                                  onClick={() => setFocusedEventId(oid)}
-                                  className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-bold text-[#92400E] hover:bg-[#FDE68A]"
-                                >
-                                  {other.title}
-                                </button>
-                              );
-                            })}
+                    <div className="space-y-2 border-t border-[#DBEAFE] bg-[#F5F9FF] px-4 py-2.5 text-[12px]">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="font-extrabold text-[#191F28]">
+                            {focusedEvent.title}
                           </span>
-                        ) : (
-                          <span className="font-semibold text-[#007A52]">
-                            · 다른 행사와 겹치는 기간 없음
-                          </span>
-                        )}
+                          {(() => {
+                            const sp = spanByEventId.get(focusedEvent.id);
+                            return sp ? (
+                              <span className="font-semibold text-[#4E5968] tabular-nums">
+                                준비 {formatCompactMd(sp.prepStart)}({sp.prepLeadDays}일) → 본 행사{' '}
+                                {formatCompactSpan(sp.eventStart, sp.eventEnd)} → 정산{' '}
+                                {formatCompactMd(sp.postEnd)}({sp.postSettleDays}일)
+                              </span>
+                            ) : null;
+                          })()}
+                          {focusedOverlapIds.size > 0 ? (
+                            <span className="inline-flex flex-wrap items-center gap-1 text-[#B45309]">
+                              <span className="font-bold">
+                                · 겹치는 행사({focusedOverlapIds.size}):
+                              </span>
+                              {Array.from(focusedOverlapIds).map((oid) => {
+                                const other = eventMap.get(oid);
+                                if (!other) return null;
+                                return (
+                                  <button
+                                    key={oid}
+                                    type="button"
+                                    onClick={() => setFocusedEventId(oid)}
+                                    className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-bold text-[#92400E] hover:bg-[#FDE68A]"
+                                  >
+                                    {other.title}
+                                  </button>
+                                );
+                              })}
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-[#007A52]">
+                              · 다른 행사와 겹치는 기간 없음
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectEvent(focusedEvent.id)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-[#3182F6] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#1B64DA]"
+                          >
+                            <span>작업실 열기</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFocusedEventId(null)}
+                            aria-label="선택 해제"
+                            className="rounded-lg p-1 text-[#6B7684] hover:bg-white hover:text-[#191F28]"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onSelectEvent(focusedEvent.id)}
-                          className="inline-flex items-center gap-1 rounded-xl bg-[#3182F6] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#1B64DA]"
-                        >
-                          <span>작업실 열기</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFocusedEventId(null)}
-                          aria-label="선택 해제"
-                          className="rounded-lg p-1 text-[#6B7684] hover:bg-white hover:text-[#191F28]"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
+                      {canEditEvents &&
+                        onUpdateEventSpan &&
+                        (() => {
+                          const sp = spanByEventId.get(focusedEvent.id);
+                          if (!sp) return null;
+                          return (
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DBEAFE]/70 pt-2">
+                              <span className="text-[11px] font-bold text-[#1B64DA]">
+                                준비·정산 기간 빠른 조절 (공정표에 즉시 반영)
+                              </span>
+                              <EventPrepPostFields
+                                compact
+                                startDate={focusedEvent.startDate}
+                                endDate={focusedEvent.endDate}
+                                prepLeadDays={sp.prepLeadDays}
+                                postSettleDays={sp.postSettleDays}
+                                onChangePrepDays={(d) =>
+                                  onUpdateEventSpan(
+                                    focusedEvent.id,
+                                    d,
+                                    sp.postSettleDays
+                                  )
+                                }
+                                onChangePostDays={(d) =>
+                                  onUpdateEventSpan(
+                                    focusedEvent.id,
+                                    sp.prepLeadDays,
+                                    d
+                                  )
+                                }
+                              />
+                            </div>
+                          );
+                        })()}
                     </div>
                   )}
                 </div>

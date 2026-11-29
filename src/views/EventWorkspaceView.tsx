@@ -9,6 +9,7 @@ import {
   Circle,
   Cloud,
   Edit3,
+  FileText,
   MapPin,
   Paperclip,
   Plus,
@@ -19,6 +20,8 @@ import {
   AppSnapshot,
   COLOR_PALETTE,
   ColorToken,
+  DEFAULT_EVENT_POST_DAYS,
+  DEFAULT_EVENT_PREP_DAYS,
   DriveFileItem,
   DriveFolderAccessRole,
   DriveFolderItem,
@@ -27,6 +30,8 @@ import {
   EventOperationMode,
   EventPlanMeta,
   FiscalTerm,
+  MeetingActionItem,
+  MeetingNote,
   Member,
   TaskItem,
   TaskOwnerKind,
@@ -63,6 +68,8 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { DriveFilesPanel } from '../components/DriveFilesPanel';
+import { EventPrepPostFields } from '../components/EventPrepPostFields';
+import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
 import { TdsModal } from '../components/TdsModal';
 import {
@@ -87,6 +94,8 @@ interface EventWorkspaceViewProps {
     location: string;
     startDate: string;
     endDate: string;
+    prepLeadDays?: number;
+    postSettleDays?: number;
     colorToken?: ColorToken;
     operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
@@ -95,6 +104,12 @@ interface EventWorkspaceViewProps {
     templateId?: string;
   }) => void;
   onUpdateEvent: (updated: EventItem, cascadeTaskDates: boolean) => void;
+  onSaveMeetingNote: (note: MeetingNote) => void;
+  onDeleteMeetingNote: (noteId: string) => void;
+  onConvertMeetingActionToTask: (
+    noteId: string,
+    actionItem: MeetingActionItem
+  ) => void;
   onCreateTask: (task: TaskItem) => void;
   onToggleTaskDone: (taskId: string) => void;
   onOpenTask: (taskId: string) => void;
@@ -152,6 +167,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onOpenAnnualPlan,
   onCreateEvent,
   onUpdateEvent,
+  onSaveMeetingNote,
+  onDeleteMeetingNote,
+  onConvertMeetingActionToTask,
   onCreateTask,
   onToggleTaskDone,
   onOpenTask,
@@ -213,7 +231,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     [snapshot, activeTerm.id, currentMember.id]
   );
 
-  const [subTab, setSubTab] = useState<'tasks' | 'files'>('tasks');
+  const [subTab, setSubTab] = useState<'tasks' | 'meetings' | 'files'>('tasks');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'tf' | 'standing' | 'handoff'>('all');
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(null);
@@ -245,6 +263,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [newEvtLocation, setNewEvtLocation] = useState('');
   const [newEvtStart, setNewEvtStart] = useState(addDaysIso(today, 45));
   const [newEvtEnd, setNewEvtEnd] = useState(addDaysIso(today, 45));
+  const [newEvtPrepDays, setNewEvtPrepDays] = useState<number>(
+    DEFAULT_EVENT_PREP_DAYS
+  );
+  const [newEvtPostDays, setNewEvtPostDays] = useState<number>(
+    DEFAULT_EVENT_POST_DAYS
+  );
   const [newEvtOperationMode, setNewEvtOperationMode] =
     useState<EventOperationMode>('TF_LED');
   const [newEvtLeadStandingIds, setNewEvtLeadStandingIds] = useState<string[]>([]);
@@ -257,6 +281,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [editLocation, setEditLocation] = useState('');
   const [editStart, setEditStart] = useState('');
   const [editEnd, setEditEnd] = useState('');
+  const [editPrepDays, setEditPrepDays] = useState<number>(DEFAULT_EVENT_PREP_DAYS);
+  const [editPostDays, setEditPostDays] = useState<number>(DEFAULT_EVENT_POST_DAYS);
   const [editOperationMode, setEditOperationMode] =
     useState<EventOperationMode>('TF_LED');
   const [editLeadStandingIds, setEditLeadStandingIds] = useState<string[]>([]);
@@ -348,6 +374,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setEditLocation(activeEvent.location);
     setEditStart(activeEvent.startDate);
     setEditEnd(activeEvent.endDate);
+    setEditPrepDays(activeEvent.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS);
+    setEditPostDays(activeEvent.postSettleDays ?? DEFAULT_EVENT_POST_DAYS);
     setEditOperationMode(mode);
     setEditLeadStandingIds(activeEvent.planMeta?.leadStandingRoleIds || []);
     setEditRecruit(mode === 'TF_LED' ? activeEvent.isRecruitingTf : false);
@@ -506,6 +534,15 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     ? (snapshot.driveFiles || []).filter((f) => f.eventId === activeEvent.id).length
     : 0;
 
+  const eventMeetingNotesCount = activeEvent
+    ? (snapshot.meetingNotes || []).filter(
+        (n) => n.termId === activeTerm.id && n.scope === 'EVENT_TF' && n.eventId === activeEvent.id
+      ).length
+    : 0;
+
+  const canEditTfMeetings =
+    canManage || eventAssignments.some((a) => a.memberId === currentMember.id);
+
   const activeEventColorToken = activeEvent
     ? getEventModeColorToken(activeEvent)
     : 'blue';
@@ -623,27 +660,43 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </div>
       ) : (
         <>
-          {/* 모바일: 밑줄 2탭 (업무 스텝 | 자료실) + 컴팩트 1행 요약·필터 바 */}
+          {/* 모바일: 밑줄 3탭 (업무 스텝 | 회의록 | 자료실) + 컴팩트 1행 요약·필터 바 */}
           <section className="bg-white md:hidden">
             <div
               role="tablist"
               aria-label="행사 작업실 메뉴"
-              className="grid grid-cols-2 border-b border-[#E5E8EB]"
+              className="grid grid-cols-3 border-b border-[#E5E8EB]"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={subTab === 'tasks'}
                 onClick={() => setSubTab('tasks')}
-                className={`flex min-h-[44px] items-center justify-center gap-1 border-b-2 px-2 text-[14px] transition ${
+                className={`flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1.5 text-[13px] transition ${
                   subTab === 'tasks'
                     ? 'border-[#191F28] font-bold text-[#191F28]'
                     : 'border-transparent font-medium text-[#8B95A1]'
                 }`}
               >
                 <span>업무 스텝</span>
-                <span className="text-[12px] font-semibold tabular-nums text-[#8B95A1]">
+                <span className="text-[11.5px] font-semibold tabular-nums text-[#8B95A1]">
                   {allEventTasks.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === 'meetings'}
+                onClick={() => setSubTab('meetings')}
+                className={`flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1.5 text-[13px] transition ${
+                  subTab === 'meetings'
+                    ? 'border-[#191F28] font-bold text-[#191F28]'
+                    : 'border-transparent font-medium text-[#8B95A1]'
+                }`}
+              >
+                <span>회의록</span>
+                <span className="text-[11.5px] font-semibold tabular-nums text-[#8B95A1]">
+                  {eventMeetingNotesCount}
                 </span>
               </button>
               <button
@@ -651,14 +704,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 role="tab"
                 aria-selected={subTab === 'files'}
                 onClick={() => setSubTab('files')}
-                className={`flex min-h-[44px] items-center justify-center gap-1 border-b-2 px-2 text-[14px] transition ${
+                className={`flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1.5 text-[13px] transition ${
                   subTab === 'files'
                     ? 'border-[#191F28] font-bold text-[#191F28]'
                     : 'border-transparent font-medium text-[#8B95A1]'
                 }`}
               >
                 <span>자료실</span>
-                <span className="text-[12px] font-semibold tabular-nums text-[#8B95A1]">
+                <span className="text-[11.5px] font-semibold tabular-nums text-[#8B95A1]">
                   {eventFilesCount}
                 </span>
               </button>
@@ -924,7 +977,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               </div>
             </div>
 
-            {/* 작업실 2개 핵심 탭 바 (업무 스텝 | 자료실) */}
+            {/* 작업실 3개 핵심 탭 바 (업무 스텝 | TF 회의록 | 자료실) */}
             <div className="flex items-center gap-1 overflow-x-auto border-t border-[#F2F4F6] bg-[#F9FAFB]/70 px-5 py-2 no-scrollbar">
               <button
                 type="button"
@@ -936,6 +989,18 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 }`}
               >
                 업무 스텝 ({allEventTasks.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('meetings')}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                  subTab === 'meetings'
+                    ? 'bg-white text-[#191F28] shadow-2xs ring-1 ring-[#E5E8EB]'
+                    : 'text-[#6B7684] hover:text-[#191F28]'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
+                <span>TF 회의록 ({eventMeetingNotesCount})</span>
               </button>
               <button
                 type="button"
@@ -1350,6 +1415,21 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   })}
               </div>
             </div>
+          ) : subTab === 'meetings' ? (
+            <MeetingNotesPanel
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              scope="EVENT_TF"
+              event={activeEvent}
+              canEdit={canEditTfMeetings}
+              onSaveNote={onSaveMeetingNote}
+              onDeleteNote={onDeleteMeetingNote}
+              onConvertActionToTask={onConvertMeetingActionToTask}
+              onOpenTask={onOpenTask}
+              onUploadAudioToDrive={onUploadDriveFile}
+              onToast={onToast}
+            />
           ) : (
             <DriveFilesPanel
               snapshot={snapshot}
@@ -1521,6 +1601,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               startDate: newEvtStart,
               endDate:
                 compareIsoDates(newEvtEnd, newEvtStart) < 0 ? newEvtStart : newEvtEnd,
+              prepLeadDays: newEvtPrepDays,
+              postSettleDays: newEvtPostDays,
               colorToken: getEventModeColorToken(newEvtOperationMode),
               operationMode: newEvtOperationMode,
               isRecruitingTf:
@@ -1542,6 +1624,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             setNewEvtTitle('');
             setNewEvtDesc('');
             setNewEvtLocation('');
+            setNewEvtPrepDays(DEFAULT_EVENT_PREP_DAYS);
+            setNewEvtPostDays(DEFAULT_EVENT_POST_DAYS);
             setNewEvtOperationMode('TF_LED');
             setNewEvtLeadStandingIds([]);
             setCreateEventOpen(false);
@@ -1627,6 +1711,15 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               />
             </div>
           </div>
+
+          <EventPrepPostFields
+            startDate={newEvtStart}
+            endDate={newEvtEnd}
+            prepLeadDays={newEvtPrepDays}
+            postSettleDays={newEvtPostDays}
+            onChangePrepDays={setNewEvtPrepDays}
+            onChangePostDays={setNewEvtPostDays}
+          />
 
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
@@ -1738,6 +1831,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   startDate: editStart,
                   endDate:
                     compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
+                  prepLeadDays: editPrepDays,
+                  postSettleDays: editPostDays,
                   colorToken: getEventModeColorToken(editOperationMode),
                   operationMode: editOperationMode,
                   isRecruitingTf:
@@ -1825,6 +1920,16 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 />
               </div>
             </div>
+
+            <EventPrepPostFields
+              startDate={editStart}
+              endDate={editEnd}
+              prepLeadDays={editPrepDays}
+              postSettleDays={editPostDays}
+              onChangePrepDays={setEditPrepDays}
+              onChangePostDays={setEditPostDays}
+            />
+
             <div>
               <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
                 장소

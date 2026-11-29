@@ -1,0 +1,483 @@
+import { createClient } from '@supabase/supabase-js';
+import {
+  AppSnapshot,
+  DEFAULT_EVENT_POST_DAYS,
+  DEFAULT_EVENT_PREP_DAYS,
+  FiscalTerm,
+  MeetingNote,
+} from '../types/domain';
+import { getSupabaseEnvConfig } from '../repositories/DataRepository';
+import {
+  getEventOperationMode,
+  getQuarterInfo,
+  OPERATION_MODE_META,
+} from './planTagEngine';
+import { getMemberStandingRoles } from './permissions';
+import { DRIVE_ACCESS_ROLE_LABELS } from '../constants/terminology';
+
+export const DRIVE_HIERARCHY_SECTIONS = [
+  {
+    code: '01_월례회_자료',
+    title: '01_월례회_자료/',
+    description: '월별 월례회 녹음 파일, 피드백 PDF, 회의 첨부 자료',
+    accessNote: '리더십 전체 공유 (임원 편집 · 리더 보기)',
+  },
+  {
+    code: '02_공통_연간자료',
+    title: '02_공통_연간자료/',
+    description: '연간행사계획안 공문 PDF, 청년부 로고·공통 서식',
+    accessNote: '청년부 리더십 공용',
+  },
+  {
+    code: '03_행사별_TF',
+    title: '03_행사별_TF/{YYYY-MM_행사명}/',
+    description: '행사별 TF 폴더 (포스터·홍보물 / 예산·정산 / 현장 사진·영상 / 회의 녹음)',
+    accessNote: '행사별 폴더 접근 권한(없음·보기·편집) 독립 제어',
+  },
+] as const;
+
+export const MASTER_SHEET_TABS = [
+  { id: 'members', name: '1_멤버_직책', desc: '가입 리더·이메일·임원 직책' },
+  { id: 'events', name: '2_연간행사_공정표', desc: '행사 일정·준비30일·정산7일·예산' },
+  { id: 'tfAssignments', name: '3_TF_배정현황', desc: '행사별 TF장·세부 역할 매핑' },
+  { id: 'tasks', name: '4_업무_스텝', desc: '행사별 준비 업무·마감일·핸드오프' },
+  { id: 'rotations', name: '5_정기순번표', desc: '기도회·대표기도·간증·전달 목자' },
+  { id: 'monthlyNotes', name: '6_월례회_회의록', desc: '월례회 안건·결정사항·녹음 링크' },
+  { id: 'tfNotes', name: '7_TF_회의록', desc: 'TF 내부 회의·액션아이템·녹음 링크' },
+  { id: 'driveIndex', name: '8_폴더권한_자료목록', desc: 'TF 폴더 권한·업로드 자료 링크' },
+] as const;
+
+export type MasterSheetTables = Record<string, string[][]>;
+
+/**
+ * 현재 회기의 AppSnapshot 전체를 8개 Google Sheets 탭 행 데이터로 변환한다.
+ */
+export function buildMasterSheetTables(
+  snapshot: AppSnapshot,
+  activeTerm: FiscalTerm
+): MasterSheetTables {
+  const memberById = new Map(snapshot.members.map((m) => [m.id, m]));
+  const termEvents = snapshot.events.filter((e) => e.termId === activeTerm.id);
+  const eventById = new Map(termEvents.map((e) => [e.id, e]));
+  const tfRoleById = new Map(snapshot.tfRoles.map((r) => [r.id, r]));
+  const phaseById = new Map(snapshot.phases.map((p) => [p.id, p]));
+
+  // Tab 1: 멤버·직책
+  const membersRows: string[][] = [
+    ['멤버ID', '이름', 'Google 이메일', '임원 직책', '웹푸시', '가입일'],
+    ...snapshot.members.map((m) => {
+      const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id)
+        .map((r) => r.name)
+        .join(', ');
+      return [
+        m.id,
+        m.name,
+        m.email,
+        roles || '청년부 리더',
+        m.pushEnabled ? '연결됨' : '미설정',
+        m.joinedAt.slice(0, 10),
+      ];
+    }),
+  ];
+
+  // Tab 2: 연간행사·공정표
+  const eventRows: string[][] = [
+    [
+      '행사ID',
+      '분기',
+      '행사명',
+      '주관',
+      '시작일',
+      '종료일',
+      '준비기간(일)',
+      '사후정산(일)',
+      '장소',
+      '예상인원',
+      '예상예산(원)',
+      '목적 및 주요내용',
+      '비고',
+      '상태',
+    ],
+    ...termEvents.map((evt) => {
+      const q = getQuarterInfo(evt.startDate);
+      const mode = getEventOperationMode(evt);
+      return [
+        evt.id,
+        q.quarterLabel,
+        evt.title,
+        OPERATION_MODE_META[mode].shortLabel,
+        evt.startDate,
+        evt.endDate,
+        String(evt.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS),
+        String(evt.postSettleDays ?? DEFAULT_EVENT_POST_DAYS),
+        evt.location || '',
+        evt.planMeta?.expectedHeadcount ? String(evt.planMeta.expectedHeadcount) : '',
+        evt.planMeta?.estimatedBudgetKrw ? String(evt.planMeta.estimatedBudgetKrw) : '',
+        evt.planMeta?.purpose || evt.description || '',
+        evt.planMeta?.notes || '',
+        evt.status,
+      ];
+    }),
+  ];
+
+  // Tab 3: TF 배정현황
+  const tfRows: string[][] = [
+    ['배정ID', '행사명', 'TF 역할', '담당 리더', '이메일', '배정방식'],
+    ...snapshot.tfAssignments
+      .filter((a) => eventById.has(a.eventId))
+      .map((a) => {
+        const evt = eventById.get(a.eventId);
+        const role = tfRoleById.get(a.tfRoleId);
+        const mem = memberById.get(a.memberId);
+        return [
+          a.id,
+          evt?.title || '',
+          role?.name || '',
+          mem?.name || '',
+          mem?.email || '',
+          a.assignedByMode === 'SELF_VOLUNTEER' ? '직접 자원' : '임원 배정',
+        ];
+      }),
+  ];
+
+  // Tab 4: 업무 스텝
+  const taskRows: string[][] = [
+    ['업무ID', '행사명', '단계', '업무명', '마감일', '상태', '핸드오프', '담당구분'],
+    ...snapshot.tasks
+      .filter((t) => eventById.has(t.eventId))
+      .map((t) => [
+        t.id,
+        eventById.get(t.eventId)?.title || '',
+        phaseById.get(t.phaseId)?.name || '',
+        t.title,
+        t.dueDate,
+        t.status,
+        t.handoffStatus,
+        t.ownerKind,
+      ]),
+  ];
+
+  // Tab 5: 정기순번표
+  const rotationRows: string[][] = [
+    ['순번표명', '시기', '날짜', '담당자', '허브가입여부', '알림전달목자', '비고'],
+    ...(snapshot.rotationSchedules || [])
+      .filter((s) => s.termId === activeTerm.id)
+      .flatMap((sched) =>
+        sched.slots.map((slot) => [
+          sched.title,
+          slot.label,
+          slot.dateIso || '',
+          slot.assigneeName || '',
+          slot.memberId ? '가입 리더' : '비가입 목원/휴회',
+          slot.notifyLeaderMemberId
+            ? memberById.get(slot.notifyLeaderMemberId)?.name || ''
+            : '',
+          slot.note || '',
+        ])
+      ),
+  ];
+
+  const formatNoteRows = (notes: MeetingNote[]): string[][] => [
+    [
+      '회의록ID',
+      '일자',
+      '행사/구분',
+      '제목',
+      '참석자',
+      '주요 안건',
+      '핵심 요약',
+      '결정사항',
+      '후속 할 일',
+      '상세 본문',
+      'AI생성',
+      '녹음파일',
+    ],
+    ...notes.map((n) => [
+      n.id,
+      n.meetingDate,
+      n.eventId ? eventById.get(n.eventId)?.title || '' : n.monthKey || '월례회',
+      n.title,
+      n.attendeeMemberIds
+        .map((id) => memberById.get(id)?.name)
+        .filter(Boolean)
+        .join(', '),
+      n.agendaItems.join(' | '),
+      n.summary,
+      n.decisions.join(' | '),
+      n.actionItems
+        .map((a) => `${a.done ? '[완료]' : '[예정]'} ${a.text}${a.ownerNameHint ? ` (${a.ownerNameHint})` : ''}`)
+        .join(' | '),
+      n.body,
+      n.generatedByAi ? n.aiModelUsed || 'Gemini AI' : '직접 작성',
+      n.audioFileUrl || n.audioFileName || '',
+    ]),
+  ];
+
+  const termNotes = (snapshot.meetingNotes || []).filter(
+    (n) => n.termId === activeTerm.id
+  );
+
+  // Tab 6 & 7: 월례회 회의록 / TF 회의록
+  const monthlyNoteRows = formatNoteRows(
+    termNotes.filter((n) => n.scope === 'MONTHLY')
+  );
+  const tfNoteRows = formatNoteRows(
+    termNotes.filter((n) => n.scope === 'EVENT_TF')
+  );
+
+  // Tab 8: 폴더 권한 · 업로드 자료 목록
+  const driveIndexRows: string[][] = [
+    ['유형', '행사명', '대상/파일명', '권한/분류', '링크/이메일', '갱신일'],
+    ...(snapshot.driveFolderPermissions || [])
+      .filter((p) => eventById.has(p.eventId))
+      .map((p) => {
+        const mem = memberById.get(p.memberId);
+        return [
+          '폴더권한',
+          eventById.get(p.eventId)?.title || '',
+          mem?.name || p.memberId,
+          DRIVE_ACCESS_ROLE_LABELS[p.role],
+          mem?.email || '',
+          p.updatedAt.slice(0, 10),
+        ];
+      }),
+    ...(snapshot.driveFiles || [])
+      .filter((f) => f.termId === activeTerm.id)
+      .map((f) => [
+        '자료파일',
+        eventById.get(f.eventId)?.title || '',
+        f.name,
+        f.category,
+        f.webViewLink,
+        f.uploadedAt.slice(0, 10),
+      ]),
+  ];
+
+  return {
+    [MASTER_SHEET_TABS[0].name]: membersRows,
+    [MASTER_SHEET_TABS[1].name]: eventRows,
+    [MASTER_SHEET_TABS[2].name]: tfRows,
+    [MASTER_SHEET_TABS[3].name]: taskRows,
+    [MASTER_SHEET_TABS[4].name]: rotationRows,
+    [MASTER_SHEET_TABS[5].name]: monthlyNoteRows,
+    [MASTER_SHEET_TABS[6].name]: tfNoteRows,
+    [MASTER_SHEET_TABS[7].name]: driveIndexRows,
+  };
+}
+
+/**
+ * Google Sheets에서 수정된 행사 일정·준비/정산일·예산·회의록 요약/본문을 앱 스냅샷에 안전 병합한다.
+ */
+export function mergePulledMasterTables(
+  snapshot: AppSnapshot,
+  tables: MasterSheetTables
+): { nextSnapshot: AppSnapshot; updatedCount: number } {
+  let updatedCount = 0;
+
+  // 2_연간행사_공정표 병합
+  const eventRows = tables[MASTER_SHEET_TABS[1].name] || [];
+  const eventPatchById = new Map<string, string[]>();
+  eventRows.slice(1).forEach((row) => {
+    if (row[0]) eventPatchById.set(row[0].trim(), row);
+  });
+
+  const nextEvents = snapshot.events.map((evt) => {
+    const row = eventPatchById.get(evt.id);
+    if (!row) return evt;
+    const nextPrep = Number(row[6]);
+    const nextPost = Number(row[7]);
+    const nextHead = Number(String(row[9] || '').replace(/[^\d]/g, ''));
+    const nextBudget = Number(String(row[10] || '').replace(/[^\d]/g, ''));
+    updatedCount += 1;
+    return {
+      ...evt,
+      title: row[2]?.trim() || evt.title,
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(row[4] || '') ? row[4] : evt.startDate,
+      endDate: /^\d{4}-\d{2}-\d{2}$/.test(row[5] || '') ? row[5] : evt.endDate,
+      prepLeadDays: Number.isFinite(nextPrep) && nextPrep >= 0 ? nextPrep : evt.prepLeadDays,
+      postSettleDays:
+        Number.isFinite(nextPost) && nextPost >= 0 ? nextPost : evt.postSettleDays,
+      location: row[8] !== undefined ? row[8].trim() : evt.location,
+      planMeta: evt.planMeta
+        ? {
+            ...evt.planMeta,
+            expectedHeadcount: nextHead > 0 ? nextHead : evt.planMeta.expectedHeadcount,
+            estimatedBudgetKrw:
+              nextBudget > 0 ? nextBudget : evt.planMeta.estimatedBudgetKrw,
+            purpose: row[11] !== undefined ? row[11].trim() : evt.planMeta.purpose,
+            notes: row[12] !== undefined ? row[12].trim() || undefined : evt.planMeta.notes,
+          }
+        : evt.planMeta,
+    };
+  });
+
+  // 6_월례회_회의록 & 7_TF_회의록 병합
+  const notePatchById = new Map<string, string[]>();
+  [
+    ...(tables[MASTER_SHEET_TABS[5].name] || []).slice(1),
+    ...(tables[MASTER_SHEET_TABS[6].name] || []).slice(1),
+  ].forEach((row) => {
+    if (row[0]) notePatchById.set(row[0].trim(), row);
+  });
+
+  const nextNotes = (snapshot.meetingNotes || []).map((note) => {
+    const row = notePatchById.get(note.id);
+    if (!row) return note;
+    updatedCount += 1;
+    return {
+      ...note,
+      title: row[3]?.trim() || note.title,
+      agendaItems: row[5]
+        ? row[5]
+            .split('|')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : note.agendaItems,
+      summary: row[6] !== undefined ? row[6].trim() : note.summary,
+      decisions: row[7]
+        ? row[7]
+            .split('|')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : note.decisions,
+      body: row[9] !== undefined ? row[9] : note.body,
+      updatedAt: new Date().toISOString(),
+    };
+  });
+
+  return {
+    nextSnapshot: {
+      ...snapshot,
+      events: nextEvents,
+      meetingNotes: nextNotes,
+    },
+    updatedCount,
+  };
+}
+
+function escapeXml(raw: string): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * 8개 탭이 모두 포함된 Excel / Google Sheets 호환 통합 워크북(.xls SpreadsheetML) 다운로드.
+ */
+export function downloadMasterWorkbookFile(
+  snapshot: AppSnapshot,
+  activeTerm: FiscalTerm
+): void {
+  const tables = buildMasterSheetTables(snapshot, activeTerm);
+  const worksheetsXml = MASTER_SHEET_TABS.map((tab) => {
+    const rows = tables[tab.name] || [];
+    const rowsXml = rows
+      .map((row, rowIdx) => {
+        const styleAttr = rowIdx === 0 ? ' ss:StyleID="Header"' : '';
+        const cellsXml = row
+          .map(
+            (cell) =>
+              `<Cell${styleAttr}><Data ss:Type="String">${escapeXml(cell)}</Data></Cell>`
+          )
+          .join('');
+        return `<Row>${cellsXml}</Row>`;
+      })
+      .join('');
+    return `<Worksheet ss:Name="${escapeXml(tab.name)}"><Table>${rowsXml}</Table></Worksheet>`;
+  }).join('');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Styles>
+    <Style ss:ID="Header">
+      <Font ss:Bold="1" ss:Color="#191F28"/>
+      <Interior ss:Color="#EEF5FF" ss:Pattern="Solid"/>
+    </Style>
+  </Styles>
+  ${worksheetsXml}
+</Workbook>`;
+
+  const blob = new Blob([xml], {
+    type: 'application/vnd.ms-excel;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${activeTerm.name.replace(/\s+/g, '_')}_청년부_허브_통합데이터_8탭.xls`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export interface SheetsSyncResult {
+  mode: 'google_sheets' | 'local_demo';
+  spreadsheetId: string;
+  spreadsheetUrl: string;
+  syncedAt: string;
+  tabCount: number;
+  pulledTables?: MasterSheetTables;
+}
+
+/**
+ * 마스터 Google Sheets 양방향 동기화 실행기 (실연동 시 sheets-sync Edge Function, 로컬 시 시뮬레이션).
+ */
+export async function syncMasterSpreadsheet(params: {
+  direction: 'push' | 'pull';
+  snapshot: AppSnapshot;
+  activeTerm: FiscalTerm;
+}): Promise<SheetsSyncResult> {
+  const cfg = getSupabaseEnvConfig();
+  const sheetNames = MASTER_SHEET_TABS.map((t) => t.name);
+  const tables = buildMasterSheetTables(params.snapshot, params.activeTerm);
+
+  if (!cfg.isConfigured) {
+    await new Promise((r) => window.setTimeout(r, 320));
+    const spreadsheetId =
+      params.activeTerm.masterSheetId || `demo_sheet_${params.activeTerm.id}`;
+    return {
+      mode: 'local_demo',
+      spreadsheetId,
+      spreadsheetUrl:
+        params.activeTerm.masterSheetUrl ||
+        `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+      syncedAt: new Date().toISOString(),
+      tabCount: sheetNames.length,
+      pulledTables: params.direction === 'pull' ? tables : undefined,
+    };
+  }
+
+  const client = createClient(cfg.url, cfg.anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true },
+  });
+  const { data, error } = await client.functions.invoke('sheets-sync', {
+    body: {
+      action: params.direction === 'push' ? 'push_snapshot' : 'pull_snapshot',
+      rootFolderName:
+        params.snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+      termName: params.activeTerm.name,
+      masterSheetId: params.activeTerm.masterSheetId,
+      sheetNames,
+      ...(params.direction === 'push' ? { tables } : {}),
+    },
+  });
+
+  if (error || !data?.ok) {
+    throw new Error(
+      error?.message || data?.error || 'Google Sheets 동기화에 실패했습니다.'
+    );
+  }
+
+  return {
+    mode: 'google_sheets',
+    spreadsheetId: data.spreadsheetId,
+    spreadsheetUrl: data.spreadsheetUrl,
+    syncedAt: data.syncedAt || new Date().toISOString(),
+    tabCount: Number(data.tabCount ?? sheetNames.length),
+    pulledTables: data.tables,
+  };
+}

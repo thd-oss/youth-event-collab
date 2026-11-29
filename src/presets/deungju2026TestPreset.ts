@@ -1,6 +1,8 @@
 import {
   AppSnapshot,
   ColorToken,
+  DEFAULT_EVENT_POST_DAYS,
+  DEFAULT_EVENT_PREP_DAYS,
   DriveFileItem,
   DriveFolderItem,
   DriveFolderPermission,
@@ -8,6 +10,7 @@ import {
   EventItem,
   EventOperationMode,
   FiscalTerm,
+  MeetingNote,
   Member,
   MemberStandingRole,
   NotificationLog,
@@ -18,6 +21,7 @@ import {
   TfAssignment,
   TfRoleDef,
 } from '../types/domain';
+import { GEMINI_MEETING_MODEL } from '../repositories/MeetingAiAdapter';
 import { buildDefaultTermPreset } from './defaultTermPreset';
 import { createId, instantiateFromTemplate } from '../utils/scheduleEngine';
 import {
@@ -570,6 +574,8 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
       colorToken: getEventModeColorToken(bp.operationMode),
       startDate: bp.startDate,
       endDate: bp.endDate,
+      prepLeadDays: DEFAULT_EVENT_PREP_DAYS,
+      postSettleDays: DEFAULT_EVENT_POST_DAYS,
       operationMode: bp.operationMode,
       isRecruitingTf: bp.isRecruitingTf,
       planMeta: {
@@ -1021,6 +1027,136 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
     },
   ];
 
+  const meetingNotes: MeetingNote[] = [
+    {
+      id: 'mnote_2026_11_monthly',
+      workspaceId,
+      termId,
+      scope: 'MONTHLY',
+      monthKey: '2026-11',
+      title: '2026년 11월 월례회 회의록',
+      meetingDate: '2026-11-07',
+      location: '등주교회 청년부실',
+      attendeeMemberIds: [
+        'mem_yurang',
+        'mem_nahyun',
+        'mem_donghoon',
+        'mem_wangyu',
+        'mem_songyeon',
+        'mem_yeeun',
+        'mem_yuhee',
+        'mem_gyueon',
+      ],
+      agendaItems: [
+        '11월 대림절 묵상집 & 기도회 준비 현황 점검',
+        '연말 토요봉사프로젝트(청년부실 대청소·기부금 100만원) 집행 계획',
+        '2026 송년회 선물 예산(1만원대) 및 공동체 순서 확정',
+        '주일 대표기도·주일 간증 비가입 목원 전달 체계 점검',
+      ],
+      summary:
+        '연말 3대 핵심 사역(대림절 묵상집, 토요봉사프로젝트, 송년회)의 준비 기간 중첩을 공정표로 조율하고, 기부금 100만원 집행 및 목원 간증 사전 전달 원칙을 확정했습니다.',
+      decisions: [
+        '모든 연말 행사는 기본 준비 30일·사후 정산 7일 기준으로 공정표에서 중첩 일정을 사전 조율한다.',
+        '연말 토요봉사프로젝트는 1단계 청년부실 대청소 후 기부금 100만원 전달로 진행한다.',
+        '송년회 개인 선물 교환은 1만원대 기준으로 통일하고 전 목장이 함께 참여한다.',
+        '허브 미가입 목원의 주일 간증·대표기도 순서는 담당 목자가 1주 전 알림을 받아 직접 전달한다.',
+      ],
+      body: [
+        '### 1. 대림절 묵상집 & 기도회 점검',
+        '- 묵상집 인쇄 발주 및 아침라디오 오디오 묵상 업로드를 11월 말까지 마무리하기로 함.',
+        '- 본당 기도회 순서와 홍보 카드뉴스 배포 일정을 대림절 TF에서 최종 확정하기로 함.',
+        '',
+        '### 2. 연말 토요봉사프로젝트 & 송년회 조율',
+        '- 대림절 기간과 준비 일정이 겹치므로 토요봉사 TF와 송년회 TF 간 인력·예산 일정을 미리 공유함.',
+        '- 기부금 100만원은 회계 확인 후 연말 봉사 당일 전달하기로 의결함.',
+      ].join('\n'),
+      actionItems: [
+        {
+          id: 'mact_11m_1',
+          text: '연말 토요봉사 기부금 100만원 지출 결의서 및 영수증 증빙 준비',
+          ownerMemberId: 'mem_donghoon',
+          ownerNameHint: '김동훈',
+          dueDate: '2026-12-05',
+          done: false,
+        },
+        {
+          id: 'mact_11m_2',
+          text: '12월 주일 대표기도·간증 담당 목원에게 목자 전달 알림 발송',
+          ownerMemberId: 'mem_wangyu',
+          ownerNameHint: '최완규',
+          dueDate: '2026-11-28',
+          done: true,
+        },
+      ],
+      authorMemberId: 'mem_wangyu',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: 'mnote_2026_11_advent_tf',
+      workspaceId,
+      termId,
+      scope: 'EVENT_TF',
+      eventId: 'evt_2026_11_advent',
+      title: '대림절 묵상집 & 기도회 1차 TF 회의록',
+      meetingDate: '2026-11-10',
+      location: '청년부 소그룹실',
+      attendeeMemberIds: ['mem_yeeun', 'mem_juhyang', 'mem_yurang'],
+      agendaItems: [
+        '대림절 묵상집 원고 마감 및 인쇄소 발주 수량 확정 (120부)',
+        '매일 아침라디오 음성 묵상 녹음자 섭외 및 편집 일정',
+        '주일 예배 광고용 홍보 카드뉴스 디자인 시안 검토',
+      ],
+      summary:
+        '녹음 분석 결과: 대림절 묵상집 120부 인쇄 발주 일정과 아침라디오 음성 묵상 배포 방식을 확정하고, 홍보 카드뉴스 제작 및 회계 예산 승인 요청 역할을 분담했습니다.',
+      decisions: [
+        '묵상집은 120부 기준으로 11월 20일까지 인쇄 발주를 완료한다.',
+        '아침라디오 오디오 묵상은 매일 오전 7시 청년부 전체 카톡방에 업로드한다.',
+        '인쇄비 및 간식비 정산은 행사 종료 후 7일 이내 자료실 예산·정산 폴더에 취합한다.',
+      ],
+      body: [
+        '### 1. 묵상집 제작 및 배부',
+        '- 원고 교정 1차 완료 후 표지 디자인을 확정하여 인쇄소에 PDF 넘기기로 함.',
+        '- 11월 29일 주일 예배 전후로 목장별 수량에 맞춰 배부하기로 함.',
+        '',
+        '### 2. 아침라디오 및 홍보',
+        '- 홍보 카드뉴스 초안은 자료실 `포스터·홍보물` 폴더에 업로드해 TF 전체 검수 후 공지함.',
+      ].join('\n'),
+      actionItems: [
+        {
+          id: 'mact_adv_1',
+          text: '대림절 묵상집 120부 인쇄소 견적 확정 및 회계 결제 요청',
+          ownerMemberId: 'mem_yeeun',
+          ownerNameHint: '김예은',
+          dueDate: '2026-11-20',
+          done: false,
+        },
+        {
+          id: 'mact_adv_2',
+          text: '아침라디오 1주차 녹음자 섭외 및 대본 공유',
+          ownerMemberId: 'mem_juhyang',
+          ownerNameHint: '김주향',
+          dueDate: '2026-11-24',
+          done: false,
+        },
+        {
+          id: 'mact_adv_3',
+          text: '주일 광고용 대림절 안내 카드뉴스 최종본 배포',
+          ownerMemberId: 'mem_juhyang',
+          ownerNameHint: '김주향',
+          dueDate: '2026-11-26',
+          done: true,
+        },
+      ],
+      audioFileName: '2026-11-10_대림절TF_1차회의.m4a',
+      generatedByAi: true,
+      aiModelUsed: GEMINI_MEETING_MODEL,
+      authorMemberId: 'mem_yeeun',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+
   return {
     workspace: {
       id: workspaceId,
@@ -1057,5 +1193,6 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
     driveFolders,
     driveFolderPermissions,
     rotationSchedules,
+    meetingNotes,
   };
 }

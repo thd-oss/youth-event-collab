@@ -53,6 +53,12 @@ export interface FiscalTerm {
   annualGoal?: string;
   /** 연간계획안 작성 주체 표기 (선택) */
   planAuthorLabel?: string;
+  /** 회기 통합 마스터 Google Sheets ID (8탭 양방향 동기화용) */
+  masterSheetId?: string;
+  /** 회기 통합 마스터 Google Sheets URL */
+  masterSheetUrl?: string;
+  /** 마지막 Google Sheets 동기화 시각 (ISO) */
+  lastSheetSyncAt?: string;
   isActive: boolean;
 }
 
@@ -144,6 +150,11 @@ export interface EventPlanMeta {
   leadStandingRoleIds?: string[];
 }
 
+/** 모든 행사의 기본 사전 준비기간 (1개월 = 30일) */
+export const DEFAULT_EVENT_PREP_DAYS = 30;
+/** 모든 행사의 기본 사후 정산·정리기간 (1주일 = 7일) */
+export const DEFAULT_EVENT_POST_DAYS = 7;
+
 export interface EventItem {
   id: string;
   termId: string;
@@ -153,6 +164,10 @@ export interface EventItem {
   colorToken: ColorToken;
   startDate: string; // YYYY-MM-DD (D-Day 시작일)
   endDate: string; // YYYY-MM-DD (종료일)
+  /** 사전 준비기간 일수 (미설정 시 기본 30일 적용) */
+  prepLeadDays?: number;
+  /** 사후 정산·정리기간 일수 (미설정 시 기본 7일 적용) */
+  postSettleDays?: number;
   /** 행사 운영 방식 (기본값: 'TF_LED') */
   operationMode?: EventOperationMode;
   /** 리더십 직접 자원 신청 오픈 여부 (TF_LED 행사에서 사용) */
@@ -405,6 +420,48 @@ export interface RotationSchedule {
   sortOrder: number;
 }
 
+export type MeetingNoteScope = 'MONTHLY' | 'EVENT_TF';
+
+export interface MeetingActionItem {
+  id: string;
+  text: string;
+  ownerMemberId?: string;
+  ownerNameHint?: string;
+  dueDate?: string;
+  /** 행사 작업실 업무 스텝으로 변환된 경우 연결된 TaskItem ID */
+  convertedTaskId?: string;
+  done: boolean;
+}
+
+/** 월례회 전체 회의록 · TF 내부 회의록 통합 모델 */
+export interface MeetingNote {
+  id: string;
+  workspaceId: string;
+  termId: string;
+  scope: MeetingNoteScope;
+  /** EVENT_TF 회의록일 때 연결된 행사 ID */
+  eventId?: string;
+  /** MONTHLY 회의록일 때 월 키 (예: "2026-11") */
+  monthKey?: string;
+  title: string;
+  meetingDate: string; // YYYY-MM-DD
+  location?: string;
+  attendeeMemberIds: string[];
+  agendaItems: string[];
+  summary: string;
+  body: string;
+  decisions: string[];
+  actionItems: MeetingActionItem[];
+  audioDriveFileId?: string;
+  audioFileName?: string;
+  audioFileUrl?: string;
+  generatedByAi?: boolean;
+  aiModelUsed?: string;
+  authorMemberId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type ActiveTab =
   | 'hub'
   | 'annual_plan'
@@ -435,6 +492,7 @@ export interface AppSnapshot {
   driveFolders: DriveFolderItem[];
   driveFolderPermissions: DriveFolderPermission[];
   rotationSchedules: RotationSchedule[];
+  meetingNotes: MeetingNote[];
 }
 
 export const COLOR_PALETTE: Record<

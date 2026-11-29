@@ -23,11 +23,14 @@ import {
   AppSnapshot,
   COLOR_PALETTE,
   ColorToken,
+  DEFAULT_EVENT_POST_DAYS,
+  DEFAULT_EVENT_PREP_DAYS,
   EventCategory,
   EventItem,
   EventOperationMode,
   EventPlanMeta,
   FiscalTerm,
+  MeetingNote,
   Member,
   RotationSchedule,
   RotationSlot,
@@ -64,6 +67,8 @@ import {
   openPrintableAnnualPlan,
 } from '../utils/annualPlanFormatter';
 import { TdsModal } from '../components/TdsModal';
+import { EventPrepPostFields } from '../components/EventPrepPostFields';
+import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
 import { getTermRotationSchedules } from '../utils/rotationEngine';
 import {
@@ -85,6 +90,8 @@ interface AnnualPlanViewProps {
     location: string;
     startDate: string;
     endDate: string;
+    prepLeadDays?: number;
+    postSettleDays?: number;
     colorToken?: ColorToken;
     operationMode: EventOperationMode;
     isRecruitingTf: boolean;
@@ -103,6 +110,8 @@ interface AnnualPlanViewProps {
     schedule: RotationSchedule,
     slots: RotationSlot[]
   ) => Promise<void>;
+  onSaveMeetingNote: (note: MeetingNote) => void;
+  onDeleteMeetingNote: (noteId: string) => void;
   onToast: (message: string) => void;
 }
 
@@ -180,13 +189,17 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onUpdateTermHeader,
   onUpdateSnapshot,
   onSendRotationReminders,
+  onSaveMeetingNote,
+  onDeleteMeetingNote,
   onToast,
 }) => {
   const today = todayPlainDateIso();
   const todayQuarter = getQuarterInfo(today);
   const todayQuarterKey = `${todayQuarter.year}-${todayQuarter.quarter}`;
 
-  const [planSection, setPlanSection] = useState<'events' | 'rotations'>('events');
+  const [planSection, setPlanSection] = useState<'events' | 'rotations' | 'meetings'>(
+    'events'
+  );
   const [desktopViewMode, setDesktopViewMode] = useState<DesktopViewMode>('board');
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [tagDrawerOpen, setTagDrawerOpen] = useState(false);
@@ -194,6 +207,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const termRotations = useMemo(
     () => getTermRotationSchedules(snapshot, activeTerm),
     [snapshot, activeTerm]
+  );
+
+  const termMonthlyNotesCount = useMemo(
+    () =>
+      (snapshot.meetingNotes || []).filter(
+        (n) => n.termId === activeTerm.id && n.scope === 'MONTHLY'
+      ).length,
+    [snapshot.meetingNotes, activeTerm.id]
   );
 
   const caps = useMemo(
@@ -248,6 +269,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [fOperationMode, setFOperationMode] = useState<EventOperationMode>('TF_LED');
   const [fStartDate, setFStartDate] = useState(addDaysIso(today, 30));
   const [fEndDate, setFEndDate] = useState(addDaysIso(today, 30));
+  const [fPrepDays, setFPrepDays] = useState<number>(DEFAULT_EVENT_PREP_DAYS);
+  const [fPostDays, setFPostDays] = useState<number>(DEFAULT_EVENT_POST_DAYS);
   const [fLocation, setFLocation] = useState('');
   const [fTargetAudience, setFTargetAudience] = useState('청년부 전체');
   const [fHeadcount, setFHeadcount] = useState<string>('');
@@ -452,6 +475,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       setFStartDate(addDaysIso(today, 45));
       setFEndDate(addDaysIso(today, 45));
     }
+    setFPrepDays(DEFAULT_EVENT_PREP_DAYS);
+    setFPostDays(DEFAULT_EVENT_POST_DAYS);
     setFLocation('');
     setFTargetAudience('청년부 전체');
     setFHeadcount('');
@@ -475,6 +500,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setFOperationMode(mode);
     setFStartDate(evt.startDate);
     setFEndDate(evt.endDate);
+    setFPrepDays(evt.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS);
+    setFPostDays(evt.postSettleDays ?? DEFAULT_EVENT_POST_DAYS);
     setFLocation(evt.location);
     setFTargetAudience(evt.planMeta?.targetAudience || '청년부 전체');
     setFHeadcount(
@@ -590,6 +617,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           colorToken: derivedColor,
           startDate: fStartDate,
           endDate: safeEnd,
+          prepLeadDays: fPrepDays,
+          postSettleDays: fPostDays,
           operationMode: fOperationMode,
           isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
           advisoryTfCapacity:
@@ -607,6 +636,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         location: fLocation.trim(),
         startDate: fStartDate,
         endDate: safeEnd,
+        prepLeadDays: fPrepDays,
+        postSettleDays: fPostDays,
         colorToken: derivedColor,
         operationMode: fOperationMode,
         isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
@@ -685,15 +716,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
   return (
     <div className="space-y-2 md:space-y-4">
-      {/* 모바일: 연간 행사 계획 | 정기 순번표 2등분 밑줄 탭 */}
+      {/* 모바일: 연간 행사 | 순번표 | 월례회록 3등분 밑줄 탭 */}
       <nav
         aria-label="연간 계획 보기 전환"
-        className="grid grid-cols-2 border-b border-[#E5E8EB] bg-white md:hidden"
+        className="grid grid-cols-3 border-b border-[#E5E8EB] bg-white md:hidden"
       >
         {(
           [
             { key: 'events', label: `연간 행사 (${termEvents.length})` },
-            { key: 'rotations', label: `정기 순번표 (${termRotations.length})` },
+            { key: 'rotations', label: `순번표 (${termRotations.length})` },
+            { key: 'meetings', label: `월례회록 (${termMonthlyNotesCount})` },
           ] as const
         ).map((tab) => {
           const active = planSection === tab.key;
@@ -703,7 +735,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               type="button"
               onClick={() => setPlanSection(tab.key)}
               aria-current={active ? 'page' : undefined}
-              className={`border-b-2 py-3 text-center text-[13.5px] transition ${
+              className={`whitespace-nowrap border-b-2 px-1 py-3 text-center text-[13px] transition ${
                 active
                   ? 'border-[#191F28] font-bold text-[#191F28]'
                   : 'border-transparent font-medium text-[#8B95A1]'
@@ -890,13 +922,13 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           />
         </div>
 
-        {/* 데스크톱 2탭 전환: 연간 행사 계획 | 정기 순번표 */}
+        {/* 데스크톱 3탭 전환: 연간 행사 계획 | 정기 순번표 | 월례회 회의록 */}
         <div
           role="tablist"
           aria-label="연간 계획 하위 영역"
           className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F4F6] pt-3"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(
               [
                 {
@@ -908,6 +940,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   key: 'rotations',
                   label: '정기 순번표 (기도회·대표기도·간증)',
                   count: `${termRotations.length}종`,
+                },
+                {
+                  key: 'meetings',
+                  label: '월례회 회의록',
+                  count: `${termMonthlyNotesCount}건`,
                 },
               ] as const
             ).map((tab) => {
@@ -960,6 +997,17 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           canEdit={canEditPlan}
           onUpdateSnapshot={onUpdateSnapshot}
           onSendRotationReminders={onSendRotationReminders}
+          onToast={onToast}
+        />
+      ) : planSection === 'meetings' ? (
+        <MeetingNotesPanel
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          currentMember={currentMember}
+          scope="MONTHLY"
+          canEdit={canEditPlan}
+          onSaveNote={onSaveMeetingNote}
+          onDeleteNote={onDeleteMeetingNote}
           onToast={onToast}
         />
       ) : (
@@ -2472,6 +2520,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               />
             </div>
           </div>
+
+          <EventPrepPostFields
+            startDate={fStartDate}
+            endDate={fEndDate}
+            prepLeadDays={fPrepDays}
+            postSettleDays={fPostDays}
+            onChangePrepDays={setFPrepDays}
+            onChangePostDays={setFPostDays}
+          />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>

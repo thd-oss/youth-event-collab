@@ -8,8 +8,8 @@ import {
   DispatchReminderPayload,
 } from './DataRepository';
 
-const SNAPSHOT_STORAGE_KEY = 'youth_event_collab_snapshot_v3_2026';
-const DEMO_SESSION_KEY = 'youth_event_collab_demo_session_v3_2026';
+const SNAPSHOT_STORAGE_KEY = 'youth_event_collab_snapshot_v4_2026';
+const DEMO_SESSION_KEY = 'youth_event_collab_demo_session_v4_2026';
 
 export class LocalDemoRepository implements DataRepository {
   readonly mode = 'local_demo' as const;
@@ -42,6 +42,9 @@ export class LocalDemoRepository implements DataRepository {
               : [],
             rotationSchedules: Array.isArray(parsed.rotationSchedules)
               ? parsed.rotationSchedules
+              : [],
+            meetingNotes: Array.isArray(parsed.meetingNotes)
+              ? parsed.meetingNotes
               : [],
           };
 

@@ -21,6 +21,8 @@ import {
   AppSnapshot,
   COLOR_PALETTE,
   ColorToken,
+  DEFAULT_EVENT_POST_DAYS,
+  DEFAULT_EVENT_PREP_DAYS,
   DriveFileItem,
   DriveFolderAccessRole,
   DriveFolderItem,
@@ -29,6 +31,8 @@ import {
   EventOperationMode,
   EventPlanMeta,
   HandoffStatus,
+  MeetingActionItem,
+  MeetingNote,
   RotationSchedule,
   RotationSlot,
   TaskItem,
@@ -66,9 +70,14 @@ import {
 } from './utils/scheduleEngine';
 import {
   compareIsoDates,
+  diffCalendarDays,
   formatDDayLabel,
   todayPlainDateIso,
 } from './utils/temporalBridge';
+import {
+  mergePulledMasterTables,
+  syncMasterSpreadsheet,
+} from './utils/sheetsSyncEngine';
 import { OnboardingView } from './views/OnboardingView';
 import { MyHubView } from './views/MyHubView';
 import { AnnualPlanView } from './views/AnnualPlanView';
@@ -858,6 +867,8 @@ export default function App() {
     location: string;
     startDate: string;
     endDate: string;
+    prepLeadDays?: number;
+    postSettleDays?: number;
     colorToken?: ColorToken;
     operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
@@ -879,6 +890,8 @@ export default function App() {
       colorToken: getEventModeColorToken(operationMode),
       startDate: params.startDate,
       endDate: params.endDate,
+      prepLeadDays: params.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS,
+      postSettleDays: params.postSettleDays ?? DEFAULT_EVENT_POST_DAYS,
       operationMode,
       isRecruitingTf: isExecOnly ? false : params.isRecruitingTf,
       advisoryTfCapacity: isExecOnly ? undefined : params.advisoryTfCapacity,
@@ -957,6 +970,176 @@ export default function App() {
         ? '행사 일정과 하위 상대 일정(D-N)을 자동 업데이트했습니다.'
         : '행사 정보를 저장했습니다.'
     );
+  };
+
+  const handleQuickUpdateEventSpan = (
+    eventId: string,
+    prepLeadDays: number,
+    postSettleDays: number
+  ) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      events: prev.events.map((e) =>
+        e.id === eventId
+          ? { ...e, prepLeadDays, postSettleDays }
+          : e
+      ),
+    }));
+  };
+
+  const handleSaveMeetingNote = (note: MeetingNote) => {
+    const isUpdate = (snapshotRef.current?.meetingNotes || []).some(
+      (n) => n.id === note.id
+    );
+    commitSnapshot((prev) => {
+      const existing = prev.meetingNotes || [];
+      const nextNotes = existing.some((n) => n.id === note.id)
+        ? existing.map((n) => (n.id === note.id ? note : n))
+        : [note, ...existing];
+      return {
+        ...prev,
+        meetingNotes: nextNotes,
+      };
+    });
+    showToast(isUpdate ? '회의록을 수정했습니다.' : '새 회의록을 저장했습니다.');
+  };
+
+  const handleDeleteMeetingNote = (noteId: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      meetingNotes: (prev.meetingNotes || []).filter((n) => n.id !== noteId),
+    }));
+    showToast('회의록을 삭제했습니다.');
+  };
+
+  const handleConvertMeetingActionToTask = (
+    noteId: string,
+    actionItem: MeetingActionItem
+  ) => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm) return;
+    const note = (latest.meetingNotes || []).find((n) => n.id === noteId);
+    if (!note || !note.eventId) return;
+    const event = latest.events.find((e) => e.id === note.eventId);
+    if (!event) return;
+
+    const firstPhase = latest.phases
+      .filter((p) => p.termId === activeTerm.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+    const firstTfRole = latest.tfRoles
+      .filter((r) => r.termId === activeTerm.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+
+    const dueDate =
+      actionItem.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(actionItem.dueDate)
+        ? actionItem.dueDate
+        : event.startDate;
+    const nowIso = new Date().toISOString();
+    const newTaskId = createId('task');
+    const eventTaskCount = latest.tasks.filter((t) => t.eventId === event.id).length;
+
+    const newTask: TaskItem = {
+      id: newTaskId,
+      eventId: event.id,
+      phaseId: firstPhase?.id || '',
+      title: actionItem.text,
+      description: `[TF 회의록 연동] ${note.title} (${note.meetingDate})`,
+      ownerKind: actionItem.ownerMemberId ? 'INDIVIDUAL' : 'TF_ROLE',
+      assigneeMemberId: actionItem.ownerMemberId,
+      targetTfRoleId: actionItem.ownerMemberId ? undefined : firstTfRole?.id,
+      offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
+      dueDate,
+      isDatePinned: false,
+      status: actionItem.done ? 'DONE' : 'TODO',
+      requiresHandoff: false,
+      handoffStatus: 'NONE',
+      checklist: [],
+      attachments: [],
+      sortOrder: eventTaskCount + 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: [...prev.tasks, newTask],
+      meetingNotes: (prev.meetingNotes || []).map((n) =>
+        n.id === noteId
+          ? {
+              ...n,
+              actionItems: n.actionItems.map((a) =>
+                a.id === actionItem.id
+                  ? { ...a, convertedTaskId: newTaskId }
+                  : a
+              ),
+              updatedAt: nowIso,
+            }
+          : n
+      ),
+    }));
+    showToast(`"${actionItem.text}" 항목을 행사 업무 스텝으로 등록했습니다.`);
+  };
+
+  const handleSyncMasterSheet = async (direction: 'push' | 'pull') => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm) return;
+
+    try {
+      const result = await syncMasterSpreadsheet({
+        direction,
+        snapshot: latest,
+        activeTerm,
+      });
+
+      if (direction === 'pull' && result.pulledTables) {
+        const merged = mergePulledMasterTables(latest, result.pulledTables);
+        await commitSnapshot((prev) => {
+          const mergedLatest = mergePulledMasterTables(prev, result.pulledTables!);
+          return {
+            ...mergedLatest.nextSnapshot,
+            terms: mergedLatest.nextSnapshot.terms.map((t) =>
+              t.id === activeTerm.id
+                ? {
+                    ...t,
+                    masterSheetId: result.spreadsheetId,
+                    masterSheetUrl: result.spreadsheetUrl,
+                    lastSheetSyncAt: result.syncedAt,
+                  }
+                : t
+            ),
+          };
+        });
+        showToast(
+          result.mode === 'local_demo'
+            ? `로컬 데모 8탭 마스터 시트 동기화를 시뮬레이션했습니다. (${merged.updatedCount}건 확인)`
+            : `Google Sheets 8탭에서 최신 변경 사항(${merged.updatedCount}건)을 앱에 반영했습니다.`
+        );
+        return;
+      }
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        terms: prev.terms.map((t) =>
+          t.id === activeTerm.id
+            ? {
+                ...t,
+                masterSheetId: result.spreadsheetId,
+                masterSheetUrl: result.spreadsheetUrl,
+                lastSheetSyncAt: result.syncedAt,
+              }
+            : t
+        ),
+      }));
+      showToast(
+        result.mode === 'local_demo'
+          ? `로컬 데모 8탭 마스터 시트로 내보내기를 완료했습니다. (청년부 계정 연동 시 Google Drive에 자동 생성)`
+          : `8탭 마스터 Google Sheets에 최신 데이터를 반영했습니다.`
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Google Sheets 동기화에 실패했습니다.'
+      );
+    }
   };
 
   const handleAssignTf = (params: {
@@ -1520,6 +1703,8 @@ export default function App() {
               onUpdateTermHeader={handleUpdateTermPlanHeader}
               onUpdateSnapshot={commitSnapshot}
               onSendRotationReminders={handleSendRotationReminders}
+              onSaveMeetingNote={handleSaveMeetingNote}
+              onDeleteMeetingNote={handleDeleteMeetingNote}
               onToast={showToast}
             />
           )}
@@ -1529,11 +1714,15 @@ export default function App() {
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
+              canEditEvents={
+                capabilities.canManageAllEvents || capabilities.canManageTerm
+              }
               onSelectEvent={(evtId) => {
                 setSelectedEventId(evtId);
                 setActiveTab('workspace');
               }}
               onOpenTask={(tId) => openTaskInWorkspace(tId)}
+              onUpdateEventSpan={handleQuickUpdateEventSpan}
             />
           )}
 
@@ -1548,6 +1737,9 @@ export default function App() {
               onOpenAnnualPlan={() => setActiveTab('annual_plan')}
               onCreateEvent={handleCreateEvent}
               onUpdateEvent={handleUpdateEvent}
+              onSaveMeetingNote={handleSaveMeetingNote}
+              onDeleteMeetingNote={handleDeleteMeetingNote}
+              onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
               onCreateTask={(newTask) => {
                 commitSnapshot((prev) => ({
                   ...prev,
@@ -1662,6 +1854,7 @@ export default function App() {
                 setActiveTermId(id);
                 showToast('회기를 전환했습니다.');
               }}
+              onSyncMasterSheet={handleSyncMasterSheet}
               onToast={showToast}
             />
           )}

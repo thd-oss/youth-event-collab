@@ -54,6 +54,15 @@ export function removeMembersFromSnapshot(
     driveFolderPermissions: (snapshot.driveFolderPermissions || []).filter(
       (perm) => !removeSet.has(perm.memberId)
     ),
+    meetingNotes: (snapshot.meetingNotes || []).map((note) => ({
+      ...note,
+      attendeeMemberIds: note.attendeeMemberIds.filter((id) => !removeSet.has(id)),
+      actionItems: note.actionItems.map((item) =>
+        item.ownerMemberId && removeSet.has(item.ownerMemberId)
+          ? { ...item, ownerMemberId: undefined }
+          : item
+      ),
+    })),
     tasks: snapshot.tasks.map((task) =>
       task.assigneeMemberId && removeSet.has(task.assigneeMemberId)
         ? { ...task, assigneeMemberId: undefined }

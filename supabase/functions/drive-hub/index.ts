@@ -103,13 +103,21 @@ async function findOrCreateFolder(
   };
 }
 
+const DRIVE_SECTION_FOLDERS = {
+  monthlyMeetings: '01_월례회_자료',
+  sharedAnnualDocs: '02_공통_연간자료',
+  eventTfs: '03_행사별_TF',
+} as const;
+
 async function ensureEventFolderHierarchy(
   accessToken: string,
   rootFolderName: string,
   termName: string,
-  eventTitle: string
+  eventTitle: string,
+  section: 'event_tf' | 'monthly_meeting' | 'shared_docs' = 'event_tf'
 ): Promise<{
   rootFolder: { id: string; webViewLink: string };
+  termFolder: { id: string; webViewLink: string };
   eventFolder: { id: string; webViewLink: string };
 }> {
   const configuredRootId = Deno.env.get('GOOGLE_DRIVE_ROOT_FOLDER_ID')?.trim();
@@ -128,13 +136,42 @@ async function ensureEventFolderHierarchy(
     termName || '공통 회기',
     rootFolder.id
   );
+
+  if (section === 'monthly_meeting') {
+    const monthlyRoot = await findOrCreateFolder(
+      accessToken,
+      DRIVE_SECTION_FOLDERS.monthlyMeetings,
+      termFolder.id
+    );
+    const eventFolder = await findOrCreateFolder(
+      accessToken,
+      eventTitle || '월례회',
+      monthlyRoot.id
+    );
+    return { rootFolder, termFolder, eventFolder };
+  }
+
+  if (section === 'shared_docs') {
+    const eventFolder = await findOrCreateFolder(
+      accessToken,
+      DRIVE_SECTION_FOLDERS.sharedAnnualDocs,
+      termFolder.id
+    );
+    return { rootFolder, termFolder, eventFolder };
+  }
+
+  const tfRoot = await findOrCreateFolder(
+    accessToken,
+    DRIVE_SECTION_FOLDERS.eventTfs,
+    termFolder.id
+  );
   const eventFolder = await findOrCreateFolder(
     accessToken,
     eventTitle || '공통 자료',
-    termFolder.id
+    tfRoot.id
   );
 
-  return { rootFolder, eventFolder };
+  return { rootFolder, termFolder, eventFolder };
 }
 
 async function applyAnyonePermission(
@@ -418,11 +455,17 @@ Deno.serve(async (req: Request) => {
 
     // Action 1: Initialize Direct-to-Drive Resumable Upload Session (CORS-safe)
     if (body.action === 'init_upload') {
+      const folderSection =
+        body.folderSection === 'monthly_meeting' ||
+        body.folderSection === 'shared_docs'
+          ? body.folderSection
+          : 'event_tf';
       const { rootFolder, eventFolder } = await ensureEventFolderHierarchy(
         accessToken,
         body.rootFolderName,
         body.termName,
-        body.eventTitle
+        body.eventTitle,
+        folderSection
       );
 
       const clientOrigin = req.headers.get('origin') || '';

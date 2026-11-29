@@ -124,6 +124,7 @@ export class SupabaseRepository implements DataRepository {
       rotationSchedules: Array.isArray(raw.rotationSchedules)
         ? raw.rotationSchedules
         : [],
+      meetingNotes: Array.isArray(raw.meetingNotes) ? raw.meetingNotes : [],
     };
   }
 

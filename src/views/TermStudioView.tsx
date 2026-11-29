@@ -2,18 +2,25 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   CalendarRange,
   CheckSquare,
   Cloud,
   Copy,
+  Download,
   Edit3,
+  FileSpreadsheet,
   FolderOpen,
+  FolderTree,
   KeyRound,
   Layers,
+  Loader2,
   Plus,
+  RefreshCw,
   Shield,
   Square,
   Trash2,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -34,6 +41,12 @@ import { formatFileSize } from '../utils/fileFormatters';
 import { createId } from '../utils/scheduleEngine';
 import { formatRelativeOffset } from '../utils/temporalBridge';
 import { removeMembersFromSnapshot } from '../utils/rotationEngine';
+import {
+  buildMasterSheetTables,
+  downloadMasterWorkbookFile,
+  DRIVE_HIERARCHY_SECTIONS,
+  MASTER_SHEET_TABS,
+} from '../utils/sheetsSyncEngine';
 import { ROLE_TERMS } from '../constants/terminology';
 import { TdsModal } from '../components/TdsModal';
 import {
@@ -58,6 +71,7 @@ interface TermStudioViewProps {
     cloneFromTermId?: string;
   }) => void;
   onSwitchTerm: (termId: string) => void;
+  onSyncMasterSheet: (direction: 'push' | 'pull') => Promise<void>;
   onToast: (message: string) => void;
 }
 
@@ -73,11 +87,18 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   onUpdateSnapshot,
   onCreateNewTerm,
   onSwitchTerm,
+  onSyncMasterSheet,
   onToast,
 }) => {
   const [section, setSection] = useState<StudioSection>('standing');
+  const [sheetSyncing, setSheetSyncing] = useState<'push' | 'pull' | null>(null);
   const [templateSubFilter, setTemplateSubFilter] =
     useState<TemplateSubFilter>('all');
+
+  const masterSheetTables = useMemo(
+    () => buildMasterSheetTables(snapshot, activeTerm),
+    [snapshot, activeTerm]
+  );
 
   // 새 회기 생성 모달
   const [newTermOpen, setNewTermOpen] = useState(false);
@@ -1609,7 +1630,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
               />
               <p className="mt-1.5 break-words text-[11.5px] leading-relaxed text-[#8B95A1]">
-                업로드 시 &ldquo;{snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브'}/{activeTerm.name}/[행사명]/&rdquo; 경로로 자동 정리됩니다.
+                3단 위계(&ldquo;{snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브'}/{activeTerm.name}/01_월례회_자료 · 02_공통_연간자료 · 03_행사별_TF/[행사명]&rdquo;)로 자동 정리됩니다.
               </p>
             </div>
 
@@ -1635,6 +1656,157 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 />
               </div>
             )}
+
+            {/* 3단 표준 폴더 위계 요약 */}
+            <div className="space-y-2 border-t border-[#F2F4F6] pt-4">
+              <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#191F28]">
+                <FolderTree className="h-4 w-4 text-[#3182F6]" />
+                <span>Google Drive 3단 표준 폴더 위계</span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                {DRIVE_HIERARCHY_SECTIONS.map((sec) => (
+                  <div
+                    key={sec.code}
+                    className="rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3"
+                  >
+                    <p className="text-[12.5px] font-bold text-[#191F28] break-all">
+                      {sec.title}
+                    </p>
+                    <p className="mt-1 text-[11.5px] leading-relaxed text-[#6B7684] break-keep">
+                      {sec.description}
+                    </p>
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#1B64DA] break-keep">
+                      {sec.accessNote}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* 8탭 통합 마스터 Google Sheets 양방향 동기화 */}
+          <section className="space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E6F9F1] text-[#00A870]">
+                  <FileSpreadsheet className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="break-keep text-[15.5px] font-bold text-[#191F28]">
+                    회기 통합 마스터 스프레드시트 (8탭 양방향 동기화)
+                  </h3>
+                  <p className="mt-0.5 break-keep text-[12.5px] text-[#6B7684]">
+                    행사·공정표·TF·업무·순번표·월례회록·TF회의록·자료목록이 한 파일의 8개 탭으로 자동 동기화되어, 한두 사람이 고쳐도 모두의 앱에 반영됩니다.
+                  </p>
+                </div>
+              </div>
+
+              {activeTerm.masterSheetUrl && (
+                <a
+                  href={activeTerm.masterSheetUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 self-start items-center gap-1 whitespace-nowrap rounded-2xl bg-[#E6F9F1] px-3.5 py-2 text-[12.5px] font-bold text-[#007A52] transition hover:bg-[#D1FAE5] sm:self-auto"
+                >
+                  <span>마스터 시트 열기</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+
+            {/* 동기화 상태 & Push / Pull / 엑셀 다운로드 버튼 */}
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 text-[12px] text-[#4E5968]">
+                <p className="font-bold text-[#191F28] break-keep">
+                  파일명: {activeTerm.name}_청년부_허브_통합데이터
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-[#6B7684] tabular-nums">
+                  {activeTerm.lastSheetSyncAt
+                    ? `마지막 동기화: ${new Date(activeTerm.lastSheetSyncAt).toLocaleString('ko-KR')}`
+                    : '아직 동기화 이력이 없습니다. 아래 버튼으로 시트를 생성·동기화할 수 있습니다.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={sheetSyncing !== null}
+                  onClick={async () => {
+                    setSheetSyncing('push');
+                    try {
+                      await onSyncMasterSheet('push');
+                    } finally {
+                      setSheetSyncing(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-2 text-[12px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
+                >
+                  {sheetSyncing === 'push' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  <span>시트로 내보내기 (Push)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={sheetSyncing !== null}
+                  onClick={async () => {
+                    setSheetSyncing('pull');
+                    try {
+                      await onSyncMasterSheet('pull');
+                    } finally {
+                      setSheetSyncing(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12px] font-bold text-[#191F28] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+                >
+                  {sheetSyncing === 'pull' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  <span>시트에서 불러오기 (Pull)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadMasterWorkbookFile(snapshot, activeTerm);
+                    onToast('8개 탭이 모두 담긴 통합 엑셀(.xls) 파일을 다운로드했습니다.');
+                  }}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>8탭 엑셀(.xls)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 8탭 실시간 레코드 수 그리드 */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {MASTER_SHEET_TABS.map((tab) => {
+                const rows = masterSheetTables[tab.name] || [];
+                const dataRowCount = Math.max(0, rows.length - 1);
+                return (
+                  <div
+                    key={tab.id}
+                    className="rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-[12px] font-bold text-[#191F28]">
+                        {tab.name}
+                      </span>
+                      <span className="shrink-0 rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA] tabular-nums">
+                        {dataRowCount}행
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#6B7684] break-keep">
+                      {tab.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
           </section>
         </div>
       )}

@@ -1041,5 +1041,6 @@ export function createDemoSnapshot(): AppSnapshot {
     driveFolders: [],
     driveFolderPermissions: [],
     rotationSchedules: [],
+    meetingNotes: [],
   };
 }

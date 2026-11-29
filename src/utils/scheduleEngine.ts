@@ -1,5 +1,7 @@
 import {
   AppSnapshot,
+  DEFAULT_EVENT_POST_DAYS,
+  DEFAULT_EVENT_PREP_DAYS,
   EventItem,
   EventTemplate,
   Member,
@@ -254,34 +256,51 @@ export function getEventTimelineSpan(
 
 export interface DetailedEventSpan {
   eventId: string;
-  /** 준비 시작일 (가장 이른 업무일, 업무가 없으면 행사 시작일) */
+  /** 적용된 사전 준비기간 일수 (기본 30일) */
+  prepLeadDays: number;
+  /** 적용된 사후 정산기간 일수 (기본 7일) */
+  postSettleDays: number;
+  /** 준비 시작일 (행사 시작일 - 준비일수와 가장 이른 업무일 중 빠른 날) */
   prepStart: string;
   /** 본 행사 시작일 */
   eventStart: string;
   /** 본 행사 종료일 */
   eventEnd: string;
-  /** 최종 종료·정산일 (가장 늦은 업무일 또는 행사 종료일) */
+  /** 최종 종료·정산일 (행사 종료일 + 정산일수와 가장 늦은 업무일 중 늦은 날) */
   postEnd: string;
   /** 전체 공정 일수 (prepStart ~ postEnd 포함) */
   totalSpanDays: number;
-  /** 사전 준비 업무가 행사 시작일보다 앞서 존재하는지 여부 */
+  /** 사전 준비 구간 존재 여부 */
   hasPrepLead: boolean;
 }
 
 /**
  * 행사의 4단계 공정 시점(준비 시작 · 본 행사 시작 · 본 행사 종료 · 사후 정산 종료)을 계산한다.
+ * - 기본 준비기간 30일(한 달), 사후 정산기간 7일(일주일)을 적용하되 사용자 지정값과 실제 업무 마감일을 모두 존중한다.
  */
 export function getEventDetailedSpan(
   snapshot: AppSnapshot,
   event: EventItem
 ): DetailedEventSpan {
-  const eventTasks = snapshot.tasks.filter((t) => t.eventId === event.id);
-  let prepStart = event.startDate;
-  let postEnd =
+  const prepLeadDays =
+    typeof event.prepLeadDays === 'number' && Number.isFinite(event.prepLeadDays) && event.prepLeadDays >= 0
+      ? Math.round(event.prepLeadDays)
+      : DEFAULT_EVENT_PREP_DAYS;
+  const postSettleDays =
+    typeof event.postSettleDays === 'number' && Number.isFinite(event.postSettleDays) && event.postSettleDays >= 0
+      ? Math.round(event.postSettleDays)
+      : DEFAULT_EVENT_POST_DAYS;
+
+  const eventStart = event.startDate;
+  const eventEnd =
     compareIsoDates(event.endDate, event.startDate) >= 0
       ? event.endDate
       : event.startDate;
 
+  let prepStart = addDaysIso(eventStart, -prepLeadDays);
+  let postEnd = addDaysIso(eventEnd, postSettleDays);
+
+  const eventTasks = snapshot.tasks.filter((t) => t.eventId === event.id);
   eventTasks.forEach((t) => {
     if (compareIsoDates(t.dueDate, prepStart) < 0) {
       prepStart = t.dueDate;
@@ -291,14 +310,10 @@ export function getEventDetailedSpan(
     }
   });
 
-  const eventStart = event.startDate;
-  const eventEnd =
-    compareIsoDates(event.endDate, event.startDate) >= 0
-      ? event.endDate
-      : event.startDate;
-
   return {
     eventId: event.id,
+    prepLeadDays,
+    postSettleDays,
     prepStart,
     eventStart,
     eventEnd,
