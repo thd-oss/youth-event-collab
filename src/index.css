@@ -4,7 +4,10 @@
   :root {
     --accent-color: #3182F6;
     --focus-color: #1B64DA;
+    --mode-bar-h: 0px;
+    --mode-bar-sticky-offset: 0px;
     --app-header-h: 3.25rem;
+    --app-sticky-top: calc(var(--mode-bar-sticky-offset) + var(--app-header-h));
     --sub-sticky-h: 3rem;
     --target-size: 24px;
     --text-2xs: 0.6875rem;
@@ -16,6 +19,13 @@
     font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     color: #191F28;
     background-color: #F2F4F6;
+  }
+
+  :root[data-has-mode-bar="true"],
+  .has-global-mode-bar {
+    --mode-bar-h: 2.75rem;
+    --mode-bar-sticky-offset: calc(var(--mode-bar-h) + env(safe-area-inset-top, 0px));
+    --app-sticky-top: calc(var(--mode-bar-sticky-offset) + var(--app-header-h));
   }
 
   @media (min-width: 64rem) {
@@ -32,7 +42,7 @@
 
   html {
     scroll-padding-top: calc(
-      var(--app-header-h) + var(--sub-sticky-h) + env(safe-area-inset-top, 0px)
+      var(--app-sticky-top) + var(--sub-sticky-h) + env(safe-area-inset-top, 0px)
     );
     scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
   }
@@ -551,6 +561,13 @@ details.tds-details:not([open])::details-content {
 }
 
 @media print {
+  :root,
+  :root[data-has-mode-bar="true"],
+  .has-global-mode-bar {
+    --mode-bar-h: 0px !important;
+    --mode-bar-sticky-offset: 0px !important;
+  }
+
   .no-print {
     display: none !important;
   }

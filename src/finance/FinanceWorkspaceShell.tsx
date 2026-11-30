@@ -179,6 +179,7 @@ export interface FinanceWorkspaceShellProps {
   currentMemberRoleLabel: string;
   initialView?: ActiveViewMode;
   onExitToCollab: () => void;
+  hasGlobalModeBar?: boolean;
 }
 
 export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
@@ -186,6 +187,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   currentMemberRoleLabel,
   initialView = 'ledger',
   onExitToCollab,
+  hasGlobalModeBar = false,
 }) => {
   const [activeView, setActiveView] = useState<ActiveViewMode>(initialView);
   useEffect(() => {
@@ -1988,61 +1990,75 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const hasGeminiKey = Boolean(settings.geminiApiKey?.trim());
 
   return (
-    <div className="min-h-screen bg-[#F2F4F6] text-[#191F28]">
+    <div
+      className={`${
+        hasGlobalModeBar
+          ? 'min-h-[calc(100dvh-var(--mode-bar-sticky-offset,0px))]'
+          : 'min-h-screen'
+      } bg-[#F2F4F6] text-[#191F28]`}
+    >
       {/* ===================================================================
           상단 권한 모드 스위처 + 회계 글로벌 헤더 & 4대 뷰 네비게이션
          =================================================================== */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#E5E8EB] bg-[#FFFFFF]/95 backdrop-blur-md safe-area-top">
-        {/* 통합 모드 스위처 바 (행사 협업 ⇄ 회계·결산) */}
-        <div className="border-b border-[#F2F4F6] bg-[#FAFBFD]">
-          <div className="mx-auto flex max-w-[980px] items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={onExitToCollab}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[12px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6] sm:hidden"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>행사 협업</span>
-              </button>
-
-              <div
-                role="tablist"
-                aria-label="앱 모드 전환"
-                className="hidden items-center rounded-xl bg-[#EEF1F5] p-0.5 sm:inline-flex"
-              >
+      <header
+        className={`no-print sticky z-30 border-b border-[#E5E8EB] bg-[#FFFFFF]/95 backdrop-blur-md ${
+          hasGlobalModeBar
+            ? 'top-[var(--mode-bar-sticky-offset,0px)]'
+            : 'top-0 safe-area-top'
+        }`}
+      >
+        {/* 통합 모드 스위처 바 (전역 영속 모드 바 미제공 시 독립 폴백) */}
+        {!hasGlobalModeBar && (
+          <div className="border-b border-[#F2F4F6] bg-[#FAFBFD]">
+            <div className="mx-auto flex max-w-[980px] items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={false}
                   onClick={onExitToCollab}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-[12px] font-semibold text-[#4E5968] transition hover:text-[#191F28]"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[12px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6] sm:hidden"
                 >
-                  <Layers className="h-3.5 w-3.5" />
+                  <ArrowLeft className="h-3.5 w-3.5" />
                   <span>행사 협업</span>
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={true}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[12px] font-bold text-[#1B64DA] shadow-2xs"
+
+                <div
+                  role="tablist"
+                  aria-label="앱 모드 전환"
+                  className="hidden items-center rounded-xl bg-[#EEF1F5] p-0.5 sm:inline-flex"
                 >
-                  <Calculator className="h-3.5 w-3.5" />
-                  <span>회계·결산</span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={false}
+                    onClick={onExitToCollab}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-[12px] font-semibold text-[#4E5968] transition hover:text-[#191F28]"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>행사 협업</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={true}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[12px] font-bold text-[#1B64DA] shadow-2xs"
+                  >
+                    <Calculator className="h-3.5 w-3.5" />
+                    <span>회계·결산</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-semibold text-[#6B7684]">
+                <span className="truncate font-bold text-[#191F28]">
+                  {currentMemberName}
+                </span>
+                <span className="hidden truncate sm:inline">
+                  · {currentMemberRoleLabel}
+                </span>
               </div>
             </div>
-
-            <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-semibold text-[#6B7684]">
-              <span className="truncate font-bold text-[#191F28]">
-                {currentMemberName}
-              </span>
-              <span className="hidden truncate sm:inline">
-                · {currentMemberRoleLabel}
-              </span>
-            </div>
           </div>
-        </div>
+        )}
 
         <div className="max-w-[980px] mx-auto px-2.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-1 sm:gap-2">
           {/* 좌측: 브랜드 & 귀속 연월 선택기 */}

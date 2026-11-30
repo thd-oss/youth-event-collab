@@ -1079,7 +1079,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           {/* ========================================================== */}
           {/* 좁은 메인(<680px): 상단 Sticky 분기 점프 바 (5분기+ 누락 없이 전체 노출) */}
           {/* ========================================================== */}
-          <div className="sticky top-[var(--app-header-h)] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md @min-[680px]/main:hidden">
+          <div className="sticky top-[var(--app-sticky-top)] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md @min-[680px]/main:hidden">
             <div
               role="tablist"
               aria-label="분기별 빠른 이동"

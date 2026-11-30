@@ -870,7 +870,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           {/* ========================================================== */}
           <div className="space-y-2 @min-[700px]/main:hidden">
             {/* 상단 Sticky 분기 점프 바 */}
-            <div className="sticky top-[var(--app-header-h)] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md">
+            <div className="sticky top-[var(--app-sticky-top)] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md">
               <div
                 role="tablist"
                 aria-label="공정표 분기 선택"

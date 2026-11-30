@@ -118,6 +118,7 @@ import { TermStudioView } from './views/TermStudioView';
 import { TaskDetailModal } from './components/TaskDetailModal';
 import { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
+import { AppModeSwitchBar } from './components/AppModeSwitchBar';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
@@ -431,6 +432,27 @@ export default function App() {
       setAppMode('collab');
     }
   }, [appMode, capabilities]);
+
+  // 회계·결산 권한자의 영속 모드 스위치 바 표시 여부를 :root 데이터 속성에 동기화(scroll-padding-top 연동)
+  const hasPersistentModeBar = Boolean(
+    !loading &&
+      snapshot &&
+      activeTerm &&
+      session &&
+      currentMember &&
+      capabilities?.canManageFinance
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    if (hasPersistentModeBar) {
+      root.dataset.hasModeBar = 'true';
+    } else {
+      delete root.dataset.hasModeBar;
+    }
+    return () => {
+      delete root.dataset.hasModeBar;
+    };
+  }, [hasPersistentModeBar]);
 
   const unreadCount = useMemo(() => {
     if (!snapshot || !currentMember) return 0;
@@ -2085,32 +2107,10 @@ export default function App() {
     );
   }
 
-  // 권한이 부여된 임원·회계가 회계·결산 모드로 전환한 경우 (코드 분할 지연 로드)
-  if (appMode === 'finance' && capabilities.canManageFinance) {
-    const financeRoleLabel =
-      capabilities.standingRoles.map((r) => r.name).join(' · ') || '회계 권한';
-    return (
-      <Suspense
-        fallback={
-          <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F2F4F6] px-4 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#1B64DA]">
-              <Calculator className="h-5 w-5 animate-pulse" />
-            </div>
-            <p className="text-[14px] font-bold text-[#191F28]">
-              회계·결산 여는 중
-            </p>
-          </div>
-        }
-      >
-        <FinanceWorkspaceShell
-          currentMemberName={currentMember.name}
-          currentMemberRoleLabel={financeRoleLabel}
-          initialView={financeInitialView}
-          onExitToCollab={() => setAppMode('collab')}
-        />
-      </Suspense>
-    );
-  }
+  const hasGlobalModeBar = capabilities.canManageFinance;
+  const financeRoleLabel =
+    capabilities.standingRoles.map((r) => r.name).join(' · ') || '회계 권한';
+  const isFinanceMode = appMode === 'finance' && hasGlobalModeBar;
 
   const navGroups: Array<{
     groupLabel: string;
@@ -2187,9 +2187,69 @@ export default function App() {
   const isCloudConflict = cloudStatus?.syncState === 'conflict';
 
   return (
-    <div className="min-h-dvh bg-[#F2F4F6] pb-20 lg:pb-8">
-      {/* 상단 고정 헤더 (<1024px 콤팩트 52px 단일 행 / >=1024px 64px 데스크톱 바) */}
-      <header className="sticky top-0 z-30 border-b border-[#F2F4F6] bg-white/95 backdrop-blur-md safe-area-top lg:border-[#E5E8EB]">
+    <div
+      className={
+        hasGlobalModeBar
+          ? 'has-global-mode-bar min-h-dvh bg-[#F2F4F6]'
+          : 'min-h-dvh bg-[#F2F4F6]'
+      }
+      style={
+        hasGlobalModeBar
+          ? ({ '--mode-bar-h': '2.75rem' } as React.CSSProperties)
+          : undefined
+      }
+    >
+      {/* 권한자 전용 최상위 영속 슬라이딩 모드 스위치 바 (모드 전환 시 언마운트 0회) */}
+      {hasGlobalModeBar && (
+        <AppModeSwitchBar
+          mode={isFinanceMode ? 'finance' : 'collab'}
+          onChange={(next) =>
+            next === 'finance'
+              ? handleOpenFinanceMode('ledger')
+              : setAppMode('collab')
+          }
+          memberName={currentMember.name}
+          roleLabel={financeRoleLabel}
+        />
+      )}
+
+      {isFinanceMode ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-[calc(100dvh-var(--mode-bar-sticky-offset,0px))] flex-col items-center justify-center gap-3 bg-[#F2F4F6] px-4 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#1B64DA]">
+                <Calculator className="h-5 w-5 animate-pulse" />
+              </div>
+              <p className="text-[14px] font-bold text-[#191F28]">
+                회계·결산 여는 중
+              </p>
+            </div>
+          }
+        >
+          <FinanceWorkspaceShell
+            currentMemberName={currentMember.name}
+            currentMemberRoleLabel={financeRoleLabel}
+            initialView={financeInitialView}
+            onExitToCollab={() => setAppMode('collab')}
+            hasGlobalModeBar={true}
+          />
+        </Suspense>
+      ) : (
+        <div
+          className={`${
+            hasGlobalModeBar
+              ? 'min-h-[calc(100dvh-var(--mode-bar-sticky-offset,0px))]'
+              : 'min-h-dvh'
+          } bg-[#F2F4F6] pb-20 lg:pb-8`}
+        >
+          {/* 상단 고정 헤더 (<1024px 콤팩트 52px 단일 행 / >=1024px 64px 데스크톱 바) */}
+          <header
+            className={`sticky z-30 border-b border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:border-[#E5E8EB] ${
+              hasGlobalModeBar
+                ? 'top-[var(--mode-bar-sticky-offset,0px)]'
+                : 'top-0 safe-area-top'
+            }`}
+          >
         {/* 모바일·태블릿(<1024px) 단일 상단 바 */}
         <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-2 px-4 md:px-5 lg:hidden">
           <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -2312,19 +2372,6 @@ export default function App() {
                 </>
               ))}
 
-            {capabilities.canManageFinance && (
-              <button
-                type="button"
-                onClick={() => handleOpenFinanceMode('ledger')}
-                aria-label="회계·결산 모드로 전환"
-                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#D4E6FF] bg-[#EEF5FF] px-2.5 text-[11.5px] font-bold text-[#1B64DA] transition active:bg-[#DCEBFF]"
-              >
-                <Calculator className="h-3.5 w-3.5 shrink-0" />
-                <span className="md:hidden">회계</span>
-                <span className="hidden md:inline">회계·결산</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => setActiveTab('notifications')}
@@ -2396,33 +2443,6 @@ export default function App() {
                 <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
                   데모
                 </span>
-              )}
-              {capabilities.canManageFinance && (
-                <div
-                  role="tablist"
-                  aria-label="앱 모드 전환"
-                  className="ml-1 inline-flex shrink-0 items-center rounded-xl bg-[#F2F4F6] p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected="true"
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] bg-white px-2.5 py-1 text-[12px] font-bold text-[#191F28] shadow-xs"
-                  >
-                    <Layers className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                    <span>행사 협업</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected="false"
-                    onClick={() => handleOpenFinanceMode('ledger')}
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1 text-[12px] font-semibold text-[#6B7684] transition hover:text-[#191F28]"
-                  >
-                    <Calculator className="h-3.5 w-3.5 shrink-0" />
-                    <span>회계·결산</span>
-                  </button>
-                </div>
               )}
             </div>
           </div>
@@ -2546,7 +2566,7 @@ export default function App() {
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5">
         {/* PC(>=1024px) 좌측 계열형 네비게이션 */}
         <aside className="hidden lg:block">
-          <div className="sticky top-[var(--app-header-h)] space-y-3 pt-1">
+          <div className="sticky top-[var(--app-sticky-top)] space-y-3 pt-1">
             <nav
               aria-label="주요 메뉴"
               className="space-y-4 rounded-2xl border border-[#E5E8EB] bg-white p-3"
@@ -3347,6 +3367,8 @@ export default function App() {
           className="text-ko-wrap fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-[#191F28] px-4 py-2.5 text-center text-[13px] font-semibold leading-snug text-white shadow-lg lg:bottom-6"
         >
           {toast}
+        </div>
+      )}
         </div>
       )}
     </div>
