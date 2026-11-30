@@ -13,6 +13,12 @@ import {
   IS_PRODUCTION_EDITION,
 } from '../utils/appEdition';
 import {
+  DRIVE_FOLDER_MIME,
+  escapeDriveQueryLiteral,
+  EVENT_TF_SECTION_FOLDER_CODE,
+  findOrCreateDriveFolder,
+} from '../utils/driveHierarchyProvisioner';
+import {
   getActiveGoogleAccessToken,
   googleAuthorizedFetch,
 } from '../utils/googleAuthSession';
@@ -20,8 +26,6 @@ import { getSupabaseEnvConfig } from './DataRepository';
 
 const GOOGLE_FREE_QUOTA_BYTES = 15 * 1024 * 1024 * 1024; // 15 GB
 const RESUMABLE_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB (multiple of Google Drive 256 KiB requirement)
-const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
-const EVENT_TF_SECTION_FOLDER_NAME = '03_행사별_TF';
 
 export interface UploadDriveFileParams {
   workspaceId: string;
@@ -846,10 +850,6 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
  * Google Direct File Hub Adapter (Option B: 공용 공유 Drive 폴더)
  * =========================== */
 
-function escapeDriveQuery(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-}
-
 function requireGoogleAccessToken(): string {
   const token = getActiveGoogleAccessToken();
   if (!token) {
@@ -882,7 +882,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     const res = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
         folderId
-      )}?fields=id,mimeType,trashed,webViewLink`,
+      )}?fields=id,mimeType,trashed,webViewLink&supportsAllDrives=true`,
       accessToken
     );
     if (!res.ok) return null;
@@ -898,69 +898,6 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     };
   }
 
-  private async findOrCreateFolder(
-    accessToken: string,
-    folderName: string,
-    parentId?: string
-  ): Promise<DirectDriveFolderRef> {
-    const cleanName = folderName.trim() || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME;
-    const parentClause = parentId
-      ? ` and '${escapeDriveQuery(parentId)}' in parents`
-      : '';
-    const q = `mimeType='${DRIVE_FOLDER_MIME}' and name='${escapeDriveQuery(
-      cleanName
-    )}' and trashed=false${parentClause}`;
-
-    const listRes = await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-        q
-      )}&fields=files(id,name,webViewLink,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=10`,
-      accessToken
-    );
-
-    if (listRes.ok) {
-      const listData = await listRes.json();
-      const first = Array.isArray(listData.files) ? listData.files[0] : null;
-      if (first?.id) {
-        return {
-          id: String(first.id),
-          webViewLink:
-            String(first.webViewLink || '') ||
-            `https://drive.google.com/drive/folders/${first.id}`,
-        };
-      }
-    }
-
-    const createRes = await googleAuthorizedFetch(
-      'https://www.googleapis.com/drive/v3/files?fields=id,webViewLink',
-      accessToken,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: cleanName,
-          mimeType: DRIVE_FOLDER_MIME,
-          ...(parentId ? { parents: [parentId] } : {}),
-        }),
-      }
-    );
-
-    if (!createRes.ok) {
-      const errText = await createRes.text().catch(() => '');
-      throw new Error(
-        `Google Drive 폴더 생성 실패 (HTTP ${createRes.status}): ${errText.slice(0, 120)}`
-      );
-    }
-
-    const created = await createRes.json();
-    return {
-      id: String(created.id),
-      webViewLink:
-        String(created.webViewLink || '') ||
-        `https://drive.google.com/drive/folders/${created.id}`,
-    };
-  }
-
   private async resolveRootFolder(
     accessToken: string,
     rootFolderName: string
@@ -970,10 +907,14 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       const verified = await this.verifyFolderById(accessToken, storedRootId);
       if (verified) return verified;
     }
-    return this.findOrCreateFolder(
+    const created = await findOrCreateDriveFolder(
       accessToken,
       rootFolderName || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME
     );
+    return {
+      id: created.id,
+      webViewLink: created.url,
+    };
   }
 
   private async ensureEventFolderHierarchy(
@@ -983,17 +924,17 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     eventTitle: string
   ): Promise<EventDriveHierarchy> {
     const root = await this.resolveRootFolder(accessToken, rootFolderName);
-    const termFolder = await this.findOrCreateFolder(
+    const termFolder = await findOrCreateDriveFolder(
       accessToken,
       termName.trim() || '회기 자료',
       root.id
     );
-    const sectionFolder = await this.findOrCreateFolder(
+    const sectionFolder = await findOrCreateDriveFolder(
       accessToken,
-      EVENT_TF_SECTION_FOLDER_NAME,
+      EVENT_TF_SECTION_FOLDER_CODE,
       termFolder.id
     );
-    const eventFolder = await this.findOrCreateFolder(
+    const eventFolder = await findOrCreateDriveFolder(
       accessToken,
       eventTitle.trim() || '행사 자료',
       sectionFolder.id
@@ -1003,7 +944,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       rootFolderId: root.id,
       rootFolderUrl: root.webViewLink,
       eventFolderId: eventFolder.id,
-      eventFolderUrl: eventFolder.webViewLink,
+      eventFolderUrl: eventFolder.url,
     };
   }
 
@@ -1187,7 +1128,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       params.eventTitle
     );
     const targetParentId = params.parentDriveFolderId || hierarchy.eventFolderId;
-    const created = await this.findOrCreateFolder(
+    const created = await findOrCreateDriveFolder(
       accessToken,
       cleanName,
       targetParentId
@@ -1201,7 +1142,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       parentFolderId: params.parentFolderId,
       driveFolderId: created.id,
       name: cleanName,
-      webViewLink: created.webViewLink,
+      webViewLink: created.url,
       createdByMemberId: params.createdByMemberId,
       createdAt: new Date().toISOString(),
     };
@@ -1226,7 +1167,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     );
     const targetFolderId = params.parentDriveFolderId || hierarchy.eventFolderId;
 
-    const q = `'${escapeDriveQuery(targetFolderId)}' in parents and trashed=false`;
+    const q = `'${escapeDriveQueryLiteral(targetFolderId)}' in parents and trashed=false`;
     const listRes = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
         q

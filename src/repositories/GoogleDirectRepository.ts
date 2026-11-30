@@ -29,6 +29,11 @@ import {
   submitMyAccessRequest,
   updateAdminAccessRequests,
 } from '../utils/accessRequestClient';
+import {
+  DRIVE_FOLDER_MIME,
+  ensureStandardDriveHierarchy,
+  escapeDriveQueryLiteral,
+} from '../utils/driveHierarchyProvisioner';
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import {
@@ -41,6 +46,7 @@ import {
   ConnectWorkspaceFolderResult,
   DataRepository,
   DispatchReminderPayload,
+  DriveHierarchyLinks,
   PendingAccessState,
   PendingGoogleProfile,
   PullLatestResult,
@@ -52,7 +58,6 @@ import {
 const SNAPSHOT_CACHE_KEY = 'youth_event_collab_google_direct_v1';
 const CLOUD_META_STORAGE_KEY = 'youth_event_collab_google_direct_meta_v1';
 const SNAPSHOT_FILE_NAME = 'collab_snapshot.json';
-const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SNAPSHOT_MIME = 'application/json';
 const MAX_CANDIDATE_FOLDERS_TO_INSPECT = 5;
 const MAX_NOTIFICATION_LOGS = 200;
@@ -66,6 +71,8 @@ interface CloudWorkspaceMeta {
   snapshotFileId?: string;
   lastSyncedAt?: string;
   remoteModifiedTime?: string;
+  hierarchyTermName?: string;
+  hierarchyLinks?: DriveHierarchyLinks;
 }
 
 interface DriveFolderRef {
@@ -77,10 +84,6 @@ interface DriveFolderRef {
 interface DriveSnapshotFileRef {
   id: string;
   modifiedTime?: string;
-}
-
-function escapeDriveQueryLiteral(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
 function isValidEmailAddress(value: string): boolean {
@@ -267,6 +270,10 @@ export class GoogleDirectRepository implements DataRepository {
   private hasHydratedFromDriveThisRun = false;
   private pendingSaveSnapshot: AppSnapshot | null = null;
   private activeSavePromise: Promise<void> | null = null;
+  private inFlightHierarchyByKey = new Map<
+    string,
+    Promise<DriveHierarchyLinks | null>
+  >();
 
   constructor() {
     // 앱 최초 기동 시 ?folder=<id> 공유 링크 파라미터가 있으면 자동 저장
@@ -667,6 +674,18 @@ export class GoogleDirectRepository implements DataRepository {
         remoteModifiedTime: fileRef.modifiedTime,
         lastSyncedAt: nowIso,
       });
+
+      // 활성 회기 기준 3단 표준 Drive 폴더 구조 멱등 자동 프로비저닝 (실패 시 본 스냅샷 로드는 보존)
+      const activeTerm =
+        snapshot.terms.find((t) => t.isActive) || snapshot.terms[0];
+      if (activeTerm?.name) {
+        await this.provisionHierarchySafe(
+          googleSession.accessToken,
+          folder.id,
+          activeTerm.name
+        );
+      }
+
       this.hasHydratedFromDriveThisRun = true;
       this.setSyncStatus('synced');
       return snapshot;
@@ -676,6 +695,47 @@ export class GoogleDirectRepository implements DataRepository {
       this.setSyncStatus(loadStoredGoogleSession() ? 'error' : 'needs_auth', message);
       throw err;
     }
+  }
+
+  private async provisionHierarchySafe(
+    accessToken: string,
+    rootFolderId: string,
+    termName: string
+  ): Promise<DriveHierarchyLinks | null> {
+    const cleanRootId = rootFolderId.trim();
+    const cleanTermName = termName.trim();
+    if (!cleanRootId || !cleanTermName) return null;
+
+    const dedupeKey = `${cleanRootId}:${cleanTermName}`;
+    const existingPromise = this.inFlightHierarchyByKey.get(dedupeKey);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const run = (async (): Promise<DriveHierarchyLinks | null> => {
+      try {
+        const links = await ensureStandardDriveHierarchy(accessToken, {
+          rootFolderId: cleanRootId,
+          termName: cleanTermName,
+        });
+        this.writeMeta({
+          hierarchyTermName: cleanTermName,
+          hierarchyLinks: links,
+        });
+        return links;
+      } catch (err) {
+        console.warn(
+          '[GoogleDirectRepository] 3단 표준 Drive 폴더 자동 프로비저닝 경고:',
+          err
+        );
+        return null;
+      } finally {
+        this.inFlightHierarchyByKey.delete(dedupeKey);
+      }
+    })();
+
+    this.inFlightHierarchyByKey.set(dedupeKey, run);
+    return run;
   }
 
   private async ensureActiveGoogleSession(): Promise<GoogleAuthSession | null> {
@@ -793,7 +853,37 @@ export class GoogleDirectRepository implements DataRepository {
       remoteModifiedTime: meta.remoteModifiedTime,
       syncState: effectiveState,
       lastError: this.lastError,
+      hierarchyLinks: meta.hierarchyLinks,
     };
+  }
+
+  async ensureDriveHierarchy(
+    termName: string
+  ): Promise<DriveHierarchyLinks | null> {
+    if (this.pendingAccessState) {
+      return null;
+    }
+    const cleanTermName = termName.trim();
+    if (!cleanTermName) {
+      return null;
+    }
+
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      return null;
+    }
+
+    const meta = this.readMeta();
+    const rootFolderId = meta.rootFolderId || getStoredWorkspaceFolderId();
+    if (!rootFolderId) {
+      return null;
+    }
+
+    return this.provisionHierarchySafe(
+      googleSession.accessToken,
+      rootFolderId,
+      cleanTermName
+    );
   }
 
   getPendingGoogleProfile(): PendingGoogleProfile | null {
@@ -1616,6 +1706,8 @@ export class GoogleDirectRepository implements DataRepository {
       rootFolderUrl: verified.webViewLink,
       snapshotFileId: undefined,
       remoteModifiedTime: undefined,
+      hierarchyTermName: undefined,
+      hierarchyLinks: undefined,
     });
 
     this.pendingAccessState = null;

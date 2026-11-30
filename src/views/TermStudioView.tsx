@@ -60,6 +60,7 @@ import {
   AccessRequestItem,
   ApproveAccessRequestInput,
   CloudWorkspaceStatus,
+  DriveHierarchyFolderKey,
   RepositoryMode,
 } from '../repositories/DataRepository';
 import { buildWorkspaceShareUrl } from '../utils/appEdition';
@@ -529,6 +530,13 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   const [connectFolderInput, setConnectFolderInput] = useState('');
   const [appUrlCopied, setAppUrlCopied] = useState(false);
   const appUrlCopiedTimerRef = useRef<number | null>(null);
+  const [driveHierarchyOpen, setDriveHierarchyOpen] = useState(
+    () => repositoryMode === 'google_direct'
+  );
+
+  useEffect(() => {
+    setDriveHierarchyOpen(repositoryMode === 'google_direct');
+  }, [repositoryMode]);
 
   const effectivePendingAccessCount = useMemo(() => {
     const fromList = accessRequests.filter((r) => r.status === 'pending').length;
@@ -2373,106 +2381,215 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
           </section>
 
           {/* 공용 Google Drive 허브 설정 */}
-          <section className="@container space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F4F8FF] text-[#3182F6]">
-                  <Cloud className="h-4 w-4" />
-                </div>
-                <h3 className="text-ko-wrap min-w-0 text-[15.5px] font-bold text-[#191F28]">
-                  공용 Google Drive 허브
-                </h3>
-              </div>
-              {(driveQuota?.rootFolderUrl || snapshot.workspace.driveRootFolderUrl) && (
-                <a
-                  href={driveQuota?.rootFolderUrl || snapshot.workspace.driveRootFolderUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#F2F4F6] px-3.5 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#E5E8EB]"
-                >
-                  <FolderOpen className="h-4 w-4 shrink-0 text-[#3182F6]" />
-                  <span>루트 폴더</span>
-                </a>
-              )}
-            </div>
+          {(() => {
+            const rootFolderLabel =
+              snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브';
+            const hubRootFolderUrl =
+              cloudStatus?.rootFolderUrl ||
+              driveQuota?.rootFolderUrl ||
+              snapshot.workspace.driveRootFolderUrl;
+            const rawHierarchyLinks = cloudStatus?.hierarchyLinks;
+            const normalizedActiveTermName = activeTerm.name.trim() || '회기 자료';
+            const isHierarchyForActiveTerm =
+              !rawHierarchyLinks?.term?.name ||
+              rawHierarchyLinks.term.name.trim() === normalizedActiveTermName;
+            const hierarchyLinks = isHierarchyForActiveTerm
+              ? rawHierarchyLinks
+              : undefined;
+            const termFolderRef = hierarchyLinks?.term;
+            const termFolderUrl = termFolderRef?.url || cloudStatus?.rootFolderUrl;
+            const linkedSubfolderCount = DRIVE_HIERARCHY_SECTIONS.filter((sec) =>
+              Boolean(hierarchyLinks?.[sec.code as DriveHierarchyFolderKey]?.url)
+            ).length;
 
-            <div>
-              <label
-                htmlFor={`${idPrefix}-drive-root`}
-                className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                루트 폴더명
-              </label>
-              <input
-                id={`${idPrefix}-drive-root`}
-                type="text"
-                value={snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브'}
-                onChange={(e) =>
-                  onUpdateSnapshot((prev) => ({
-                    ...prev,
-                    workspace: { ...prev.workspace, driveRootFolderName: e.target.value },
-                  }))
-                }
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            {driveQuota && (
-              <div className="rounded-2xl border border-[#F2F4F6] bg-[#F9FAFB] p-3.5 sm:p-4">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                  <span className="min-w-0 truncate font-semibold text-[#4E5968]">
-                    {driveQuota.connectedEmail || '미연결'}
-                  </span>
-                  <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-[#191F28]">
-                    {formatFileSize(driveQuota.usedBytes)} / {formatFileSize(driveQuota.limitBytes)}
-                  </span>
-                </div>
-                <progress
-                  max={100}
-                  value={
-                    driveQuota.limitBytes > 0
-                      ? Math.min(
-                          100,
-                          Math.round((driveQuota.usedBytes / driveQuota.limitBytes) * 100)
-                        )
-                      : 0
-                  }
-                  aria-label="공용 Google Drive 전체 용량"
-                  className="tds-progress"
-                />
-              </div>
-            )}
-
-            {/* 3단 표준 폴더 위계 (접이식 경로 트리) */}
-            <details className="tds-details rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-3.5 py-2.5">
-              <summary className="cursor-pointer text-[12.5px] font-bold text-[#333D4B]">
-                <span className="inline-flex items-center gap-1.5">
-                  <FolderTree className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                  <span>3단 표준 폴더 위계</span>
-                </span>
-              </summary>
-              <div className="mt-3 space-y-2.5">
-                <p className="text-ko-wrap rounded-xl bg-white px-3 py-2 font-mono text-[11.5px] text-[#4E5968] ring-1 ring-[#E5E8EB]">
-                  {snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브'} / {activeTerm.name} /
-                </p>
-                <div className="grid grid-cols-1 gap-2 @min-[540px]:grid-cols-3">
-                  {DRIVE_HIERARCHY_SECTIONS.map((sec) => (
-                    <div
-                      key={sec.code}
-                      className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white p-3"
-                    >
-                      <p className="text-ko-wrap text-[12.5px] font-bold text-[#191F28]">
-                        {sec.title}
-                      </p>
-                      <p className="text-ko-wrap mt-1 text-[11px] font-semibold text-[#1B64DA]">
-                        {sec.accessNote}
-                      </p>
+            return (
+              <section className="@container space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F4F8FF] text-[#3182F6]">
+                      <Cloud className="h-4 w-4" />
                     </div>
-                  ))}
+                    <h3 className="text-ko-wrap min-w-0 text-[15.5px] font-bold text-[#191F28]">
+                      공용 Google Drive 허브
+                    </h3>
+                  </div>
+                  {hubRootFolderUrl && (
+                    <a
+                      href={hubRootFolderUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#F2F4F6] px-3.5 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                    >
+                      <FolderOpen className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                      <span>루트 폴더</span>
+                    </a>
+                  )}
                 </div>
-              </div>
-            </details>
-          </section>
+
+                <div>
+                  <label
+                    htmlFor={`${idPrefix}-drive-root`}
+                    className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]"
+                  >
+                    루트 폴더명
+                  </label>
+                  <input
+                    id={`${idPrefix}-drive-root`}
+                    type="text"
+                    value={rootFolderLabel}
+                    onChange={(e) =>
+                      onUpdateSnapshot((prev) => ({
+                        ...prev,
+                        workspace: { ...prev.workspace, driveRootFolderName: e.target.value },
+                      }))
+                    }
+                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                {driveQuota && (
+                  <div className="rounded-2xl border border-[#F2F4F6] bg-[#F9FAFB] p-3.5 sm:p-4">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                      <span className="min-w-0 truncate font-semibold text-[#4E5968]">
+                        {driveQuota.connectedEmail || '미연결'}
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-[#191F28]">
+                        {formatFileSize(driveQuota.usedBytes)} / {formatFileSize(driveQuota.limitBytes)}
+                      </span>
+                    </div>
+                    <progress
+                      max={100}
+                      value={
+                        driveQuota.limitBytes > 0
+                          ? Math.min(
+                              100,
+                              Math.round((driveQuota.usedBytes / driveQuota.limitBytes) * 100)
+                            )
+                          : 0
+                      }
+                      aria-label="공용 Google Drive 전체 용량"
+                      className="tds-progress"
+                    />
+                  </div>
+                )}
+
+                {/* 3단 표준 폴더 위계 (접이식 경로 트리 · Google Drive 바로가기 연동) */}
+                <details
+                  open={driveHierarchyOpen}
+                  onToggle={(e) => setDriveHierarchyOpen(e.currentTarget.open)}
+                  className="tds-details rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-3.5 py-2.5"
+                >
+                  <summary className="cursor-pointer text-[12.5px] font-bold text-[#333D4B]">
+                    <span className="inline-flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <FolderTree className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                        <span className="text-ko-wrap">3단 표준 폴더 위계</span>
+                      </span>
+                      {linkedSubfolderCount > 0 && (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] tabular-nums">
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            연결됨 {linkedSubfolderCount}/{DRIVE_HIERARCHY_SECTIONS.length}
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-2.5">
+                    {termFolderUrl ? (
+                      <a
+                        href={termFolderUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`${rootFolderLabel} / ${activeTerm.name} Google Drive 폴더 열기`}
+                        className="group flex min-w-0 items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 font-mono text-[11.5px] text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F4F8FF] hover:text-[#1B64DA] hover:ring-[#3182F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3182F6]"
+                      >
+                        <span className="text-ko-wrap min-w-0 flex-1">
+                          {rootFolderLabel} / {activeTerm.name} /
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+                          {termFolderRef?.url && (
+                            <span
+                              title="연결됨"
+                              aria-label="연결됨"
+                              className="h-2 w-2 shrink-0 rounded-full bg-[#00A870]"
+                            />
+                          )}
+                          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8B95A1] transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#3182F6]" />
+                        </span>
+                      </a>
+                    ) : (
+                      <p className="text-ko-wrap rounded-xl bg-white px-3 py-2 font-mono text-[11.5px] text-[#4E5968] ring-1 ring-[#E5E8EB]">
+                        {rootFolderLabel} / {activeTerm.name} /
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-2 @min-[540px]:grid-cols-3">
+                      {DRIVE_HIERARCHY_SECTIONS.map((sec) => {
+                        const folderRef =
+                          hierarchyLinks?.[sec.code as DriveHierarchyFolderKey];
+                        const targetUrl = folderRef?.url || cloudStatus?.rootFolderUrl;
+                        const isDirectFolderLinked = Boolean(folderRef?.url);
+
+                        if (targetUrl) {
+                          return (
+                            <a
+                              key={sec.code}
+                              href={targetUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={
+                                isDirectFolderLinked
+                                  ? `${folderRef?.name || sec.code} Google Drive 폴더 열기`
+                                  : `${sec.code} (루트 폴더 열기)`
+                              }
+                              className="group flex min-w-0 flex-col justify-between rounded-xl border border-[#E5E8EB] bg-white p-3 transition hover:border-[#3182F6] hover:bg-[#F8FBFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3182F6]"
+                            >
+                              <div className="flex min-w-0 items-start justify-between gap-2">
+                                <p className="text-ko-wrap min-w-0 flex-1 text-[12.5px] font-bold text-[#191F28] transition-colors group-hover:text-[#1B64DA]">
+                                  {sec.title}
+                                </p>
+                                <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+                                  {isDirectFolderLinked && (
+                                    <span
+                                      title="연결됨"
+                                      aria-label="연결됨"
+                                      className="h-2 w-2 shrink-0 rounded-full bg-[#00A870]"
+                                    />
+                                  )}
+                                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8B95A1] transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#3182F6]" />
+                                </span>
+                              </div>
+                              <p className="text-ko-wrap mt-1.5 text-[11px] font-semibold text-[#1B64DA]">
+                                {sec.accessNote}
+                              </p>
+                            </a>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={sec.code}
+                            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white p-3"
+                          >
+                            <p className="text-ko-wrap text-[12.5px] font-bold text-[#191F28]">
+                              {sec.title}
+                            </p>
+                            <p className="text-ko-wrap mt-1 text-[11px] font-semibold text-[#1B64DA]">
+                              {sec.accessNote}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </details>
+              </section>
+            );
+          })()}
 
           {/* 8탭 통합 마스터 Google Sheets 양방향 동기화 */}
           <section className="@container space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">

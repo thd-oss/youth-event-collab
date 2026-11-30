@@ -10,6 +10,22 @@ export type CloudSyncState =
   | 'conflict'
   | 'error';
 
+export type DriveHierarchyFolderKey =
+  | 'term'
+  | '01_월례회_자료'
+  | '02_공통_연간자료'
+  | '03_행사별_TF';
+
+export interface DriveFolderLinkRef {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export type DriveHierarchyLinks = Partial<
+  Record<DriveHierarchyFolderKey, DriveFolderLinkRef>
+>;
+
 export interface CloudWorkspaceStatus {
   mode: RepositoryMode;
   connectedEmail?: string;
@@ -21,6 +37,7 @@ export interface CloudWorkspaceStatus {
   remoteModifiedTime?: string;
   syncState: CloudSyncState;
   lastError?: string;
+  hierarchyLinks?: DriveHierarchyLinks;
 }
 
 export interface PendingGoogleProfile {
@@ -147,6 +164,7 @@ export interface DataRepository {
   connectWorkspaceFolder?(
     folderIdOrUrl: string
   ): Promise<ConnectWorkspaceFolderResult>;
+  ensureDriveHierarchy?(termName: string): Promise<DriveHierarchyLinks | null>;
   getPendingAccessState?(): PendingAccessState | null;
   getPendingAccessCount?(): number;
   refreshAccessStatus?(): Promise<RefreshAccessStatusResult>;

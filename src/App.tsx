@@ -103,6 +103,7 @@ import {
   todayPlainDateIso,
 } from './utils/temporalBridge';
 import {
+  DRIVE_HIERARCHY_SECTIONS,
   mergePulledMasterTables,
   syncMasterSpreadsheet,
 } from './utils/sheetsSyncEngine';
@@ -1316,6 +1317,56 @@ export default function App() {
     };
   }, [repo.mode, session, canManageTermForQueue, loadAccessRequests]);
 
+  const ensuredHierarchyKeyRef = useRef<string | null>(null);
+
+  // 정식 Google Direct 모드에서 회기 진입·전환·생성 시 3단 표준 Drive 폴더 구조 자동 보장
+  useEffect(() => {
+    if (repo.mode !== 'google_direct' || !session || !activeTerm?.name) {
+      if (!session) ensuredHierarchyKeyRef.current = null;
+      return;
+    }
+    const termName = activeTerm.name.trim();
+    if (!termName || !repo.ensureDriveHierarchy) return;
+
+    const targetKey = `${cloudStatus?.rootFolderId || ''}:${termName}`;
+    const links = cloudStatus?.hierarchyLinks;
+    const alreadyReadyInStatus =
+      links?.term?.name === termName &&
+      DRIVE_HIERARCHY_SECTIONS.every((sec) => Boolean(links?.[sec.code]?.id));
+
+    if (alreadyReadyInStatus) {
+      ensuredHierarchyKeyRef.current = targetKey;
+      return;
+    }
+    if (ensuredHierarchyKeyRef.current === targetKey) return;
+    ensuredHierarchyKeyRef.current = targetKey;
+
+    let cancelled = false;
+    void repo
+      .ensureDriveHierarchy(termName)
+      .then((result) => {
+        if (cancelled) return;
+        if (!result) {
+          ensuredHierarchyKeyRef.current = null;
+          return;
+        }
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) ensuredHierarchyKeyRef.current = null;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    repo,
+    session,
+    activeTerm?.name,
+    cloudStatus?.rootFolderId,
+    cloudStatus?.hierarchyLinks,
+  ]);
+
   const handleResetDemo = async () => {
     if (!repo.resetDemoData) return;
     const fresh = await enqueueRepoOperation(() => repo.resetDemoData!());
@@ -2023,9 +2074,6 @@ export default function App() {
         onJoinInvite={handleJoinInvite}
         onRefreshAccessStatus={
           repo.mode === 'google_direct' ? handleRefreshAccessStatus : undefined
-        }
-        onConnectWorkspaceFolder={
-          repo.mode === 'google_direct' ? handleConnectWorkspaceFolder : undefined
         }
         onSignOutGoogle={
           repo.mode === 'google_direct' ? handleSignOut : undefined

@@ -7,7 +7,6 @@ import {
   Check,
   Clock,
   Copy,
-  FolderKanban,
   KeyRound,
   LogOut,
   RefreshCw,
@@ -20,10 +19,6 @@ import {
   PendingGoogleProfile,
   RepositoryMode,
 } from '../repositories/DataRepository';
-import {
-  extractWorkspaceFolderIdFromUrl,
-  getStoredWorkspaceFolderId,
-} from '../utils/appEdition';
 import {
   getEffectiveUnifiedGoogleClientId,
   useUnifiedApiConfig,
@@ -44,7 +39,6 @@ interface OnboardingViewProps {
     email: string;
   }) => Promise<{ ok: boolean; error?: string }>;
   onRefreshAccessStatus?: () => Promise<void>;
-  onConnectWorkspaceFolder?: (folderIdOrUrl: string) => Promise<void>;
   onSignOutGoogle?: () => Promise<void>;
   onDemoEnterAsMember?: (memberId: string) => Promise<void>;
 }
@@ -75,7 +69,6 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   onGoogleLogin,
   onJoinInvite,
   onRefreshAccessStatus,
-  onConnectWorkspaceFolder,
   onSignOutGoogle,
   onDemoEnterAsMember,
 }) => {
@@ -94,10 +87,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   );
   const [memberSearch, setMemberSearch] = useState('');
   const [clientIdDraft, setClientIdDraft] = useState(effectiveGoogleClientId);
-  const [editingClientId, setEditingClientId] = useState(false);
   const [originCopied, setOriginCopied] = useState(false);
-  const [folderInput, setFolderInput] = useState('');
-  const [connectingFolder, setConnectingFolder] = useState(false);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
@@ -106,7 +96,6 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
   const isGoogleDirect = mode === 'google_direct';
   const showDemoSelector = mode === 'local_demo' && Boolean(onDemoEnterAsMember);
-  const storedFolderId = getStoredWorkspaceFolderId();
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -136,7 +125,6 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       return;
     }
     updateUnifiedConfig({ googleClientId: trimmed });
-    setEditingClientId(false);
   };
 
   const handleCopyOrigin = async () => {
@@ -161,28 +149,6 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       );
     } finally {
       setGoogleBusy(false);
-    }
-  };
-
-  const handleConnectFolderSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onConnectWorkspaceFolder) return;
-    setError(null);
-    const extracted = extractWorkspaceFolderIdFromUrl(folderInput);
-    if (!extracted) {
-      setError('유효한 Google Drive 폴더 URL 또는 ID를 입력해 주세요.');
-      return;
-    }
-    setConnectingFolder(true);
-    try {
-      await onConnectWorkspaceFolder(folderInput.trim());
-      setFolderInput('');
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : '공유 폴더 연결에 실패했습니다.'
-      );
-    } finally {
-      setConnectingFolder(false);
     }
   };
 
@@ -248,41 +214,6 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     </div>
   );
 
-  const renderFolderConnectDisclosure = (summaryText: string) =>
-    onConnectWorkspaceFolder ? (
-      <details className="tds-details mt-4">
-        <summary>
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[#4E5968]" />
-            <span>{summaryText}</span>
-          </span>
-        </summary>
-        <form
-          onSubmit={(e) => void handleConnectFolderSubmit(e)}
-          className="flex flex-col gap-2 border-t border-[#E5E8EB] p-3 @min-[340px]:flex-row"
-        >
-          <input
-            type="text"
-            value={folderInput}
-            onChange={(e) => setFolderInput(e.target.value)}
-            aria-label="공유 Google Drive 폴더 URL 또는 ID"
-            placeholder="Drive 폴더 URL 또는 ID"
-            className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6]"
-          />
-          <button
-            type="submit"
-            disabled={connectingFolder}
-            className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B] disabled:opacity-60"
-          >
-            {connectingFolder ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
-            ) : null}
-            <span>연결</span>
-          </button>
-        </form>
-      </details>
-    ) : null;
-
   return (
     <div className="min-h-dvh bg-[#F2F4F6] px-4 py-8 sm:py-12 md:py-14">
       <div className={showDemoSelector ? 'mx-auto max-w-4xl' : 'mx-auto max-w-md'}>
@@ -304,8 +235,8 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         {/* ============================================================ */}
         {isGoogleDirect ? (
           <section className="@container min-w-0 rounded-2xl border border-[#E5E8EB] bg-white p-5 sm:rounded-3xl sm:p-6">
-            {/* Case 1: Google OAuth Client ID 미등록(또는 수정) */}
-            {!effectiveGoogleClientId || editingClientId ? (
+            {/* Case 1: Google OAuth Client ID 미등록 (로컬/미설정 폴백) */}
+            {!effectiveGoogleClientId ? (
               <form onSubmit={handleSaveClientId} className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2 text-[16px] font-bold text-[#191F28]">
@@ -373,28 +304,13 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {editingClientId && effectiveGoogleClientId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClientIdDraft(effectiveGoogleClientId);
-                        setEditingClientId(false);
-                        setError(null);
-                      }}
-                      className="min-h-[44px] shrink-0 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
-                    >
-                      취소
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    className="flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white transition hover:bg-[#1B64DA]"
-                  >
-                    <span>저장 후 계속</span>
-                    <ArrowRight className="h-4 w-4 shrink-0" />
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white transition hover:bg-[#1B64DA]"
+                >
+                  <span>저장 후 계속</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </button>
 
                 {renderFeatureChips()}
               </form>
@@ -513,74 +429,6 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     </button>
                   )}
                 </div>
-
-                <details className="tds-details">
-                  <summary>
-                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                      <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#4E5968]" />
-                      <span>초대 코드·공유 폴더 직접 연결</span>
-                    </span>
-                  </summary>
-                  <div className="space-y-3 border-t border-[#E5E8EB] p-3">
-                    {onConnectWorkspaceFolder && (
-                      <form
-                        onSubmit={(e) => void handleConnectFolderSubmit(e)}
-                        className="flex flex-col gap-2 @min-[340px]:flex-row"
-                      >
-                        <input
-                          type="text"
-                          value={folderInput}
-                          onChange={(e) => setFolderInput(e.target.value)}
-                          aria-label="공유 Google Drive 폴더 URL 또는 ID"
-                          placeholder="Drive 폴더 URL 또는 ID"
-                          className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6]"
-                        />
-                        <button
-                          type="submit"
-                          disabled={connectingFolder}
-                          className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B] disabled:opacity-60"
-                        >
-                          {connectingFolder ? (
-                            <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
-                          ) : null}
-                          <span>폴더 연결</span>
-                        </button>
-                      </form>
-                    )}
-
-                    <form
-                      onSubmit={handleJoinSubmit}
-                      className="space-y-2 border-t border-[#F2F4F6] pt-3"
-                    >
-                      <div className="grid grid-cols-1 gap-2 @min-[340px]:grid-cols-2">
-                        <input
-                          type="text"
-                          value={inviteCode}
-                          onChange={(e) => setInviteCode(e.target.value)}
-                          aria-label="청년부 초대 코드"
-                          placeholder="초대 코드"
-                          className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold uppercase tracking-wider text-[#191F28] outline-none focus:border-[#3182F6]"
-                        />
-                        <input
-                          type="text"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          aria-label="이름"
-                          placeholder="이름"
-                          className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6]"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D4E6FF] bg-[#EEF5FF] px-3 py-2 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-60"
-                      >
-                        <span>초대 코드로 합류</span>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                      </button>
-                    </form>
-                  </div>
-                </details>
               </div>
             ) : pendingGoogleProfile ? (
               /* Case 3: 개인 Google 로그인 완료 + 아직 멤버 미등록 */
@@ -687,30 +535,15 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     </button>
                   )}
                 </div>
-
-                {renderFolderConnectDisclosure('다른 공유 폴더로 연결')}
               </div>
             ) : (
-              /* Case 2: Client ID 준비됨 + Google 미로그인 */
+              /* Case 2: Client ID 준비됨 + Google 미로그인 (단일 주 CTA) */
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2 text-[16px] font-bold text-[#191F28]">
-                    <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-[#3182F6]" />
-                    <span className="text-ko-wrap">리더십 로그인</span>
-                  </div>
-                  {storedFolderId && (
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
-                      <Check className="h-3 w-3 shrink-0" />
-                      <span>공유 폴더 연결됨</span>
-                    </span>
-                  )}
-                </div>
-
                 <button
                   type="button"
                   disabled={googleBusy}
                   onClick={() => void handleTriggerGoogleLogin()}
-                  className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#191F28] px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-[#333D4B] disabled:opacity-60"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#191F28] px-4 py-3 text-[14.5px] font-semibold leading-snug text-white transition hover:bg-[#333D4B] disabled:opacity-60"
                 >
                   {googleBusy ? (
                     <RefreshCw className="h-4 w-4 animate-spin shrink-0" />
@@ -728,22 +561,6 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     {error}
                   </p>
                 )}
-
-                {renderFolderConnectDisclosure('공유 폴더 링크로 연결')}
-
-                <div className="mt-3 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClientIdDraft(effectiveGoogleClientId);
-                      setEditingClientId(true);
-                      setError(null);
-                    }}
-                    className="whitespace-nowrap text-[11.5px] font-medium text-[#8B95A1] hover:text-[#4E5968]"
-                  >
-                    OAuth Client ID 변경
-                  </button>
-                </div>
 
                 {renderFeatureChips()}
               </div>
