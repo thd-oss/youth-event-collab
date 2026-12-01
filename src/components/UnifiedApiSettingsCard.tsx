@@ -11,6 +11,7 @@ import {
   Loader2,
   Lock,
   RefreshCw,
+  RotateCcw,
   Save,
   Sparkles,
 } from 'lucide-react';
@@ -20,6 +21,9 @@ import {
   testGeminiConnection,
 } from '../finance/utils/receiptAiAnalyzer';
 import {
+  BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
+  normalizeGoogleClientIdOverride,
+  resetGoogleClientIdToBuiltin,
   sanitizeUnifiedApiKey,
   UnifiedGeminiModelOption,
   useUnifiedApiConfig,
@@ -81,7 +85,9 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
       ? config.availableGeminiModels
       : FALLBACK_GEMINI_MODELS
   );
-  const [googleClientId, setGoogleClientId] = useState(config.googleClientId);
+  const [googleClientId, setGoogleClientId] = useState(
+    config.googleClientIdOverride
+  );
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
@@ -97,7 +103,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     if (config.availableGeminiModels.length > 0) {
       setModels(config.availableGeminiModels);
     }
-    setGoogleClientId(config.googleClientId);
+    setGoogleClientId(config.googleClientIdOverride);
   }, [config]);
 
   const currentOrigin =
@@ -105,30 +111,59 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
 
   const hasGemini = Boolean(config.geminiApiKey.trim());
   const hasGoogleOAuth = Boolean(config.googleClientId.trim());
+  const hasBuiltinGoogleOAuth = Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID);
+  const isCustomOAuthOverride = config.googleClientIdSource === 'override';
+  const oauthSourceLabel =
+    config.googleClientIdSource === 'builtin'
+      ? '배포 기본 OAuth'
+      : config.googleClientIdSource === 'override'
+        ? '사용자 지정 OAuth'
+        : '미등록';
 
   const handleSaveAll = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanKey = sanitizeUnifiedApiKey(geminiKey);
-    const cleanClientId = googleClientId.trim();
+    const rawClientId = googleClientId.trim();
 
-    if (cleanClientId && !cleanClientId.endsWith(GOOGLE_CLIENT_ID_SUFFIX)) {
+    if (rawClientId && !rawClientId.endsWith(GOOGLE_CLIENT_ID_SUFFIX)) {
       onToast(
         'Google OAuth 클라이언트 ID는 ".apps.googleusercontent.com"으로 끝나야 합니다.'
       );
       return;
     }
 
+    const cleanOverride = normalizeGoogleClientIdOverride(rawClientId);
+    const restoredBuiltin =
+      !cleanOverride && hasBuiltinGoogleOAuth && isCustomOAuthOverride;
+
     updateConfig({
       geminiApiKey: cleanKey,
       geminiModel: geminiModel || FALLBACK_GEMINI_MODELS[0].id,
       availableGeminiModels: models,
-      googleClientId: cleanClientId,
+      googleClientIdOverride: cleanOverride,
     });
+    setGoogleClientId(cleanOverride);
     setTestFeedback({
       tone: 'success',
-      text: '통합 API 설정이 행사 협업 · 회계에 즉시 반영되었습니다.',
+      text: restoredBuiltin
+        ? '배포 기본 Google OAuth로 복원되었으며 통합 API 설정이 저장되었습니다.'
+        : '통합 API 설정이 행사 협업 · 회계에 즉시 반영되었습니다.',
     });
-    onToast('행사 협업 · 회계 통합 API 설정을 저장했습니다.');
+    onToast(
+      restoredBuiltin
+        ? '배포 기본 Google OAuth 설정으로 복원했습니다.'
+        : '행사 협업 · 회계 통합 API 설정을 저장했습니다.'
+    );
+  };
+
+  const handleRestoreBuiltinOAuth = () => {
+    resetGoogleClientIdToBuiltin();
+    setGoogleClientId('');
+    setTestFeedback({
+      tone: 'success',
+      text: '배포 기본 Google OAuth 설정으로 복원했습니다.',
+    });
+    onToast('배포 기본 Google OAuth 설정으로 복원했습니다.');
   };
 
   const handleFetchModelsAndTest = async () => {
@@ -229,13 +264,22 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           </span>
           <span
             className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 ${
-              hasGoogleOAuth
-                ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                : 'bg-[#F2F4F6] text-[#8B95A1]'
+              isCustomOAuthOverride
+                ? 'bg-[#FFF8E6] text-[#B45309]'
+                : hasGoogleOAuth
+                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                  : 'bg-[#F2F4F6] text-[#8B95A1]'
             }`}
           >
             <Cloud className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>Google OAuth · {hasGoogleOAuth ? '등록됨' : '미등록'}</span>
+            <span>
+              Google OAuth ·{' '}
+              {config.googleClientIdSource === 'builtin'
+                ? '배포 기본'
+                : config.googleClientIdSource === 'override'
+                  ? '사용자 지정'
+                  : '미등록'}
+            </span>
           </span>
         </div>
       </div>
@@ -332,8 +376,16 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
                 />
                 <span className="text-ko-wrap min-w-0">Google OAuth Client ID</span>
               </label>
-              <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684]">
-                Drive·Sheets
+              <span
+                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold ${
+                  config.googleClientIdSource === 'builtin'
+                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                    : config.googleClientIdSource === 'override'
+                      ? 'bg-[#FFF8E6] text-[#B45309]'
+                      : 'bg-[#F2F4F6] text-[#6B7684]'
+                }`}
+              >
+                {oauthSourceLabel}
               </span>
             </div>
 
@@ -342,9 +394,38 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               type="text"
               value={googleClientId}
               onChange={(e) => setGoogleClientId(e.target.value)}
-              placeholder="1234567890-xxxx.apps.googleusercontent.com"
+              placeholder={
+                hasBuiltinGoogleOAuth
+                  ? '비워두면 배포 기본 OAuth 자동 적용 (변경 시에만 입력)'
+                  : '1234567890-xxxx.apps.googleusercontent.com'
+              }
               className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[0.78125rem] text-[#191F28] focus:border-[#3182F6]"
             />
+
+            {isCustomOAuthOverride && hasBuiltinGoogleOAuth ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FFF8E6] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[#B45309]">
+                <span className="text-ko-wrap min-w-0 flex-1">
+                  사용자 지정 OAuth 적용 중
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRestoreBuiltinOAuth}
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-white px-2 py-1 font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE] transition hover:bg-[#EEF5FF]"
+                >
+                  <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>배포 기본값으로 복원</span>
+                </button>
+              </div>
+            ) : config.googleClientIdSource === 'builtin' ? (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#EEF5FF] px-2.5 py-1.5 text-[0.6875rem] text-[#1B64DA]">
+                <span className="shrink-0 whitespace-nowrap font-bold">
+                  적용 중:
+                </span>
+                <code className="min-w-0 flex-1 break-all font-mono font-semibold [overflow-wrap:anywhere]">
+                  {BUILTIN_UNIFIED_GOOGLE_CLIENT_ID}
+                </code>
+              </div>
+            ) : null}
 
             {currentOrigin && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 text-[0.6875rem] text-[#6B7684] ring-1 ring-[#E5E8EB]">

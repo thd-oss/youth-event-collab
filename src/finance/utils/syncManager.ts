@@ -33,6 +33,7 @@ import {
 } from './sampleData';
 import {
   loadUnifiedApiConfig,
+  normalizeGoogleClientIdOverride,
   saveUnifiedApiConfig,
 } from '../../utils/unifiedApiConfig';
 import { IS_PRODUCTION_EDITION } from '../../utils/appEdition';
@@ -1208,7 +1209,8 @@ export const SyncManager = {
           unified.availableGeminiModels.length > 0
             ? unified.availableGeminiModels
             : base.availableGeminiModels,
-        googleClientId: unified.googleClientId || base.googleClientId || '',
+        // 배포 내장 OAuth ID는 finance_settings_v3에 복제 저장하지 않고 사용자 오버라이드만 유지
+        googleClientId: unified.googleClientIdOverride,
       };
 
       if (!raw) {
@@ -1221,7 +1223,7 @@ export const SyncManager = {
         isProductionMode: defaultProductionMode,
         geminiApiKey: unified.geminiApiKey || '',
         geminiModel: unified.geminiModel || 'gemini-3-flash-preview',
-        googleClientId: unified.googleClientId || '',
+        googleClientId: unified.googleClientIdOverride,
       };
     }
   },
@@ -1229,13 +1231,23 @@ export const SyncManager = {
   saveSettings(settings: AppSettings): void {
     ensureLegacyMigratedToFiscalYear();
     try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      const normalizedGoogleClientIdOverride = normalizeGoogleClientIdOverride(
+        settings.googleClientId
+      );
+      const sanitizedSettings: AppSettings = {
+        ...settings,
+        googleClientId: normalizedGoogleClientIdOverride,
+      };
+      localStorage.setItem(
+        STORAGE_KEYS.SETTINGS,
+        JSON.stringify(sanitizedSettings)
+      );
       saveUnifiedApiConfig(
         {
-          geminiApiKey: settings.geminiApiKey || '',
-          geminiModel: settings.geminiModel || 'gemini-3-flash-preview',
-          availableGeminiModels: settings.availableGeminiModels || [],
-          googleClientId: settings.googleClientId || '',
+          geminiApiKey: sanitizedSettings.geminiApiKey || '',
+          geminiModel: sanitizedSettings.geminiModel || 'gemini-3-flash-preview',
+          availableGeminiModels: sanitizedSettings.availableGeminiModels || [],
+          googleClientIdOverride: normalizedGoogleClientIdOverride,
         },
         { skipFinanceMirror: true }
       );

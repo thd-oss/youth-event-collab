@@ -75,6 +75,7 @@ import { TdsDialog } from './components/TdsDialog';
 import { TransactionBottomSheet } from './components/TransactionBottomSheet';
 import {
   loadUnifiedApiConfig,
+  normalizeGoogleClientIdOverride,
   UNIFIED_API_CONFIG_CHANGED_EVENT,
 } from '../utils/unifiedApiConfig';
 
@@ -246,7 +247,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           unified.availableGeminiModels.length > 0
             ? unified.availableGeminiModels
             : prev.availableGeminiModels,
-        googleClientId: unified.googleClientId,
+        googleClientId: unified.googleClientIdOverride,
       }));
     };
     window.addEventListener(UNIFIED_API_CONFIG_CHANGED_EVENT, syncUnifiedApi);
@@ -751,7 +752,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
     const baseNextSettings: AppSettings = {
       ...settings,
-      googleClientId: cleanClientId,
+      googleClientId: normalizeGoogleClientIdOverride(cleanClientId),
       googleAccountEmail: session.email,
       googleAccountName: session.name,
       googleAutoSync: settings.googleAutoSync ?? true,
@@ -1476,7 +1477,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         const current = SyncManager.loadSettings();
         const updated: AppSettings = {
           ...current,
-          googleClientId: gclientParam,
+          googleClientId: normalizeGoogleClientIdOverride(gclientParam),
         };
         setSettings(updated);
         settingsRef.current = updated;

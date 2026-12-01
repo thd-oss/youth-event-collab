@@ -28,7 +28,11 @@ import {
   sanitizeReceiptMetadata,
 } from './syncManager';
 import { primeDriveImageCache } from './driveImageCache';
-import { getEffectiveUnifiedGoogleClientId } from '../../utils/unifiedApiConfig';
+import {
+  BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
+  loadUnifiedApiConfig,
+  normalizeGoogleClientIdOverride,
+} from '../../utils/unifiedApiConfig';
 import { getStoredWorkspaceFolderId } from '../../utils/appEdition';
 import {
   clearSharedGoogleSession,
@@ -40,8 +44,7 @@ import {
 } from '../../utils/googleAuthSession';
 
 // 빌드 시 환경변수(VITE_GOOGLE_CLIENT_ID)로 기본 클라이언트 ID를 내장할 수 있습니다.
-export const BUILTIN_GOOGLE_CLIENT_ID: string =
-  (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
+export const BUILTIN_GOOGLE_CLIENT_ID: string = BUILTIN_UNIFIED_GOOGLE_CLIENT_ID;
 
 const ROOT_FOLDER_NAME = '청년부_회계_통합관리';
 const RECEIPT_FOLDER_NAME = '영수증_증빙';
@@ -77,11 +80,11 @@ export interface GoogleWorkspaceInfo {
 }
 
 export function getEffectiveGoogleClientId(settings?: AppSettings): string {
-  return (
-    (settings?.googleClientId || '').trim() ||
-    getEffectiveUnifiedGoogleClientId() ||
-    BUILTIN_GOOGLE_CLIENT_ID
+  const unified = loadUnifiedApiConfig();
+  const settingsOverride = normalizeGoogleClientIdOverride(
+    settings?.googleClientId
   );
+  return settingsOverride || unified.googleClientId || BUILTIN_GOOGLE_CLIENT_ID;
 }
 
 export function loadGoogleSession(): GoogleSession | null {

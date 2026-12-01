@@ -30,10 +30,15 @@ import { AppSettings, GeminiModelOption } from '../types/finance';
 import { GAS_CODE_TEMPLATE } from '../utils/gasCodeTemplate';
 import {
   BUILTIN_GOOGLE_CLIENT_ID,
-  getEffectiveGoogleClientId,
   GoogleSession,
   GoogleWorkspaceInfo,
 } from '../utils/googleDirectSync';
+import {
+  BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
+  normalizeGoogleClientIdOverride,
+  resetGoogleClientIdToBuiltin,
+  useUnifiedApiConfig,
+} from '../../utils/unifiedApiConfig';
 import { formatNumber } from '../utils/koreanCurrency';
 import {
   FALLBACK_GEMINI_MODELS,
@@ -133,10 +138,11 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   dataSummary,
 }) => {
   const wasOpenRef = useRef<boolean>(false);
+  const [unifiedApiConfig] = useUnifiedApiConfig();
 
   const [activeTab, setActiveTab] = useState<SettingsTabType>(initialTab);
   const [clientIdInput, setClientIdInput] = useState<string>(
-    getEffectiveGoogleClientId(settings)
+    unifiedApiConfig.googleClientIdOverride
   );
   const [showOAuthGuide, setShowOAuthGuide] = useState<boolean>(false);
   const [showLegacyGas, setShowLegacyGas] = useState<boolean>(false);
@@ -188,7 +194,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     if (open && !wasOpenRef.current) {
       wasOpenRef.current = true;
       setActiveTab(initialTab);
-      setClientIdInput(getEffectiveGoogleClientId(settings));
+      setClientIdInput(unifiedApiConfig.googleClientIdOverride);
       setGeminiKeyInput(settings.geminiApiKey || '');
       setGeminiModelInput(settings.geminiModel || 'gemini-3-flash-preview');
       if (
@@ -211,7 +217,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     } else if (!open && wasOpenRef.current) {
       wasOpenRef.current = false;
     }
-  }, [open, initialTab, settings]);
+  }, [open, initialTab, settings, unifiedApiConfig.googleClientIdOverride]);
 
   const parseDigits = (raw: string): number => {
     const digits = raw.replace(/[^0-9]/g, '');
@@ -241,7 +247,10 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   // Google OAuth 원클릭 로그인 & 시트 자동 생성/백업/복원
   // =========================================================================
   const handleClickGoogleSignIn = async () => {
-    const targetClientId = clientIdInput.trim() || BUILTIN_GOOGLE_CLIENT_ID;
+    const targetClientId =
+      normalizeGoogleClientIdOverride(clientIdInput) ||
+      unifiedApiConfig.googleClientId ||
+      BUILTIN_GOOGLE_CLIENT_ID;
     if (!targetClientId) {
       setShowOAuthGuide(true);
       setFeedback({
@@ -452,16 +461,38 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   };
 
   const handleSaveBasic = () => {
+    const normalizedOverride = normalizeGoogleClientIdOverride(clientIdInput);
+    const restoredBuiltin =
+      !normalizedOverride &&
+      Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) &&
+      unifiedApiConfig.googleClientIdSource === 'override';
+
+    setClientIdInput(normalizedOverride);
     onSaveSettings({
       ...settings,
-      googleClientId: clientIdInput.trim(),
+      googleClientId: normalizedOverride,
       gasWebAppUrl: urlInput.trim(),
       departmentName: deptInput.trim() || '은혜교회 청년부',
       authorName: authorInput.trim() || '김송연',
     });
     setFeedback({
       tone: 'success',
-      message: '기본 정보가 저장되었습니다.',
+      message: restoredBuiltin
+        ? '배포 기본 Google OAuth로 복원되었으며 기본 정보가 저장되었습니다.'
+        : '기본 정보가 저장되었습니다.',
+    });
+  };
+
+  const handleRestoreBuiltinOAuth = () => {
+    resetGoogleClientIdToBuiltin();
+    setClientIdInput('');
+    onSaveSettings({
+      ...settings,
+      googleClientId: '',
+    });
+    setFeedback({
+      tone: 'success',
+      message: '배포 기본 Google OAuth 설정으로 복원했습니다.',
     });
   };
 
@@ -527,13 +558,26 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     settings.geminiModel === geminiModelInput;
 
   const hasLinkedSheet = Boolean(settings.googleSpreadsheetUrl);
-  const effectiveClientId = clientIdInput.trim() || BUILTIN_GOOGLE_CLIENT_ID;
+  const activeClientIdOverride = normalizeGoogleClientIdOverride(clientIdInput);
+  const effectiveClientId =
+    activeClientIdOverride ||
+    unifiedApiConfig.googleClientId ||
+    BUILTIN_GOOGLE_CLIENT_ID;
+  const hasBuiltinOAuth = Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID);
+  const isCustomOAuthOverride =
+    unifiedApiConfig.googleClientIdSource === 'override';
+  const oauthSourceLabel =
+    unifiedApiConfig.googleClientIdSource === 'builtin'
+      ? '배포 기본 OAuth'
+      : unifiedApiConfig.googleClientIdSource === 'override'
+        ? '사용자 지정 OAuth'
+        : 'OAuth 미등록';
   const currentPathname =
     typeof window !== 'undefined' && window.location.pathname
       ? window.location.pathname
       : '/';
   const multiDeviceShareUrl = effectiveClientId
-    ? !BUILTIN_GOOGLE_CLIENT_ID
+    ? activeClientIdOverride || !BUILTIN_GOOGLE_CLIENT_ID
       ? `${currentOrigin}${currentPathname}?gclient=${encodeURIComponent(effectiveClientId)}`
       : `${currentOrigin}${currentPathname}`
     : '';
@@ -881,88 +925,159 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                 </div>
               )}
 
-              {/* OAuth 클라이언트 ID 입력 (내장 ID가 없거나 직접 변경할 때) */}
-              {!BUILTIN_GOOGLE_CLIENT_ID && (
-                <div className="space-y-2 pt-2 border-t border-[#E5E8EB]">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-[12px] font-bold text-[#4E5968] min-w-0">
-                      Google OAuth 클라이언트 ID (최초 1회)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowOAuthGuide((p) => !p)}
-                      className="text-[12px] font-bold text-[#3182F6] flex items-center gap-0.5 whitespace-nowrap shrink-0 hover:underline"
+              {/* OAuth 연결 출처 표시 · 기본값 복원 · 커스텀 OAuth 오버라이드 */}
+              <div className="space-y-2.5 pt-2 border-t border-[#E5E8EB]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <span className="text-[12px] font-bold text-[#4E5968] whitespace-nowrap">
+                      Google OAuth 연결
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                        unifiedApiConfig.googleClientIdSource === 'builtin'
+                          ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                          : unifiedApiConfig.googleClientIdSource === 'override'
+                            ? 'bg-[#FFF8E6] text-[#B45309]'
+                            : 'bg-[#F2F4F6] text-[#6B7684]'
+                      }`}
                     >
-                      <span>발급 방법 3분 가이드</span>
-                      {showOAuthGuide ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+                      {oauthSourceLabel}
+                    </span>
                   </div>
 
-                  <input
-                    type="text"
-                    value={clientIdInput}
-                    onChange={(e) => setClientIdInput(e.target.value)}
-                    placeholder="xxxx.apps.googleusercontent.com"
-                    className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-mono text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                  />
-
-                  {showOAuthGuide && (
-                    <div className="bg-[#FFFFFF] rounded-xl p-3 sm:p-3.5 space-y-2 text-[12px] text-[#4E5968] leading-relaxed border border-[#E5E8EB]">
-                      <div className="font-bold text-[#191F28]">
-                        Google Cloud OAuth 클라이언트 ID 발급 (최초 1회 · 무료)
-                      </div>
-                      <ol className="list-decimal pl-4 space-y-1.5">
-                        <li>
-                          <a
-                            href="https://console.cloud.google.com/apis/library"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[#3182F6] font-bold hover:underline"
-                          >
-                            Google Cloud Console ↗
-                          </a>
-                          에서 새 프로젝트를 만들고, 라이브러리에서{' '}
-                          <strong>Google Sheets API</strong>와{' '}
-                          <strong>Google Drive API</strong> 2개를 [사용] 설정합니다.
-                        </li>
-                        <li>
-                          좌측 <strong>[Google Auth Platform → 대상(Audience)]</strong>에서
-                          외부(External) 선택 후 <strong>[앱 게시(프로덕션)]</strong>을 누릅니다.
-                        </li>
-                        <li>
-                          <strong>[클라이언트 → 클라이언트 만들기]</strong>에서 유형을{' '}
-                          <strong>웹 애플리케이션</strong>으로 선택하고,{' '}
-                          <strong>승인된 자바스크립트 원본</strong>에 아래 주소를 추가합니다:
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <code className="px-2 py-1 rounded bg-[#F2F4F6] text-[#191F28] font-mono text-[11.5px] select-all min-w-0 break-all">
-                              {currentOrigin}
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyText(currentOrigin, () => {
-                                  setCopiedOrigin(true);
-                                  setTimeout(() => setCopiedOrigin(false), 2000);
-                                })
-                              }
-                              className="px-2 py-1 rounded bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold whitespace-nowrap shrink-0"
-                            >
-                              {copiedOrigin ? '복사됨' : '주소 복사'}
-                            </button>
-                          </div>
-                        </li>
-                        <li>
-                          생성된 <strong>클라이언트 ID</strong>(<code className="break-all">...apps.googleusercontent.com</code>)를 위 칸에 붙여넣고 로그인하면 끝!
-                        </li>
-                      </ol>
-                    </div>
+                  {isCustomOAuthOverride && hasBuiltinOAuth && (
+                    <button
+                      type="button"
+                      onClick={handleRestoreBuiltinOAuth}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#DBEAFE] text-[11.5px] font-bold text-[#1B64DA] whitespace-nowrap shrink-0 hover:bg-[#E8F3FF] active:scale-[0.97]"
+                    >
+                      <RotateCcw className="w-3 h-3 shrink-0" />
+                      <span>배포 기본값으로 복원</span>
+                    </button>
                   )}
                 </div>
-              )}
+
+                {!BUILTIN_GOOGLE_CLIENT_ID ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[12px] font-bold text-[#4E5968] min-w-0">
+                        Google OAuth 클라이언트 ID (최초 1회)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowOAuthGuide((p) => !p)}
+                        className="text-[12px] font-bold text-[#3182F6] flex items-center gap-0.5 whitespace-nowrap shrink-0 hover:underline"
+                      >
+                        <span>발급 방법 3분 가이드</span>
+                        {showOAuthGuide ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={clientIdInput}
+                      onChange={(e) => setClientIdInput(e.target.value)}
+                      placeholder="xxxx.apps.googleusercontent.com"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-mono text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                  </div>
+                ) : (
+                  <details className="rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] px-3 py-2">
+                    <summary className="cursor-pointer select-none text-[12px] font-bold text-[#4E5968] list-none flex items-center justify-between gap-2">
+                      <span className="min-w-0 [word-break:keep-all]">
+                        사용자 지정 OAuth Client ID 변경 (선택)
+                      </span>
+                      <ChevronDown className="w-3.5 h-3.5 text-[#8B95A1] shrink-0" />
+                    </summary>
+                    <div className="mt-2.5 space-y-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={clientIdInput}
+                          onChange={(e) => setClientIdInput(e.target.value)}
+                          placeholder="비워두고 저장하면 배포 기본값 자동 복원"
+                          className="w-full sm:flex-1 h-9 px-3 rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] text-[12.5px] font-mono text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveBasic}
+                          className="h-9 px-3 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
+                        >
+                          적용
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowOAuthGuide((p) => !p)}
+                        className="text-[11.5px] font-bold text-[#3182F6] flex items-center gap-0.5 whitespace-nowrap hover:underline"
+                      >
+                        <span>발급 방법 3분 가이드</span>
+                        {showOAuthGuide ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </details>
+                )}
+
+                {showOAuthGuide && (
+                  <div className="bg-[#FFFFFF] rounded-xl p-3 sm:p-3.5 space-y-2 text-[12px] text-[#4E5968] leading-relaxed border border-[#E5E8EB]">
+                    <div className="font-bold text-[#191F28]">
+                      Google Cloud OAuth 클라이언트 ID 발급 (최초 1회 · 무료)
+                    </div>
+                    <ol className="list-decimal pl-4 space-y-1.5">
+                      <li>
+                        <a
+                          href="https://console.cloud.google.com/apis/library"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[#3182F6] font-bold hover:underline"
+                        >
+                          Google Cloud Console ↗
+                        </a>
+                        에서 새 프로젝트를 만들고, 라이브러리에서{' '}
+                        <strong>Google Sheets API</strong>와{' '}
+                        <strong>Google Drive API</strong> 2개를 [사용] 설정합니다.
+                      </li>
+                      <li>
+                        좌측 <strong>[Google Auth Platform → 대상(Audience)]</strong>에서
+                        외부(External) 선택 후 <strong>[앱 게시(프로덕션)]</strong>을 누릅니다.
+                      </li>
+                      <li>
+                        <strong>[클라이언트 → 클라이언트 만들기]</strong>에서 유형을{' '}
+                        <strong>웹 애플리케이션</strong>으로 선택하고,{' '}
+                        <strong>승인된 자바스크립트 원본</strong>에 아래 주소를 추가합니다:
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <code className="px-2 py-1 rounded bg-[#F2F4F6] text-[#191F28] font-mono text-[11.5px] select-all min-w-0 break-all">
+                            {currentOrigin}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(currentOrigin, () => {
+                                setCopiedOrigin(true);
+                                setTimeout(() => setCopiedOrigin(false), 2000);
+                              })
+                            }
+                            className="px-2 py-1 rounded bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold whitespace-nowrap shrink-0"
+                          >
+                            {copiedOrigin ? '복사됨' : '주소 복사'}
+                          </button>
+                        </div>
+                      </li>
+                      <li>
+                        생성된 <strong>클라이언트 ID</strong>(<code className="break-all">...apps.googleusercontent.com</code>)를 위 칸에 붙여넣고 로그인하면 끝!
+                      </li>
+                    </ol>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* 부서 기본 정보 */}
