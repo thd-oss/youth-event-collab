@@ -1,14 +1,23 @@
 import { IS_PRODUCTION_EDITION } from './appEdition';
-import { getEffectiveUnifiedGoogleClientId } from './unifiedApiConfig';
+import {
+  BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
+  getEffectiveUnifiedGoogleClientId,
+} from './unifiedApiConfig';
 
 export const SHARED_GOOGLE_SESSION_KEY = 'deungju_hub_shared_google_session_v1';
-export const LEGACY_FINANCE_GOOGLE_SESSION_KEY = 'tds_youth_finance_google_session_v1';
+export const LEGACY_FINANCE_GOOGLE_SESSION_KEY =
+  'tds_youth_finance_google_session_v1';
 export const GOOGLE_LOGIN_HINT_STORAGE_KEY = 'deungju_hub_google_login_hint_v1';
-export const GOOGLE_AUTH_SESSION_CHANGED_EVENT = 'deungju-google-auth-session-changed';
+export const GOOGLE_AUTH_SESSION_CHANGED_EVENT =
+  'deungju-google-auth-session-changed';
 
+const AUTH_BFF_ENDPOINT = '/api/auth/google';
+const PROACTIVE_REFRESH_MARGIN_MS = 5 * 60 * 1000; // 만료 5분 전 선제 갱신
+const UNAUTHENTICATED_COOLDOWN_MS = 15 * 1000; // 미로그인 시 15초 재조회 쿨다운
 const DEFAULT_SILENT_RECONNECT_TIMEOUT_MS = 3500;
 const TOKEN_EXPIRY_SAFETY_BUFFER_SECONDS = 90;
 const MIN_TOKEN_TTL_SECONDS = 60;
+const DEFAULT_TOKEN_EXPIRES_IN_SECONDS = 3500;
 const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const GSI_LOAD_POLL_INTERVAL_MS = 100;
 const GSI_LOAD_MAX_POLL_ATTEMPTS = 50;
@@ -35,11 +44,19 @@ export interface GoogleAuthSession {
   name: string;
   picture?: string;
   scope?: string;
+  persistent?: boolean;
 }
 
 export interface GoogleTokenResponse {
   access_token?: string;
   expires_in?: number;
+  scope?: string;
+  error?: string;
+  error_description?: string;
+}
+
+export interface GoogleCodeResponse {
+  code?: string;
   scope?: string;
   error?: string;
   error_description?: string;
@@ -58,6 +75,17 @@ export interface GoogleAccountsOAuth2 {
       prompt?: string;
       hint?: string;
     }) => void;
+  };
+  initCodeClient?: (config: {
+    client_id: string;
+    scope: string;
+    ux_mode?: 'popup' | 'redirect';
+    select_account?: boolean;
+    hint?: string;
+    callback: (resp: GoogleCodeResponse) => void;
+    error_callback?: (err: { type?: string; message?: string }) => void;
+  }) => {
+    requestCode: () => void;
   };
   revoke: (token: string, done?: () => void) => void;
 }
@@ -90,6 +118,20 @@ export interface ClearGoogleSessionOptions {
   revokeToken?: boolean;
   clearLoginHint?: boolean;
 }
+
+interface BffSessionResponse {
+  authenticated?: boolean;
+  configured?: boolean;
+  persistent?: boolean;
+  revoked?: boolean;
+  session?: Partial<GoogleAuthSession>;
+  error?: string;
+}
+
+let cachedServerAuthConfigured: boolean | null = null;
+let inFlightConfigProbePromise: Promise<boolean> | null = null;
+let inFlightServerRefreshPromise: Promise<GoogleAuthSession | null> | null = null;
+let lastUnauthenticatedAt = 0;
 
 function notifyGoogleSessionChanged(): void {
   if (typeof window !== 'undefined') {
@@ -143,54 +185,277 @@ function parseValidSession(raw: string | null): GoogleAuthSession | null {
       name: String(parsed.name || parsed.email || '구글 사용자'),
       picture: typeof parsed.picture === 'string' ? parsed.picture : undefined,
       scope: typeof parsed.scope === 'string' ? parsed.scope : undefined,
+      persistent:
+        typeof parsed.persistent === 'boolean' ? parsed.persistent : undefined,
     };
   } catch {
     return null;
   }
 }
 
-/**
- * 협업 허브와 회계 모듈이 공유하는 유효한 Google OAuth 세션을 반환한다.
- */
-export function loadStoredGoogleSession(): GoogleAuthSession | null {
-  if (typeof window === 'undefined') return null;
+function readValidSessionFromStorage(
+  storage: Storage,
+  key: string
+): GoogleAuthSession | null {
   try {
-    const sharedRaw = sessionStorage.getItem(SHARED_GOOGLE_SESSION_KEY);
-    const shared = parseValidSession(sharedRaw);
-    if (shared) return shared;
-    if (sharedRaw) {
-      sessionStorage.removeItem(SHARED_GOOGLE_SESSION_KEY);
-    }
-
-    // 기존 회계 단독 세션 키가 유효하면 통합 세션으로 자동 승계
-    const legacyRaw = sessionStorage.getItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY);
-    const legacy = parseValidSession(legacyRaw);
-    if (legacy) {
-      sessionStorage.setItem(SHARED_GOOGLE_SESSION_KEY, JSON.stringify(legacy));
-      return legacy;
-    }
-    if (legacyRaw) {
-      sessionStorage.removeItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY);
-    }
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const parsed = parseValidSession(raw);
+    if (parsed) return parsed;
+    storage.removeItem(key);
     return null;
   } catch {
     return null;
   }
 }
 
+function writeSessionToBothStorages(serialized: string): void {
+  try {
+    sessionStorage.setItem(SHARED_GOOGLE_SESSION_KEY, serialized);
+    sessionStorage.setItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY, serialized);
+  } catch {
+    // sessionStorage 쓰기 실패 무시
+  }
+  try {
+    localStorage.setItem(SHARED_GOOGLE_SESSION_KEY, serialized);
+    localStorage.setItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY, serialized);
+  } catch {
+    // localStorage 쓰기 실패 무시
+  }
+}
+
+function removeSessionFromBothStorages(): void {
+  try {
+    sessionStorage.removeItem(SHARED_GOOGLE_SESSION_KEY);
+    sessionStorage.removeItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY);
+  } catch {
+    // sessionStorage 삭제 실패 무시
+  }
+  try {
+    localStorage.removeItem(SHARED_GOOGLE_SESSION_KEY);
+    localStorage.removeItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY);
+  } catch {
+    // localStorage 삭제 실패 무시
+  }
+}
+
+/**
+ * 협업 허브와 회계 모듈이 공유하는 유효한 Google OAuth 세션을 반환한다.
+ * sessionStorage와 localStorage 양쪽을 확인해 1시간 이내 탭 재오픈 시
+ * 서버 왕복 없이 즉시 복원한다.
+ */
+export function loadStoredGoogleSession(): GoogleAuthSession | null {
+  if (typeof window === 'undefined') return null;
+
+  const fromSessionShared = readValidSessionFromStorage(
+    sessionStorage,
+    SHARED_GOOGLE_SESSION_KEY
+  );
+  if (fromSessionShared) return fromSessionShared;
+
+  const fromSessionLegacy = readValidSessionFromStorage(
+    sessionStorage,
+    LEGACY_FINANCE_GOOGLE_SESSION_KEY
+  );
+  if (fromSessionLegacy) {
+    writeSessionToBothStorages(JSON.stringify(fromSessionLegacy));
+    return fromSessionLegacy;
+  }
+
+  const fromLocalShared = readValidSessionFromStorage(
+    localStorage,
+    SHARED_GOOGLE_SESSION_KEY
+  );
+  if (fromLocalShared) {
+    writeSessionToBothStorages(JSON.stringify(fromLocalShared));
+    return fromLocalShared;
+  }
+
+  const fromLocalLegacy = readValidSessionFromStorage(
+    localStorage,
+    LEGACY_FINANCE_GOOGLE_SESSION_KEY
+  );
+  if (fromLocalLegacy) {
+    writeSessionToBothStorages(JSON.stringify(fromLocalLegacy));
+    return fromLocalLegacy;
+  }
+
+  return null;
+}
+
 export function saveStoredGoogleSession(session: GoogleAuthSession): void {
   if (typeof window === 'undefined') return;
   try {
     const serialized = JSON.stringify(session);
-    sessionStorage.setItem(SHARED_GOOGLE_SESSION_KEY, serialized);
-    sessionStorage.setItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY, serialized);
+    writeSessionToBothStorages(serialized);
+    lastUnauthenticatedAt = 0;
     if (session.email) {
       setStoredGoogleLoginHint(session.email);
     }
     notifyGoogleSessionChanged();
   } catch {
-    // sessionStorage 저장 실패 시 무시
+    // 스토리지 저장 실패 시 무시
   }
+}
+
+/**
+ * Vercel Serverless OAuth BFF(`/api/auth/google`)가 활성화되어 있는지 1회 프로브한다.
+ * GitHub Pages(`demo`) 또는 비-Vercel 환경(404/HTML 응답)에서는 조용히 `false`를 반환한다.
+ */
+export async function probeServerAuthConfigured(): Promise<boolean> {
+  if (typeof window === 'undefined' || !IS_PRODUCTION_EDITION) {
+    cachedServerAuthConfigured = false;
+    return false;
+  }
+
+  if (cachedServerAuthConfigured !== null) {
+    return cachedServerAuthConfigured;
+  }
+
+  if (inFlightConfigProbePromise) {
+    return inFlightConfigProbePromise;
+  }
+
+  inFlightConfigProbePromise = (async () => {
+    try {
+      const res = await fetch(`${AUTH_BFF_ENDPOINT}?action=config`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || !contentType.includes('application/json')) {
+        cachedServerAuthConfigured = false;
+        return false;
+      }
+      const data = (await res.json().catch(() => null)) as {
+        configured?: boolean;
+      } | null;
+      const configured = Boolean(data?.configured);
+      cachedServerAuthConfigured = configured;
+      return configured;
+    } catch {
+      cachedServerAuthConfigured = false;
+      return false;
+    } finally {
+      inFlightConfigProbePromise = null;
+    }
+  })();
+
+  return inFlightConfigProbePromise;
+}
+
+/**
+ * HttpOnly 암호화 Refresh Token 쿠키를 통해 서버에서 새 Access Token을 발급받는다.
+ * 동시 호출은 단일 요청(`inFlightServerRefreshPromise`)으로 병합하며,
+ * 미로그인 상태에서는 짧은 쿨다운을 적용해 불필요한 반복 호출을 방지한다.
+ */
+export async function restoreServerGoogleSession(options?: {
+  force?: boolean;
+}): Promise<GoogleAuthSession | null> {
+  if (typeof window === 'undefined' || !IS_PRODUCTION_EDITION) {
+    return null;
+  }
+
+  const configured = await probeServerAuthConfigured();
+  if (!configured) {
+    return null;
+  }
+
+  if (
+    !options?.force &&
+    lastUnauthenticatedAt > 0 &&
+    Date.now() - lastUnauthenticatedAt < UNAUTHENTICATED_COOLDOWN_MS
+  ) {
+    return null;
+  }
+
+  if (inFlightServerRefreshPromise) {
+    return inFlightServerRefreshPromise;
+  }
+
+  inFlightServerRefreshPromise = (async () => {
+    try {
+      const res = await fetch(`${AUTH_BFF_ENDPOINT}?action=session`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('application/json')) {
+        return null;
+      }
+
+      const data = (await res
+        .json()
+        .catch(() => null)) as BffSessionResponse | null;
+
+      if (
+        res.ok &&
+        data?.authenticated &&
+        data.session &&
+        typeof data.session.accessToken === 'string' &&
+        data.session.accessToken &&
+        typeof data.session.expiresAt === 'number'
+      ) {
+        const restored: GoogleAuthSession = {
+          accessToken: data.session.accessToken,
+          expiresAt: data.session.expiresAt,
+          email: String(data.session.email || ''),
+          name: String(
+            data.session.name || data.session.email || '구글 사용자'
+          ),
+          picture:
+            typeof data.session.picture === 'string'
+              ? data.session.picture
+              : undefined,
+          scope:
+            typeof data.session.scope === 'string'
+              ? data.session.scope
+              : undefined,
+          persistent: true,
+        };
+        saveStoredGoogleSession(restored);
+        return restored;
+      }
+
+      if (data?.authenticated === false) {
+        lastUnauthenticatedAt = Date.now();
+        if (data.revoked) {
+          clearSharedGoogleSession({
+            revokeToken: false,
+            clearLoginHint: false,
+          });
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inFlightServerRefreshPromise = null;
+    }
+  })();
+
+  return inFlightServerRefreshPromise;
+}
+
+/**
+ * 현재 세션의 유효성을 보장한다.
+ * 만료 여유(`PROACTIVE_REFRESH_MARGIN_MS = 5분`)가 충분하면 로컬 세션을 즉시 반환하고,
+ * 만료 임박이거나 만료됐으면 BFF 서버 자동 갱신을 선제 시도한다.
+ */
+export async function ensureFreshGoogleSession(): Promise<GoogleAuthSession | null> {
+  const current = loadStoredGoogleSession();
+  if (current && current.expiresAt - Date.now() > PROACTIVE_REFRESH_MARGIN_MS) {
+    return current;
+  }
+
+  const refreshed = await restoreServerGoogleSession();
+  if (refreshed) {
+    return refreshed;
+  }
+
+  return current;
 }
 
 export function clearSharedGoogleSession(
@@ -200,11 +465,27 @@ export function clearSharedGoogleSession(
   if (typeof window === 'undefined') return;
   try {
     const current = loadStoredGoogleSession();
-    if (revokeToken && current?.accessToken && window.google?.accounts?.oauth2) {
-      window.google.accounts.oauth2.revoke(current.accessToken);
+    removeSessionFromBothStorages();
+
+    if (revokeToken) {
+      lastUnauthenticatedAt = Date.now();
+      if (IS_PRODUCTION_EDITION && cachedServerAuthConfigured !== false) {
+        void fetch(AUTH_BFF_ENDPOINT, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'fetch' },
+          keepalive: true,
+        }).catch(() => null);
+      }
+      if (
+        !current?.persistent &&
+        current?.accessToken &&
+        window.google?.accounts?.oauth2
+      ) {
+        window.google.accounts.oauth2.revoke(current.accessToken);
+      }
     }
-    sessionStorage.removeItem(SHARED_GOOGLE_SESSION_KEY);
-    sessionStorage.removeItem(LEGACY_FINANCE_GOOGLE_SESSION_KEY);
+
     if (clearLoginHint) {
       setStoredGoogleLoginHint(null);
     }
@@ -266,31 +547,20 @@ export async function ensureGsiLoaded(): Promise<GoogleAccountsOAuth2> {
   });
 }
 
-/**
- * 협업 허브 · 회계 · Drive 자료실 · Google Sheets 통합 로그인을 수행한다.
- */
-export async function signInWithSharedGoogle(
-  options: SignInWithSharedGoogleOptions = {}
-): Promise<GoogleAuthSession> {
-  const cleanId =
-    (options.clientId || '').trim() || getEffectiveUnifiedGoogleClientId();
-  if (!cleanId) {
-    throw new Error(
-      'Google OAuth 클라이언트 ID가 설정되지 않았습니다. 환경변수(VITE_GOOGLE_CLIENT_ID) 또는 통합 API 설정을 확인해 주세요.'
-    );
-  }
-
-  const prompt = options.prompt ?? 'select_account';
-  const cleanHint = (options.loginHint || '').trim() || undefined;
-  const scopes = (options.scopes || '').trim() || getGoogleOAuthScopes();
-
-  const oauth2 = await ensureGsiLoaded();
+async function signInWithImplicitTokenClient(params: {
+  oauth2: GoogleAccountsOAuth2;
+  clientId: string;
+  scopes: string;
+  prompt: '' | 'select_account' | 'consent';
+  loginHint?: string;
+}): Promise<GoogleAuthSession> {
+  const { oauth2, clientId, scopes, prompt, loginHint } = params;
 
   const tokenResp = await new Promise<GoogleTokenResponse>((resolve, reject) => {
     const client = oauth2.initTokenClient({
-      client_id: cleanId,
+      client_id: clientId,
       scope: scopes,
-      ...(cleanHint ? { hint: cleanHint } : {}),
+      ...(loginHint ? { hint: loginHint } : {}),
       callback: (resp) => {
         if (resp.error || !resp.access_token) {
           reject(
@@ -316,12 +586,13 @@ export async function signInWithSharedGoogle(
 
     client.requestAccessToken({
       prompt,
-      ...(cleanHint ? { hint: cleanHint } : {}),
+      ...(loginHint ? { hint: loginHint } : {}),
     });
   });
 
   const accessToken = tokenResp.access_token!;
-  const expiresInSec = Number(tokenResp.expires_in) || 3500;
+  const expiresInSec =
+    Number(tokenResp.expires_in) || DEFAULT_TOKEN_EXPIRES_IN_SECONDS;
 
   const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -337,10 +608,106 @@ export async function signInWithSharedGoogle(
         expiresInSec - TOKEN_EXPIRY_SAFETY_BUFFER_SECONDS
       ) *
         1000,
-    email: String(profile.email || cleanHint || ''),
+    email: String(profile.email || loginHint || ''),
     name: String(profile.name || profile.email || '구글 사용자'),
     picture: profile.picture ? String(profile.picture) : undefined,
     scope: typeof tokenResp.scope === 'string' ? tokenResp.scope : scopes,
+    persistent: false,
+  };
+
+  saveStoredGoogleSession(session);
+  return session;
+}
+
+async function signInWithBffCodeFlow(params: {
+  oauth2: GoogleAccountsOAuth2;
+  clientId: string;
+  scopes: string;
+  selectAccount: boolean;
+  loginHint?: string;
+}): Promise<GoogleAuthSession> {
+  const { oauth2, clientId, scopes, selectAccount, loginHint } = params;
+  if (typeof oauth2.initCodeClient !== 'function') {
+    return signInWithImplicitTokenClient({
+      oauth2,
+      clientId,
+      scopes,
+      prompt: selectAccount ? 'select_account' : '',
+      loginHint,
+    });
+  }
+
+  const codeResp = await new Promise<GoogleCodeResponse>((resolve, reject) => {
+    const client = oauth2.initCodeClient!({
+      client_id: clientId,
+      scope: scopes,
+      ux_mode: 'popup',
+      select_account: selectAccount,
+      ...(loginHint ? { hint: loginHint } : {}),
+      callback: (resp) => {
+        if (resp.error || !resp.code) {
+          reject(
+            new Error(
+              resp.error_description ||
+                resp.error ||
+                '구글 로그인 승인이 취소되었습니다.'
+            )
+          );
+        } else {
+          resolve(resp);
+        }
+      },
+      error_callback: (err) => {
+        reject(
+          new Error(
+            err.message ||
+              '구글 로그인 팝업이 차단되었거나 취소되었습니다. 팝업 차단을 해제해 주세요.'
+          )
+        );
+      },
+    });
+
+    client.requestCode();
+  });
+
+  const exchangeRes = await fetch(AUTH_BFF_ENDPOINT, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'fetch',
+    },
+    body: JSON.stringify({ code: codeResp.code }),
+  });
+
+  const data = (await exchangeRes
+    .json()
+    .catch(() => null)) as BffSessionResponse | null;
+
+  if (
+    !exchangeRes.ok ||
+    !data?.authenticated ||
+    !data.session?.accessToken ||
+    typeof data.session.expiresAt !== 'number'
+  ) {
+    throw new Error(
+      data?.error ||
+        '서버에서 Google 로그인 세션을 발급하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    );
+  }
+
+  const session: GoogleAuthSession = {
+    accessToken: data.session.accessToken,
+    expiresAt: data.session.expiresAt,
+    email: String(data.session.email || loginHint || ''),
+    name: String(data.session.name || data.session.email || '구글 사용자'),
+    picture:
+      typeof data.session.picture === 'string'
+        ? data.session.picture
+        : undefined,
+    scope:
+      typeof data.session.scope === 'string' ? data.session.scope : scopes,
+    persistent: Boolean(data.persistent),
   };
 
   saveStoredGoogleSession(session);
@@ -348,12 +715,68 @@ export async function signInWithSharedGoogle(
 }
 
 /**
- * 저장된 로그인 힌트로 무팝업(prompt: '') 세션 복구를 시도한다.
- * 타임아웃·팝업 차단·미승인 시 예외를 던지지 않고 null을 반환한다.
+ * 협업 허브 · 회계 · Drive 자료실 · Google Sheets 통합 로그인을 수행한다.
+ * Vercel BFF가 활성화된 내장 OAuth 환경에서는 Authorization Code Flow로
+ * 영속 Refresh Token 쿠키를 발급하며, 그 외 환경에서는 GIS Implicit Flow로 자동 폴백한다.
+ */
+export async function signInWithSharedGoogle(
+  options: SignInWithSharedGoogleOptions = {}
+): Promise<GoogleAuthSession> {
+  const explicitClientId = (options.clientId || '').trim();
+  const cleanId = explicitClientId || getEffectiveUnifiedGoogleClientId();
+  if (!cleanId) {
+    throw new Error(
+      'Google OAuth 클라이언트 ID가 설정되지 않았습니다. 환경변수(VITE_GOOGLE_CLIENT_ID) 또는 통합 API 설정을 확인해 주세요.'
+    );
+  }
+
+  const prompt = options.prompt ?? 'select_account';
+  const cleanHint = (options.loginHint || '').trim() || undefined;
+  const scopes = (options.scopes || '').trim() || getGoogleOAuthScopes();
+
+  const oauth2 = await ensureGsiLoaded();
+
+  const isUsingBuiltinClient =
+    Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) &&
+    (!explicitClientId || explicitClientId === BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) &&
+    cleanId === BUILTIN_UNIFIED_GOOGLE_CLIENT_ID;
+
+  if (
+    prompt !== '' &&
+    isUsingBuiltinClient &&
+    (await probeServerAuthConfigured())
+  ) {
+    return signInWithBffCodeFlow({
+      oauth2,
+      clientId: cleanId,
+      scopes,
+      selectAccount: true,
+      loginHint: cleanHint,
+    });
+  }
+
+  return signInWithImplicitTokenClient({
+    oauth2,
+    clientId: cleanId,
+    scopes,
+    prompt,
+    loginHint: cleanHint,
+  });
+}
+
+/**
+ * 무팝업 세션 복구를 시도한다.
+ * 1순위: Vercel BFF HttpOnly Refresh Token 쿠키 기반 서버 복구(Safari/모바일/장기 재방문 지원)
+ * 2순위: BFF 미설정/폴백 환경의 GIS 무팝업(`prompt: ''`) 복구
  */
 export async function trySilentGoogleReconnect(
   options: SilentReconnectOptions = {}
 ): Promise<GoogleAuthSession | null> {
+  const serverSession = await restoreServerGoogleSession();
+  if (serverSession) {
+    return serverSession;
+  }
+
   const cleanId =
     (options.clientId || '').trim() || getEffectiveUnifiedGoogleClientId();
   const cleanHint = (options.loginHint || getStoredGoogleLoginHint()).trim();
@@ -363,15 +786,18 @@ export async function trySilentGoogleReconnect(
 
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   try {
+    const oauth2 = await ensureGsiLoaded();
+    const scopes = (options.scopes || '').trim() || getGoogleOAuthScopes();
     const timeoutPromise = new Promise<null>((resolve) => {
       timeoutId = setTimeout(() => resolve(null), timeoutMs);
     });
     const session = await Promise.race([
-      signInWithSharedGoogle({
+      signInWithImplicitTokenClient({
+        oauth2,
         clientId: cleanId,
+        scopes,
         prompt: '',
         loginHint: cleanHint,
-        scopes: options.scopes,
       }).catch(() => null),
       timeoutPromise,
     ]);
@@ -387,22 +813,34 @@ export async function trySilentGoogleReconnect(
 
 /**
  * Google API 공통 인증 fetch 래퍼.
- * HTTP 401 응답 시 만료된 공용 세션을 즉시 정리하고 재로그인 안내 오류를 발생시킨다.
+ * HTTP 401 응답 시 즉시 로그아웃하지 않고 BFF 서버 토큰 갱신을 1회 시도해
+ * 원래 요청을 투명하게 재시도한다. 갱신 실패 시에만 세션을 정리하고 재로그인을 안내한다.
  */
 export async function googleAuthorizedFetch(
   url: string,
   accessToken: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      ...(init.headers || {}),
-    },
-  });
+  const sendWithToken = (token: string) =>
+    fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+  const res = await sendWithToken(accessToken);
 
   if (res.status === 401) {
+    const refreshed = await restoreServerGoogleSession({ force: true });
+    if (refreshed?.accessToken && refreshed.accessToken !== accessToken) {
+      const retryRes = await sendWithToken(refreshed.accessToken);
+      if (retryRes.status !== 401) {
+        return retryRes;
+      }
+    }
+
     clearSharedGoogleSession({ revokeToken: false, clearLoginHint: false });
     throw new Error(
       '구글 로그인 세션이 만료되었습니다. [구글 다시 로그인] 버튼을 눌러 재연결해 주세요.'

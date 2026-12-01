@@ -100,6 +100,7 @@ export interface ApproveAccessRequestInput {
   email: string;
   name?: string;
   standingRoleIds?: string[];
+  termId?: string;
 }
 
 export interface ApproveAccessRequestsResult {

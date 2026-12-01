@@ -76,6 +76,12 @@ function clearCachedGoogleTokens(): void {
   } catch {
     // sessionStorage 접근 불가 환경 무시
   }
+  try {
+    localStorage.removeItem(SHARED_GOOGLE_SESSION_STORAGE_KEY);
+    localStorage.removeItem(LEGACY_FINANCE_GOOGLE_SESSION_STORAGE_KEY);
+  } catch {
+    // localStorage 접근 불가 환경 무시
+  }
 }
 
 function readRawFinanceSettings(): Record<string, unknown> | null {

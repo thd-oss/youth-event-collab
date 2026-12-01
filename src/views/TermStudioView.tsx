@@ -40,6 +40,7 @@ import {
   EventTemplate,
   FiscalTerm,
   Member,
+  MemberStandingRole,
   PhaseDef,
   StandingRoleDef,
   TemplateTaskDef,
@@ -65,6 +66,7 @@ import {
 } from '../repositories/DataRepository';
 import { buildWorkspaceShareUrl } from '../utils/appEdition';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
+import { StandingRoleTagPicker } from '../components/StandingRoleTagPicker';
 import { UnifiedApiSettingsCard } from '../components/UnifiedApiSettingsCard';
 import { useUnifiedApiConfig } from '../utils/unifiedApiConfig';
 import {
@@ -132,10 +134,14 @@ function formatCompactRequestTime(iso?: string): string {
 }
 
 interface AccessApprovalQueueCardProps {
+  activeTermId: string;
   requests: AccessRequestItem[];
   pendingCount: number;
   loading: boolean;
   standingRoles: StandingRoleDef[];
+  members: Member[];
+  memberStandingRoles: MemberStandingRole[];
+  onEditMember?: (member: Member) => void;
   onRefresh?: () => Promise<void>;
   onApprove?: (items: ApproveAccessRequestInput[]) => Promise<void>;
   onReject?: (emails: string[]) => Promise<void>;
@@ -143,10 +149,14 @@ interface AccessApprovalQueueCardProps {
 }
 
 const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
+  activeTermId,
   requests,
   pendingCount,
   loading,
   standingRoles,
+  members,
+  memberStandingRoles,
+  onEditMember,
   onRefresh,
   onApprove,
   onReject,
@@ -161,8 +171,22 @@ const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
     [requests]
   );
 
+  const memberByEmail = useMemo(() => {
+    const map = new Map<string, Member>();
+    for (const m of members) {
+      const normalized = m.email.trim().toLowerCase();
+      if (normalized) map.set(normalized, m);
+    }
+    return map;
+  }, [members]);
+
+  const standingRoleById = useMemo(
+    () => new Map(standingRoles.map((r) => [r.id, r])),
+    [standingRoles]
+  );
+
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
-  const [roleIdByEmail, setRoleIdByEmail] = useState<Record<string, string>>({});
+  const [roleIdsByEmail, setRoleIdsByEmail] = useState<Record<string, string[]>>({});
   const [approveBusy, setApproveBusy] = useState(false);
   const [rejectBusy, setRejectBusy] = useState(false);
   const [removingEmail, setRemovingEmail] = useState<string | null>(null);
@@ -171,6 +195,20 @@ const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
     const validSet = new Set(pendingRequests.map((r) => r.email));
     setSelectedEmails((prev) => prev.filter((email) => validSet.has(email)));
   }, [pendingRequests]);
+
+  useEffect(() => {
+    const validRoleIds = new Set(standingRoles.map((r) => r.id));
+    setRoleIdsByEmail((prev) => {
+      const next: Record<string, string[]> = {};
+      let changed = false;
+      for (const [email, ids] of Object.entries(prev)) {
+        const filtered = ids.filter((id) => validRoleIds.has(id));
+        if (filtered.length !== ids.length) changed = true;
+        if (filtered.length > 0) next[email] = filtered;
+      }
+      return changed ? next : prev;
+    });
+  }, [standingRoles, activeTermId]);
 
   const effectivePending = Math.max(pendingCount, pendingRequests.length);
   const allSelected =
@@ -195,20 +233,23 @@ const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
     const selectedSet = new Set(selectedEmails);
     const items: ApproveAccessRequestInput[] = pendingRequests
       .filter((r) => selectedSet.has(r.email))
-      .map((r) => {
-        const chosenRoleId = roleIdByEmail[r.email];
-        return {
-          email: r.email,
-          name: r.name,
-          standingRoleIds: chosenRoleId ? [chosenRoleId] : [],
-        };
-      });
+      .map((r) => ({
+        email: r.email,
+        name: r.name,
+        standingRoleIds: roleIdsByEmail[r.email] || [],
+        termId: activeTermId,
+      }));
     if (items.length === 0) return;
 
     setApproveBusy(true);
     try {
       await onApprove(items);
       setSelectedEmails([]);
+      setRoleIdsByEmail((prev) => {
+        const next = { ...prev };
+        for (const item of items) delete next[item.email];
+        return next;
+      });
     } finally {
       setApproveBusy(false);
     }
@@ -317,73 +358,65 @@ const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
               return (
                 <div
                   key={req.email}
-                  className={`@container px-3 py-2.5 transition sm:px-3.5 sm:py-3 ${
+                  className={`@container space-y-2.5 px-3 py-3 transition sm:px-3.5 ${
                     checked ? 'bg-[#F5F9FF]' : 'bg-white'
                   }`}
                 >
-                  <div className="flex flex-col gap-2 @min-[500px]:flex-row @min-[500px]:items-center @min-[500px]:justify-between">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleEmail(req.email)}
-                        aria-label={`${displayName} 접근 승인 선택`}
-                        className="h-4 w-4 shrink-0 rounded accent-[#3182F6]"
+                  <label className="flex min-w-0 cursor-pointer items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleEmail(req.email)}
+                      aria-label={`${displayName} 접근 승인 선택`}
+                      className="h-4 w-4 shrink-0 rounded accent-[#3182F6]"
+                    />
+                    {req.picture ? (
+                      <img
+                        src={req.picture}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-[#E5E8EB]"
                       />
-                      {req.picture ? (
-                        <img
-                          src={req.picture}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-[#E5E8EB]"
-                        />
-                      ) : (
-                        <MemberAvatar
-                          name={displayName}
-                          colorToken="blue"
-                          size="sm"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
-                            {displayName}
+                    ) : (
+                      <MemberAvatar
+                        name={displayName}
+                        colorToken="blue"
+                        size="sm"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
+                          {displayName}
+                        </span>
+                        {reqTime && (
+                          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                            {reqTime}
                           </span>
-                          {reqTime && (
-                            <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
-                              {reqTime}
-                            </span>
-                          )}
-                        </div>
-                        <p
-                          title={req.email}
-                          className="truncate text-[12px] text-[#6B7684]"
-                        >
-                          {req.email}
-                        </p>
+                        )}
                       </div>
-                    </label>
-
-                    <div className="flex shrink-0 items-center pl-6 @min-[500px]:pl-0">
-                      <select
-                        aria-label={`${displayName} 승인 직책`}
-                        value={roleIdByEmail[req.email] || ''}
-                        onChange={(e) =>
-                          setRoleIdByEmail((prev) => ({
-                            ...prev,
-                            [req.email]: e.target.value,
-                          }))
-                        }
-                        className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 text-[12px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none @min-[500px]:w-44"
+                      <p
+                        title={req.email}
+                        className="truncate text-[12px] text-[#6B7684]"
                       >
-                        <option value="">일반 리더 (직책 없음)</option>
-                        {standingRoles.map((sr) => (
-                          <option key={sr.id} value={sr.id}>
-                            {sr.name}
-                          </option>
-                        ))}
-                      </select>
+                        {req.email}
+                      </p>
                     </div>
+                  </label>
+
+                  <div className="pl-6">
+                    <StandingRoleTagPicker
+                      compact
+                      standingRoles={standingRoles}
+                      selectedRoleIds={roleIdsByEmail[req.email] || []}
+                      onChange={(nextRoleIds) =>
+                        setRoleIdsByEmail((prev) => ({
+                          ...prev,
+                          [req.email]: nextRoleIds,
+                        }))
+                      }
+                      ariaLabel={`${displayName} 승인 시 직책 태그`}
+                    />
                   </div>
                 </div>
               );
@@ -436,19 +469,48 @@ const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
               const reviewedTime = formatCompactRequestTime(
                 req.reviewedAt || req.lastSeenAt
               );
+              const matchedMember =
+                req.status === 'approved'
+                  ? memberByEmail.get(req.email.trim().toLowerCase())
+                  : undefined;
+              const matchedRoles = matchedMember
+                ? memberStandingRoles
+                    .filter(
+                      (msr) =>
+                        msr.termId === activeTermId &&
+                        msr.memberId === matchedMember.id
+                    )
+                    .map((msr) => standingRoleById.get(msr.standingRoleId))
+                    .filter((r): r is StandingRoleDef => Boolean(r))
+                    .sort((a, b) => a.sortOrder - b.sortOrder)
+                : [];
+
               return (
                 <div
                   key={req.email}
                   className="flex items-center justify-between gap-2 py-2 first:pt-1 last:pb-0"
                 >
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
                     <RolePill
                       label={req.status === 'approved' ? '승인됨' : '거절됨'}
                       colorToken={req.status === 'approved' ? 'emerald' : 'rose'}
                     />
                     <span className="shrink-0 whitespace-nowrap text-[12.5px] font-bold text-[#191F28]">
-                      {displayName}
+                      {matchedMember?.name || displayName}
                     </span>
+                    {matchedMember &&
+                      (matchedRoles.length > 0 ? (
+                        matchedRoles.map((role) => (
+                          <RolePill
+                            key={role.id}
+                            label={role.name}
+                            colorToken={role.colorToken}
+                            prefixDot
+                          />
+                        ))
+                      ) : (
+                        <RolePill label="리더" colorToken="slate" />
+                      ))}
                     <span
                       title={req.email}
                       className="min-w-0 truncate text-[11.5px] text-[#6B7684]"
@@ -461,24 +523,36 @@ const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
                       </span>
                     )}
                   </div>
-                  {onRemove && (
-                    <button
-                      type="button"
-                      disabled={removingEmail === req.email}
-                      onClick={async () => {
-                        setRemovingEmail(req.email);
-                        try {
-                          await onRemove([req.email]);
-                        } finally {
-                          setRemovingEmail(null);
-                        }
-                      }}
-                      aria-label={`${displayName} 처리 이력 삭제`}
-                      className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] transition hover:bg-[#FFEBEE] hover:text-[#C81E2B] disabled:opacity-40"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1">
+                    {matchedMember && onEditMember && (
+                      <button
+                        type="button"
+                        onClick={() => onEditMember(matchedMember)}
+                        aria-label={`${matchedMember.name} 직책 및 정보 편집`}
+                        className="ui-target-btn shrink-0 rounded-lg p-1 text-[#6B7684] transition hover:bg-[#E5E8EB] hover:text-[#191F28]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {onRemove && (
+                      <button
+                        type="button"
+                        disabled={removingEmail === req.email}
+                        onClick={async () => {
+                          setRemovingEmail(req.email);
+                          try {
+                            await onRemove([req.email]);
+                          } finally {
+                            setRemovingEmail(null);
+                          }
+                        }}
+                        aria-label={`${displayName} 처리 이력 삭제`}
+                        className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] transition hover:bg-[#FFEBEE] hover:text-[#C81E2B] disabled:opacity-40"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -606,13 +680,19 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   // 멤버·초대코드 입력 및 편집·안전 삭제 모달
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberRoleIds, setNewMemberRoleIds] = useState<string[]>([]);
   const [newInviteCode, setNewInviteCode] = useState('');
   const [newInviteLabel, setNewInviteLabel] = useState('');
   const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [editingMemberRoleIds, setEditingMemberRoleIds] = useState<string[]>([]);
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [bulkSelectMode, setBulkSelectMode] = useState(false);
   const [selectedDeleteIds, setSelectedDeleteIds] = useState<string[]>([]);
   const [deleteConfirmMembers, setDeleteConfirmMembers] = useState<Member[]>([]);
+
+  useEffect(() => {
+    setNewMemberRoleIds([]);
+  }, [activeTerm.id]);
 
   const standingRoles = useMemo(
     () =>
@@ -621,6 +701,46 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [snapshot.standingRoles, activeTerm.id]
   );
+
+  const standingRoleById = useMemo(
+    () => new Map(standingRoles.map((r) => [r.id, r])),
+    [standingRoles]
+  );
+
+  const getMemberTermStandingRoles = (memberId: string): StandingRoleDef[] =>
+    snapshot.memberStandingRoles
+      .filter((msr) => msr.termId === activeTerm.id && msr.memberId === memberId)
+      .map((msr) => standingRoleById.get(msr.standingRoleId))
+      .filter((r): r is StandingRoleDef => Boolean(r))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const openMemberEditModal = (member: Member) => {
+    setEditingMember({ ...member });
+    setEditingMemberRoleIds(
+      getMemberTermStandingRoles(member.id).map((role) => role.id)
+    );
+    setMemberModalOpen(true);
+  };
+
+  const isEditingRoleDeselectBlocked = (role: StandingRoleDef): boolean => {
+    if (!editingMember || !role.capabilities.canManageTerm) return false;
+    const adminRoleIdSet = new Set(
+      standingRoles
+        .filter((r) => r.capabilities.canManageTerm)
+        .map((r) => r.id)
+    );
+    const hasOtherTermManager = snapshot.memberStandingRoles.some(
+      (msr) =>
+        msr.termId === activeTerm.id &&
+        msr.memberId !== editingMember.id &&
+        adminRoleIdSet.has(msr.standingRoleId)
+    );
+    if (hasOtherTermManager) return false;
+    const remainingEditingAdminRoles = editingMemberRoleIds.filter((id) =>
+      adminRoleIdSet.has(id)
+    );
+    return remainingEditingAdminRoles.length <= 1;
+  };
 
   const tfRoles = useMemo(
     () =>
@@ -1663,10 +1783,14 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
         <div className="space-y-2 md:space-y-4">
           {repositoryMode === 'google_direct' && (
             <AccessApprovalQueueCard
+              activeTermId={activeTerm.id}
               requests={accessRequests}
               pendingCount={effectivePendingAccessCount}
               loading={accessRequestsLoading}
               standingRoles={standingRoles}
+              members={snapshot.members}
+              memberStandingRoles={snapshot.memberStandingRoles}
+              onEditMember={openMemberEditModal}
               onRefresh={onRefreshAccessRequests}
               onApprove={onApproveAccessRequests}
               onReject={onRejectAccessRequests}
@@ -1832,9 +1956,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 const isSelf = m.id === currentMemberId;
                 const canDelete = !isSelf && snapshot.members.length > 1;
                 const isChecked = selectedDeleteIds.includes(m.id);
-                const roleCount = snapshot.memberStandingRoles.filter(
-                  (r) => r.termId === activeTerm.id && r.memberId === m.id
-                ).length;
+                const assignedRoles = getMemberTermStandingRoles(m.id);
                 const activeTermEventIds = new Set(
                   snapshot.events
                     .filter((e) => e.termId === activeTerm.id)
@@ -1883,10 +2005,17 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                             나
                           </span>
                         )}
-                        {roleCount > 0 && (
-                          <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F3E8FF] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#6D28D9]">
-                            {ROLE_TERMS.standing}
-                          </span>
+                        {assignedRoles.length > 0 ? (
+                          assignedRoles.map((sr) => (
+                            <RolePill
+                              key={sr.id}
+                              label={sr.name}
+                              colorToken={sr.colorToken}
+                              prefixDot
+                            />
+                          ))
+                        ) : (
+                          <RolePill label="리더" colorToken="slate" />
                         )}
                         {tfCount > 0 && (
                           <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF2F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4E5968] tabular-nums">
@@ -1901,11 +2030,8 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                       <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            setEditingMember({ ...m });
-                            setMemberModalOpen(true);
-                          }}
-                          aria-label={`${m.name} 정보 편집`}
+                          onClick={() => openMemberEditModal(m)}
+                          aria-label={`${m.name} 직책 및 정보 편집`}
                           className="ui-target-btn rounded-xl p-1.5 text-[#6B7684] transition hover:bg-[#E5E8EB] hover:text-[#191F28]"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
@@ -1948,16 +2074,34 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 placeholder="이메일 (선택)"
                 className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
               />
+              <div className="space-y-1.5 sm:col-span-2">
+                <span className="block text-[11.5px] font-semibold text-[#6B7684]">
+                  직책 태그 ({activeTerm.name})
+                </span>
+                <StandingRoleTagPicker
+                  compact
+                  standingRoles={standingRoles}
+                  selectedRoleIds={newMemberRoleIds}
+                  onChange={setNewMemberRoleIds}
+                  ariaLabel="신규 리더 직책 태그 선택"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   if (!newMemberName.trim()) return;
+                  const newMemberId = createId('mem');
+                  const validRoleIds = Array.from(
+                    new Set(
+                      newMemberRoleIds.filter((id) => standingRoleById.has(id))
+                    )
+                  );
                   onUpdateSnapshot((prev) => ({
                     ...prev,
                     members: [
                       ...prev.members,
                       {
-                        id: createId('mem'),
+                        id: newMemberId,
                         workspaceId: prev.workspace.id,
                         name: newMemberName.trim(),
                         email:
@@ -1970,9 +2114,19 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                         joinedAt: new Date().toISOString(),
                       },
                     ],
+                    memberStandingRoles: [
+                      ...prev.memberStandingRoles,
+                      ...validRoleIds.map((standingRoleId) => ({
+                        id: createId('msr'),
+                        termId: activeTerm.id,
+                        memberId: newMemberId,
+                        standingRoleId,
+                      })),
+                    ],
                   }));
                   setNewMemberName('');
                   setNewMemberEmail('');
+                  setNewMemberRoleIds([]);
                   onToast('새 리더십 멤버를 등록했습니다.');
                 }}
                 className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] py-2.5 text-[13px] font-bold text-white transition hover:bg-[#333D4B] sm:col-span-2"
@@ -2272,10 +2426,14 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
 
           {repositoryMode === 'google_direct' && (
             <AccessApprovalQueueCard
+              activeTermId={activeTerm.id}
               requests={accessRequests}
               pendingCount={effectivePendingAccessCount}
               loading={accessRequestsLoading}
               standingRoles={standingRoles}
+              members={snapshot.members}
+              memberStandingRoles={snapshot.memberStandingRoles}
+              onEditMember={openMemberEditModal}
               onRefresh={onRefreshAccessRequests}
               onApprove={onApproveAccessRequests}
               onReject={onRejectAccessRequests}
@@ -3120,29 +3278,77 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
               const trimmedName = editingMember.name.trim();
               const trimmedEmail =
                 editingMember.email.trim() || `${trimmedName}@youth.church`;
-              onUpdateSnapshot((prev) => ({
-                ...prev,
-                members: prev.members.map((m) =>
-                  m.id === editingMember.id
-                    ? {
-                        ...m,
-                        name: trimmedName,
-                        email: trimmedEmail,
-                        avatarColor: editingMember.avatarColor,
-                      }
-                    : m
-                ),
-                rotationSchedules: (prev.rotationSchedules || []).map((sched) => ({
-                  ...sched,
-                  slots: sched.slots.map((slot) =>
-                    slot.memberId === editingMember.id
-                      ? { ...slot, assigneeName: trimmedName }
-                      : slot
+              const validSelectedRoleIds = Array.from(
+                new Set(
+                  editingMemberRoleIds.filter((id) => standingRoleById.has(id))
+                )
+              );
+              const adminRoleIdSet = new Set(
+                standingRoles
+                  .filter((r) => r.capabilities.canManageTerm)
+                  .map((r) => r.id)
+              );
+              const hadAdminBefore = snapshot.memberStandingRoles.some(
+                (msr) =>
+                  msr.termId === activeTerm.id &&
+                  msr.memberId === editingMember.id &&
+                  adminRoleIdSet.has(msr.standingRoleId)
+              );
+              const hasOtherAdmin = snapshot.memberStandingRoles.some(
+                (msr) =>
+                  msr.termId === activeTerm.id &&
+                  msr.memberId !== editingMember.id &&
+                  adminRoleIdSet.has(msr.standingRoleId)
+              );
+              const keepsAdminAfter = validSelectedRoleIds.some((id) =>
+                adminRoleIdSet.has(id)
+              );
+              if (hadAdminBefore && !hasOtherAdmin && !keepsAdminAfter) {
+                onToast('최소 1명의 회기 관리자 직책은 유지해야 합니다.');
+                return;
+              }
+
+              onUpdateSnapshot((prev) => {
+                const preservedRoles = prev.memberStandingRoles.filter(
+                  (msr) =>
+                    !(
+                      msr.termId === activeTerm.id &&
+                      msr.memberId === editingMember.id
+                    )
+                );
+                const nextRoles: MemberStandingRole[] = validSelectedRoleIds.map(
+                  (standingRoleId) => ({
+                    id: createId('msr'),
+                    termId: activeTerm.id,
+                    memberId: editingMember.id,
+                    standingRoleId,
+                  })
+                );
+                return {
+                  ...prev,
+                  members: prev.members.map((m) =>
+                    m.id === editingMember.id
+                      ? {
+                          ...m,
+                          name: trimmedName,
+                          email: trimmedEmail,
+                          avatarColor: editingMember.avatarColor,
+                        }
+                      : m
                   ),
-                })),
-              }));
+                  memberStandingRoles: [...preservedRoles, ...nextRoles],
+                  rotationSchedules: (prev.rotationSchedules || []).map((sched) => ({
+                    ...sched,
+                    slots: sched.slots.map((slot) =>
+                      slot.memberId === editingMember.id
+                        ? { ...slot, assigneeName: trimmedName }
+                        : slot
+                    ),
+                  })),
+                };
+              });
               setMemberModalOpen(false);
-              onToast(`"${trimmedName}" 정보를 수정했습니다.`);
+              onToast(`"${trimmedName}" 정보 및 직책을 수정했습니다.`);
             }}
             className="space-y-4"
           >
@@ -3189,6 +3395,21 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 value={editingMember.avatarColor}
                 onChange={(c) =>
                   setEditingMember({ ...editingMember, avatarColor: c })
+                }
+              />
+            </div>
+            <div>
+              <span className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
+                직책 태그 ({activeTerm.name})
+              </span>
+              <StandingRoleTagPicker
+                standingRoles={standingRoles}
+                selectedRoleIds={editingMemberRoleIds}
+                onChange={setEditingMemberRoleIds}
+                ariaLabel={`${editingMember.name} 직책 태그 편집`}
+                isRoleDeselectBlocked={isEditingRoleDeselectBlocked}
+                onBlockedDeselect={() =>
+                  onToast('최소 1명의 회기 관리자 직책은 유지해야 합니다.')
                 }
               />
             </div>

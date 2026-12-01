@@ -15,6 +15,7 @@ import {
 } from '../utils/appEdition';
 import {
   clearSharedGoogleSession,
+  ensureFreshGoogleSession,
   getStoredGoogleLoginHint,
   GoogleAuthSession,
   googleAuthorizedFetch,
@@ -739,9 +740,12 @@ export class GoogleDirectRepository implements DataRepository {
   }
 
   private async ensureActiveGoogleSession(): Promise<GoogleAuthSession | null> {
-    const existing = loadStoredGoogleSession();
-    if (existing) return existing;
+    // 1순위: 여유가 충분한 로컬 세션 또는 BFF HttpOnly 쿠키 기반 자동 갱신
+    // (1시간 이후 만료 시에도 제한 없이 매번 자동 갱신되도록 1회 플래그로 차단하지 않음)
+    const fresh = await ensureFreshGoogleSession();
+    if (fresh) return fresh;
 
+    // 2순위: BFF 미설정/폴백 환경에서 저장된 로그인 힌트로 GIS 무팝업 재연결 시도
     if (!this.hasAttemptedSilentReconnect) {
       this.hasAttemptedSilentReconnect = true;
       const hint = getStoredGoogleLoginHint();
@@ -765,7 +769,7 @@ export class GoogleDirectRepository implements DataRepository {
         const target = this.pendingSaveSnapshot;
         this.pendingSaveSnapshot = null;
 
-        const googleSession = loadStoredGoogleSession();
+        const googleSession = await this.ensureActiveGoogleSession();
         if (!googleSession) {
           this.setSyncStatus(
             'needs_auth',
@@ -1256,7 +1260,7 @@ export class GoogleDirectRepository implements DataRepository {
 
     const normalizedMap = new Map<
       string,
-      { email: string; name?: string; standingRoleIds: string[] }
+      { email: string; name?: string; standingRoleIds: string[]; termId?: string }
     >();
     for (const item of items) {
       const cleanEmail = (item.email || '').trim().toLowerCase();
@@ -1267,6 +1271,7 @@ export class GoogleDirectRepository implements DataRepository {
         standingRoleIds: Array.isArray(item.standingRoleIds)
           ? Array.from(new Set(item.standingRoleIds.filter(Boolean)))
           : [],
+        termId: item.termId?.trim() || undefined,
       });
     }
 
@@ -1296,7 +1301,7 @@ export class GoogleDirectRepository implements DataRepository {
       snapshot = this.readCachedSnapshot() || createCleanProductionSnapshot();
     }
 
-    const activeTerm =
+    const defaultActiveTerm =
       snapshot.terms.find((t) => t.isActive) || snapshot.terms[0];
     const nowIso = new Date().toISOString();
     const nextMembers = [...snapshot.members];
@@ -1322,24 +1327,28 @@ export class GoogleDirectRepository implements DataRepository {
         snapshotChanged = true;
       }
 
-      if (activeTerm && item.standingRoleIds.length > 0) {
+      const targetTerm =
+        (item.termId && snapshot.terms.find((t) => t.id === item.termId)) ||
+        defaultActiveTerm;
+
+      if (targetTerm && item.standingRoleIds.length > 0) {
         const validRoleIdSet = new Set(
           snapshot.standingRoles
-            .filter((r) => r.termId === activeTerm.id)
+            .filter((r) => r.termId === targetTerm.id)
             .map((r) => r.id)
         );
         for (const roleId of item.standingRoleIds) {
           if (!validRoleIdSet.has(roleId)) continue;
           const alreadyAssigned = nextStandingRoles.some(
             (msr) =>
-              msr.termId === activeTerm.id &&
+              msr.termId === targetTerm.id &&
               msr.memberId === member!.id &&
               msr.standingRoleId === roleId
           );
           if (!alreadyAssigned) {
             nextStandingRoles.push({
               id: createId('msr'),
-              termId: activeTerm.id,
+              termId: targetTerm.id,
               memberId: member.id,
               standingRoleId: roleId,
             });
@@ -1563,7 +1572,7 @@ export class GoogleDirectRepository implements DataRepository {
   }
 
   async checkRemoteUpdate(): Promise<RemoteUpdateCheckResult> {
-    const googleSession = loadStoredGoogleSession();
+    const googleSession = await this.ensureActiveGoogleSession();
     const meta = this.readMeta();
     if (!googleSession || !meta.snapshotFileId) {
       return { hasRemoteUpdate: false, remoteModifiedTime: null, trashed: false };
