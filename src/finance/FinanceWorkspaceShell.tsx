@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -179,7 +180,9 @@ export interface FinanceWorkspaceShellProps {
   currentMemberRoleLabel: string;
   initialView?: ActiveViewMode;
   onExitToCollab: () => void;
-  hasGlobalModeBar?: boolean;
+  useUnifiedHeader?: boolean;
+  headerContextSlot?: HTMLElement | null;
+  headerActionsSlot?: HTMLElement | null;
 }
 
 export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
@@ -187,7 +190,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   currentMemberRoleLabel,
   initialView = 'ledger',
   onExitToCollab,
-  hasGlobalModeBar = false,
+  useUnifiedHeader = false,
+  headerContextSlot = null,
+  headerActionsSlot = null,
 }) => {
   const [activeView, setActiveView] = useState<ActiveViewMode>(initialView);
   useEffect(() => {
@@ -1904,7 +1909,117 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     }
   };
 
-  const renderSyncBadge = () => {
+  const renderSyncBadge = (compactUnified = false) => {
+    if (compactUnified) {
+      if (syncStatus === 'syncing') {
+        return (
+          <span
+            role="status"
+            aria-label="구글 드라이브 동기화 중"
+            title="구글 드라이브 동기화 중"
+            className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span className="hidden md:inline">동기화 중</span>
+          </span>
+        );
+      }
+      if (settings.googleSpreadsheetUrl) {
+        if (googleSession) {
+          return (
+            <div className="flex items-center gap-1 shrink-0">
+              <a
+                href={settings.googleSpreadsheetUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="내 드라이브 시트 열기"
+                title="내 드라이브 시트 열기"
+                className="relative h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#191F28] text-[12px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
+              >
+                <Cloud className="w-3.5 h-3.5 text-[#0F766E] shrink-0 md:hidden" />
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#00C471] ring-2 ring-white md:static md:w-2 md:h-2 md:ring-0 shrink-0"
+                />
+                <span className="hidden md:inline lg:hidden">시트</span>
+                <span className="hidden lg:inline">내 드라이브 시트</span>
+                <ExternalLink className="hidden lg:block w-3 h-3 text-[#8B95A1] shrink-0" />
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleHeaderManualRefresh()}
+                aria-label="구글 드라이브 최신화"
+                title="구글 드라이브 최신 데이터 불러오기"
+                className="hidden md:flex w-8 h-8 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#4E5968] items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        }
+        return (
+          <button
+            type="button"
+            onClick={() => void handleHeaderQuickSignIn()}
+            aria-label="Google 드라이브 다시 연결"
+            title="Google 드라이브 다시 연결"
+            className="relative h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#FFF8E6] hover:bg-[#FEF0C7] text-[#B45309] text-[12px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+          >
+            <Cloud className="w-3.5 h-3.5 shrink-0 md:hidden" />
+            <span
+              aria-hidden="true"
+              className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#F59E0B] ring-2 ring-[#FFF8E6] md:static md:w-2 md:h-2 md:ring-0 shrink-0"
+            />
+            <span className="hidden md:inline">다시 연결</span>
+          </button>
+        );
+      }
+      if (syncStatus === 'synced' && settings.gasWebAppUrl.trim()) {
+        return (
+          <span
+            aria-label="시트 연동됨"
+            title="시트 연동됨"
+            className="relative h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#F9FAFB] text-[#191F28] text-[12px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <Cloud className="w-3.5 h-3.5 text-[#0F766E] shrink-0 md:hidden" />
+            <span
+              aria-hidden="true"
+              className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#00C471] ring-2 ring-white md:static md:w-2 md:h-2 md:ring-0 shrink-0"
+            />
+            <span className="hidden md:inline">시트 연동</span>
+          </span>
+        );
+      }
+      if (effectiveClientId) {
+        return (
+          <button
+            type="button"
+            onClick={() => void handleHeaderQuickSignIn()}
+            aria-label="Google 로그인"
+            title="Google 로그인"
+            className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#3182F6] hover:bg-[#1B64DA] text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+          >
+            <LogIn className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline lg:hidden">로그인</span>
+            <span className="hidden lg:inline">Google 로그인</span>
+          </button>
+        );
+      }
+      return (
+        <button
+          type="button"
+          onClick={() => openSettingsAt('connection')}
+          aria-label="드라이브 연결"
+          title="드라이브 연결"
+          className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#4E5968] text-[12px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+        >
+          <Cloud className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+          <span className="hidden md:inline lg:hidden">드라이브</span>
+          <span className="hidden lg:inline">드라이브 연결</span>
+        </button>
+      );
+    }
+
     if (syncStatus === 'syncing') {
       return (
         <span className="h-8 px-2.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0">
@@ -1988,27 +2103,171 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   };
 
   const hasGeminiKey = Boolean(settings.geminiApiKey?.trim());
+  const compactYearMonthLabel = `${yearMonth.slice(2, 4)}.${yearMonth.slice(5, 7)}`;
+
+  const unifiedMonthStepper = (
+    <div className="flex items-center bg-[#F9FAFB] rounded-full p-0.5 sm:px-1 sm:py-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={() => stepMonth(-1)}
+        aria-label="이전 달"
+        className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+      >
+        <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => setIsPeriodModalOpen(true)}
+        aria-label="회계연도 및 귀속 월 선택"
+        className="flex items-center gap-1 px-1 sm:px-1.5 py-0.5 rounded-full hover:bg-[#E5E8EB]/60 active:scale-[0.97] transition-all"
+      >
+        <Calendar className="hidden lg:block w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+        <span className="text-[12px] font-bold text-[#191F28] tabular-nums whitespace-nowrap sm:hidden">
+          {compactYearMonthLabel}
+        </span>
+        <span className="hidden sm:inline text-[13px] md:text-[14px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
+          {formatYearMonthKorean(yearMonth)}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className="hidden sm:block w-3.5 h-3.5 text-[#4E5968] shrink-0"
+        />
+      </button>
+      <button
+        type="button"
+        onClick={() => stepMonth(1)}
+        aria-label="다음 달"
+        className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+      >
+        <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+      </button>
+    </div>
+  );
+
+  const unifiedHeaderActions = (
+    <>
+      <button
+        type="button"
+        onClick={() => openSettingsAt('gemini')}
+        aria-label={hasGeminiKey ? 'AI 스캔 설정 (켜짐)' : 'AI 스캔 연결'}
+        title={hasGeminiKey ? 'AI 스캔 ON' : 'AI 연결'}
+        className={`h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full text-[12px] font-bold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ${
+          hasGeminiKey
+            ? 'bg-[#E8F3FF] text-[#1B64DA]'
+            : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#E5E8EB]'
+        }`}
+      >
+        <Sparkles className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+        <span className="hidden md:inline lg:hidden">
+          {hasGeminiKey ? 'AI ON' : 'AI'}
+        </span>
+        <span className="hidden lg:inline">
+          {hasGeminiKey ? 'AI 스캔 ON' : 'AI 연결'}
+        </span>
+      </button>
+
+      {renderSyncBadge(true)}
+
+      <button
+        type="button"
+        onClick={() => openSettingsAt('connection')}
+        aria-label="회계 설정"
+        title="회계 설정"
+        className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-3 rounded-full bg-[#E5E8EB] hover:bg-[#D1D6DB] text-[#191F28] text-[12px] md:text-[12.5px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ease-out"
+      >
+        <Settings className="w-3.5 h-3.5 shrink-0" />
+        <span className="hidden md:inline">설정</span>
+      </button>
+    </>
+  );
+
+  const fourTabNav = (
+    <nav
+      aria-label="주요 화면 전환"
+      className="bg-[#F2F4F6] p-1 rounded-2xl grid grid-cols-4 gap-1"
+    >
+      <button
+        type="button"
+        onClick={() => setActiveView('ledger')}
+        className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
+          activeView === 'ledger'
+            ? 'bg-[#FFFFFF] text-[#3182F6]'
+            : 'text-[#4E5968] hover:text-[#191F28]'
+        }`}
+      >
+        <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+        <span>장부</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setActiveView('mokjang_share')}
+        className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
+          activeView === 'mokjang_share'
+            ? 'bg-[#FFFFFF] text-[#3182F6]'
+            : 'text-[#4E5968] hover:text-[#191F28]'
+        }`}
+      >
+        <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+        <span className="sm:hidden">목장</span>
+        <span className="hidden sm:inline">목장 현황</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setActiveView('print_center')}
+        className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
+          activeView === 'print_center'
+            ? 'bg-[#FFFFFF] text-[#3182F6]'
+            : 'text-[#4E5968] hover:text-[#191F28]'
+        }`}
+      >
+        <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+        <span className="sm:hidden">결산</span>
+        <span className="hidden sm:inline">결산·인쇄</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setActiveView('budget_builder')}
+        className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
+          activeView === 'budget_builder'
+            ? 'bg-[#FFFFFF] text-[#3182F6]'
+            : 'text-[#4E5968] hover:text-[#191F28]'
+        }`}
+      >
+        <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+        <span className="sm:hidden">예산안</span>
+        <span className="hidden sm:inline">예산안·청구서</span>
+      </button>
+    </nav>
+  );
 
   return (
     <div
       className={`${
-        hasGlobalModeBar
-          ? 'min-h-[calc(100dvh-var(--mode-bar-sticky-offset,0px))]'
+        useUnifiedHeader
+          ? 'min-h-[calc(100dvh-var(--app-sticky-top))]'
           : 'min-h-screen'
       } bg-[#F2F4F6] text-[#191F28]`}
     >
-      {/* ===================================================================
-          상단 권한 모드 스위처 + 회계 글로벌 헤더 & 4대 뷰 네비게이션
-         =================================================================== */}
-      <header
-        className={`no-print sticky z-30 border-b border-[#E5E8EB] bg-[#FFFFFF]/95 backdrop-blur-md ${
-          hasGlobalModeBar
-            ? 'top-[var(--mode-bar-sticky-offset,0px)]'
-            : 'top-0 safe-area-top'
-        }`}
-      >
-        {/* 통합 모드 스위처 바 (전역 영속 모드 바 미제공 시 독립 폴백) */}
-        {!hasGlobalModeBar && (
+      {useUnifiedHeader ? (
+        <>
+          {headerContextSlot && createPortal(unifiedMonthStepper, headerContextSlot)}
+          {headerActionsSlot && createPortal(unifiedHeaderActions, headerActionsSlot)}
+
+          {/* 단일 통합 헤더 바로 아래 고정되는 4대 뷰 네비게이션 sub-bar */}
+          <div className="no-print sticky top-[var(--app-sticky-top)] z-20 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md">
+            <div className="max-w-[980px] mx-auto px-3 py-2 sm:px-6 sm:py-2.5">
+              {fourTabNav}
+            </div>
+          </div>
+        </>
+      ) : (
+        /* ===================================================================
+            독립 폴백 헤더 (전역 통합 헤더 미사용 시)
+           =================================================================== */
+        <header className="no-print sticky top-0 z-30 border-b border-[#E5E8EB] bg-[#FFFFFF]/95 backdrop-blur-md safe-area-top">
           <div className="border-b border-[#F2F4F6] bg-[#FAFBFD]">
             <div className="mx-auto flex max-w-[980px] items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
               <div className="flex min-w-0 items-center gap-2">
@@ -2058,147 +2317,88 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               </div>
             </div>
           </div>
-        )}
 
-        <div className="max-w-[980px] mx-auto px-2.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-1 sm:gap-2">
-          {/* 좌측: 브랜드 & 귀속 연월 선택기 */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <div className="hidden sm:flex w-9 h-9 rounded-2xl bg-[#3182F6] text-[#FFFFFF] items-center justify-center font-bold text-[15px] shrink-0">
-              청
+          <div className="max-w-[980px] mx-auto px-2.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-1 sm:gap-2">
+            {/* 좌측: 브랜드 & 귀속 연월 선택기 */}
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <div className="hidden sm:flex w-9 h-9 rounded-2xl bg-[#3182F6] text-[#FFFFFF] items-center justify-center font-bold text-[15px] shrink-0">
+                청
+              </div>
+
+              <div className="flex items-center bg-[#F9FAFB] rounded-full px-0.5 py-0.5 sm:px-1.5 sm:py-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => stepMonth(-1)}
+                  aria-label="이전 달"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPeriodModalOpen(true)}
+                  aria-label="회계연도 및 귀속 월 선택"
+                  className="flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-1 rounded-full hover:bg-[#E5E8EB]/60 active:scale-[0.97] transition-all"
+                >
+                  <Calendar className="hidden sm:block w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+                  <span className="text-[13px] sm:text-[15px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
+                    {formatYearMonthKorean(yearMonth)}
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 text-[#4E5968] shrink-0"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => stepMonth(1)}
+                  aria-label="다음 달"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center bg-[#F9FAFB] rounded-full px-0.5 py-0.5 sm:px-1.5 sm:py-1 shrink-0">
+            {/* 우측: Gemini AI 배지 + 구글 시트 배지 + 연동 설정 */}
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => stepMonth(-1)}
-                aria-label="이전 달"
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+                onClick={() => openSettingsAt('gemini')}
+                className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-full text-[11.5px] sm:text-[12px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ${
+                  hasGeminiKey
+                    ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                    : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#E5E8EB]'
+                }`}
               >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsPeriodModalOpen(true)}
-                aria-label="회계연도 및 귀속 월 선택"
-                className="flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-1 rounded-full hover:bg-[#E5E8EB]/60 active:scale-[0.97] transition-all"
-              >
-                <Calendar className="hidden sm:block w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-                <span className="text-[13px] sm:text-[15px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
-                  {formatYearMonthKorean(yearMonth)}
+                <Sparkles className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+                <span className="sm:hidden">{hasGeminiKey ? 'AI ON' : 'AI'}</span>
+                <span className="hidden sm:inline">
+                  {hasGeminiKey ? 'AI 스캔 ON' : 'AI 연결'}
                 </span>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="w-3.5 h-3.5 text-[#4E5968] shrink-0"
-                />
               </button>
+
+              {renderSyncBadge(false)}
 
               <button
                 type="button"
-                onClick={() => stepMonth(1)}
-                aria-label="다음 달"
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+                onClick={() => openSettingsAt('connection')}
+                aria-label="설정"
+                className="w-7 h-7 sm:w-auto sm:h-8 sm:px-3 rounded-full bg-[#E5E8EB] hover:bg-[#D1D6DB] text-[#191F28] text-[12.5px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ease-out"
               >
-                <ChevronRight className="w-4 h-4" />
+                <Settings className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">설정</span>
               </button>
             </div>
           </div>
 
-          {/* 우측: Gemini AI 배지 + 구글 시트 배지 + 연동 설정 */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => openSettingsAt('gemini')}
-              className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-full text-[11.5px] sm:text-[12px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ${
-                hasGeminiKey
-                  ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                  : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#E5E8EB]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-              <span className="sm:hidden">{hasGeminiKey ? 'AI ON' : 'AI'}</span>
-              <span className="hidden sm:inline">
-                {hasGeminiKey ? 'AI 스캔 ON' : 'AI 연결'}
-              </span>
-            </button>
-
-            {renderSyncBadge()}
-
-            <button
-              type="button"
-              onClick={() => openSettingsAt('connection')}
-              aria-label="설정"
-              className="w-7 h-7 sm:w-auto sm:h-8 sm:px-3 rounded-full bg-[#E5E8EB] hover:bg-[#D1D6DB] text-[#191F28] text-[12.5px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ease-out"
-            >
-              <Settings className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">설정</span>
-            </button>
+          <div className="max-w-[980px] mx-auto px-3 sm:px-6 pb-2.5 sm:pb-3">
+            {fourTabNav}
           </div>
-        </div>
-
-        {/* 4가지 뷰 모드 전환 네비게이션 탭 (모바일·데스크톱 공용 1줄 세그먼트) */}
-        <div className="max-w-[980px] mx-auto px-3 sm:px-6 pb-2.5 sm:pb-3">
-          <nav
-            aria-label="주요 화면 전환"
-            className="bg-[#F2F4F6] p-1 rounded-2xl grid grid-cols-4 gap-1"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveView('ledger')}
-              className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-                activeView === 'ledger'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>장부</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('mokjang_share')}
-              className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-                activeView === 'mokjang_share'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="sm:hidden">목장</span>
-              <span className="hidden sm:inline">목장 현황</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('print_center')}
-              className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-                activeView === 'print_center'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="sm:hidden">결산</span>
-              <span className="hidden sm:inline">결산·인쇄</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('budget_builder')}
-              className={`py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-                activeView === 'budget_builder'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="sm:hidden">예산안</span>
-              <span className="hidden sm:inline">예산안·청구서</span>
-            </button>
-          </nav>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* 클라우드 동기화 안내 토스트 (@media print 시 숨김) */}
       {syncToast && (

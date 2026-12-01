@@ -118,7 +118,7 @@ import { TermStudioView } from './views/TermStudioView';
 import { TaskDetailModal } from './components/TaskDetailModal';
 import { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
-import { AppModeSwitchBar } from './components/AppModeSwitchBar';
+import { AppModeSwitch } from './components/AppModeSwitch';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
@@ -195,6 +195,10 @@ export default function App() {
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [eventSwitcherOpen, setEventSwitcherOpen] = useState(false);
   const [createEventSignal, setCreateEventSignal] = useState(0);
+  const [headerContextSlot, setHeaderContextSlot] =
+    useState<HTMLDivElement | null>(null);
+  const [headerActionsSlot, setHeaderActionsSlot] =
+    useState<HTMLDivElement | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -432,27 +436,6 @@ export default function App() {
       setAppMode('collab');
     }
   }, [appMode, capabilities]);
-
-  // 회계·결산 권한자의 영속 모드 스위치 바 표시 여부를 :root 데이터 속성에 동기화(scroll-padding-top 연동)
-  const hasPersistentModeBar = Boolean(
-    !loading &&
-      snapshot &&
-      activeTerm &&
-      session &&
-      currentMember &&
-      capabilities?.canManageFinance
-  );
-  useEffect(() => {
-    const root = document.documentElement;
-    if (hasPersistentModeBar) {
-      root.dataset.hasModeBar = 'true';
-    } else {
-      delete root.dataset.hasModeBar;
-    }
-    return () => {
-      delete root.dataset.hasModeBar;
-    };
-  }, [hasPersistentModeBar]);
 
   const unreadCount = useMemo(() => {
     if (!snapshot || !currentMember) return 0;
@@ -2107,10 +2090,10 @@ export default function App() {
     );
   }
 
-  const hasGlobalModeBar = capabilities.canManageFinance;
+  const canSwitchWorkspaceMode = capabilities.canManageFinance;
   const financeRoleLabel =
     capabilities.standingRoles.map((r) => r.name).join(' · ') || '회계 권한';
-  const isFinanceMode = appMode === 'finance' && hasGlobalModeBar;
+  const isFinanceMode = appMode === 'finance' && canSwitchWorkspaceMode;
 
   const navGroups: Array<{
     groupLabel: string;
@@ -2187,36 +2170,425 @@ export default function App() {
   const isCloudConflict = cloudStatus?.syncState === 'conflict';
 
   return (
-    <div
-      className={
-        hasGlobalModeBar
-          ? 'has-global-mode-bar min-h-dvh bg-[#F2F4F6]'
-          : 'min-h-dvh bg-[#F2F4F6]'
-      }
-      style={
-        hasGlobalModeBar
-          ? ({ '--mode-bar-h': '2.75rem' } as React.CSSProperties)
-          : undefined
-      }
-    >
-      {/* 권한자 전용 최상위 영속 슬라이딩 모드 스위치 바 (모드 전환 시 언마운트 0회) */}
-      {hasGlobalModeBar && (
-        <AppModeSwitchBar
-          mode={isFinanceMode ? 'finance' : 'collab'}
-          onChange={(next) =>
-            next === 'finance'
-              ? handleOpenFinanceMode('ledger')
-              : setAppMode('collab')
-          }
-          memberName={currentMember.name}
-          roleLabel={financeRoleLabel}
-        />
-      )}
+    <div className="min-h-dvh bg-[#F2F4F6]">
+      {/* 최상위 단일 영속 헤더 (모드 전환 시 언마운트 0회 · AppModeSwitch 위치 0px 고정) */}
+      <header className="no-print sticky top-0 z-30 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md safe-area-top">
+        <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-1.5 px-3 sm:gap-2.5 sm:px-5 lg:px-6">
+          {/* 좌측 앵커 영역 */}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+            {canSwitchWorkspaceMode ? (
+              <>
+                <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white sm:flex">
+                  <Layers className="h-4 w-4" />
+                </div>
+                <AppModeSwitch
+                  mode={isFinanceMode ? 'finance' : 'collab'}
+                  onChange={(next) =>
+                    next === 'finance'
+                      ? handleOpenFinanceMode('ledger')
+                      : setAppMode('collab')
+                  }
+                />
+                <span
+                  aria-hidden="true"
+                  className={`h-4 w-px shrink-0 bg-[#E5E8EB] ${
+                    isFinanceMode || isSecondaryMobilePage
+                      ? 'hidden sm:block'
+                      : 'hidden md:block'
+                  }`}
+                />
+                {!isFinanceMode && (
+                  <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                    {isSecondaryMobilePage && (
+                      <div className="flex min-w-0 items-center gap-1 lg:hidden">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('hub')}
+                          aria-label="내 허브로 돌아가기"
+                          className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
+                        >
+                          <ChevronLeft className="h-4.5 w-4.5" />
+                        </button>
+                        <span className="min-w-0 truncate text-[13.5px] font-bold text-[#191F28]">
+                          {NAV_LABELS[activeTab].compact}
+                        </span>
+                      </div>
+                    )}
+                    <select
+                      aria-label="회기 선택"
+                      value={activeTerm.id}
+                      onChange={(e) => setActiveTermId(e.target.value)}
+                      className="hidden shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6] md:inline-block"
+                    >
+                      {snapshot.terms.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {repo.mode === 'local_demo' && (
+                      <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
+                        데모
+                      </span>
+                    )}
+                  </div>
+                )}
+                {/* 회계 모드 월 스테퍼 Portal 호스트 */}
+                <div
+                  ref={setHeaderContextSlot}
+                  className={
+                    isFinanceMode
+                      ? 'flex min-w-0 items-center gap-1.5 sm:gap-2'
+                      : 'hidden'
+                  }
+                />
+              </>
+            ) : (
+              <>
+                {/* 비권한자 모바일·태블릿(<1024px) 좌측 */}
+                <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
+                  {isSecondaryMobilePage && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('hub')}
+                      aria-label="내 허브로 돌아가기"
+                      className="ui-target-btn -ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                  )}
+                  <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
+                    {NAV_LABELS[activeTab].full}
+                  </h1>
+                  <select
+                    aria-label="회기 선택"
+                    value={activeTerm.id}
+                    onChange={(e) => setActiveTermId(e.target.value)}
+                    className="hidden shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6] md:inline-block"
+                  >
+                    {snapshot.terms.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 비권한자 데스크톱(>=1024px) 좌측 */}
+                <div className="hidden min-w-0 flex-1 items-center gap-2.5 lg:flex">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
+                    <Layers className="h-4 w-4" />
+                  </div>
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
+                      {snapshot.workspace.name}
+                    </h1>
+                    <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
+                      /
+                    </span>
+                    <select
+                      aria-label="회기 선택"
+                      value={activeTerm.id}
+                      onChange={(e) => setActiveTermId(e.target.value)}
+                      className="shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6]"
+                    >
+                      {snapshot.terms.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {repo.mode === 'local_demo' && (
+                      <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
+                        데모
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* 우측 액션 영역 (협업 시 협업 컨트롤 / 회계 시 FinanceWorkspaceShell Portal 주입) */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2">
+            {!isFinanceMode && (
+              <>
+                {/* 모바일·태블릿(<1024px) 협업 우측 액션 */}
+                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 lg:hidden">
+                  {repo.mode === 'google_direct' &&
+                    (isCloudNeedsAuth ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleReconnectGoogle()}
+                        aria-label="Google 계정 재연결 필요"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[11.5px] font-bold text-[#C81E2B] transition active:bg-[#FFE4E6]"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        <span className="md:hidden">재연결</span>
+                        <span className="hidden md:inline">재연결 필요</span>
+                      </button>
+                    ) : (
+                      <>
+                        {/* <768px: 320px 폭 보호용 컴팩트 동기화 아이콘 버튼 */}
+                        <button
+                          type="button"
+                          onClick={() => void handleSyncCloudNow()}
+                          disabled={isCloudSyncing}
+                          aria-label={
+                            isCloudSyncing
+                              ? 'Google Drive 저장 중'
+                              : isCloudConflict
+                              ? 'Google Drive 충돌 확인 — 눌러서 최신화'
+                              : 'Google Drive 동기화됨 — 눌러서 최신화'
+                          }
+                          className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] disabled:opacity-60 sm:h-9 sm:w-9 md:hidden ${
+                            isCloudSyncing
+                              ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                              : isCloudConflict
+                              ? 'bg-[#FEF3C7] text-[#B45309]'
+                              : 'text-[#0F766E]'
+                          }`}
+                        >
+                          {isCloudSyncing ? (
+                            <RefreshCw className="h-[18px] w-[18px] animate-spin" />
+                          ) : isCloudConflict ? (
+                            <AlertCircle className="h-[18px] w-[18px]" />
+                          ) : (
+                            <>
+                              <Cloud className="h-[18px] w-[18px]" />
+                              <span
+                                aria-hidden="true"
+                                className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#10B981] ring-2 ring-white"
+                              />
+                            </>
+                          )}
+                        </button>
+
+                        {/* 768~1023px 태블릿: 상태 칩 + 수동 최신화 버튼 */}
+                        <div className="hidden shrink-0 items-center gap-1 md:flex">
+                          <span
+                            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold ${
+                              isCloudSyncing
+                                ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                : isCloudConflict
+                                ? 'bg-[#FEF3C7] text-[#B45309]'
+                                : 'bg-[#ECFDF5] text-[#047857]'
+                            }`}
+                          >
+                            {isCloudSyncing ? (
+                              <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                            ) : isCloudConflict ? (
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                              <Cloud className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isCloudSyncing
+                                ? '저장 중'
+                                : isCloudConflict
+                                ? '충돌 확인'
+                                : '동기화됨'}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleSyncCloudNow()}
+                            disabled={isCloudSyncing}
+                            title="지금 최신화"
+                            aria-label="클라우드 지금 최신화"
+                            className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={`h-3.5 w-3.5 ${
+                                isCloudSyncing ? 'animate-spin' : ''
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </>
+                    ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('notifications')}
+                    aria-label={
+                      unreadCount > 0
+                        ? `${NAV_LABELS.notifications.full} (안 읽은 알림 ${unreadCount}건)`
+                        : NAV_LABELS.notifications.full
+                    }
+                    className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] sm:h-9 sm:w-9 ${
+                      activeTab === 'notifications'
+                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                        : 'text-[#333D4B]'
+                    }`}
+                  >
+                    <Bell className="h-[19px] w-[19px] sm:h-[20px] sm:w-[20px]" />
+                    {unreadCount > 0 && (
+                      <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-[#F04452] ring-2 ring-white sm:top-1.5 sm:right-1.5" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setProfileSheetOpen(true)}
+                    aria-label={
+                      capabilities.canManageTerm && pendingAccessCount > 0
+                        ? `프로필, 회기 및 맞춤 설정 열기 (승인 대기 ${pendingAccessCount}명)`
+                        : '프로필, 회기 및 맞춤 설정 열기'
+                    }
+                    className="ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] sm:h-9 sm:w-9"
+                  >
+                    <MemberAvatar
+                      name={currentMember.name}
+                      colorToken={currentMember.avatarColor}
+                      size="xs"
+                    />
+                    {capabilities.canManageTerm && pendingAccessCount > 0 && (
+                      <span className="absolute top-0.5 right-0.5 flex h-2 w-2 rounded-full bg-[#F04452] ring-2 ring-white sm:top-1 sm:right-1" />
+                    )}
+                  </button>
+                </div>
+
+                {/* 데스크톱(>=1024px) 협업 우측 액션 */}
+                <div className="hidden shrink-0 items-center gap-2 lg:flex">
+                  {repo.mode === 'google_direct' &&
+                    (isCloudNeedsAuth ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleReconnectGoogle()}
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[12px] font-bold text-[#C81E2B] transition hover:bg-[#FFE4E6]"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        <span>재연결 필요</span>
+                      </button>
+                    ) : (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-bold ${
+                            isCloudSyncing
+                              ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                              : isCloudConflict
+                              ? 'bg-[#FEF3C7] text-[#B45309]'
+                              : 'bg-[#ECFDF5] text-[#047857]'
+                          }`}
+                        >
+                          {isCloudSyncing ? (
+                            <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                          ) : isCloudConflict ? (
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <Cloud className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {isCloudSyncing
+                              ? '저장 중'
+                              : isCloudConflict
+                              ? '충돌 확인'
+                              : '동기화됨'}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleSyncCloudNow()}
+                          disabled={isCloudSyncing}
+                          title="지금 최신화"
+                          aria-label="클라우드 지금 최신화"
+                          className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${
+                              isCloudSyncing ? 'animate-spin' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    ))}
+
+                  {repo.mode === 'local_demo' && (
+                    <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
+                      <span className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
+                        시점
+                      </span>
+                      <select
+                        aria-label="데모 사용자 시점 전환"
+                        value={currentMember.id}
+                        onChange={(e) => void handleDemoSwitchMember(e.target.value)}
+                        className="max-w-[168px] bg-transparent text-[12px] font-semibold text-[#191F28] outline-none"
+                      >
+                        {snapshot.members.map((m) => {
+                          const roles = getMemberStandingRoles(
+                            snapshot,
+                            activeTerm.id,
+                            m.id
+                          );
+                          const suffix = roles.length
+                            ? ` (${roles.map((r) => r.name).join('·')})`
+                            : snapshot.orgChart?.pastor.memberId === m.id
+                            ? ' (교역자)'
+                            : snapshot.orgChart?.directorDeacon.memberId === m.id
+                            ? ' (부장집사)'
+                            : ' (리더)';
+                          return (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                              {suffix}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  )}
+
+                  <MemberAvatar
+                    name={currentMember.name}
+                    colorToken={currentMember.avatarColor}
+                    size="xs"
+                  />
+
+                  {repo.mode === 'local_demo' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleResetDemo()}
+                      title="데모 데이터 초기화"
+                      aria-label="데모 데이터 초기화"
+                      className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    title="로그아웃"
+                    aria-label="로그아웃"
+                    className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* 회계 모드 우측 액션 Portal 호스트 */}
+            {canSwitchWorkspaceMode && (
+              <div
+                ref={setHeaderActionsSlot}
+                className={
+                  isFinanceMode
+                    ? 'flex shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2'
+                    : 'hidden'
+                }
+              />
+            )}
+          </div>
+        </div>
+      </header>
 
       {isFinanceMode ? (
         <Suspense
           fallback={
-            <div className="flex min-h-[calc(100dvh-var(--mode-bar-sticky-offset,0px))] flex-col items-center justify-center gap-3 bg-[#F2F4F6] px-4 text-center">
+            <div className="flex min-h-[calc(100dvh-var(--app-sticky-top))] flex-col items-center justify-center gap-3 bg-[#F2F4F6] px-4 text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#1B64DA]">
                 <Calculator className="h-5 w-5 animate-pulse" />
               </div>
@@ -2231,336 +2603,13 @@ export default function App() {
             currentMemberRoleLabel={financeRoleLabel}
             initialView={financeInitialView}
             onExitToCollab={() => setAppMode('collab')}
-            hasGlobalModeBar={true}
+            useUnifiedHeader={true}
+            headerContextSlot={headerContextSlot}
+            headerActionsSlot={headerActionsSlot}
           />
         </Suspense>
       ) : (
-        <div
-          className={`${
-            hasGlobalModeBar
-              ? 'min-h-[calc(100dvh-var(--mode-bar-sticky-offset,0px))]'
-              : 'min-h-dvh'
-          } bg-[#F2F4F6] pb-20 lg:pb-8`}
-        >
-          {/* 상단 고정 헤더 (<1024px 콤팩트 52px 단일 행 / >=1024px 64px 데스크톱 바) */}
-          <header
-            className={`sticky z-30 border-b border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:border-[#E5E8EB] ${
-              hasGlobalModeBar
-                ? 'top-[var(--mode-bar-sticky-offset,0px)]'
-                : 'top-0 safe-area-top'
-            }`}
-          >
-        {/* 모바일·태블릿(<1024px) 단일 상단 바 */}
-        <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-2 px-4 md:px-5 lg:hidden">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {isSecondaryMobilePage && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('hub')}
-                aria-label="내 허브로 돌아가기"
-                className="ui-target-btn -ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-            )}
-            <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
-              {NAV_LABELS[activeTab].full}
-            </h1>
-            <select
-              aria-label="회기 선택"
-              value={activeTerm.id}
-              onChange={(e) => setActiveTermId(e.target.value)}
-              className="hidden shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6] md:inline-block"
-            >
-              {snapshot.terms.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {repo.mode === 'google_direct' &&
-              (isCloudNeedsAuth ? (
-                <button
-                  type="button"
-                  onClick={() => void handleReconnectGoogle()}
-                  aria-label="Google 계정 재연결 필요"
-                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[11.5px] font-bold text-[#C81E2B] transition active:bg-[#FFE4E6]"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span className="md:hidden">재연결</span>
-                  <span className="hidden md:inline">재연결 필요</span>
-                </button>
-              ) : (
-                <>
-                  {/* <768px: 320px 폭 보호용 컴팩트 동기화 아이콘 버튼 */}
-                  <button
-                    type="button"
-                    onClick={() => void handleSyncCloudNow()}
-                    disabled={isCloudSyncing}
-                    aria-label={
-                      isCloudSyncing
-                        ? 'Google Drive 저장 중'
-                        : isCloudConflict
-                        ? 'Google Drive 충돌 확인 — 눌러서 최신화'
-                        : 'Google Drive 동기화됨 — 눌러서 최신화'
-                    }
-                    className={`ui-target-btn relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] disabled:opacity-60 md:hidden ${
-                      isCloudSyncing
-                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                        : isCloudConflict
-                        ? 'bg-[#FEF3C7] text-[#B45309]'
-                        : 'text-[#0F766E]'
-                    }`}
-                  >
-                    {isCloudSyncing ? (
-                      <RefreshCw className="h-[18px] w-[18px] animate-spin" />
-                    ) : isCloudConflict ? (
-                      <AlertCircle className="h-[18px] w-[18px]" />
-                    ) : (
-                      <>
-                        <Cloud className="h-[19px] w-[19px]" />
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[#10B981] ring-2 ring-white"
-                        />
-                      </>
-                    )}
-                  </button>
-
-                  {/* 768~1023px 태블릿: 상태 칩 + 수동 최신화 버튼 */}
-                  <div className="hidden shrink-0 items-center gap-1 md:flex">
-                    <span
-                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold ${
-                        isCloudSyncing
-                          ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                          : isCloudConflict
-                          ? 'bg-[#FEF3C7] text-[#B45309]'
-                          : 'bg-[#ECFDF5] text-[#047857]'
-                      }`}
-                    >
-                      {isCloudSyncing ? (
-                        <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                      ) : isCloudConflict ? (
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                      ) : (
-                        <Cloud className="h-3.5 w-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {isCloudSyncing
-                          ? '저장 중'
-                          : isCloudConflict
-                          ? '충돌 확인'
-                          : '동기화됨'}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleSyncCloudNow()}
-                      disabled={isCloudSyncing}
-                      title="지금 최신화"
-                      aria-label="클라우드 지금 최신화"
-                      className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`}
-                      />
-                    </button>
-                  </div>
-                </>
-              ))}
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('notifications')}
-              aria-label={
-                unreadCount > 0
-                  ? `${NAV_LABELS.notifications.full} (안 읽은 알림 ${unreadCount}건)`
-                  : NAV_LABELS.notifications.full
-              }
-              className={`ui-target-btn relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] ${
-                activeTab === 'notifications'
-                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                  : 'text-[#333D4B]'
-              }`}
-            >
-              <Bell className="h-[20px] w-[20px]" />
-              {unreadCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 flex h-2 w-2 rounded-full bg-[#F04452] ring-2 ring-white" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setProfileSheetOpen(true)}
-              aria-label={
-                capabilities.canManageTerm && pendingAccessCount > 0
-                  ? `프로필, 회기 및 맞춤 설정 열기 (승인 대기 ${pendingAccessCount}명)`
-                  : '프로필, 회기 및 맞춤 설정 열기'
-              }
-              className="ui-target-btn relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6]"
-            >
-              <MemberAvatar
-                name={currentMember.name}
-                colorToken={currentMember.avatarColor}
-                size="xs"
-              />
-              {capabilities.canManageTerm && pendingAccessCount > 0 && (
-                <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-[#F04452] ring-2 ring-white" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* 데스크톱(>=1024px) 상단 바 */}
-        <div className="mx-auto hidden h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-3 px-6 lg:flex">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
-              <Layers className="h-4 w-4" />
-            </div>
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
-                {snapshot.workspace.name}
-              </h1>
-              <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
-                /
-              </span>
-              <select
-                aria-label="회기 선택"
-                value={activeTerm.id}
-                onChange={(e) => setActiveTermId(e.target.value)}
-                className="shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6]"
-              >
-                {snapshot.terms.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-              {repo.mode === 'local_demo' && (
-                <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
-                  데모
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* 우측: 데스크톱 클라우드 동기화 · 시점 전환 + 프로필/액션 */}
-          <div className="flex shrink-0 items-center gap-2">
-            {repo.mode === 'google_direct' &&
-              (isCloudNeedsAuth ? (
-                <button
-                  type="button"
-                  onClick={() => void handleReconnectGoogle()}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[12px] font-bold text-[#C81E2B] transition hover:bg-[#FFE4E6]"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span>재연결 필요</span>
-                </button>
-              ) : (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <span
-                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-bold ${
-                      isCloudSyncing
-                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                        : isCloudConflict
-                        ? 'bg-[#FEF3C7] text-[#B45309]'
-                        : 'bg-[#ECFDF5] text-[#047857]'
-                    }`}
-                  >
-                    {isCloudSyncing ? (
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                    ) : isCloudConflict ? (
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <Cloud className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <span>
-                      {isCloudSyncing
-                        ? '저장 중'
-                        : isCloudConflict
-                        ? '충돌 확인'
-                        : '동기화됨'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleSyncCloudNow()}
-                    disabled={isCloudSyncing}
-                    title="지금 최신화"
-                    aria-label="클라우드 지금 최신화"
-                    className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`}
-                    />
-                  </button>
-                </div>
-              ))}
-
-            {repo.mode === 'local_demo' && (
-              <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
-                <span className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
-                  시점
-                </span>
-                <select
-                  aria-label="데모 사용자 시점 전환"
-                  value={currentMember.id}
-                  onChange={(e) => void handleDemoSwitchMember(e.target.value)}
-                  className="max-w-[168px] bg-transparent text-[12px] font-semibold text-[#191F28] outline-none"
-                >
-                  {snapshot.members.map((m) => {
-                    const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id);
-                    const suffix = roles.length
-                      ? ` (${roles.map((r) => r.name).join('·')})`
-                      : snapshot.orgChart?.pastor.memberId === m.id
-                      ? ' (교역자)'
-                      : snapshot.orgChart?.directorDeacon.memberId === m.id
-                      ? ' (부장집사)'
-                      : ' (리더)';
-                    return (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                        {suffix}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            )}
-
-            <MemberAvatar
-              name={currentMember.name}
-              colorToken={currentMember.avatarColor}
-              size="xs"
-            />
-
-            {repo.mode === 'local_demo' && (
-              <button
-                type="button"
-                onClick={() => void handleResetDemo()}
-                title="데모 데이터 초기화"
-                aria-label="데모 데이터 초기화"
-                className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              title="로그아웃"
-              aria-label="로그아웃"
-              className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
+        <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-[#F2F4F6] pb-20 lg:pb-8">
 
       {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 */}
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5">
