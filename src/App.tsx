@@ -75,6 +75,7 @@ import {
 import { LocalDemoRepository } from './repositories/LocalDemoRepository';
 import { SupabaseRepository } from './repositories/SupabaseRepository';
 import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
+import { captureAiAccessCodeFromLocation } from './utils/unifiedApiConfig';
 import {
   captureWorkspaceFolderIdFromLocation,
   DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
@@ -289,6 +290,10 @@ export default function App() {
     async function init() {
       try {
         captureWorkspaceFolderIdFromLocation();
+        const capturedCode = captureAiAccessCodeFromLocation();
+        if (capturedCode) {
+          showToast('부서 공용 AI 접근 코드가 자동 적용되었습니다.');
+        }
         const currentSession = await repo.getCurrentSession();
         const loadedSnapshot = await repo.loadSnapshot();
         if (cancelled) return;

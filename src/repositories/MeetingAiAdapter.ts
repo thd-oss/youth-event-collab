@@ -8,15 +8,25 @@ import {
 import { getSupabaseEnvConfig } from './DataRepository';
 import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
 import {
+  DEFAULT_UNIFIED_GEMINI_MODEL,
+  getEffectiveAiAccessCode,
   getEffectiveUnifiedGeminiKey,
   loadUnifiedApiConfig,
+  resolveAiEndpoint,
+  sanitizeAiAccessCode,
 } from '../utils/unifiedApiConfig';
+import {
+  AccessCodeErrorReason,
+  ReceiptAccessCodeError,
+} from '../finance/utils/receiptAiAnalyzer';
 
-export const GEMINI_MEETING_MODEL = 'gemini-3-flash-preview';
+export const GEMINI_MEETING_MODEL = DEFAULT_UNIFIED_GEMINI_MODEL;
 
-const GEMINI_INLINE_AUDIO_LIMIT_BYTES = 18 * 1024 * 1024; // 18 MB
+const SERVER_INLINE_AUDIO_LIMIT_BYTES = 2_600_000; // ~3.5MB Base64 (Vercel 4.5MB 한도 이내)
+const GEMINI_INLINE_AUDIO_LIMIT_BYTES = 18 * 1024 * 1024; // 18 MB (로컬 키 직접 폴백용)
 const GEMINI_FILE_POLL_INTERVAL_MS = 1500;
 const GEMINI_FILE_POLL_MAX_ATTEMPTS = 20;
+const ACCESS_CODE_HEADER = 'x-app-access-code';
 
 export type MeetingAiStage = 'uploading' | 'analyzing' | 'structuring' | 'done';
 
@@ -35,7 +45,11 @@ export interface MeetingAiDraft {
   attendeeNames: string[];
   actionItems: MeetingAiDraftActionItem[];
   modelUsed: string;
-  sourceMode: 'supabase_gemini' | 'direct_test_key' | 'local_demo_sim';
+  sourceMode:
+    | 'vercel_shared_gemini'
+    | 'supabase_gemini'
+    | 'direct_test_key'
+    | 'local_demo_sim';
 }
 
 export interface GenerateMeetingMinutesParams {
@@ -45,9 +59,9 @@ export interface GenerateMeetingMinutesParams {
   event?: EventItem;
   meetingDate: string;
   audioFile: File;
-  /** 이미 Drive 허브에 업로드된 경우 driveFileId (실연동 대용량 스트리밍용) */
   driveFileId?: string;
-  /** 로컬 테스트 중 사용자가 원할 경우 일회성으로 입력한 임시 Gemini API 키 (미저장) */
+  /** 인라인 입력 시 즉시 검증할 부서 접근 코드 오버라이드 */
+  accessCodeOverride?: string;
   temporaryTestApiKey?: string;
   onStageChange?: (stage: MeetingAiStage) => void;
 }
@@ -103,21 +117,17 @@ interface GeminiUploadedFileRef {
   uri: string;
 }
 
-/**
- * 18MB 초과 대용량 회의 녹음 파일을 Gemini Files API(resumable upload)로 업로드한다.
- */
 async function uploadAudioToGeminiFilesApi(
   apiKey: string,
   file: File,
   mimeType: string
 ): Promise<GeminiUploadedFileRef> {
   const startRes = await fetch(
-    `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(
-      apiKey
-    )}`,
+    'https://generativelanguage.googleapis.com/upload/v1beta/files',
     {
       method: 'POST',
       headers: {
+        'x-goog-api-key': apiKey,
         'X-Goog-Upload-Protocol': 'resumable',
         'X-Goog-Upload-Command': 'start',
         'X-Goog-Upload-Header-Content-Length': String(file.size),
@@ -172,9 +182,10 @@ async function uploadAudioToGeminiFilesApi(
     attempts += 1;
     await new Promise((r) => window.setTimeout(r, GEMINI_FILE_POLL_INTERVAL_MS));
     const pollRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(
-        apiKey
-      )}`
+      `https://generativelanguage.googleapis.com/v1beta/${fileName}`,
+      {
+        headers: { 'x-goog-api-key': apiKey },
+      }
     );
     if (!pollRes.ok) break;
     const pollJson = await pollRes.json().catch(() => ({}));
@@ -194,13 +205,14 @@ async function deleteGeminiUploadedFile(
   if (!fileName) return;
   try {
     await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      { method: 'DELETE' }
+      `https://generativelanguage.googleapis.com/v1beta/${fileName}`,
+      {
+        method: 'DELETE',
+        headers: { 'x-goog-api-key': apiKey },
+      }
     );
   } catch {
-    // 임시 파일 정리 실패 무시
+    // ignore
   }
 }
 
@@ -230,20 +242,20 @@ function buildSimulatedDemoDraft(
         '홍보물 제작·공지 일정 및 현장 준비물 점검',
       ],
       decisions: [
-        `행사 시작 30일 전 준비 착수, 종료 후 7일 이내 최종 정산 및 피드백 완료`,
+        '행사 시작 30일 전 준비 착수, 종료 후 7일 이내 최종 정산 및 피드백 완료',
         `핵심 홍보물 초안은 ${subName} 담당으로 행사 2주 전까지 TF 공유`,
-        `예산 및 장소 대관 확인은 임원 핸드오프 요청으로 일원화`,
+        '예산 및 장소 대관 확인은 임원 핸드오프 요청으로 일원화',
       ],
       body: [
-        `### 1. 프로그램 및 일정 점검`,
+        '### 1. 프로그램 및 일정 점검',
         `- 녹음 파일(${audioFile.name}) 기준, 본 행사(${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ''}) 당일 동선과 진행 순서를 확정함.`,
-        `- 리허설 및 현장 세팅 시간을 행사 시작 1시간 전으로 앞당겨 여유를 확보하기로 함.`,
-        ``,
-        `### 2. 예산 및 임원 협업 사항`,
-        `- 예상 예산 범위 내에서 필수 항목(장소·다과·인쇄물)을 우선 배정하고 영수증을 자료실 \`예산·정산\` 폴더에 취합하기로 함.`,
-        ``,
-        `### 3. 홍보 및 참여 독려`,
-        `- 목자 단톡방 공지 및 주일 예배 광고용 카드뉴스를 제작해 사전 신청률을 높이기로 논의함.`,
+        '- 리허설 및 현장 세팅 시간을 행사 시작 1시간 전으로 앞당겨 여유를 확보하기로 함.',
+        '',
+        '### 2. 예산 및 임원 협업 사항',
+        '- 예상 예산 범위 내에서 필수 항목(장소·다과·인쇄물)을 우선 배정하고 영수증을 자료실 `예산·정산` 폴더에 취합하기로 함.',
+        '',
+        '### 3. 홍보 및 참여 독려',
+        '- 목자 단톡방 공지 및 주일 예배 광고용 카드뉴스를 제작해 사전 신청률을 높이기로 논의함.',
       ].join('\n'),
       attendeeNames: attendees,
       actionItems: [
@@ -253,17 +265,17 @@ function buildSimulatedDemoDraft(
           dueDate: event.startDate,
         },
         {
-          text: `포스터·카드뉴스 시안 제작 후 자료실 업로드`,
+          text: '포스터·카드뉴스 시안 제작 후 자료실 업로드',
           ownerNameHint: subName,
           dueDate: event.startDate,
         },
         {
-          text: `행사 종료 후 7일 이내 영수증 취합 및 정산 보고`,
+          text: '행사 종료 후 7일 이내 영수증 취합 및 정산 보고',
           ownerNameHint: leadName,
           dueDate: event.endDate,
         },
       ],
-      modelUsed: `${GEMINI_MEETING_MODEL} (로컬 데모 시뮬레이션)`,
+      modelUsed: `${GEMINI_MEETING_MODEL} (샘플 체험)`,
       sourceMode: 'local_demo_sim',
     };
   }
@@ -291,18 +303,18 @@ function buildSimulatedDemoDraft(
       '허브 미가입 목원의 대표기도·간증 순서는 담당 목자에게 사전 전달 알림으로 안내',
     ],
     body: [
-      `### 1. 사역 피드백 및 결산 공유`,
+      '### 1. 사역 피드백 및 결산 공유',
       `- 녹음 파일(${audioFile.name}) 기준, 직전 행사 진행 피드백과 참석 인원·예산 집행 결과를 전체 리더십과 공유함.`,
-      ``,
-      `### 2. 다가오는 행사 TF 점검`,
+      '',
+      '### 2. 다가오는 행사 TF 점검',
       ...(upcomingTitles.length > 0
         ? upcomingTitles.map(
             (title) => `- **${title}**: 준비 시작일과 행사 종료일 기준 타 행사와 겹치는 기간을 점검하고 필요 인력을 보완하기로 함.`
           )
         : ['- 다음 분기 예정 행사의 TF 배정과 준비 일정을 최종 확인함.']),
-      ``,
-      `### 3. 정기 순번 및 전달 사항`,
-      `- 월말 기도회 및 주일 간증 순서를 정기 순번표 탭에 최신화하고, 목원 담당 회차는 목자가 직접 사전 연락하기로 함.`,
+      '',
+      '### 3. 정기 순번 및 전달 사항',
+      '- 월말 기도회 및 주일 간증 순서를 정기 순번표 탭에 최신화하고, 목원 담당 회차는 목자가 직접 사전 연락하기로 함.',
     ].join('\n'),
     attendeeNames: attendees,
     actionItems: [
@@ -322,20 +334,33 @@ function buildSimulatedDemoDraft(
         dueDate: meetingDate,
       },
     ],
-    modelUsed: `${GEMINI_MEETING_MODEL} (로컬 데모 시뮬레이션)`,
+    modelUsed: `${GEMINI_MEETING_MODEL} (샘플 체험)`,
     sourceMode: 'local_demo_sim',
   };
 }
 
 /**
- * 녹음 파일 업로드 → Gemini API 분석 → 구조화 회의록 초안 생성.
- * - Supabase 연결 시: 서버 Edge Function(`meeting-ai`) 호출
- * - 통합 Gemini API 키 등록 시: Gemini v1beta generateContent 직접 호출 (18MB 초과 시 Files API resumable upload 자동 전환)
- * - 데모 에디션(키 미입력 시): 청년부 컨텍스트 기반 시뮬레이션 초안 제공
+ * 녹음 파일 업로드 → Gemini API(`gemini-flash-latest`) 분석 → 구조화 회의록 초안 생성.
+ * 0) 내장 샘플 버튼(`<= 64B` 더미 Blob)일 경우 즉시 시뮬레이션 초안 제공
+ * 1) Supabase Edge Function 설정 시 호출
+ * 2) Vercel 공용 AI 게이트웨이(`/api/ai/meeting-minutes` + 부서 접근 코드) 우선 호출
+ * 3) 로컬 단독 개발(`vite`) 시 개인 키 폴백
  */
 export async function generateMeetingMinutesFromAudio(
   params: GenerateMeetingMinutesParams
 ): Promise<MeetingAiDraft> {
+  // 0) 내장 '샘플 녹음으로 체험' 더미 파일 처리
+  if (params.audioFile.size <= 64) {
+    params.onStageChange?.('uploading');
+    await new Promise((r) => window.setTimeout(r, 300));
+    params.onStageChange?.('analyzing');
+    await new Promise((r) => window.setTimeout(r, 420));
+    params.onStageChange?.('structuring');
+    await new Promise((r) => window.setTimeout(r, 300));
+    params.onStageChange?.('done');
+    return buildSimulatedDemoDraft(params);
+  }
+
   const cfg = getSupabaseEnvConfig();
   const rosterNames = params.snapshot.members.map((m) => m.name);
   const eventTitles = params.snapshot.events
@@ -394,12 +419,195 @@ export async function generateMeetingMinutesFromAudio(
     };
   }
 
-  // 2) 통합 등록된 Gemini API 키 또는 일회성 키 직접 호출 (v1beta generateContent 단일화)
   const unifiedCfg = loadUnifiedApiConfig();
-  const resolvedKey =
+  const cleanAccessCode = sanitizeAiAccessCode(
+    params.accessCodeOverride ?? getEffectiveAiAccessCode()
+  );
+  const resolvedLocalKey =
     params.temporaryTestApiKey?.trim() || getEffectiveUnifiedGeminiKey();
-  if (resolvedKey) {
-    const mimeType = params.audioFile.type || 'audio/mp4';
+  const mimeType = params.audioFile.type || 'audio/mp4';
+
+  // 2) Vercel 공용 AI 게이트웨이 우선 호출 (정식 버셀 + 테스트 GitHub Pages 모두 지원)
+  try {
+    const reqHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (cleanAccessCode) {
+      reqHeaders[ACCESS_CODE_HEADER] = cleanAccessCode;
+    }
+
+    params.onStageChange?.('uploading');
+    const endpointUrl = resolveAiEndpoint('/api/ai/meeting-minutes');
+
+    let uploadedFileName: string | undefined;
+    let uploadedFileUri: string | undefined;
+    let audioBase64: string | undefined;
+
+    if (params.audioFile.size > SERVER_INLINE_AUDIO_LIMIT_BYTES) {
+      const initRes = await fetch(endpointUrl, {
+        method: 'POST',
+        headers: reqHeaders,
+        body: JSON.stringify({
+          action: 'init_upload',
+          fileName: params.audioFile.name,
+          mimeType,
+          fileSize: params.audioFile.size,
+        }),
+      });
+
+      const initCt = initRes.headers.get('content-type') || '';
+      const initIsJson = initCt.includes('application/json');
+
+      if (initRes.status === 401 && initIsJson) {
+        const errData = (await initRes.json()) as {
+          code?: string;
+          message?: string;
+        };
+        const reason: AccessCodeErrorReason =
+          errData.code === 'ACCESS_CODE_INVALID'
+            ? 'ACCESS_CODE_INVALID'
+            : 'ACCESS_CODE_REQUIRED';
+        throw new ReceiptAccessCodeError(
+          reason,
+          errData.message || '부서 접근 코드를 입력해 주세요.'
+        );
+      }
+
+      if (!initRes.ok || !initIsJson) {
+        throw new Error(
+          initRes.status === 404 || !initIsJson
+            ? 'LOCAL_PROXY_UNAVAILABLE'
+            : '대용량 녹음 파일 업로드 준비에 실패했습니다.'
+        );
+      }
+
+      const initPayload = (await initRes.json()) as {
+        ok?: boolean;
+        uploadUrl?: string;
+        message?: string;
+      };
+      if (!initPayload.ok || !initPayload.uploadUrl) {
+        throw new Error(initPayload.message || '업로드 세션 생성 실패');
+      }
+
+      const uploadRes = await fetch(initPayload.uploadUrl, {
+        method: 'POST',
+        headers: {
+          'X-Goog-Upload-Offset': '0',
+          'X-Goog-Upload-Command': 'upload, finalize',
+          'Content-Type': mimeType,
+        },
+        body: params.audioFile,
+      });
+      const uploadedJson = await uploadRes.json().catch(() => ({}));
+      if (!uploadRes.ok || !uploadedJson?.file?.uri) {
+        throw new Error('대용량 오디오 파일 전송에 실패했습니다.');
+      }
+      uploadedFileName = String(uploadedJson.file.name || '');
+      uploadedFileUri = String(uploadedJson.file.uri);
+    } else {
+      audioBase64 = await fileToBase64(params.audioFile);
+    }
+
+    params.onStageChange?.('analyzing');
+    const genRes = await fetch(endpointUrl, {
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify({
+        action: 'generate',
+        mimeType,
+        audioBase64,
+        uploadedFileName,
+        uploadedFileUri,
+        scope: params.scope,
+        termName: params.activeTerm.name,
+        eventTitle: params.event?.title,
+        meetingDate: params.meetingDate,
+        rosterNames,
+        eventTitles,
+      }),
+    });
+
+    const genCt = genRes.headers.get('content-type') || '';
+    const genIsJson = genCt.includes('application/json');
+
+    if (genRes.ok && genIsJson) {
+      const payload = (await genRes.json()) as {
+        ok?: boolean;
+        usedModel?: string;
+        draft?: Record<string, unknown>;
+      };
+      if (payload.ok && payload.draft) {
+        params.onStageChange?.('structuring');
+        await new Promise((r) => window.setTimeout(r, 150));
+        params.onStageChange?.('done');
+        return {
+          title: String(payload.draft.title || ''),
+          summary: String(payload.draft.summary || ''),
+          agendaItems: Array.isArray(payload.draft.agendaItems)
+            ? (payload.draft.agendaItems as string[])
+            : [],
+          decisions: Array.isArray(payload.draft.decisions)
+            ? (payload.draft.decisions as string[])
+            : [],
+          body: String(payload.draft.body || ''),
+          attendeeNames: Array.isArray(payload.draft.attendeeNames)
+            ? (payload.draft.attendeeNames as string[])
+            : [],
+          actionItems: Array.isArray(payload.draft.actionItems)
+            ? (payload.draft.actionItems as MeetingAiDraftActionItem[])
+            : [],
+          modelUsed: payload.usedModel || GEMINI_MEETING_MODEL,
+          sourceMode: 'vercel_shared_gemini',
+        };
+      }
+    }
+
+    if (genRes.status === 401 && genIsJson) {
+      const errData = (await genRes.json()) as {
+        code?: string;
+        message?: string;
+      };
+      const reason: AccessCodeErrorReason =
+        errData.code === 'ACCESS_CODE_INVALID'
+          ? 'ACCESS_CODE_INVALID'
+          : 'ACCESS_CODE_REQUIRED';
+      throw new ReceiptAccessCodeError(
+        reason,
+        errData.message || '부서 접근 코드를 입력해 주세요.'
+      );
+    }
+
+    const canFallback =
+      resolvedLocalKey &&
+      (genRes.status === 404 || genRes.status === 503 || !genIsJson);
+
+    if (!canFallback) {
+      if (genIsJson) {
+        const errData = (await genRes.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(
+          errData.message || '회의록 AI 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.'
+        );
+      }
+      throw new Error('회의록 AI 서버에 연결할 수 없습니다.');
+    }
+  } catch (err) {
+    if (err instanceof ReceiptAccessCodeError) {
+      throw err;
+    }
+    const isLocalUnavailable =
+      err instanceof Error && err.message === 'LOCAL_PROXY_UNAVAILABLE';
+    if (!resolvedLocalKey && !isLocalUnavailable) {
+      throw err instanceof Error
+        ? err
+        : new Error('회의록 AI 분석 중 오류가 발생했습니다.');
+    }
+  }
+
+  // 3) 로컬 개발 환경용 개인 API 키 폴백
+  if (resolvedLocalKey) {
     const selectedModel = unifiedCfg.geminiModel || GEMINI_MEETING_MODEL;
     params.onStageChange?.('uploading');
 
@@ -409,7 +617,7 @@ export async function generateMeetingMinutesFromAudio(
         : '청년부 전체 월례회';
 
     const promptText = [
-      `당신은 한국 교회 청년부 서기입니다. 첨부된 녹음 파일을 듣고 한국어 회의록을 JSON으로 구조화해 주세요.`,
+      '당신은 한국 교회 청년부 서기입니다. 첨부된 녹음 파일을 듣고 한국어 회의록을 JSON으로 구조화해 주세요.',
       `- 회의 구분: ${scopeLabel} / 회기: ${params.activeTerm.name} / 일자: ${params.meetingDate}`,
       `- 청년부 리더 명단: ${rosterNames.join(', ')}`,
       `- 주요 행사 목록: ${eventTitles.join(', ')}`,
@@ -423,7 +631,7 @@ export async function generateMeetingMinutesFromAudio(
 
       if (params.audioFile.size > GEMINI_INLINE_AUDIO_LIMIT_BYTES) {
         uploadedTempFile = await uploadAudioToGeminiFilesApi(
-          resolvedKey,
+          resolvedLocalKey,
           params.audioFile,
           mimeType
         );
@@ -445,10 +653,13 @@ export async function generateMeetingMinutesFromAudio(
       params.onStageChange?.('analyzing');
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         selectedModel
-      )}:generateContent?key=${encodeURIComponent(resolvedKey)}`;
+      )}:generateContent`;
       const resp = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': resolvedLocalKey,
+        },
         body: JSON.stringify({
           contents: [
             {
@@ -469,15 +680,17 @@ export async function generateMeetingMinutesFromAudio(
         );
       }
 
-      const rawText = String(
-        json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
-      );
+      const parts: Array<{ text?: string; thought?: boolean }> =
+        json?.candidates?.[0]?.content?.parts || [];
+      const nonThoughtPart = [...parts]
+        .reverse()
+        .find((p) => !p.thought && typeof p.text === 'string' && p.text.trim());
+      const rawText = (nonThoughtPart?.text || parts?.[0]?.text || '').trim();
 
       params.onStageChange?.('structuring');
       const text = rawText
-        .trim()
-        .replace(/^```json\s*/i, '')
-        .replace(/```$/, '')
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
         .trim();
       const parsed = JSON.parse(text);
       params.onStageChange?.('done');
@@ -490,23 +703,20 @@ export async function generateMeetingMinutesFromAudio(
         body: String(parsed.body || ''),
         attendeeNames: Array.isArray(parsed.attendeeNames) ? parsed.attendeeNames : [],
         actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems : [],
-        modelUsed: `${selectedModel} (통합 Gemini API)`,
+        modelUsed: selectedModel,
         sourceMode: 'direct_test_key',
       };
     } finally {
       if (uploadedTempFile?.name) {
-        await deleteGeminiUploadedFile(resolvedKey, uploadedTempFile.name);
+        await deleteGeminiUploadedFile(resolvedLocalKey, uploadedTempFile.name);
       }
     }
   }
 
   if (IS_PRODUCTION_EDITION) {
-    throw new Error(
-      'AI 회의록을 생성하려면 통합 API 설정에서 Gemini API 키를 먼저 등록해 주세요.'
-    );
+    throw new Error('회의록 AI 서버에 연결할 수 없습니다. 부서 접근 코드를 확인해 주세요.');
   }
 
-  // 3) 로컬 데모 에디션 시뮬레이션 (키 미입력 시 UI·흐름 사전 체험)
   params.onStageChange?.('uploading');
   await new Promise((r) => window.setTimeout(r, 380));
   params.onStageChange?.('analyzing');

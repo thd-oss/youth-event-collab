@@ -186,9 +186,11 @@ export interface BudgetDocument {
   items: BudgetLineItem[];
 }
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+
 export interface GeminiModelOption {
-  id: string; // 예: 'gemini-3-flash-preview'
-  displayName: string; // 예: 'Gemini 3 Flash Preview'
+  id: string; // 예: 'gemini-flash-latest'
+  displayName: string; // 예: 'Gemini Flash Latest'
   description?: string;
 }
 
@@ -221,6 +223,7 @@ export interface AppSettings {
   googleReceiptFolderUrl?: string;
   googleAutoSync?: boolean;
   fiscalYearWorkspaces?: Record<string, FiscalYearCloudRef>;
+  aiAccessCode?: string;
   geminiApiKey: string;
   geminiModel: string;
   availableGeminiModels?: GeminiModelOption[];

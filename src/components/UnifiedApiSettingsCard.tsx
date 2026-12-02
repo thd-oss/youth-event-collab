@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Cloud,
   Copy,
@@ -8,22 +9,29 @@ import {
   EyeOff,
   Info,
   KeyRound,
+  Link2,
   Loader2,
   Lock,
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import {
   FALLBACK_GEMINI_MODELS,
   fetchAvailableGeminiModels,
+  ServerAiStatusResult,
   testGeminiConnection,
+  verifyServerAccessCode,
 } from '../finance/utils/receiptAiAnalyzer';
 import {
+  buildAiAccessShareUrl,
   BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
+  DEFAULT_UNIFIED_GEMINI_MODEL,
   normalizeGoogleClientIdOverride,
   resetGoogleClientIdToBuiltin,
+  sanitizeAiAccessCode,
   sanitizeUnifiedApiKey,
   UnifiedGeminiModelOption,
   useUnifiedApiConfig,
@@ -35,14 +43,11 @@ interface UnifiedApiSettingsCardProps {
 
 const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
 
-/**
- * 행사 협업(회의록 AI · Drive/Sheets)과 회계·결산(영수증 AI · Drive/Sheets)의
- * Gemini API 키 · 모델 및 Google OAuth Client ID 통합 설정 카드.
- */
 export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
   onToast,
 }) => {
   const uid = useId().replace(/:/g, '');
+  const accessCodeInputId = `${uid}-ai-access-code`;
   const geminiKeyInputId = `${uid}-gemini-key`;
   const geminiModelSelectId = `${uid}-gemini-model`;
   const googleClientInputId = `${uid}-google-client-id`;
@@ -51,9 +56,6 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
   const tipRef = useRef<HTMLDivElement | null>(null);
   const [tipExpanded, setTipExpanded] = useState(false);
 
-  // Feature-detect popover="hint" support per modern-web-guidance (interest-triggered-tooltips):
-  // Where "hint" is unsupported, it defaults to "manual" (never light-dismisses on click),
-  // so fall back cleanly to popover="auto".
   const supportsHintPopover = useMemo(() => {
     if (typeof document === 'undefined') return false;
     const probe = document.createElement('div') as HTMLDivElement & {
@@ -76,9 +78,10 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
   }, []);
 
   const [config, updateConfig] = useUnifiedApiConfig();
+  const [accessCode, setAccessCode] = useState(config.aiAccessCode);
   const [geminiKey, setGeminiKey] = useState(config.geminiApiKey);
   const [geminiModel, setGeminiModel] = useState(
-    config.geminiModel || FALLBACK_GEMINI_MODELS[0].id
+    config.geminiModel || DEFAULT_UNIFIED_GEMINI_MODEL
   );
   const [models, setModels] = useState<UnifiedGeminiModelOption[]>(
     config.availableGeminiModels.length > 0
@@ -89,6 +92,11 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     config.googleClientIdOverride
   );
   const [showKey, setShowKey] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [serverStatus, setServerStatus] = useState<ServerAiStatusResult | null>(
+    null
+  );
   const [testing, setTesting] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
   const [testFeedback, setTestFeedback] = useState<{
@@ -96,20 +104,38 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     text: string;
   } | null>(null);
 
-  // 회계 설정 등 외부에서 변경된 경우 입력값 즉시 동기화
   useEffect(() => {
+    setAccessCode(config.aiAccessCode);
     setGeminiKey(config.geminiApiKey);
-    setGeminiModel(config.geminiModel || FALLBACK_GEMINI_MODELS[0].id);
+    setGeminiModel(config.geminiModel || DEFAULT_UNIFIED_GEMINI_MODEL);
     if (config.availableGeminiModels.length > 0) {
       setModels(config.availableGeminiModels);
     }
     setGoogleClientId(config.googleClientIdOverride);
   }, [config]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void verifyServerAccessCode(config.aiAccessCode).then((status) => {
+      if (!cancelled) {
+        setServerStatus(status);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [config.aiAccessCode]);
+
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : '';
 
-  const hasGemini = Boolean(config.geminiApiKey.trim());
+  const hasCustomGemini = Boolean(config.geminiApiKey.trim());
+  const hasAccessCode = Boolean(config.aiAccessCode.trim());
+  const isSharedAiReady = Boolean(
+    hasCustomGemini ||
+      (serverStatus?.configured && serverStatus?.authorized) ||
+      hasAccessCode
+  );
   const hasGoogleOAuth = Boolean(config.googleClientId.trim());
   const hasBuiltinGoogleOAuth = Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID);
   const isCustomOAuthOverride = config.googleClientIdSource === 'override';
@@ -120,8 +146,60 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
         ? '사용자 지정 OAuth'
         : '미등록';
 
+  const handleVerifyAccessCode = async () => {
+    const cleanCode = sanitizeAiAccessCode(accessCode);
+    setVerifyingCode(true);
+    setTestFeedback(null);
+    try {
+      const status = await verifyServerAccessCode(cleanCode);
+      setServerStatus(status);
+      if (status.available && status.configured && status.authorized) {
+        updateConfig({ aiAccessCode: cleanCode });
+        setTestFeedback({
+          tone: 'success',
+          text: status.message,
+        });
+        onToast('부서 공용 AI 접근 코드가 확인되어 저장되었습니다.');
+      } else if (!status.available || !status.configured) {
+        if (cleanCode) {
+          updateConfig({ aiAccessCode: cleanCode });
+        }
+        setTestFeedback({
+          tone: 'error',
+          text: status.message,
+        });
+      } else {
+        setTestFeedback({
+          tone: 'error',
+          text: status.message,
+        });
+      }
+    } finally {
+      setVerifyingCode(false);
+    }
+  };
+
+  const handleCopyAccessShareLink = async () => {
+    const cleanCode = sanitizeAiAccessCode(accessCode || config.aiAccessCode);
+    if (!cleanCode) {
+      onToast('먼저 부서 접근 코드를 입력해 주세요.');
+      return;
+    }
+    updateConfig({ aiAccessCode: cleanCode });
+    const shareUrl = buildAiAccessShareUrl(cleanCode);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 2000);
+      onToast('리더·임원 공유 링크를 복사했습니다.');
+    } catch {
+      onToast('클립보드 복사에 실패했습니다.');
+    }
+  };
+
   const handleSaveAll = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanCode = sanitizeAiAccessCode(accessCode);
     const cleanKey = sanitizeUnifiedApiKey(geminiKey);
     const rawClientId = googleClientId.trim();
 
@@ -137,8 +215,9 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
       !cleanOverride && hasBuiltinGoogleOAuth && isCustomOAuthOverride;
 
     updateConfig({
+      aiAccessCode: cleanCode,
       geminiApiKey: cleanKey,
-      geminiModel: geminiModel || FALLBACK_GEMINI_MODELS[0].id,
+      geminiModel: geminiModel || DEFAULT_UNIFIED_GEMINI_MODEL,
       availableGeminiModels: models,
       googleClientIdOverride: cleanOverride,
     });
@@ -146,13 +225,13 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     setTestFeedback({
       tone: 'success',
       text: restoredBuiltin
-        ? '배포 기본 Google OAuth로 복원되었으며 통합 API 설정이 저장되었습니다.'
-        : '통합 API 설정이 행사 협업 · 회계에 즉시 반영되었습니다.',
+        ? '배포 기본 Google OAuth로 복원되었으며 설정이 저장되었습니다.'
+        : '통합 설정이 저장되었습니다.',
     });
     onToast(
       restoredBuiltin
         ? '배포 기본 Google OAuth 설정으로 복원했습니다.'
-        : '행사 협업 · 회계 통합 API 설정을 저장했습니다.'
+        : '통합 설정을 저장했습니다.'
     );
   };
 
@@ -171,7 +250,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     if (!cleanKey) {
       setTestFeedback({
         tone: 'error',
-        text: '먼저 Gemini API 키를 입력해 주세요.',
+        text: '개인 Gemini API 키를 입력해 주세요.',
       });
       return;
     }
@@ -204,9 +283,9 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
         });
         setTestFeedback({
           tone: 'success',
-          text: `${connRes.message} (협업 · 회계 공용 저장 완료)`,
+          text: connRes.message,
         });
-        onToast('Gemini API 연결 확인 및 공용 저장을 완료했습니다.');
+        onToast('개인 Gemini API 연결 확인 및 저장을 완료했습니다.');
       } else {
         setTestFeedback({ tone: 'error', text: connRes.message });
       }
@@ -237,7 +316,6 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
 
   return (
     <section className="@container space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#DBEAFE] md:p-5 md:shadow-xs">
-      {/* 상단 헤더 + 통합 연동 상태 배지 (1곳으로 일원화) */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-[min(100%,11rem)] flex-1 items-center gap-2">
           <span
@@ -247,20 +325,26 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
             <KeyRound className="h-4 w-4" />
           </span>
           <h3 className="text-ko-wrap min-w-0 text-[1rem] font-extrabold text-[#191F28]">
-            통합 API 설정
+            통합 AI · 클라우드 설정
           </h3>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] font-bold">
           <span
             className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 ${
-              hasGemini
+              isSharedAiReady
                 ? 'bg-[#E6F9F1] text-[#007A52]'
                 : 'bg-[#F2F4F6] text-[#8B95A1]'
             }`}
           >
             <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>Gemini AI · {hasGemini ? '연결됨' : '미등록'}</span>
+            <span>
+              {hasCustomGemini
+                ? '개인 AI 적용 중'
+                : isSharedAiReady
+                  ? '청년부 AI 활성화됨'
+                  : '접근 코드 필요'}
+            </span>
           </span>
           <span
             className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 ${
@@ -286,81 +370,141 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
 
       <form onSubmit={handleSaveAll} className="space-y-4">
         <div className="grid grid-cols-1 gap-3.5 @min-[680px]:grid-cols-2">
-          {/* 1) Gemini API 키 & 모델 */}
+          {/* 1) 부서 공용 AI 접근 코드 + 고급 개인 키 접힘 */}
           <div className="@container min-w-0 space-y-2.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <label
-                htmlFor={geminiKeyInputId}
+                htmlFor={accessCodeInputId}
                 className="inline-flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-extrabold text-[#191F28]"
               >
-                <Sparkles
+                <ShieldCheck
                   aria-hidden="true"
                   className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
                 />
-                <span className="text-ko-wrap min-w-0">Gemini API 키</span>
+                <span className="text-ko-wrap min-w-0">부서 공용 AI 접근 코드</span>
               </label>
-              <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684]">
+              <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#1B64DA]">
                 회의록·영수증
               </span>
             </div>
 
-            <div className="relative">
+            <div className="grid grid-cols-1 gap-2 @min-[400px]:grid-cols-[minmax(0,1fr)_auto]">
               <input
-                id={geminiKeyInputId}
-                type={showKey ? 'text' : 'password'}
-                value={geminiKey}
-                onChange={(e) => setGeminiKey(e.target.value)}
-                placeholder="AIzaSy... (Google AI Studio)"
+                id={accessCodeInputId}
+                type="text"
+                value={accessCode}
+                onChange={(e) => setAccessCode(e.target.value)}
+                placeholder="예: DJYOUTH2027"
                 autoComplete="off"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-white py-2 pr-10 pl-3 text-[0.8125rem] font-medium text-[#191F28] focus:border-[#3182F6]"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] sm:text-[0.8125rem]"
               />
               <button
                 type="button"
-                onClick={() => setShowKey((v) => !v)}
-                aria-label={showKey ? 'API 키 숨기기' : 'API 키 보기'}
-                aria-pressed={showKey}
-                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-lg p-1 text-[#8B95A1] transition hover:text-[#333D4B]"
+                disabled={verifyingCode}
+                onClick={() => void handleVerifyAccessCode()}
+                className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[0.75rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
               >
-                {showKey ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                {verifyingCode ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 )}
+                <span>코드 확인</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 @min-[420px]:grid-cols-[minmax(0,1fr)_auto]">
-              <div className="min-w-0">
-                <label htmlFor={geminiModelSelectId} className="sr-only">
-                  Gemini 모델 선택
-                </label>
-                <select
-                  id={geminiModelSelectId}
-                  value={geminiModel}
-                  onChange={(e) => setGeminiModel(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[0.75rem] font-semibold text-[#191F28] focus:border-[#3182F6]"
-                >
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.displayName}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
-                disabled={testing || loadingModels}
-                onClick={() => void handleFetchModelsAndTest()}
-                className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[0.75rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+                onClick={() => void handleCopyAccessShareLink()}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6]"
               >
-                {testing ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                {copiedShareLink ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-[#007A52]" aria-hidden="true" />
                 ) : (
-                  <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
                 )}
-                <span>연결 테스트</span>
+                <span>
+                  {copiedShareLink
+                    ? '공유 링크 복사됨'
+                    : '리더·임원 자동 연결 링크 복사'}
+                </span>
               </button>
             </div>
+
+            <details className="tds-details">
+              <summary>
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <Sparkles
+                    className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]"
+                    aria-hidden="true"
+                  />
+                  <span className="text-ko-wrap">개인 API 키 직접 연결 (선택)</span>
+                </span>
+              </summary>
+              <div className="space-y-2.5 border-t border-[#E5E8EB] bg-white p-3">
+                <div className="relative">
+                  <label htmlFor={geminiKeyInputId} className="sr-only">
+                    개인 Gemini API 키
+                  </label>
+                  <input
+                    id={geminiKeyInputId}
+                    type={showKey ? 'text' : 'password'}
+                    value={geminiKey}
+                    onChange={(e) => setGeminiKey(e.target.value)}
+                    placeholder="AIzaSy... (미입력 시 청년부 공용 AI 사용)"
+                    autoComplete="off"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-10 pl-3 text-[16px] font-medium text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[0.8125rem]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((v) => !v)}
+                    aria-label={showKey ? 'API 키 숨기기' : 'API 키 보기'}
+                    aria-pressed={showKey}
+                    className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-lg p-1 text-[#8B95A1] transition hover:text-[#333D4B]"
+                  >
+                    {showKey ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 @min-[420px]:grid-cols-[minmax(0,1fr)_auto]">
+                  <div className="min-w-0">
+                    <label htmlFor={geminiModelSelectId} className="sr-only">
+                      Gemini 모델 선택
+                    </label>
+                    <select
+                      id={geminiModelSelectId}
+                      value={geminiModel}
+                      onChange={(e) => setGeminiModel(e.target.value)}
+                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2 text-[0.75rem] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white"
+                    >
+                      {models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={testing || loadingModels}
+                    onClick={() => void handleFetchModelsAndTest()}
+                    className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[0.75rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+                  >
+                    {testing ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>연결 테스트</span>
+                  </button>
+                </div>
+              </div>
+            </details>
           </div>
 
           {/* 2) Google OAuth Client ID */}
@@ -396,10 +540,10 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               onChange={(e) => setGoogleClientId(e.target.value)}
               placeholder={
                 hasBuiltinGoogleOAuth
-                  ? '비워두면 배포 기본 OAuth 자동 적용 (변경 시에만 입력)'
+                  ? '비워두면 배포 기본 OAuth 자동 적용'
                   : '1234567890-xxxx.apps.googleusercontent.com'
               }
-              className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[0.78125rem] text-[#191F28] focus:border-[#3182F6]"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[16px] text-[#191F28] focus:border-[#3182F6] sm:text-[0.78125rem]"
             />
 
             {isCustomOAuthOverride && hasBuiltinGoogleOAuth ? (
@@ -448,7 +592,6 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           </div>
         </div>
 
-        {/* 연결 테스트 / 저장 피드백 (에러 시 AlertCircle + role="alert", 성공 시 CheckCircle2 + role="status") */}
         {testFeedback && (
           <div
             role={testFeedback.tone === 'error' ? 'alert' : 'status'}
@@ -467,14 +610,13 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           </div>
         )}
 
-        {/* 하단 보안 칩(+ 토글팁) & 저장 버튼 */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="inline-flex min-w-0 items-center gap-1.5 text-[0.71875rem] font-medium text-[#6B7684]">
             <Lock className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" aria-hidden="true" />
-            <span className="text-ko-wrap">이 기기 브라우저에만 저장</span>
+            <span className="text-ko-wrap">이 기기 브라우저에만 보관</span>
             <button
               type="button"
-              aria-label="API 키 보관 방식 자세히 보기"
+              aria-label="보관 방식 자세히 보기"
               aria-expanded={tipExpanded}
               {...toggletipTriggerAttrs}
               className="ui-target-btn inline-flex shrink-0 items-center justify-center rounded-full p-0.5 text-[#8B95A1] transition hover:bg-[#F2F4F6] hover:text-[#333D4B]"
@@ -490,7 +632,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               } as Record<string, unknown>)}
               className="tds-toggletip"
             >
-              API 키와 OAuth ID는 이 기기의 브라우저 로컬 저장소에만 보관되며 외부 Google Sheets나 서버로 업로드되지 않습니다.
+              접근 코드와 개인 API 키는 이 기기 브라우저에만 보관되며 외부 시트로 업로드되지 않습니다.
             </div>
           </div>
 
@@ -499,7 +641,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
             className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2.5 text-[0.8125rem] font-bold text-white transition hover:bg-[#1B64DA] @min-[420px]:w-auto"
           >
             <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>통합 API 저장</span>
+            <span>통합 설정 저장</span>
           </button>
         </div>
       </form>

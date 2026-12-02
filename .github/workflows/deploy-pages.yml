@@ -31,6 +31,7 @@ jobs:
         env:
           VITE_APP_EDITION: demo
           VITE_BASE_PATH: ./
+          VITE_AI_API_BASE_URL: https://youth-event-collab.vercel.app
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '57975927529-ogs5tvs2d0dt23hvfssidq4qbkndt0l4.apps.googleusercontent.com' }}
         run: npm run build
       - name: Setup Pages

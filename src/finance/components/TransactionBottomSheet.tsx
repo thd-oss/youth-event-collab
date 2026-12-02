@@ -19,6 +19,7 @@ import {
   ACCOUNT_LABELS,
   COMMON_EXPENSE_SUBCATEGORIES,
   COMMON_INCOME_SUBCATEGORIES,
+  DEFAULT_GEMINI_MODEL,
   getSuggestedSubCategories,
   LedgerAccount,
   MOKJANG_SUBTYPE_LABELS,
@@ -33,7 +34,11 @@ import {
 } from '../types/finance';
 import { compressReceiptImage } from '../utils/imageCompressor';
 import { formatNumber } from '../utils/koreanCurrency';
-import { analyzeReceiptWithGemini } from '../utils/receiptAiAnalyzer';
+import {
+  analyzeReceiptWithGemini,
+  ReceiptAccessCodeError,
+  sanitizeAiAccessCode,
+} from '../utils/receiptAiAnalyzer';
 import { CategoryBudgetAllocation } from '../utils/syncManager';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { TdsDialog } from './TdsDialog';
@@ -56,7 +61,8 @@ interface TransactionBottomSheetProps {
   autoTriggerCamera?: boolean;
   geminiApiKey: string;
   geminiModel: string;
-  onOpenGeminiSettings: () => void;
+  aiAccessCode: string;
+  onSaveAccessCode: (code: string) => void;
   incomeCategories: string[];
   expenseCategories: string[];
   categoryAllocations?: Record<string, CategoryBudgetAllocation>;
@@ -82,7 +88,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
   autoTriggerCamera = false,
   geminiApiKey,
   geminiModel,
-  onOpenGeminiSettings,
+  aiAccessCode,
+  onSaveAccessCode,
   incomeCategories,
   expenseCategories,
   categoryAllocations = {},
@@ -126,6 +133,11 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
   const [isCompressing, setIsCompressing] = useState<boolean>(false);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState<boolean>(false);
   const [aiFilledNotice, setAiFilledNotice] = useState<string>('');
+  const [needsAccessCodePrompt, setNeedsAccessCodePrompt] =
+    useState<boolean>(false);
+  const [accessCodeDraft, setAccessCodeDraft] = useState<string>(
+    aiAccessCode || ''
+  );
   const [previewScanMode, setPreviewScanMode] = useState<boolean>(false);
   const [isAddingCategory, setIsAddingCategory] = useState<boolean>(false);
   const [newCategoryName, setNewCategoryName] = useState<string>('');
@@ -137,6 +149,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
     if (!open) return;
     setErrorMsg('');
     setAiFilledNotice('');
+    setNeedsAccessCodePrompt(false);
+    setAccessCodeDraft(aiAccessCode || '');
     setIsAddingCategory(false);
     setNewCategoryName('');
     setNewCategoryMonthlyBudgetStr('');
@@ -275,23 +289,29 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
   };
 
   // Gemini AI 영수증 분석 및 자동 채우기 + 등록 버튼 코앞으로 스크롤/포커스
-  const runGeminiExtraction = async (dataUrl: string) => {
-    if (!geminiApiKey.trim()) return;
-
+  const runGeminiExtraction = async (
+    dataUrl: string,
+    overrideAccessCode?: string
+  ) => {
     setIsAnalyzingAi(true);
     setErrorMsg('');
     setAiFilledNotice('');
 
     try {
+      const effectiveCode = sanitizeAiAccessCode(
+        overrideAccessCode ?? aiAccessCode
+      );
       const result = await analyzeReceiptWithGemini({
         imageDataUrl: dataUrl,
         apiKey: geminiApiKey,
-        model: geminiModel || 'gemini-3-flash-preview',
+        accessCode: effectiveCode,
+        model: geminiModel || DEFAULT_GEMINI_MODEL,
         expenseCategories,
         mokjangs,
         defaultYearMonth,
       });
 
+      setNeedsAccessCodePrompt(false);
       setType('expense');
       if (result.amount > 0) {
         setAmountStr(formatNumber(result.amount));
@@ -334,13 +354,33 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         submitBtnRef.current?.focus();
       }, 150);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'AI 영수증 분석 중 오류가 발생했습니다. 직접 입력하거나 다시 시도해 주세요.'
-      );
+      if (err instanceof ReceiptAccessCodeError) {
+        setNeedsAccessCodePrompt(true);
+        setErrorMsg(err.message);
+      } else {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'AI 영수증 분석 중 오류가 발생했습니다. 직접 입력하거나 다시 시도해 주세요.'
+        );
+      }
     } finally {
       setIsAnalyzingAi(false);
+    }
+  };
+
+  const handleConfirmAccessCodeAndScan = async () => {
+    const cleanCode = sanitizeAiAccessCode(accessCodeDraft);
+    if (!cleanCode) {
+      setErrorMsg('부서 접근 코드를 입력해 주세요.');
+      return;
+    }
+    onSaveAccessCode(cleanCode);
+    if (receiptImage) {
+      await runGeminiExtraction(receiptImage, cleanCode);
+    } else {
+      setNeedsAccessCodePrompt(false);
+      setErrorMsg('');
     }
   };
 
@@ -358,7 +398,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
       setFallbackImageDims(null);
       setIsCompressing(false);
 
-      if (type === 'expense' && geminiApiKey.trim()) {
+      if (type === 'expense') {
         await runGeminiExtraction(compressed.dataUrl);
       }
     } catch (err) {
@@ -462,6 +502,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
     ])
   ).slice(0, MAX_DETAIL_CATEGORY_CHIPS);
   const hasGeminiKey = Boolean(geminiApiKey.trim());
+  const hasAiAccessCode = Boolean(aiAccessCode.trim());
 
   const isSameInitialReceipt =
     Boolean(receiptImage) && receiptImage === initialTransaction?.receiptImage;
@@ -550,32 +591,43 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                 </span>
               </div>
 
-              {!hasGeminiKey ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenGeminiSettings();
-                  }}
-                  className="px-3 py-1 rounded-full bg-[#FFEEF0] text-[#F04452] text-[11.5px] font-bold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
-                >
-                  <KeyRound className="w-3 h-3" />
-                  AI 연결하기
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenGeminiSettings();
-                  }}
-                  className="text-[11.5px] font-semibold text-[#3182F6] flex items-center gap-1 hover:underline"
-                >
+              {(hasGeminiKey || hasAiAccessCode) && (
+                <span className="text-[11.5px] font-semibold text-[#007A52] flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>AI 연결됨</span>
-                </button>
+                  <span>
+                    {hasGeminiKey ? '개인 AI 적용 중' : '청년부 AI 연결됨'}
+                  </span>
+                </span>
               )}
             </div>
+
+            {needsAccessCodePrompt && (
+              <div className="rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] p-3.5 space-y-2">
+                <div className="text-[12.5px] font-bold text-[#1B64DA] flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>부서 접근 코드 입력 (최초 1회)</span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={accessCodeDraft}
+                    onChange={(e) => setAccessCodeDraft(e.target.value)}
+                    placeholder="예: DJYOUTH2027"
+                    autoComplete="off"
+                    className="flex-1 h-11 px-3 rounded-xl bg-[#FFFFFF] border border-[#BFDBFE] font-mono text-[16px] sm:text-[13.5px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  />
+                  <button
+                    type="button"
+                    disabled={isAnalyzingAi}
+                    onClick={() => void handleConfirmAccessCodeAndScan()}
+                    className="h-11 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-1 shrink-0 active:scale-[0.97] disabled:opacity-50"
+                  >
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>확인 후 스캔</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {isAnalyzingAi && (
               <div className="p-3.5 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] flex items-center gap-2.5">
@@ -636,17 +688,15 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    {hasGeminiKey && (
-                      <button
-                        type="button"
-                        disabled={isAnalyzingAi}
-                        onClick={() => runGeminiExtraction(receiptImage)}
-                        className="px-3 py-2 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[12px] font-semibold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        다시 스캔
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={isAnalyzingAi}
+                      onClick={() => runGeminiExtraction(receiptImage)}
+                      className="px-3 py-2 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[12px] font-semibold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      다시 스캔
+                    </button>
 
                     <button
                       type="button"

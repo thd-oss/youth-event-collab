@@ -9,6 +9,7 @@ export interface UnifiedGeminiModelOption {
 export type GoogleClientIdSource = 'override' | 'builtin' | 'none';
 
 export interface UnifiedApiConfig {
+  aiAccessCode: string;
   geminiApiKey: string;
   geminiModel: string;
   availableGeminiModels: UnifiedGeminiModelOption[];
@@ -22,6 +23,7 @@ export interface UnifiedApiConfig {
 }
 
 interface StoredUnifiedApiConfig {
+  aiAccessCode: string;
   geminiApiKey: string;
   geminiModel: string;
   availableGeminiModels: UnifiedGeminiModelOption[];
@@ -34,8 +36,35 @@ interface LegacyStoredUnifiedApiConfig extends Partial<StoredUnifiedApiConfig> {
   googleClientId?: string;
 }
 
+export const DEFAULT_UNIFIED_GEMINI_MODEL = 'gemini-flash-latest';
+export const AI_ACCESS_CODE_QUERY_PARAM = 'code';
+
+const VERCEL_PRODUCTION_ORIGIN = 'https://youth-event-collab.vercel.app';
+
 export const BUILTIN_UNIFIED_GOOGLE_CLIENT_ID: string =
   (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
+
+function resolveAiApiBaseUrl(): string {
+  const fromEnv = (import.meta.env.VITE_AI_API_BASE_URL as string | undefined)
+    ?.trim()
+    .replace(/\/+$/, '');
+  if (fromEnv) return fromEnv;
+
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname.endsWith('github.io')
+  ) {
+    return VERCEL_PRODUCTION_ORIGIN;
+  }
+  return '';
+}
+
+export const AI_API_BASE_URL: string = resolveAiApiBaseUrl();
+
+export function resolveAiEndpoint(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${AI_API_BASE_URL}${normalizedPath}`;
+}
 
 export const UNIFIED_API_CONFIG_STORAGE_KEY = 'deungju_hub_unified_api_config_v1';
 export const UNIFIED_API_CONFIG_CHANGED_EVENT = 'deungju-unified-api-config-changed';
@@ -45,17 +74,14 @@ const SHARED_GOOGLE_SESSION_STORAGE_KEY = 'deungju_hub_shared_google_session_v1'
 const LEGACY_FINANCE_GOOGLE_SESSION_STORAGE_KEY =
   'tds_youth_finance_google_session_v1';
 
-const DEFAULT_UNIFIED_GEMINI_MODEL = 'gemini-3-flash-preview';
-
 export function sanitizeUnifiedApiKey(raw: string): string {
   return (raw || '').replace(/[\s"'`]/g, '').trim();
 }
 
-/**
- * 사용자 지정 Google OAuth Client ID를 정규화한다.
- * 빈 값이거나 현재 배포 내장 ID(`BUILTIN_UNIFIED_GOOGLE_CLIENT_ID`)와 동일하면
- * 오버라이드를 저장하지 않도록 `''`를 반환한다.
- */
+export function sanitizeAiAccessCode(raw?: string | null): string {
+  return (raw || '').trim();
+}
+
 export function normalizeGoogleClientIdOverride(raw?: string): string {
   const trimmed = (raw || '').trim();
   if (
@@ -74,13 +100,13 @@ function clearCachedGoogleTokens(): void {
     sessionStorage.removeItem(SHARED_GOOGLE_SESSION_STORAGE_KEY);
     sessionStorage.removeItem(LEGACY_FINANCE_GOOGLE_SESSION_STORAGE_KEY);
   } catch {
-    // sessionStorage 접근 불가 환경 무시
+    // ignore
   }
   try {
     localStorage.removeItem(SHARED_GOOGLE_SESSION_STORAGE_KEY);
     localStorage.removeItem(LEGACY_FINANCE_GOOGLE_SESSION_STORAGE_KEY);
   } catch {
-    // localStorage 접근 불가 환경 무시
+    // ignore
   }
 }
 
@@ -99,6 +125,7 @@ function readRawFinanceSettings(): Record<string, unknown> | null {
 }
 
 function readLegacyFinanceApiFields(rawObj: Record<string, unknown> | null): {
+  aiAccessCode: string;
   geminiApiKey: string;
   geminiModel: string;
   availableGeminiModels: UnifiedGeminiModelOption[];
@@ -106,6 +133,7 @@ function readLegacyFinanceApiFields(rawObj: Record<string, unknown> | null): {
 } {
   if (!rawObj) {
     return {
+      aiAccessCode: '',
       geminiApiKey: '',
       geminiModel: '',
       availableGeminiModels: [],
@@ -113,6 +141,10 @@ function readLegacyFinanceApiFields(rawObj: Record<string, unknown> | null): {
     };
   }
   return {
+    aiAccessCode:
+      typeof rawObj.aiAccessCode === 'string'
+        ? sanitizeAiAccessCode(rawObj.aiAccessCode)
+        : '',
     geminiApiKey:
       typeof rawObj.geminiApiKey === 'string'
         ? sanitizeUnifiedApiKey(rawObj.geminiApiKey)
@@ -145,7 +177,7 @@ function writeFinanceGoogleClientIdOverride(
       })
     );
   } catch {
-    // 스토리지 예외 무시
+    // ignore
   }
 }
 
@@ -154,11 +186,12 @@ function writeStoredUnifiedConfig(stored: StoredUnifiedApiConfig): void {
   try {
     localStorage.setItem(UNIFIED_API_CONFIG_STORAGE_KEY, JSON.stringify(stored));
   } catch {
-    // 스토리지 예외 무시
+    // ignore
   }
 }
 
 function buildResolvedConfig(params: {
+  aiAccessCode: string;
   geminiApiKey: string;
   geminiModel: string;
   availableGeminiModels: UnifiedGeminiModelOption[];
@@ -176,6 +209,7 @@ function buildResolvedConfig(params: {
       : 'none';
 
   return {
+    aiAccessCode: params.aiAccessCode,
     geminiApiKey: params.geminiApiKey,
     geminiModel: params.geminiModel || DEFAULT_UNIFIED_GEMINI_MODEL,
     availableGeminiModels: params.availableGeminiModels,
@@ -186,14 +220,6 @@ function buildResolvedConfig(params: {
   };
 }
 
-/**
- * 행사 협업(회의록 AI · Drive/Sheets)과 회계·결산(영수증 AI · Drive/Sheets)이
- * 단일 진실 원천(SSOT)으로 공유하는 통합 API 설정을 읽어온다.
- *
- * 배포 내장 OAuth(`BUILTIN_UNIFIED_GOOGLE_CLIENT_ID`)가 존재할 때:
- * - 구 unanchored 스키마 또는 이전 배포 앵커의 잔재 `googleClientId`를 자동 자가 치유(Self-Healing)해
- *   새 배포 내장 OAuth가 즉시 적용되도록 보장한다.
- */
 export function loadUnifiedApiConfig(): UnifiedApiConfig {
   const rawFinance = readRawFinanceSettings();
   const legacy = readLegacyFinanceApiFields(rawFinance);
@@ -209,10 +235,13 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         }
       }
     } catch {
-      // 손상된 JSON 무시
+      // ignore
     }
   }
 
+  const aiAccessCode = parsedUnified
+    ? sanitizeAiAccessCode(parsedUnified.aiAccessCode) || legacy.aiAccessCode
+    : legacy.aiAccessCode;
   const geminiApiKey = parsedUnified
     ? sanitizeUnifiedApiKey(parsedUnified.geminiApiKey || '')
     : legacy.geminiApiKey;
@@ -226,7 +255,6 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
     : legacy.availableGeminiModels;
   const updatedAt = parsedUnified?.updatedAt;
 
-  // 배포 내장 OAuth Client ID가 존재하는 환경: 앵커 기반 자가 치유(Self-Healing)
   if (BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) {
     if (parsedUnified) {
       const isAnchoredToCurrentBuiltin =
@@ -245,6 +273,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         const prevLegacyFinanceId = legacy.googleClientId;
 
         writeStoredUnifiedConfig({
+          aiAccessCode,
           geminiApiKey,
           geminiModel,
           availableGeminiModels,
@@ -268,6 +297,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         }
 
         return buildResolvedConfig({
+          aiAccessCode,
           geminiApiKey,
           geminiModel,
           availableGeminiModels,
@@ -280,12 +310,12 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         parsedUnified.googleClientIdOverride
       );
 
-      // 구 googleClientId 필드가 잔존하거나 override가 정규화 대상이면 스키마를 깔끔하게 정리
       if (
         hasLegacyUnifiedField ||
         parsedUnified.googleClientIdOverride !== validOverride
       ) {
         writeStoredUnifiedConfig({
+          aiAccessCode,
           geminiApiKey,
           geminiModel,
           availableGeminiModels,
@@ -295,7 +325,6 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         });
       }
 
-      // 회계 설정에 현재 앵커 SSOT와 불일치하는 구 OAuth Client ID가 남아 있으면 정리
       if (legacy.googleClientId && legacy.googleClientId !== validOverride) {
         writeFinanceGoogleClientIdOverride(rawFinance, validOverride);
         if (
@@ -307,6 +336,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
       }
 
       return buildResolvedConfig({
+        aiAccessCode,
         geminiApiKey,
         geminiModel,
         availableGeminiModels,
@@ -315,9 +345,9 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
       });
     }
 
-    // unified 스토리지가 아직 없고 회계 설정에만 구 googleClientId가 남아 있던 경우 자동 치유
     if (legacy.googleClientId) {
       writeStoredUnifiedConfig({
+        aiAccessCode,
         geminiApiKey,
         geminiModel,
         availableGeminiModels,
@@ -332,6 +362,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
     }
 
     return buildResolvedConfig({
+      aiAccessCode,
       geminiApiKey,
       geminiModel,
       availableGeminiModels,
@@ -339,7 +370,6 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
     });
   }
 
-  // 배포 내장 OAuth가 없는 환경(env 없는 로컬 개발 등): 사용자 입력값/레거시 값 유지
   const localOverride = parsedUnified
     ? (
         parsedUnified.googleClientIdOverride ||
@@ -349,6 +379,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
     : legacy.googleClientId;
 
   return buildResolvedConfig({
+    aiAccessCode,
     geminiApiKey,
     geminiModel,
     availableGeminiModels,
@@ -357,11 +388,6 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
   });
 }
 
-/**
- * 통합 API 설정을 저장하고 회계 설정 스토리지에도 즉시 미러링하여
- * 어느 모드에서 한 번만 등록해도 양쪽이 바로 사용하도록 동기화한다.
- * 배포 내장 OAuth ID는 localStorage에 복제하지 않고 사용자 오버라이드만 저장한다.
- */
 export function saveUnifiedApiConfig(
   patch: Partial<UnifiedApiConfig>,
   options?: { skipFinanceMirror?: boolean }
@@ -379,6 +405,10 @@ export function saveUnifiedApiConfig(
   const nextUpdatedAt = new Date().toISOString();
 
   const nextStored: StoredUnifiedApiConfig = {
+    aiAccessCode:
+      patch.aiAccessCode !== undefined
+        ? sanitizeAiAccessCode(patch.aiAccessCode)
+        : current.aiAccessCode,
     geminiApiKey:
       patch.geminiApiKey !== undefined
         ? sanitizeUnifiedApiKey(patch.geminiApiKey)
@@ -399,6 +429,7 @@ export function saveUnifiedApiConfig(
   writeStoredUnifiedConfig(nextStored);
 
   const nextResolved = buildResolvedConfig({
+    aiAccessCode: nextStored.aiAccessCode,
     geminiApiKey: nextStored.geminiApiKey,
     geminiModel: nextStored.geminiModel,
     availableGeminiModels: nextStored.availableGeminiModels,
@@ -406,7 +437,6 @@ export function saveUnifiedApiConfig(
     updatedAt: nextStored.updatedAt,
   });
 
-  // 실제 활성 OAuth Client ID가 변경된 경우 이전 프로젝트 토큰 캐시 정리
   if (
     current.googleClientId &&
     nextResolved.googleClientId !== current.googleClientId
@@ -414,13 +444,13 @@ export function saveUnifiedApiConfig(
     clearCachedGoogleTokens();
   }
 
-  // 회계 설정 스토리지에는 사용자 오버라이드만 미러링(배포 기본값 사용 시 '')
   if (!options?.skipFinanceMirror) {
     try {
       const rawFinance = readRawFinanceSettings();
       if (rawFinance) {
         const merged = {
           ...rawFinance,
+          aiAccessCode: nextStored.aiAccessCode,
           geminiApiKey: nextStored.geminiApiKey,
           geminiModel: nextStored.geminiModel,
           availableGeminiModels:
@@ -435,7 +465,7 @@ export function saveUnifiedApiConfig(
         );
       }
     } catch {
-      // 미러링 실패 무시
+      // ignore
     }
   }
 
@@ -446,11 +476,12 @@ export function saveUnifiedApiConfig(
   return nextResolved;
 }
 
-/**
- * 사용자 지정 OAuth 오버라이드를 해제하고 배포 내장 OAuth 기본값으로 복원한다.
- */
 export function resetGoogleClientIdToBuiltin(): UnifiedApiConfig {
   return saveUnifiedApiConfig({ googleClientIdOverride: '' });
+}
+
+export function getEffectiveAiAccessCode(): string {
+  return loadUnifiedApiConfig().aiAccessCode;
 }
 
 export function getEffectiveUnifiedGeminiKey(): string {
@@ -462,8 +493,47 @@ export function getEffectiveUnifiedGoogleClientId(): string {
 }
 
 /**
- * 통합 API 설정 변경을 실시간 구독하는 React 훅.
+ * URL 쿼리(`?code=DJYOUTH2027`)에서 부서 공용 AI 접근 코드를 감지하면
+ * 통합 설정에 자동 저장하고 주소창에서 `code` 파라미터만 깔끔하게 제거한다.
  */
+export function captureAiAccessCodeFromLocation(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const codeParam = sanitizeAiAccessCode(
+      params.get(AI_ACCESS_CODE_QUERY_PARAM)
+    );
+    if (codeParam) {
+      saveUnifiedApiConfig({ aiAccessCode: codeParam });
+      params.delete(AI_ACCESS_CODE_QUERY_PARAM);
+      const nextQuery = params.toString();
+      const cleanUrl = `${window.location.pathname}${
+        nextQuery ? `?${nextQuery}` : ''
+      }${window.location.hash}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+      return codeParam;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function buildAiAccessShareUrl(explicitCode?: string): string {
+  const code = sanitizeAiAccessCode(explicitCode ?? getEffectiveAiAccessCode());
+  if (typeof window === 'undefined') {
+    return code ? `?${AI_ACCESS_CODE_QUERY_PARAM}=${encodeURIComponent(code)}` : '';
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (code) {
+    params.set(AI_ACCESS_CODE_QUERY_PARAM, code);
+  } else {
+    params.delete(AI_ACCESS_CODE_QUERY_PARAM);
+  }
+  const qs = params.toString();
+  return `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}`;
+}
+
 export function useUnifiedApiConfig(): [
   UnifiedApiConfig,
   (patch: Partial<UnifiedApiConfig>) => UnifiedApiConfig,

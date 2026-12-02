@@ -1,4 +1,8 @@
 /// <reference types="vite/client" />
+import {
+  AI_ACCESS_CODE_QUERY_PARAM,
+  getEffectiveAiAccessCode,
+} from './unifiedApiConfig';
 
 export type AppEdition = 'production' | 'demo';
 
@@ -125,11 +129,18 @@ export function captureWorkspaceFolderIdFromLocation(): string | null {
 }
 
 /**
- * 팀원에게 공유할 때 공용 Drive 폴더 ID가 자동 바인딩되는 앱 접속 링크를 생성한다.
+ * 팀원에게 공유할 때 공용 Drive 폴더 ID(및 설정된 경우 부서 AI 접근 코드)가
+ * 자동 바인딩되는 앱 접속 링크를 생성한다.
  */
 export function buildWorkspaceShareUrl(folderId: string): string {
   const normalized = extractWorkspaceFolderIdFromUrl(folderId) || folderId.trim();
-  const query = `?${WORKSPACE_FOLDER_QUERY_PARAM}=${encodeURIComponent(normalized)}`;
+  const params = new URLSearchParams();
+  params.set(WORKSPACE_FOLDER_QUERY_PARAM, normalized);
+  const accessCode = getEffectiveAiAccessCode();
+  if (accessCode) {
+    params.set(AI_ACCESS_CODE_QUERY_PARAM, accessCode);
+  }
+  const query = `?${params.toString()}`;
   if (typeof window === 'undefined') {
     return query;
   }

@@ -1,6 +1,7 @@
 import {
   AppSettings,
   BudgetDocument,
+  DEFAULT_GEMINI_MODEL,
   DuesLedgerState,
   MokjangGroup,
   Transaction,
@@ -18,8 +19,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   googleReceiptFolderUrl: '',
   googleAutoSync: true,
   fiscalYearWorkspaces: {},
+  aiAccessCode: '',
   geminiApiKey: '',
-  geminiModel: 'gemini-3-flash-preview',
+  geminiModel: DEFAULT_GEMINI_MODEL,
   availableGeminiModels: [],
   isProductionMode: false,
   departmentName: '등주교회 청년부',

@@ -1040,7 +1040,9 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
             : cloudStatus?.syncState === 'syncing'
             ? '저장 중'
             : 'Google 연결'
-          : unifiedApi.geminiApiKey || unifiedApi.googleClientId
+          : unifiedApi.aiAccessCode ||
+            unifiedApi.geminiApiKey ||
+            unifiedApi.googleClientId
           ? 'API 연동됨'
           : `${snapshot.terms.length}개 회기`,
       Icon: CalendarRange,

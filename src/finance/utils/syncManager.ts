@@ -4,6 +4,7 @@ import {
   AppSettings,
   BudgetDocument,
   BudgetTemplateType,
+  DEFAULT_GEMINI_MODEL,
   DuesEntry,
   DuesLedgerState,
   EXPENSE_CATEGORIES,
@@ -39,6 +40,7 @@ import {
 import {
   loadUnifiedApiConfig,
   normalizeGoogleClientIdOverride,
+  sanitizeAiAccessCode,
   saveUnifiedApiConfig,
 } from '../../utils/unifiedApiConfig';
 import { IS_PRODUCTION_EDITION } from '../../utils/appEdition';
@@ -1397,8 +1399,10 @@ export const SyncManager = {
 
       const hydrated: AppSettings = {
         ...base,
+        aiAccessCode: unified.aiAccessCode || base.aiAccessCode || '',
         geminiApiKey: unified.geminiApiKey || base.geminiApiKey || '',
-        geminiModel: unified.geminiModel || base.geminiModel || 'gemini-3-flash-preview',
+        geminiModel:
+          unified.geminiModel || base.geminiModel || DEFAULT_GEMINI_MODEL,
         availableGeminiModels:
           unified.availableGeminiModels.length > 0
             ? unified.availableGeminiModels
@@ -1415,8 +1419,9 @@ export const SyncManager = {
       return {
         ...DEFAULT_SETTINGS,
         isProductionMode: defaultProductionMode,
+        aiAccessCode: unified.aiAccessCode || '',
         geminiApiKey: unified.geminiApiKey || '',
-        geminiModel: unified.geminiModel || 'gemini-3-flash-preview',
+        geminiModel: unified.geminiModel || DEFAULT_GEMINI_MODEL,
         googleClientId: unified.googleClientIdOverride,
       };
     }
@@ -1428,8 +1433,10 @@ export const SyncManager = {
       const normalizedGoogleClientIdOverride = normalizeGoogleClientIdOverride(
         settings.googleClientId
       );
+      const normalizedAccessCode = sanitizeAiAccessCode(settings.aiAccessCode);
       const sanitizedSettings: AppSettings = {
         ...settings,
+        aiAccessCode: normalizedAccessCode,
         googleClientId: normalizedGoogleClientIdOverride,
       };
       localStorage.setItem(
@@ -1438,8 +1445,9 @@ export const SyncManager = {
       );
       saveUnifiedApiConfig(
         {
+          aiAccessCode: normalizedAccessCode,
           geminiApiKey: sanitizedSettings.geminiApiKey || '',
-          geminiModel: sanitizedSettings.geminiModel || 'gemini-3-flash-preview',
+          geminiModel: sanitizedSettings.geminiModel || DEFAULT_GEMINI_MODEL,
           availableGeminiModels: sanitizedSettings.availableGeminiModels || [],
           googleClientIdOverride: normalizedGoogleClientIdOverride,
         },
@@ -1854,7 +1862,8 @@ export const SyncManager = {
   ): Promise<{ ok: boolean; syncedAt?: string; error?: string }> {
     const safeSettings = {
       ...payload.settings,
-      geminiApiKey: '', // API 키는 기기 로컬에만 보관하고 외부 시트에는 업로드하지 않음
+      aiAccessCode: '',
+      geminiApiKey: '', // API 키·접근 코드는 기기 로컬에만 보관하고 외부 시트에는 업로드하지 않음
     };
     const response = await fetch(webAppUrl.trim(), {
       method: 'POST',
@@ -1977,7 +1986,8 @@ export const SyncManager = {
     const normalizedBudgets = normalizeBudgetsMap(data.budgets, fiscalYear);
     const safeSettings: AppSettings = {
       ...data.settings,
-      geminiApiKey: '', // 개인 API 키는 백업 파일 유출 방지를 위해 제외
+      aiAccessCode: '',
+      geminiApiKey: '', // 개인 API 키·접근 코드는 백업 파일 유출 방지를 위해 제외
     };
     const sanitizedLayouts = sanitizeReceiptLayoutsMap(data.receiptLayouts);
     const claimItemTotal = normalizedBudgets.claims.reduce(

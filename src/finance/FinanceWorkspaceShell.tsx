@@ -28,6 +28,7 @@ import {
   ActiveViewMode,
   AppSettings,
   BudgetDocument,
+  DEFAULT_GEMINI_MODEL,
   DuesLedgerState,
   FiscalYearCloudRef,
   MokjangExpenseSubType,
@@ -342,6 +343,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       const unified = loadUnifiedApiConfig();
       setSettings((prev) => ({
         ...prev,
+        aiAccessCode: unified.aiAccessCode,
         geminiApiKey: unified.geminiApiKey,
         geminiModel: unified.geminiModel || prev.geminiModel,
         availableGeminiModels:
@@ -2185,7 +2187,11 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           const merged: AppSettings = {
             ...settings,
             ...result.settings,
-            // 백업 파일에 API 키가 비어 있으면 현재 기기의 키를 보존
+            // 백업 파일에 API 키·접근 코드가 비어 있으면 현재 기기 값을 보존
+            aiAccessCode:
+              result.settings.aiAccessCode?.trim() ||
+              settings.aiAccessCode ||
+              '',
             geminiApiKey:
               result.settings.geminiApiKey?.trim() ||
               settings.geminiApiKey ||
@@ -2580,7 +2586,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     );
   };
 
-  const hasGeminiKey = Boolean(settings.geminiApiKey?.trim());
   const compactYearMonthLabel = `${yearMonth.slice(2, 4)}.${yearMonth.slice(5, 7)}`;
 
   const unifiedMonthStepper = (
@@ -2624,26 +2629,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
   const unifiedHeaderActions = (
     <>
-      <button
-        type="button"
-        onClick={() => openSettingsAt('gemini')}
-        aria-label={hasGeminiKey ? 'AI 스캔 설정 (켜짐)' : 'AI 스캔 연결'}
-        title={hasGeminiKey ? 'AI 스캔 ON' : 'AI 연결'}
-        className={`h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full text-[12px] font-bold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ${
-          hasGeminiKey
-            ? 'bg-[#E8F3FF] text-[#1B64DA]'
-            : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#E5E8EB]'
-        }`}
-      >
-        <Sparkles className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-        <span className="hidden md:inline lg:hidden">
-          {hasGeminiKey ? 'AI ON' : 'AI'}
-        </span>
-        <span className="hidden lg:inline">
-          {hasGeminiKey ? 'AI 스캔 ON' : 'AI 연결'}
-        </span>
-      </button>
-
       {renderSyncBadge(true)}
 
       <button
@@ -2875,24 +2860,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               </div>
             </div>
 
-            {/* 우측: Gemini AI 배지 + 구글 시트 배지 + 연동 설정 */}
+            {/* 우측: 구글 시트 배지 + 설정 */}
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => openSettingsAt('gemini')}
-                className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-full text-[11.5px] sm:text-[12px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ${
-                  hasGeminiKey
-                    ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                    : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#E5E8EB]'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-                <span className="sm:hidden">{hasGeminiKey ? 'AI ON' : 'AI'}</span>
-                <span className="hidden sm:inline">
-                  {hasGeminiKey ? 'AI 스캔 ON' : 'AI 연결'}
-                </span>
-              </button>
-
               {renderSyncBadge(false)}
 
               <button
@@ -3071,7 +3040,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             mokjangs={mokjangs}
             categoryAllocations={fiscalSchema.categoryAllocations}
             isProductionMode={settings.isProductionMode}
-            hasGeminiKey={hasGeminiKey}
             onOpenNewTransaction={(
               triggerCam = false,
               initialType: TransactionType = 'expense'
@@ -3102,7 +3070,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             onSwitchToMokjangShare={() => setActiveView('mokjang_share')}
             onSwitchToBudgetBuilder={() => setActiveView('budget_builder')}
             onOpenProductionSetup={() => openSettingsAt('backup')}
-            onOpenGeminiSetup={() => openSettingsAt('gemini')}
           />
         )}
 
@@ -3199,8 +3166,14 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         presetMokjangSubType={presetMokjangSubType}
         autoTriggerCamera={autoTriggerCamera}
         geminiApiKey={settings.geminiApiKey || ''}
-        geminiModel={settings.geminiModel || 'gemini-3-flash-preview'}
-        onOpenGeminiSettings={() => openSettingsAt('gemini')}
+        geminiModel={settings.geminiModel || DEFAULT_GEMINI_MODEL}
+        aiAccessCode={settings.aiAccessCode || ''}
+        onSaveAccessCode={(nextCode) => {
+          handleUpdateSettings({
+            ...settings,
+            aiAccessCode: nextCode,
+          });
+        }}
         incomeCategories={fiscalSchema.activeIncomeCategories}
         expenseCategories={fiscalSchema.activeExpenseCategories}
         categoryAllocations={fiscalSchema.categoryAllocations}

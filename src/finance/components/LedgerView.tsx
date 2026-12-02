@@ -42,7 +42,6 @@ interface LedgerViewProps {
   mokjangs: MokjangGroup[];
   categoryAllocations: Record<string, CategoryBudgetAllocation>;
   isProductionMode: boolean;
-  hasGeminiKey: boolean;
   onOpenNewTransaction: (
     autoTriggerCamera?: boolean,
     initialType?: TransactionType
@@ -53,7 +52,6 @@ interface LedgerViewProps {
   onSwitchToMokjangShare: () => void;
   onSwitchToBudgetBuilder: () => void;
   onOpenProductionSetup: () => void;
-  onOpenGeminiSetup: () => void;
 }
 
 type ListFilterType = 'all' | 'income' | 'expense' | 'missing_receipt';
@@ -71,14 +69,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   mokjangs,
   categoryAllocations,
   isProductionMode,
-  hasGeminiKey,
   onOpenNewTransaction,
   onSelectTransaction,
   onExportCsv,
   onSwitchToPrintCenter,
   onSwitchToBudgetBuilder,
   onOpenProductionSetup,
-  onOpenGeminiSetup,
 }) => {
   const [listFilter, setListFilter] = useState<ListFilterType>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -191,16 +187,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {!hasGeminiKey && (
-              <button
-                type="button"
-                onClick={onOpenGeminiSetup}
-                className="px-3 py-2 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                AI 연결
-              </button>
-            )}
             <button
               type="button"
               onClick={onOpenProductionSetup}

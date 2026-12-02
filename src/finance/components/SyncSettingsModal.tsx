@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   FolderOpen,
   KeyRound,
+  Link2,
   Loader2,
   LogIn,
   LogOut,
@@ -22,11 +23,16 @@ import {
   RefreshCw,
   Rocket,
   RotateCcw,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { AppSettings, GeminiModelOption } from '../types/finance';
+import {
+  AppSettings,
+  DEFAULT_GEMINI_MODEL,
+  GeminiModelOption,
+} from '../types/finance';
 import { GAS_CODE_TEMPLATE } from '../utils/gasCodeTemplate';
 import {
   BUILTIN_GOOGLE_CLIENT_ID,
@@ -34,9 +40,11 @@ import {
   GoogleWorkspaceInfo,
 } from '../utils/googleDirectSync';
 import {
+  buildAiAccessShareUrl,
   BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
   normalizeGoogleClientIdOverride,
   resetGoogleClientIdToBuiltin,
+  sanitizeAiAccessCode,
   useUnifiedApiConfig,
 } from '../../utils/unifiedApiConfig';
 import {
@@ -49,7 +57,9 @@ import {
   FALLBACK_GEMINI_MODELS,
   fetchAvailableGeminiModels,
   sanitizeGeminiApiKey,
+  ServerAiStatusResult,
   testGeminiConnection,
+  verifyServerAccessCode,
 } from '../utils/receiptAiAnalyzer';
 import { TdsDialog } from './TdsDialog';
 
@@ -165,12 +175,20 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     useState<boolean>(false);
   const [copiedOrigin, setCopiedOrigin] = useState<boolean>(false);
   const [copiedDeviceLink, setCopiedDeviceLink] = useState<boolean>(false);
+  const [copiedAiShareLink, setCopiedAiShareLink] = useState<boolean>(false);
+
+  const [accessCodeInput, setAccessCodeInput] = useState<string>(
+    settings.aiAccessCode || unifiedApiConfig.aiAccessCode || ''
+  );
+  const [serverAiStatus, setServerAiStatus] =
+    useState<ServerAiStatusResult | null>(null);
+  const [isVerifyingCode, setIsVerifyingCode] = useState<boolean>(false);
 
   const [geminiKeyInput, setGeminiKeyInput] = useState<string>(
     settings.geminiApiKey || ''
   );
   const [geminiModelInput, setGeminiModelInput] = useState<string>(
-    settings.geminiModel || 'gemini-3-flash-preview'
+    settings.geminiModel || DEFAULT_GEMINI_MODEL
   );
   const [availableModels, setAvailableModels] = useState<GeminiModelOption[]>(
     () =>
@@ -210,8 +228,14 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       wasOpenRef.current = true;
       setActiveTab(initialTab);
       setClientIdInput(unifiedApiConfig.googleClientIdOverride);
+      const effectiveCode =
+        settings.aiAccessCode || unifiedApiConfig.aiAccessCode || '';
+      setAccessCodeInput(effectiveCode);
       setGeminiKeyInput(settings.geminiApiKey || '');
-      setGeminiModelInput(settings.geminiModel || 'gemini-3-flash-preview');
+      setGeminiModelInput(settings.geminiModel || DEFAULT_GEMINI_MODEL);
+      void verifyServerAccessCode(effectiveCode).then((st) =>
+        setServerAiStatus(st)
+      );
       if (
         settings.availableGeminiModels &&
         settings.availableGeminiModels.length > 0
@@ -227,12 +251,19 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       setAuthorInput(settings.authorName || '김송연');
       setConfirmResetStep(false);
       setCopiedDeviceLink(false);
+      setCopiedAiShareLink(false);
       setShowAllModels(false);
       setFeedback(null);
     } else if (!open && wasOpenRef.current) {
       wasOpenRef.current = false;
     }
-  }, [open, initialTab, settings, unifiedApiConfig.googleClientIdOverride]);
+  }, [
+    open,
+    initialTab,
+    settings,
+    unifiedApiConfig.googleClientIdOverride,
+    unifiedApiConfig.aiAccessCode,
+  ]);
 
   const parseDigits = (raw: string): number => {
     const digits = raw.replace(/[^0-9]/g, '');
@@ -368,8 +399,71 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   };
 
   // =========================================================================
-  // Gemini AI 모델 조회 및 고정
+  // 청년부 공용 AI 접근 코드 확인 · 저장 및 개인 키 고정
   // =========================================================================
+  const handleVerifyAndSaveAccessCode = async () => {
+    const cleanCode = sanitizeAiAccessCode(accessCodeInput);
+    setIsVerifyingCode(true);
+    setFeedback({
+      tone: 'info',
+      message: '청년부 공용 AI 연결 및 접근 코드를 확인하는 중...',
+    });
+
+    const status = await verifyServerAccessCode(cleanCode);
+    setIsVerifyingCode(false);
+    setServerAiStatus(status);
+
+    if (status.available && status.configured && status.authorized) {
+      onSaveSettings({
+        ...settings,
+        aiAccessCode: cleanCode,
+      });
+      setFeedback({
+        tone: 'success',
+        message: status.message,
+      });
+    } else {
+      if (!status.available || !status.configured) {
+        if (cleanCode) {
+          onSaveSettings({
+            ...settings,
+            aiAccessCode: cleanCode,
+          });
+        }
+      }
+      setFeedback({
+        tone: 'error',
+        message: status.message,
+      });
+    }
+  };
+
+  const handleCopyAiShareLink = async () => {
+    const cleanCode = sanitizeAiAccessCode(
+      accessCodeInput || settings.aiAccessCode
+    );
+    if (!cleanCode) {
+      setFeedback({
+        tone: 'error',
+        message: '먼저 부서 접근 코드를 입력해 주세요.',
+      });
+      return;
+    }
+    onSaveSettings({
+      ...settings,
+      aiAccessCode: cleanCode,
+    });
+    const shareUrl = buildAiAccessShareUrl(cleanCode);
+    await handleCopyText(shareUrl, () => {
+      setCopiedAiShareLink(true);
+      setTimeout(() => setCopiedAiShareLink(false), 2000);
+      setFeedback({
+        tone: 'success',
+        message: '리더·임원 자동 연결 공유 링크를 복사했습니다.',
+      });
+    });
+  };
+
   const handleFetchAvailableModels = async () => {
     const cleanKey = sanitizeGeminiApiKey(geminiKeyInput);
     if (!cleanKey) {
@@ -604,7 +698,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         <div className="bg-[#F2F4F6] p-1 rounded-2xl grid grid-cols-3 gap-1">
           {[
             { id: 'connection', label: '구글 백업' },
-            { id: 'gemini', label: 'AI 연결' },
+            { id: 'gemini', label: 'AI 스캔' },
             { id: 'backup', label: '초기화·파일' },
           ].map((tab) => (
             <button
@@ -624,17 +718,6 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
             </button>
           ))}
         </div>
-
-        {/* 통합 API 자동 공유 안내 */}
-        {(activeTab === 'connection' || activeTab === 'gemini') && (
-          <div className="flex items-start gap-2 rounded-2xl border border-[#DBEAFE] bg-[#F5F9FF] px-3.5 py-2.5 text-[12px] font-semibold text-[#1B64DA]">
-            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="leading-snug [word-break:keep-all]">
-              통합 API 연동: 여기서 등록한 Gemini API 키와 Google OAuth Client ID는{' '}
-              <strong>행사 협업(회의록 AI · 드라이브)</strong>에도 자동 공유됩니다.
-            </span>
-          </div>
-        )}
 
         {/* 상단 고정 피드백 배너 */}
         {feedback && (
@@ -1261,230 +1344,212 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         )}
 
         {/* =================================================================
-            탭 2: Gemini AI 영수증 스캐너 연결
+            탭 2: 청년부 공용 AI 스캔 · 접근 코드 설정
            ================================================================= */}
         {activeTab === 'gemini' && (
           <div className="space-y-4">
             <div className="bg-[#F9FAFB] rounded-2xl p-3.5 sm:p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-[15px] font-bold text-[#191F28]">
-                  <Sparkles className="w-4 h-4 text-[#3182F6] shrink-0" />
-                  <span>Gemini API 키 & 모델 설정</span>
+                  <ShieldCheck className="w-4 h-4 text-[#3182F6] shrink-0" />
+                  <span>부서 공용 AI 접근 코드</span>
                 </div>
 
-                <a
-                  href="https://aistudio.google.com/app/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3.5 py-2 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12.5px] font-bold inline-flex items-center justify-center gap-1 shrink-0 whitespace-nowrap hover:underline"
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 whitespace-nowrap ${
+                    settings.geminiApiKey?.trim()
+                      ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                      : (serverAiStatus?.configured &&
+                            serverAiStatus?.authorized) ||
+                          settings.aiAccessCode?.trim()
+                        ? 'bg-[#E6F9F1] text-[#007A52]'
+                        : 'bg-[#F2F4F6] text-[#8B95A1]'
+                  }`}
                 >
-                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                  <span>API 키 발급</span>
-                  <ExternalLink className="w-3 h-3 shrink-0" />
-                </a>
+                  {settings.geminiApiKey?.trim()
+                    ? '개인 AI 적용 중'
+                    : (serverAiStatus?.configured &&
+                          serverAiStatus?.authorized) ||
+                        settings.aiAccessCode?.trim()
+                      ? '청년부 AI 활성화됨'
+                      : '코드 입력 필요'}
+                </span>
               </div>
 
-              {settings.geminiApiKey && (
-                <div className="bg-[#FFFFFF] rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] min-w-0 flex-1">
-                    <span className="px-2 py-0.5 rounded-md bg-[#E8F3FF] text-[#1B64DA] font-bold shrink-0 whitespace-nowrap">
-                      현재 고정 모델
-                    </span>
-                    <span className="font-mono font-bold text-[#191F28] break-all min-w-0">
-                      {settings.geminiModel}
-                    </span>
-                  </div>
+              <div className="space-y-2.5">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={accessCodeInput}
+                    onChange={(e) => setAccessCodeInput(e.target.value)}
+                    placeholder="예: DJYOUTH2027"
+                    autoComplete="off"
+                    className="flex-1 h-11 px-3.5 rounded-xl bg-[#FFFFFF] text-[16px] sm:text-[13.5px] font-mono font-semibold text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  />
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setGeminiKeyInput('');
-                      onSaveSettings({ ...settings, geminiApiKey: '' });
-                      setFeedback({
-                        tone: 'info',
-                        message: '저장된 Gemini API 키가 삭제되었습니다.',
-                      });
-                    }}
-                    className="text-[12px] font-semibold text-[#F04452] whitespace-nowrap shrink-0 hover:underline"
+                    disabled={isVerifyingCode}
+                    onClick={() => void handleVerifyAndSaveAccessCode()}
+                    className="h-11 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.97] disabled:opacity-50"
                   >
-                    API 키 연결 해제
+                    {isVerifyingCode ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4" />
+                    )}
+                    <span>코드 확인 · 저장</span>
                   </button>
                 </div>
-              )}
 
-              <div className="space-y-2">
-                <label className="block text-[12.5px] font-bold text-[#191F28]">
-                  1. API 키 입력
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      type={showApiKey ? 'text' : 'password'}
-                      value={geminiKeyInput}
-                      onChange={(e) => setGeminiKeyInput(e.target.value)}
-                      placeholder="AIzaSy... API 키 입력"
-                      className="w-full h-11 pl-3.5 pr-10 rounded-xl bg-[#FFFFFF] text-[13.5px] text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6] font-mono"
-                    />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyAiShareLink()}
+                    className="min-h-9 px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] text-[#333D4B] text-[12px] font-bold inline-flex items-center gap-1.5 hover:bg-[#F2F4F6] active:scale-[0.97]"
+                  >
+                    {copiedAiShareLink ? (
+                      <Check className="w-3.5 h-3.5 text-[#007A52]" />
+                    ) : (
+                      <Link2 className="w-3.5 h-3.5 text-[#3182F6]" />
+                    )}
+                    <span>
+                      {copiedAiShareLink
+                        ? '공유 링크 복사됨'
+                        : '리더·임원 자동 연결 링크 복사'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 개인 API 키 오버라이드 (점진적 노출) */}
+              <details className="tds-details">
+                <summary>
+                  <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#4E5968]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#8B95A1]" />
+                    <span>개인 Gemini API 키 직접 입력 (선택)</span>
+                  </span>
+                </summary>
+                <div className="border-t border-[#E5E8EB] bg-[#FFFFFF] p-3.5 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12px] font-bold text-[#4E5968]">
+                      개인 키가 입력된 기기에서는 개인 키가 우선 적용됩니다
+                    </span>
+                    <a
+                      href="https://aistudio.google.com/app/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[12px] font-bold text-[#1B64DA] inline-flex items-center gap-1 hover:underline"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                      <span>API 키 발급</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  </div>
+
+                  {settings.geminiApiKey && (
+                    <div className="bg-[#F9FAFB] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[12px] min-w-0 flex-1">
+                        <span className="px-2 py-0.5 rounded-md bg-[#E8F3FF] text-[#1B64DA] font-bold shrink-0 whitespace-nowrap">
+                          현재 모델
+                        </span>
+                        <span className="font-mono font-bold text-[#191F28] break-all min-w-0">
+                          {settings.geminiModel}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGeminiKeyInput('');
+                          onSaveSettings({ ...settings, geminiApiKey: '' });
+                          setFeedback({
+                            tone: 'info',
+                            message:
+                              '개인 Gemini API 키가 해제되어 청년부 공용 AI로 전환되었습니다.',
+                          });
+                        }}
+                        className="text-[12px] font-semibold text-[#F04452] whitespace-nowrap shrink-0 hover:underline"
+                      >
+                        개인 키 해제
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type={showApiKey ? 'text' : 'password'}
+                        value={geminiKeyInput}
+                        onChange={(e) => setGeminiKeyInput(e.target.value)}
+                        placeholder="AIzaSy... 개인 API 키 입력"
+                        className="w-full h-11 pl-3.5 pr-10 rounded-xl bg-[#F9FAFB] text-[16px] sm:text-[13.5px] text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6] font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowApiKey((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8B95A1] hover:text-[#4E5968]"
+                      >
+                        {showApiKey ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => setShowApiKey((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8B95A1] hover:text-[#4E5968]"
+                      disabled={isFetchingModels || isTestingModel}
+                      onClick={handleFetchAvailableModels}
+                      className="h-11 px-4 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[12.5px] font-bold flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.97] disabled:opacity-50"
                     >
-                      {showApiKey ? (
-                        <EyeOff className="w-4 h-4" />
+                      {isFetchingModels ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
-                        <Eye className="w-4 h-4" />
+                        <RefreshCw className="w-4 h-4" />
                       )}
+                      <span>모델 불러오기</span>
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isFetchingModels || isTestingModel}
-                    onClick={handleFetchAvailableModels}
-                    className="h-11 px-4 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.97] disabled:opacity-50"
-                  >
-                    {isFetchingModels ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-4 h-4" />
-                    )}
-                    <span>사용 가능 모델 불러오기</span>
-                  </button>
-                </div>
-              </div>
+                  <div className="space-y-2.5 pt-2 border-t border-[#E5E8EB]">
+                    <select
+                      value={geminiModelInput}
+                      onChange={(e) => setGeminiModelInput(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl bg-[#F9FAFB] text-[13px] font-bold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    >
+                      {availableModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.displayName}
+                        </option>
+                      ))}
+                    </select>
 
-              <div className="space-y-2.5 pt-2 border-t border-[#E5E8EB]">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[12.5px] font-bold text-[#191F28]">
-                    2. 모델 선택 ({availableModels.length}개)
-                  </label>
-                  {hasFetchedLiveModels && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold">
-                      조회 완료
-                    </span>
-                  )}
-                </div>
-
-                <select
-                  value={geminiModelInput}
-                  onChange={(e) => setGeminiModelInput(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-bold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                >
-                  {availableModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.displayName}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(showAllModels
-                    ? availableModels
-                    : availableModels.slice(0, DEFAULT_VISIBLE_GEMINI_MODELS)
-                  ).map((m, idx) => {
-                    const selected = geminiModelInput === m.id;
-                    const pinned =
-                      Boolean(settings.geminiApiKey?.trim()) &&
-                      settings.geminiModel === m.id;
-                    const compactSubtitle = formatCompactModelSubtitle(
-                      m.displayName
-                    );
-
-                    return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <button
-                        key={m.id}
                         type="button"
-                        onClick={() => setGeminiModelInput(m.id)}
-                        className={`p-3 rounded-xl text-left transition-all flex items-start justify-between gap-2 min-w-0 ${
-                          selected
-                            ? 'bg-[#3182F6] text-[#FFFFFF]'
-                            : 'bg-[#FFFFFF] text-[#191F28] hover:bg-[#E5E8EB]/60'
-                        }`}
+                        disabled={isTestingModel || isFetchingModels}
+                        onClick={handleVerifyAndPinModel}
+                        className="w-full sm:w-auto min-h-10 py-2 px-4 rounded-xl bg-[#EEF5FF] text-[#1B64DA] text-[13px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[12.5px] font-bold font-mono truncate">
-                              {m.id}
-                            </span>
-                            {idx === 0 && (
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 whitespace-nowrap ${
-                                  selected
-                                    ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]'
-                                    : 'bg-[#E8F3FF] text-[#1B64DA]'
-                                }`}
-                              >
-                                추천
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className={`text-[11.5px] leading-snug break-words [word-break:keep-all] mt-0.5 ${
-                              selected ? 'text-[#FFFFFF]/85' : 'text-[#8B95A1]'
-                            }`}
-                          >
-                            {compactSubtitle}
-                          </div>
-                        </div>
-
-                        {pinned && (
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 whitespace-nowrap ${
-                              selected
-                                ? 'bg-[#FFFFFF] text-[#3182F6]'
-                                : 'bg-[#191F28] text-[#FFFFFF]'
-                            }`}
-                          >
-                            고정됨
-                          </span>
+                        {isTestingModel ? (
+                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        ) : (
+                          <Pin className="w-4 h-4 shrink-0" />
                         )}
+                        <span>개인 키 · 모델 검증 저장</span>
                       </button>
-                    );
-                  })}
+
+                      {isPinnedModel && (
+                        <span className="text-[12px] font-bold text-[#1B64DA] flex items-center gap-1 whitespace-nowrap">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          고정 작동 중
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-
-                {availableModels.length > DEFAULT_VISIBLE_GEMINI_MODELS && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllModels((prev) => !prev)}
-                    className="w-full py-2 rounded-xl bg-[#FFFFFF] text-[12px] font-semibold text-[#4E5968] hover:bg-[#E5E8EB]/60 flex items-center justify-center gap-1"
-                  >
-                    <span>
-                      {showAllModels
-                        ? '모델 목록 접기'
-                        : `나머지 ${availableModels.length - DEFAULT_VISIBLE_GEMINI_MODELS}개 모델 더 보기`}
-                    </span>
-                    {showAllModels ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                )}
-
-                <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={isTestingModel || isFetchingModels}
-                    onClick={handleVerifyAndPinModel}
-                    className="w-full sm:w-auto min-h-11 py-2.5 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13.5px] font-bold flex items-center justify-center gap-2 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
-                  >
-                    {isTestingModel ? (
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    ) : (
-                      <Pin className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>선택 모델 검증 · 고정 저장</span>
-                  </button>
-
-                  {isPinnedModel && (
-                    <span className="text-[12px] font-bold text-[#1B64DA] flex items-center gap-1 whitespace-nowrap">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      고정 작동 중
-                    </span>
-                  )}
-                </div>
-              </div>
+              </details>
             </div>
           </div>
         )}
