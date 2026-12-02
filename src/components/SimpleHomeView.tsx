@@ -76,6 +76,16 @@ export const SimpleHomeView: React.FC<SimpleHomeViewProps> = ({
     [termEvents, today]
   );
 
+  const myTfEvents = useMemo(
+    () => getMemberTermTfEvents(snapshot, activeTerm.id, currentMember.id),
+    [snapshot, activeTerm.id, currentMember.id]
+  );
+
+  const myTfEventIds = useMemo(
+    () => new Set(myTfEvents.map((x) => x.event.id)),
+    [myTfEvents]
+  );
+
   const monthlyNotes = useMemo(
     () =>
       (snapshot.meetingNotes || [])
@@ -83,11 +93,26 @@ export const SimpleHomeView: React.FC<SimpleHomeViewProps> = ({
         .sort((a, b) => compareIsoDates(b.meetingDate, a.meetingDate)),
     [snapshot.meetingNotes, activeTerm.id]
   );
-  const latestNote = monthlyNotes[0];
 
-  const myTfEvents = useMemo(
-    () => getMemberTermTfEvents(snapshot, activeTerm.id, currentMember.id),
-    [snapshot, activeTerm.id, currentMember.id]
+  const myTfNotes = useMemo(
+    () =>
+      (snapshot.meetingNotes || [])
+        .filter(
+          (n) =>
+            n.termId === activeTerm.id &&
+            n.scope === 'EVENT_TF' &&
+            Boolean(n.eventId && myTfEventIds.has(n.eventId))
+        )
+        .sort((a, b) => compareIsoDates(b.meetingDate, a.meetingDate)),
+    [snapshot.meetingNotes, activeTerm.id, myTfEventIds]
+  );
+
+  const latestNote = useMemo(
+    () =>
+      [...monthlyNotes, ...myTfNotes].sort((a, b) =>
+        compareIsoDates(b.meetingDate, a.meetingDate)
+      )[0],
+    [monthlyNotes, myTfNotes]
   );
 
   // 회장·임원 대기 요청이 있을 경우 간편 모드에서도 놓치지 않도록 1줄 안내 배지 표시
@@ -353,16 +378,16 @@ export const SimpleHomeView: React.FC<SimpleHomeViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <p className="text-[16px] font-extrabold text-[#191F28] group-hover:text-[#1B64DA]">
-                  월례회 회의록
+                  회의록
                 </p>
                 <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
-                  {monthlyNotes.length}건
+                  월례회 {monthlyNotes.length} · 내 TF {myTfNotes.length}
                 </span>
               </div>
               <p className="mt-0.5 truncate text-[12.5px] text-[#6B7684]">
                 {latestNote
                   ? `최근 · ${latestNote.title} (${latestNote.meetingDate})`
-                  : '월례회 AI 요약 · 공식 회의록 열람 및 문서 생성'}
+                  : '월례회 · TF 회의록 열람 및 문서 생성'}
               </p>
             </div>
           </div>

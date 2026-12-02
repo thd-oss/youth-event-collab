@@ -130,6 +130,7 @@ import { ModalActionBar, TdsModal } from './components/TdsModal';
 import { AppModeSwitch } from './components/AppModeSwitch';
 import { SimpleHomeView } from './components/SimpleHomeView';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
+import { UnifiedMeetingsView } from './components/UnifiedMeetingsView';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
@@ -3094,7 +3095,7 @@ export default function App() {
                       }`}
                     >
                       <FileText className="h-4 w-4 shrink-0" />
-                      <span>월례회 회의록</span>
+                      <span>회의록</span>
                     </button>
                   </div>
                 </div>
@@ -3272,36 +3273,55 @@ export default function App() {
               />
             ))}
 
-          {activeTab === 'annual_plan' && (
-            <AnnualPlanView
-              snapshot={snapshot}
-              activeTerm={activeTerm}
-              currentMember={currentMember}
-              requestedSection={annualPlanSectionReq}
-              simpleSectionOnly={isSimpleMode}
-              onSelectEvent={(evtId) => {
-                setSelectedEventId(evtId);
-                setActiveTab('workspace');
-              }}
-              onOpenRoster={() => setActiveTab('roster')}
-              onCreateEvent={handleCreateEvent}
-              onUpdateEvent={handleUpdateEvent}
-              onUpdateTermHeader={handleUpdateTermPlanHeader}
-              onUpdateSnapshot={commitSnapshot}
-              onSendRotationReminders={handleSendRotationReminders}
-              onSaveMeetingNote={handleSaveMeetingNote}
-              onDeleteMeetingNote={handleDeleteMeetingNote}
-              onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
-              onSaveBudgetPolicy={handleSaveBudgetPolicy}
-              onSaveOrgChartBundle={handleSaveOrgChartBundle}
-              onOpenFinanceMode={
-                capabilities.canManageFinance
-                  ? () => handleOpenFinanceMode('mokjang_share')
-                  : undefined
-              }
-              onToast={showToast}
-            />
-          )}
+          {activeTab === 'annual_plan' &&
+            (isSimpleMode && isSimpleMeetingsActive ? (
+              <UnifiedMeetingsView
+                snapshot={snapshot}
+                activeTerm={activeTerm}
+                currentMember={currentMember}
+                onSaveMeetingNote={handleSaveMeetingNote}
+                onDeleteMeetingNote={handleDeleteMeetingNote}
+                onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
+                onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
+                onOpenTask={(tId) => openTaskInWorkspace(tId)}
+                onUploadAudioToDrive={handleUploadDriveFile}
+                onSelectEvent={(evtId) => {
+                  setSelectedEventId(evtId);
+                  setActiveTab('workspace');
+                }}
+                onOpenTfRoster={() => setActiveTab('roster')}
+                onToast={showToast}
+              />
+            ) : (
+              <AnnualPlanView
+                snapshot={snapshot}
+                activeTerm={activeTerm}
+                currentMember={currentMember}
+                requestedSection={annualPlanSectionReq}
+                simpleSectionOnly={isSimpleMode}
+                onSelectEvent={(evtId) => {
+                  setSelectedEventId(evtId);
+                  setActiveTab('workspace');
+                }}
+                onOpenRoster={() => setActiveTab('roster')}
+                onCreateEvent={handleCreateEvent}
+                onUpdateEvent={handleUpdateEvent}
+                onUpdateTermHeader={handleUpdateTermPlanHeader}
+                onUpdateSnapshot={commitSnapshot}
+                onSendRotationReminders={handleSendRotationReminders}
+                onSaveMeetingNote={handleSaveMeetingNote}
+                onDeleteMeetingNote={handleDeleteMeetingNote}
+                onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
+                onSaveBudgetPolicy={handleSaveBudgetPolicy}
+                onSaveOrgChartBundle={handleSaveOrgChartBundle}
+                onOpenFinanceMode={
+                  capabilities.canManageFinance
+                    ? () => handleOpenFinanceMode('mokjang_share')
+                    : undefined
+                }
+                onToast={showToast}
+              />
+            ))}
 
           {activeTab === 'timeline' && (
             <TimelineView
