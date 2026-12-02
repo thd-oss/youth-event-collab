@@ -7,6 +7,7 @@ import {
   PushAudienceGroup,
 } from '../types/domain';
 import { getEventOperationMode, OPERATION_MODE_META } from './planTagEngine';
+import { getPrimaryTfContactStandingRole } from './permissions';
 
 export interface PushAudienceOptionMeta {
   group: PushAudienceGroup;
@@ -21,9 +22,14 @@ export const PUSH_AUDIENCE_OPTIONS: PushAudienceOptionMeta[] = [
     shortDesc: '이 행사 TF 소속 팀원',
   },
   {
+    group: 'PRESIDENT',
+    label: '회장(대표 창구)',
+    shortDesc: 'TF–임원 공식 소통 창구',
+  },
+  {
     group: 'EXECUTIVES',
-    label: '임원',
-    shortDesc: '회기 임원단 (상시 직책)',
+    label: '임원 전체',
+    shortDesc: '회기 임원단 전체',
   },
   {
     group: 'PASTOR',
@@ -79,13 +85,25 @@ export function resolvePushAudienceMembers(
     : [];
   const eventTfIds = filterExisting(eventTfRaw);
 
-  // 2) 임원단 (현재 회기 상시 직책 보유자)
+  // 2) 회장 (TF–임원 공식 대표 소통 창구)
+  const primaryContactRole = getPrimaryTfContactStandingRole(snapshot, termId);
+  const presidentRaw = primaryContactRole
+    ? snapshot.memberStandingRoles
+        .filter(
+          (msr) =>
+            msr.termId === termId && msr.standingRoleId === primaryContactRole.id
+        )
+        .map((msr) => msr.memberId)
+    : [];
+  const presidentIds = filterExisting(presidentRaw);
+
+  // 3) 임원단 전체 (현재 회기 상시 직책 보유자)
   const execRaw = snapshot.memberStandingRoles
     .filter((msr) => msr.termId === termId)
     .map((msr) => msr.memberId);
   const execIds = filterExisting(execRaw);
 
-  // 3) 교역자 (조직도 pastor.memberId 우선, 미지정 시 이름에 '목사'/'전도사'/'교역자' 포함 멤버 폴백)
+  // 4) 교역자 (조직도 pastor.memberId 우선, 미지정 시 이름에 '목사'/'전도사'/'교역자' 포함 멤버 폴백)
   const pastorRaw: string[] = [];
   const pastorNode = snapshot.orgChart?.pastor;
   if (pastorNode?.memberId && memberById.has(pastorNode.memberId)) {
@@ -102,11 +120,12 @@ export function resolvePushAudienceMembers(
   }
   const pastorIds = filterExisting(pastorRaw);
 
-  // 4) 리더십 전체
+  // 5) 리더십 전체
   const allLeadershipIds = filterExisting(snapshot.members.map((m) => m.id));
 
   const groupMemberIds: Record<PushAudienceGroup, string[]> = {
     EVENT_TF: eventTfIds,
+    PRESIDENT: presidentIds,
     EXECUTIVES: execIds,
     PASTOR: pastorIds,
     ALL_LEADERSHIP: allLeadershipIds,
@@ -114,6 +133,7 @@ export function resolvePushAudienceMembers(
 
   const countsByGroup: Record<PushAudienceGroup, number> = {
     EVENT_TF: eventTfIds.length,
+    PRESIDENT: presidentIds.length,
     EXECUTIVES: execIds.length,
     PASTOR: pastorIds.length,
     ALL_LEADERSHIP: allLeadershipIds.length,

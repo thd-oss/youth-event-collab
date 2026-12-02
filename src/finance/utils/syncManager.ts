@@ -4,11 +4,15 @@ import {
   AppSettings,
   BudgetDocument,
   BudgetTemplateType,
+  DuesEntry,
+  DuesLedgerState,
   EXPENSE_CATEGORIES,
   FiscalYearCloudRef,
   INCOME_CATEGORIES,
   MOKJANG_SUBTYPE_LABELS,
   MokjangGroup,
+  PaymentMethod,
+  ProcessedDuesEntry,
   ProcessedTransaction,
   ReceiptBookLayoutEntry,
   ReceiptBookLayoutsMap,
@@ -27,6 +31,7 @@ import {
 import {
   DEFAULT_SETTINGS,
   INITIAL_ANNUAL_BUDGET,
+  INITIAL_DUES_LEDGER,
   INITIAL_MOKJANG_GROUPS,
   INITIAL_RETREAT_BUDGET,
   INITIAL_TRANSACTIONS,
@@ -89,10 +94,152 @@ export function getFiscalYearMonths(fiscalYear: number): string[] {
 }
 
 function fyStorageKey(
-  kind: 'transactions' | 'budgets' | 'mokjangs' | 'receipt_layouts',
+  kind: 'transactions' | 'budgets' | 'mokjangs' | 'receipt_layouts' | 'dues',
   fiscalYear: number
 ): string {
   return `deungju_hub_finance_${kind}_fy_${fiscalYear}_v3`;
+}
+
+export function createEmptyDuesLedger(fiscalYear: number): DuesLedgerState {
+  return {
+    fiscalYear,
+    carryoverBalance: 0,
+    entries: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function sanitizeDuesLedger(
+  raw: unknown,
+  fiscalYear: number
+): DuesLedgerState {
+  if (!raw || typeof raw !== 'object') {
+    return createEmptyDuesLedger(fiscalYear);
+  }
+  const obj = raw as Record<string, unknown>;
+  const carryover = Number(obj.carryoverBalance);
+  const rawEntries = Array.isArray(obj.entries) ? obj.entries : [];
+  const entries: DuesEntry[] = rawEntries
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx): DuesEntry => {
+      const amount = Number(item.amount);
+      const pmRaw = String(item.paymentMethod || '계좌이체');
+      const paymentMethod: PaymentMethod =
+        pmRaw === '체크카드' ||
+        pmRaw === '계좌이체' ||
+        pmRaw === '현금' ||
+        pmRaw === '개인선결제(청구)'
+          ? pmRaw
+          : '계좌이체';
+      return {
+        id:
+          typeof item.id === 'string' && item.id.trim()
+            ? item.id.trim()
+            : `dues-${fiscalYear}-${idx + 1}`,
+        date:
+          typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+            ? item.date
+            : `${fiscalYear}-01-01`,
+        type: item.type === 'income' ? 'income' : 'expense',
+        title: typeof item.title === 'string' ? item.title.trim() : '',
+        counterparty:
+          typeof item.counterparty === 'string' && item.counterparty.trim()
+            ? item.counterparty.trim()
+            : undefined,
+        paymentMethod,
+        amount: Number.isFinite(amount) && amount >= 0 ? Math.round(amount) : 0,
+        memo:
+          typeof item.memo === 'string' && item.memo.trim()
+            ? item.memo.trim()
+            : undefined,
+        createdAt:
+          typeof item.createdAt === 'string' && item.createdAt
+            ? item.createdAt
+            : new Date().toISOString(),
+      };
+    })
+    .filter((e) => Boolean(e.title));
+
+  return {
+    fiscalYear,
+    carryoverBalance: Number.isFinite(carryover) ? Math.round(carryover) : 0,
+    entries,
+    updatedAt:
+      typeof obj.updatedAt === 'string' && obj.updatedAt
+        ? obj.updatedAt
+        : new Date().toISOString(),
+  };
+}
+
+export interface DuesLedgerSummary {
+  carryoverBalance: number;
+  periodOpeningBalance: number;
+  periodIncome: number;
+  periodExpense: number;
+  totalIncome: number;
+  totalExpense: number;
+  currentBalance: number;
+  allProcessed: ProcessedDuesEntry[];
+  filteredProcessed: ProcessedDuesEntry[];
+}
+
+/** 회비 전용 장부의 누적 잔액(시간순 계산) 및 월별/연간 집계 계산 (교회 장부와 완전 격리) */
+export function computeDuesLedgerSummary(
+  state: DuesLedgerState,
+  filterYearMonth?: string
+): DuesLedgerSummary {
+  const sorted = [...state.entries].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return (a.createdAt || '').localeCompare(b.createdAt || '');
+  });
+
+  let running = Number(state.carryoverBalance) || 0;
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let periodOpeningBalance = running;
+  let periodIncome = 0;
+  let periodExpense = 0;
+
+  const allProcessed: ProcessedDuesEntry[] = sorted.map((entry) => {
+    const amt = Number(entry.amount) || 0;
+    const isBeforePeriod = Boolean(
+      filterYearMonth && entry.date.slice(0, 7) < filterYearMonth
+    );
+    const isInPeriod = !filterYearMonth || entry.date.startsWith(filterYearMonth);
+
+    if (entry.type === 'income') {
+      running += amt;
+      totalIncome += amt;
+      if (isBeforePeriod) periodOpeningBalance += amt;
+      if (isInPeriod) periodIncome += amt;
+    } else {
+      running -= amt;
+      totalExpense += amt;
+      if (isBeforePeriod) periodOpeningBalance -= amt;
+      if (isInPeriod) periodExpense += amt;
+    }
+
+    return {
+      ...entry,
+      runningBalance: running,
+    };
+  });
+
+  const filteredProcessed = filterYearMonth
+    ? allProcessed.filter((e) => e.date.startsWith(filterYearMonth))
+    : allProcessed;
+
+  return {
+    carryoverBalance: Number(state.carryoverBalance) || 0,
+    periodOpeningBalance,
+    periodIncome,
+    periodExpense,
+    totalIncome,
+    totalExpense,
+    currentBalance: running,
+    allProcessed,
+    filteredProcessed,
+  };
 }
 
 function roundNormalizedCoord(value: number): number {
@@ -1180,6 +1327,53 @@ export const SyncManager = {
     }
   },
 
+  loadDuesLedger(fiscalYear?: number): DuesLedgerState {
+    ensureLegacyMigratedToFiscalYear();
+    const resolvedYear = fiscalYear ?? this.loadActiveFiscalYear();
+    const key = fyStorageKey('dues', resolvedYear);
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) {
+        const settings = this.loadSettings();
+        if (
+          !IS_PRODUCTION_EDITION &&
+          resolvedYear === DEFAULT_FISCAL_YEAR &&
+          !settings.isProductionMode
+        ) {
+          localStorage.setItem(key, JSON.stringify(INITIAL_DUES_LEDGER));
+          return INITIAL_DUES_LEDGER;
+        }
+        return createEmptyDuesLedger(resolvedYear);
+      }
+      return sanitizeDuesLedger(JSON.parse(raw), resolvedYear);
+    } catch {
+      return createEmptyDuesLedger(resolvedYear);
+    }
+  },
+
+  saveDuesLedger(
+    state: DuesLedgerState,
+    fiscalYear?: number
+  ): void {
+    ensureLegacyMigratedToFiscalYear();
+    const resolvedYear = fiscalYear ?? state.fiscalYear ?? this.loadActiveFiscalYear();
+    try {
+      const normalized: DuesLedgerState = {
+        ...state,
+        fiscalYear: resolvedYear,
+        updatedAt: new Date().toISOString(),
+      };
+      localStorage.setItem(
+        fyStorageKey('dues', resolvedYear),
+        JSON.stringify(normalized)
+      );
+      this.registerFiscalYear(resolvedYear);
+      notifyFinanceDataChanged();
+    } catch (e) {
+      console.error('LocalStorage 회비 장부 저장 실패:', e);
+    }
+  },
+
   loadSettings(): AppSettings {
     ensureLegacyMigratedToFiscalYear();
     const unified = loadUnifiedApiConfig();
@@ -1452,6 +1646,10 @@ export const SyncManager = {
     this.saveTransactions(INITIAL_TRANSACTIONS, resolvedYear);
     this.saveBudgets(budgets, resolvedYear);
     this.saveMokjangs(INITIAL_MOKJANG_GROUPS, resolvedYear);
+    this.saveDuesLedger(
+      { ...INITIAL_DUES_LEDGER, fiscalYear: resolvedYear },
+      resolvedYear
+    );
     this.saveSettings(nextSettings);
     this.saveReceiptLayouts(emptyLayouts, resolvedYear);
     return {
@@ -1572,6 +1770,7 @@ export const SyncManager = {
     this.saveTransactions(cleanTransactions, resolvedYear);
     this.saveBudgets(cleanBudgets, resolvedYear);
     this.saveMokjangs(cleanMokjangs, resolvedYear);
+    this.saveDuesLedger(createEmptyDuesLedger(resolvedYear), resolvedYear);
     this.saveSettings(nextSettings);
     this.saveReceiptLayouts(emptyLayouts, resolvedYear);
 

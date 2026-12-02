@@ -12,10 +12,12 @@ import {
   Calculator,
   CalendarRange,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Cloud,
+  FileText,
   FolderKanban,
   Home,
   Layers,
@@ -24,6 +26,8 @@ import {
   RefreshCw,
   RotateCcw,
   Sliders,
+  SlidersHorizontal,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import {
@@ -49,9 +53,11 @@ import {
   RotationSlot,
   TaskItem,
   TfAssignmentMode,
+  WorkspaceUiMode,
 } from './types/domain';
 import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance';
 import { syncOrgMokjangLeadersToFinance } from './finance/useFinanceBridge';
+import { SyncManager } from './finance/utils/syncManager';
 import {
   AccessRequestItem,
   ApproveAccessRequestInput,
@@ -71,6 +77,7 @@ import { SupabaseRepository } from './repositories/SupabaseRepository';
 import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
 import {
   captureWorkspaceFolderIdFromLocation,
+  DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
   IS_PRODUCTION_EDITION,
 } from './utils/appEdition';
 import {
@@ -88,6 +95,8 @@ import {
   canManageEventDriveAccess,
   getMemberEffectiveCapabilities,
   getMemberStandingRoles,
+  getPrimaryTfContactStandingRole,
+  isAssignmentTfLead,
 } from './utils/permissions';
 import {
   cascadeRecalculateTaskDates,
@@ -119,6 +128,8 @@ import { TaskDetailModal } from './components/TaskDetailModal';
 import { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
 import { AppModeSwitch } from './components/AppModeSwitch';
+import { SimpleHomeView } from './components/SimpleHomeView';
+import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
@@ -128,6 +139,27 @@ const FinanceWorkspaceShell = React.lazy(
 
 const CLOUD_SAVE_DEBOUNCE_MS = 2000;
 const VISIBILITY_CHECK_THROTTLE_MS = 15_000;
+const MIN_FISCAL_YEAR = 2020;
+const MAX_FISCAL_YEAR = 2099;
+const FISCAL_YEAR_REGEX = /(20\d{2})/;
+const UI_MODE_STORAGE_KEY = 'deungju_hub_ui_mode_v1';
+
+function parseFiscalYearFromTerm(term: {
+  name: string;
+  startDate?: string;
+}): number {
+  const fromName = term.name.match(FISCAL_YEAR_REGEX)?.[1];
+  const fromStart = term.startDate?.slice(0, 4);
+  const parsed = Number(fromName || fromStart);
+  if (
+    Number.isInteger(parsed) &&
+    parsed >= MIN_FISCAL_YEAR &&
+    parsed <= MAX_FISCAL_YEAR
+  ) {
+    return parsed;
+  }
+  return new Date().getFullYear();
+}
 
 function createRepository(): DataRepository {
   const cfg = getSupabaseEnvConfig();
@@ -193,8 +225,18 @@ export default function App() {
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [termSwitcherOpen, setTermSwitcherOpen] = useState(false);
   const [eventSwitcherOpen, setEventSwitcherOpen] = useState(false);
   const [createEventSignal, setCreateEventSignal] = useState(0);
+  const [uiMode, setUiMode] = useState<WorkspaceUiMode>(() => {
+    try {
+      return window.localStorage.getItem(UI_MODE_STORAGE_KEY) === 'advanced'
+        ? 'advanced'
+        : 'simple';
+    } catch {
+      return 'simple';
+    }
+  });
   const [headerContextSlot, setHeaderContextSlot] =
     useState<HTMLDivElement | null>(null);
   const [headerActionsSlot, setHeaderActionsSlot] =
@@ -1088,6 +1130,122 @@ export default function App() {
     }
   }, [repo, snapshot, showToast]);
 
+  const getActiveFinanceMemberEmails = useCallback(
+    (sourceSnapshot: AppSnapshot | null): string[] => {
+      if (!sourceSnapshot) return [];
+      const targetTermId =
+        activeTerm?.id ||
+        sourceSnapshot.terms.find((t) => t.isActive)?.id ||
+        sourceSnapshot.terms[0]?.id;
+      if (!targetTermId) return [];
+      return sourceSnapshot.members
+        .filter((m) => {
+          if (!m.email?.trim()) return false;
+          return getMemberEffectiveCapabilities(
+            sourceSnapshot,
+            targetTermId,
+            m.id
+          ).canManageFinance;
+        })
+        .map((m) => m.email.trim());
+    },
+    [activeTerm?.id]
+  );
+
+  const handleEnsureFinanceVault = useCallback(
+    async (
+      folderIdOrUrl?: string
+    ): Promise<{ folderId: string; folderUrl: string } | null> => {
+      if (!repo.ensureFinanceVault) return null;
+      setIsSyncingCloud(true);
+      try {
+        await flushPendingCloudSave();
+        const latest = snapshotRef.current || snapshot;
+        const financeEmails = getActiveFinanceMemberEmails(latest);
+        const res = await enqueueRepoOperation(() =>
+          repo.ensureFinanceVault!({
+            folderIdOrUrl,
+            financeMemberEmails: financeEmails,
+            termName: activeTerm?.name,
+            revokeUnlisted: false,
+          })
+        );
+        applySnapshotState(res.snapshot);
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+
+        const grantedCount = res.permissionResult?.grantedEmails.length ?? 0;
+        const sharedSummary =
+          grantedCount > 0 ? ` · 재정 권한자 ${grantedCount}명 자동 공유` : '';
+        showToast(
+          `재정 전용 Drive 폴더(${res.folderName})를 연결했습니다.${sharedSummary}`
+        );
+        return { folderId: res.folderId, folderUrl: res.folderUrl };
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : '재정 전용 Drive 폴더 연결에 실패했습니다.'
+        );
+        throw err;
+      } finally {
+        setIsSyncingCloud(false);
+      }
+    },
+    [
+      repo,
+      snapshot,
+      activeTerm?.name,
+      flushPendingCloudSave,
+      enqueueRepoOperation,
+      applySnapshotState,
+      getActiveFinanceMemberEmails,
+      showToast,
+    ]
+  );
+
+  const handleSyncFinanceFolderPermissions = useCallback(
+    async (revokeUnlisted = true) => {
+      const latest = snapshotRef.current || snapshot;
+      if (!latest || !repo.syncFinanceFolderPermissions) return;
+      const financeEmails = getActiveFinanceMemberEmails(latest);
+      if (financeEmails.length === 0) {
+        showToast(
+          '현재 회기에 재정 관리 권한(회장·회계)이 부여된 멤버 이메일이 없습니다.'
+        );
+        return;
+      }
+      try {
+        const res = await repo.syncFinanceFolderPermissions(financeEmails, {
+          revokeUnlisted,
+        });
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+        const parts: string[] = [];
+        if (res.grantedEmails.length > 0) {
+          parts.push(`신규 부여 ${res.grantedEmails.length}명`);
+        } else {
+          parts.push(`유지 ${res.alreadyAllowedEmails.length}명`);
+        }
+        if (res.revokedEmails.length > 0) {
+          parts.push(`비인가 회수 ${res.revokedEmails.length}명`);
+        }
+        if (res.skippedEmails.length > 0) {
+          parts.push(`제외 ${res.skippedEmails.length}건`);
+        }
+        showToast(
+          `${DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME} 권한 동기화 완료 (${parts.join(' · ')})`
+        );
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : '재정 전용 Drive 권한 동기화에 실패했습니다.'
+        );
+        throw err;
+      }
+    },
+    [repo, snapshot, getActiveFinanceMemberEmails, showToast]
+  );
+
   const handleConnectWorkspaceFolder = useCallback(
     async (folderIdOrUrl: string) => {
       if (!repo.connectWorkspaceFolder) return;
@@ -1323,8 +1481,74 @@ export default function App() {
   }, [repo.mode, session, canManageTermForQueue, loadAccessRequests]);
 
   const ensuredHierarchyKeyRef = useRef<string | null>(null);
+  const autoProvisionedFinanceVaultRootRef = useRef<string | null>(null);
+  const canManageFinanceForDrive = Boolean(capabilities?.canManageFinance);
+  const effectiveFinanceRootFolderId =
+    cloudStatus?.financeRootFolderId ||
+    snapshot?.workspace.financeDriveRootFolderId ||
+    '';
 
-  // 정식 Google Direct 모드에서 회기 진입·전환·생성 시 3단 표준 Drive 폴더 구조 자동 보장
+  // 관리자(회장 등 canManageTerm && canManageFinance)가 정식 Google Direct 모드에 입장했을 때
+  // 재정 전용 Drive 폴더가 아직 미개설이면 자동으로 1회 프로비저닝하고 재정 권한자에게 공유
+  useEffect(() => {
+    if (
+      repo.mode !== 'google_direct' ||
+      !session ||
+      !canManageTermForQueue ||
+      !canManageFinanceForDrive ||
+      !cloudStatus?.rootFolderId ||
+      effectiveFinanceRootFolderId ||
+      !repo.ensureFinanceVault
+    ) {
+      if (!session) autoProvisionedFinanceVaultRootRef.current = null;
+      return;
+    }
+
+    const rootKey = cloudStatus.rootFolderId;
+    if (autoProvisionedFinanceVaultRootRef.current === rootKey) return;
+    autoProvisionedFinanceVaultRootRef.current = rootKey;
+
+    let cancelled = false;
+    const initialFinanceEmails = getActiveFinanceMemberEmails(
+      snapshotRef.current || snapshot
+    );
+    void enqueueRepoOperation(() =>
+      repo.ensureFinanceVault!({
+        financeMemberEmails: initialFinanceEmails,
+        termName: activeTerm?.name,
+        revokeUnlisted: false,
+      })
+    )
+      .then((res) => {
+        if (cancelled) return;
+        applySnapshotState(res.snapshot);
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          autoProvisionedFinanceVaultRootRef.current = null;
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    repo,
+    session,
+    canManageTermForQueue,
+    canManageFinanceForDrive,
+    activeTerm?.name,
+    snapshot,
+    cloudStatus?.rootFolderId,
+    effectiveFinanceRootFolderId,
+    enqueueRepoOperation,
+    applySnapshotState,
+    getActiveFinanceMemberEmails,
+  ]);
+
+  // 정식 Google Direct 모드에서 회기 진입·전환·생성 시 4단 표준 Drive 폴더 구조 자동 보장
+  // (04_회계_결산은 재정 권한자(canManageFinance) && 재정 볼트 연결 시에만 분리 생성·Shortcut 연결)
   useEffect(() => {
     if (repo.mode !== 'google_direct' || !session || !activeTerm?.name) {
       if (!session) ensuredHierarchyKeyRef.current = null;
@@ -1333,11 +1557,16 @@ export default function App() {
     const termName = activeTerm.name.trim();
     if (!termName || !repo.ensureDriveHierarchy) return;
 
-    const targetKey = `${cloudStatus?.rootFolderId || ''}:${termName}`;
+    const targetKey = `${cloudStatus?.rootFolderId || ''}:${effectiveFinanceRootFolderId}:${termName}:${canManageFinanceForDrive ? 'fin' : 'std'}`;
     const links = cloudStatus?.hierarchyLinks;
+    const requiredSections = DRIVE_HIERARCHY_SECTIONS.filter(
+      (sec) =>
+        !sec.requiresFinanceAccess ||
+        (canManageFinanceForDrive && Boolean(effectiveFinanceRootFolderId))
+    );
     const alreadyReadyInStatus =
       links?.term?.name === termName &&
-      DRIVE_HIERARCHY_SECTIONS.every((sec) => Boolean(links?.[sec.code]?.id));
+      requiredSections.every((sec) => Boolean(links?.[sec.code]?.id));
 
     if (alreadyReadyInStatus) {
       ensuredHierarchyKeyRef.current = targetKey;
@@ -1348,7 +1577,9 @@ export default function App() {
 
     let cancelled = false;
     void repo
-      .ensureDriveHierarchy(termName)
+      .ensureDriveHierarchy(termName, {
+        canManageFinance: canManageFinanceForDrive,
+      })
       .then((result) => {
         if (cancelled) return;
         if (!result) {
@@ -1370,6 +1601,8 @@ export default function App() {
     activeTerm?.name,
     cloudStatus?.rootFolderId,
     cloudStatus?.hierarchyLinks,
+    effectiveFinanceRootFolderId,
+    canManageFinanceForDrive,
   ]);
 
   const handleResetDemo = async () => {
@@ -1432,28 +1665,41 @@ export default function App() {
     if (!latest) return;
     const event = latest.events.find((e) => e.id === task.eventId);
 
-    // 알림 대상 결정: 요청 시 → 임원 보유자, 완료/보완요청 시 → 행사 TF장(관리 권한자)
+    // 알림 대상 결정 (#5): 요청 시 → 대표 창구(회장) 단일 접수, 완료/보완요청 시 → 행사 TF장(isAssignmentTfLead)
     let recipients: string[] = [];
     let title = '';
     let body = '';
 
+    const primaryContactRole = getPrimaryTfContactStandingRole(latest, activeTerm.id);
+
     if (nextStatus === 'REQUESTED') {
-      recipients = resolveTaskOwnerMembers(latest, activeTerm.id, task).map(
-        (m) => m.id
-      );
-      title = `[${event?.title || '행사'}] 지원 요청 도착`;
+      if (primaryContactRole) {
+        recipients = Array.from(
+          new Set(
+            latest.memberStandingRoles
+              .filter(
+                (msr) =>
+                  msr.termId === activeTerm.id &&
+                  msr.standingRoleId === primaryContactRole.id
+              )
+              .map((msr) => msr.memberId)
+          )
+        );
+      } else {
+        recipients = resolveTaskOwnerMembers(latest, activeTerm.id, task).map(
+          (m) => m.id
+        );
+      }
+      title = `[${event?.title || '행사'}] 지원 요청 도착 (${primaryContactRole?.name || '회장'} 창구)`;
       body = `${currentMember.name}님이 "${task.title}" 지원을 요청했습니다.`;
     } else {
-      const leadRoleIds = new Set(
-        latest.tfRoles
-          .filter(
-            (r) => r.termId === activeTerm.id && r.capabilities.canManageEventTasks
-          )
-          .map((r) => r.id)
+      recipients = Array.from(
+        new Set(
+          latest.tfAssignments
+            .filter((a) => a.eventId === task.eventId && isAssignmentTfLead(latest, a))
+            .map((a) => a.memberId)
+        )
       );
-      recipients = latest.tfAssignments
-        .filter((a) => a.eventId === task.eventId && leadRoleIds.has(a.tfRoleId))
-        .map((a) => a.memberId);
       title =
         nextStatus === 'COMPLETED'
           ? `[${event?.title || '행사'}] 임원 지원 완료`
@@ -1483,10 +1729,84 @@ export default function App() {
 
     showToast(
       nextStatus === 'REQUESTED'
-        ? `담당 ${ROLE_TERMS.standing}에게 지원 요청을 보냈습니다.`
+        ? `${primaryContactRole?.name || '회장'}(임원 대표 창구)에게 지원 요청을 보냈습니다.`
         : nextStatus === 'COMPLETED'
         ? '지원 완료 처리 및 TF 알림을 보냈습니다.'
         : '보완 요청 알림을 TF에 보냈습니다.'
+    );
+  };
+
+  const handleDelegateHandoff = async (
+    task: TaskItem,
+    delegatedStandingRoleId?: string
+  ) => {
+    if (!snapshot || !activeTerm || !currentMember) return;
+    const nowIso = new Date().toISOString();
+    const committed = await commitSnapshot(
+      (prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                delegatedStandingRoleId: delegatedStandingRoleId || undefined,
+                delegatedByMemberId: delegatedStandingRoleId
+                  ? currentMember.id
+                  : undefined,
+                delegatedAt: delegatedStandingRoleId ? nowIso : undefined,
+                updatedAt: nowIso,
+              }
+            : t
+        ),
+      }),
+      { immediate: true }
+    );
+    const latest = committed || snapshotRef.current;
+    if (!latest) return;
+
+    if (!delegatedStandingRoleId) {
+      showToast('회장 직접 처리로 변경했습니다.');
+      return;
+    }
+
+    const delegatedRole = latest.standingRoles.find(
+      (r) => r.id === delegatedStandingRoleId
+    );
+    const event = latest.events.find((e) => e.id === task.eventId);
+    const recipients = Array.from(
+      new Set(
+        latest.memberStandingRoles
+          .filter(
+            (msr) =>
+              msr.termId === activeTerm.id &&
+              msr.standingRoleId === delegatedStandingRoleId
+          )
+          .map((msr) => msr.memberId)
+      )
+    );
+
+    if (recipients.length > 0) {
+      await enqueueRepoOperation(async () => {
+        await repo.dispatchReminder({
+          workspaceId: latest.workspace.id,
+          termId: activeTerm.id,
+          eventId: task.eventId,
+          taskId: task.id,
+          recipientMemberIds: recipients,
+          senderMemberId: currentMember.id,
+          kind: 'HANDOFF',
+          title: `[회장 배분] [${event?.title || '행사'}] ${task.title}`,
+          body: `${currentMember.name}님이 "${task.title}" 지원 요청을 ${
+            delegatedRole?.name || ROLE_TERMS.standing
+          }에게 배분했습니다.`,
+        });
+        const refreshed = await repo.loadSnapshot();
+        applySnapshotState(refreshed);
+      });
+    }
+
+    showToast(
+      `${delegatedRole?.name || ROLE_TERMS.standing}에게 내부 배분 및 알림을 보냈습니다.`
     );
   };
 
@@ -1497,6 +1817,16 @@ export default function App() {
     const task = snapshot?.tasks.find((t) => t.id === taskId);
     if (task) {
       void handleHandoffTransition(task, nextStatus);
+    }
+  };
+
+  const handleDelegateHandoffFromHub = (
+    taskId: string,
+    delegatedStandingRoleId?: string
+  ) => {
+    const task = snapshot?.tasks.find((t) => t.id === taskId);
+    if (task) {
+      void handleDelegateHandoff(task, delegatedStandingRoleId);
     }
   };
 
@@ -1512,6 +1842,7 @@ export default function App() {
     operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
+    customTfRoleSuggestions?: string[];
     planMeta?: EventPlanMeta;
     templateId?: string;
     stayOnCurrentTab?: boolean;
@@ -1534,6 +1865,10 @@ export default function App() {
       operationMode,
       isRecruitingTf: isExecOnly ? false : params.isRecruitingTf,
       advisoryTfCapacity: isExecOnly ? undefined : params.advisoryTfCapacity,
+      customTfRoleSuggestions:
+        !isExecOnly && params.customTfRoleSuggestions && params.customTfRoleSuggestions.length > 0
+          ? params.customTfRoleSuggestions
+          : undefined,
       planMeta: params.planMeta,
       status: 'PLANNING',
       createdByMemberId: currentMember.id,
@@ -1685,6 +2020,30 @@ export default function App() {
       meetingNotes: (prev.meetingNotes || []).filter((n) => n.id !== noteId),
     }));
     showToast('회의록을 삭제했습니다.');
+  };
+
+  const handleCreateMeetingDocOnDrive = async (
+    note: MeetingNote,
+    htmlContent: string,
+    fileName: string
+  ) => {
+    const latest = snapshotRef.current || snapshot;
+    const term =
+      latest?.terms.find((t) => t.id === note.termId) || activeTerm;
+    if (!latest || !term) return null;
+    const targetEvent = note.eventId
+      ? latest.events.find((ev) => ev.id === note.eventId)
+      : undefined;
+    const rootFolderName =
+      latest.workspace.driveRootFolderName || '등주교회 청년부 행사 협업 허브';
+    return fileHub.createMeetingDocumentOnDrive({
+      rootFolderName,
+      termName: term.name,
+      scope: note.scope,
+      eventTitle: targetEvent?.title,
+      fileName,
+      htmlContent,
+    });
   };
 
   const handleSaveBudgetPolicy = (policy: MinistryBudgetPolicy) => {
@@ -1878,8 +2237,11 @@ export default function App() {
     eventId: string;
     memberId: string;
     tfRoleId: string;
+    customRoleLabel?: string;
+    isTfLead?: boolean;
     mode: TfAssignmentMode;
   }) => {
+    const cleanCustomLabel = params.customRoleLabel?.trim() || undefined;
     commitSnapshot((prev) => {
       const existing = prev.tfAssignments.find(
         (a) => a.eventId === params.eventId && a.memberId === params.memberId
@@ -1889,7 +2251,16 @@ export default function App() {
           ...prev,
           tfAssignments: prev.tfAssignments.map((a) =>
             a.id === existing.id
-              ? { ...a, tfRoleId: params.tfRoleId, assignedByMode: params.mode }
+              ? {
+                  ...a,
+                  tfRoleId: params.tfRoleId,
+                  customRoleLabel: cleanCustomLabel,
+                  isTfLead:
+                    typeof params.isTfLead === 'boolean'
+                      ? params.isTfLead
+                      : a.isTfLead,
+                  assignedByMode: params.mode,
+                }
               : a
           ),
         };
@@ -1903,6 +2274,8 @@ export default function App() {
             eventId: params.eventId,
             memberId: params.memberId,
             tfRoleId: params.tfRoleId,
+            customRoleLabel: cleanCustomLabel,
+            isTfLead: params.isTfLead,
             assignedByMode: params.mode,
             joinedAt: new Date().toISOString(),
           },
@@ -2051,7 +2424,52 @@ export default function App() {
       };
     });
     setActiveTermId(newTermId);
-    showToast(`"${params.name}" 회기를 생성하고 전환했습니다.`);
+    const createdFy = parseFiscalYearFromTerm({
+      name: params.name,
+      startDate: params.startDate,
+    });
+    SyncManager.saveActiveFiscalYear(createdFy);
+    SyncManager.registerFiscalYear(createdFy);
+    showToast(`"${params.name}" 회기를 생성하고 전환했습니다. (회계 ${createdFy}년 연동)`);
+  };
+
+  const handleSwitchTerm = (termId: string) => {
+    setActiveTermId(termId);
+    const targetTerm = snapshotRef.current?.terms.find((t) => t.id === termId);
+    if (targetTerm) {
+      const fy = parseFiscalYearFromTerm(targetTerm);
+      SyncManager.saveActiveFiscalYear(fy);
+      SyncManager.registerFiscalYear(fy);
+      showToast(`${targetTerm.name}(으)로 전환했습니다. (회계 ${fy}년 연동)`);
+    } else {
+      showToast('회기를 전환했습니다.');
+    }
+  };
+
+  const handleChangeUiMode = (nextMode: WorkspaceUiMode) => {
+    setUiMode(nextMode);
+    try {
+      window.localStorage.setItem(UI_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // ignore storage quota errors
+    }
+    if (nextMode === 'simple') {
+      const isSimpleCoreTab =
+        activeTab === 'hub' ||
+        activeTab === 'timeline' ||
+        (activeTab === 'annual_plan' && annualPlanSectionReq?.section === 'meetings');
+      if (!isSimpleCoreTab) {
+        setActiveTab('hub');
+      }
+      showToast('간편(입문자) 모드로 전환했습니다.');
+    } else {
+      showToast('고도화 모드(전체 기능)를 켰습니다.');
+    }
+  };
+
+  const handleOpenMeetingsTab = () => {
+    setAnnualPlanSectionReq({ section: 'meetings', nonce: Date.now() });
+    setActiveTab('annual_plan');
   };
 
   if (loading || !snapshot || !activeTerm) {
@@ -2164,6 +2582,30 @@ export default function App() {
   const isSecondaryMobilePage =
     activeTab === 'notifications' || activeTab === 'studio';
 
+  const isSimpleMode = uiMode === 'simple';
+  const isSimpleMeetingsActive =
+    activeTab === 'annual_plan' && annualPlanSectionReq?.section === 'meetings';
+  const isSimpleDrillDown =
+    isSimpleMode &&
+    activeTab !== 'hub' &&
+    activeTab !== 'timeline' &&
+    !isSimpleMeetingsActive;
+
+  const activeTermYearShort = parseFiscalYearFromTerm(activeTerm);
+  const renderTermSwitcherButton = () => (
+    <button
+      type="button"
+      onClick={() => setTermSwitcherOpen(true)}
+      aria-label="회기 변경"
+      title={`현재 ${activeTerm.name} · 클릭하여 회기 변경`}
+      className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2 text-[12px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA] sm:px-2.5"
+    >
+      <span className="tabular-nums sm:hidden">{activeTermYearShort}</span>
+      <span className="hidden sm:inline">{activeTerm.name}</span>
+      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" aria-hidden="true" />
+    </button>
+  );
+
   const isCloudSyncing = isSyncingCloud || cloudStatus?.syncState === 'syncing';
   const isCloudNeedsAuth =
     cloudStatus?.syncState === 'needs_auth' || cloudStatus?.syncState === 'error';
@@ -2214,18 +2656,7 @@ export default function App() {
                         </span>
                       </div>
                     )}
-                    <select
-                      aria-label="회기 선택"
-                      value={activeTerm.id}
-                      onChange={(e) => setActiveTermId(e.target.value)}
-                      className="hidden shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6] md:inline-block"
-                    >
-                      {snapshot.terms.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
+                    {renderTermSwitcherButton()}
                     {repo.mode === 'local_demo' && (
                       <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
                         데모
@@ -2258,20 +2689,11 @@ export default function App() {
                     </button>
                   )}
                   <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
-                    {NAV_LABELS[activeTab].full}
+                    {isSimpleMode && isSimpleMeetingsActive
+                      ? '회의록'
+                      : NAV_LABELS[activeTab].full}
                   </h1>
-                  <select
-                    aria-label="회기 선택"
-                    value={activeTerm.id}
-                    onChange={(e) => setActiveTermId(e.target.value)}
-                    className="hidden shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6] md:inline-block"
-                  >
-                    {snapshot.terms.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                  {renderTermSwitcherButton()}
                 </div>
 
                 {/* 비권한자 데스크톱(>=1024px) 좌측 */}
@@ -2286,18 +2708,7 @@ export default function App() {
                     <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
                       /
                     </span>
-                    <select
-                      aria-label="회기 선택"
-                      value={activeTerm.id}
-                      onChange={(e) => setActiveTermId(e.target.value)}
-                      className="shrink-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] outline-none transition hover:border-[#C9CFD6] focus:border-[#3182F6]"
-                    >
-                      {snapshot.terms.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
+                    {renderTermSwitcherButton()}
                     {repo.mode === 'local_demo' && (
                       <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
                         데모
@@ -2606,6 +3017,25 @@ export default function App() {
             useUnifiedHeader={true}
             headerContextSlot={headerContextSlot}
             headerActionsSlot={headerActionsSlot}
+            activeTermYear={parseFiscalYearFromTerm(activeTerm)}
+            activeTermName={activeTerm.name}
+            collabRootFolderId={cloudStatus?.rootFolderId}
+            financeRootFolderId={
+              cloudStatus?.financeRootFolderId ||
+              snapshot.workspace.financeDriveRootFolderId
+            }
+            financeRootFolderUrl={
+              cloudStatus?.financeRootFolderUrl ||
+              snapshot.workspace.financeDriveRootFolderUrl
+            }
+            canManageTerm={capabilities.canManageTerm}
+            onProvisionFinanceVault={
+              repo.mode === 'google_direct' &&
+              capabilities.canManageTerm &&
+              repo.ensureFinanceVault
+                ? () => handleEnsureFinanceVault()
+                : undefined
+            }
           />
         </Suspense>
       ) : (
@@ -2616,47 +3046,131 @@ export default function App() {
         {/* PC(>=1024px) 좌측 계열형 네비게이션 */}
         <aside className="hidden lg:block">
           <div className="sticky top-[var(--app-sticky-top)] space-y-3 pt-1">
-            <nav
-              aria-label="주요 메뉴"
-              className="space-y-4 rounded-2xl border border-[#E5E8EB] bg-white p-3"
-            >
-              {navGroups.map((group) => (
-                <div key={group.groupLabel}>
-                  <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-[#8B95A1]">
-                    {group.groupLabel}
+            {isSimpleMode ? (
+              <nav
+                aria-label="간편 모드 핵심 메뉴"
+                className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-white p-3"
+              >
+                <div>
+                  <p className="mb-1.5 flex items-center gap-1 px-2.5 text-[11px] font-bold text-[#1B64DA]">
+                    <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>간편 모드 · 핵심 메뉴</span>
                   </p>
                   <div className="space-y-0.5">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = activeTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setActiveTab(item.id)}
-                          aria-current={active ? 'page' : undefined}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13.5px] transition ${
-                            active
-                              ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
-                              : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
-                          }`}
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
-                            <Icon className="h-4 w-4 shrink-0" />
-                            <span className="truncate">{item.label}</span>
-                          </span>
-                          {item.badge ? (
-                            <span className="shrink-0 rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
-                              {item.badge}
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('hub')}
+                      aria-current={activeTab === 'hub' ? 'page' : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] transition ${
+                        activeTab === 'hub'
+                          ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
+                          : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
+                      }`}
+                    >
+                      <Home className="h-4 w-4 shrink-0" />
+                      <span>간편 홈</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('timeline')}
+                      aria-current={activeTab === 'timeline' ? 'page' : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] transition ${
+                        activeTab === 'timeline'
+                          ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
+                          : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
+                      }`}
+                    >
+                      <CalendarRange className="h-4 w-4 shrink-0" />
+                      <span>연간 공정표</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenMeetingsTab}
+                      aria-current={isSimpleMeetingsActive ? 'page' : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] transition ${
+                        isSimpleMeetingsActive
+                          ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
+                          : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
+                      }`}
+                    >
+                      <FileText className="h-4 w-4 shrink-0" />
+                      <span>월례회 회의록</span>
+                    </button>
                   </div>
                 </div>
-              ))}
-            </nav>
+
+                <div className="border-t border-[#F2F4F6] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeUiMode('advanced')}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#FAFBFD] px-3 py-2.5 text-left text-[12.5px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA] hover:ring-[#BFDBFE]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>고도화 모드 켜기</span>
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                  </button>
+                  <p className="mt-1.5 px-1 text-[11px] leading-relaxed text-[#8B95A1]">
+                    연간계획·TF 매칭·임원 접수함·맞춤 설정 등 전체 기능
+                  </p>
+                </div>
+              </nav>
+            ) : (
+              <nav
+                aria-label="주요 메뉴"
+                className="space-y-4 rounded-2xl border border-[#E5E8EB] bg-white p-3"
+              >
+                {navGroups.map((group) => (
+                  <div key={group.groupLabel}>
+                    <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-[#8B95A1]">
+                      {group.groupLabel}
+                    </p>
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const active = activeTab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setActiveTab(item.id)}
+                            aria-current={active ? 'page' : undefined}
+                            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13.5px] transition ${
+                              active
+                                ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
+                                : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
+                              <Icon className="h-4 w-4 shrink-0" />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                            {item.badge ? (
+                              <span className="shrink-0 rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                                {item.badge}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                <div className="border-t border-[#F2F4F6] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeUiMode('simple')}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-[12px] font-semibold text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
+                      <span>간편 모드로 전환</span>
+                    </span>
+                  </button>
+                </div>
+              </nav>
+            )}
 
             {/* L0 내 신분 컨텍스트 요약 카드 */}
             <div className="rounded-2xl border border-[#E5E8EB] bg-white p-3.5">
@@ -2691,28 +3205,72 @@ export default function App() {
 
         {/* 컨텐츠 영역 (@container/main 컨테이너 쿼리 루트) */}
         <main className="@container/main min-w-0">
-          {activeTab === 'hub' && (
-            <MyHubView
-              snapshot={snapshot}
-              activeTerm={activeTerm}
-              currentMember={currentMember}
-              onSelectEvent={(evtId) => {
-                setSelectedEventId(evtId);
-                setActiveTab('workspace');
-              }}
-              onOpenTask={(tId) => openTaskInWorkspace(tId)}
-              onToggleTaskDone={handleToggleTaskDone}
-              onQuickHandoffAction={handleQuickHandoffFromHub}
-              onNavigateTab={setActiveTab}
-              onOpenBudgetStatusTab={handleOpenBudgetStatusTab}
-              onOpenFinanceMode={
-                capabilities.canManageFinance
-                  ? () => handleOpenFinanceMode('mokjang_share')
-                  : undefined
-              }
-              onToast={showToast}
-            />
+          {/* 간편 모드에서 상세 화면(TF 작업실·TF 자원·사역비 규정)으로 진입했을 때 복귀 바 */}
+          {isSimpleDrillDown && (
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#E5E8EB] bg-white px-4 py-2.5 md:mb-4 md:rounded-2xl md:border">
+              <button
+                type="button"
+                onClick={() => setActiveTab('hub')}
+                className="inline-flex items-center gap-1 text-[13px] font-bold text-[#1B64DA] hover:underline"
+              >
+                <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>간편 홈으로 돌아가기</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeUiMode('advanced')}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-bold text-[#4E5968] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+              >
+                <SlidersHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>고도화 모드</span>
+              </button>
+            </div>
           )}
+
+          {activeTab === 'hub' &&
+            (isSimpleMode ? (
+              <SimpleHomeView
+                snapshot={snapshot}
+                activeTerm={activeTerm}
+                currentMember={currentMember}
+                onSelectEvent={(evtId) => {
+                  setSelectedEventId(evtId);
+                  setActiveTab('workspace');
+                }}
+                onOpenTimeline={() => setActiveTab('timeline')}
+                onOpenMeetings={handleOpenMeetingsTab}
+                onOpenTfRoster={() => setActiveTab('roster')}
+                onOpenBudgetStatusTab={handleOpenBudgetStatusTab}
+                onOpenFinanceMode={
+                  capabilities.canManageFinance
+                    ? () => handleOpenFinanceMode('mokjang_share')
+                    : undefined
+                }
+                onSwitchToAdvanced={() => handleChangeUiMode('advanced')}
+              />
+            ) : (
+              <MyHubView
+                snapshot={snapshot}
+                activeTerm={activeTerm}
+                currentMember={currentMember}
+                onSelectEvent={(evtId) => {
+                  setSelectedEventId(evtId);
+                  setActiveTab('workspace');
+                }}
+                onOpenTask={(tId) => openTaskInWorkspace(tId)}
+                onToggleTaskDone={handleToggleTaskDone}
+                onQuickHandoffAction={handleQuickHandoffFromHub}
+                onDelegateHandoff={handleDelegateHandoffFromHub}
+                onNavigateTab={setActiveTab}
+                onOpenBudgetStatusTab={handleOpenBudgetStatusTab}
+                onOpenFinanceMode={
+                  capabilities.canManageFinance
+                    ? () => handleOpenFinanceMode('mokjang_share')
+                    : undefined
+                }
+                onToast={showToast}
+              />
+            ))}
 
           {activeTab === 'annual_plan' && (
             <AnnualPlanView
@@ -2720,6 +3278,7 @@ export default function App() {
               activeTerm={activeTerm}
               currentMember={currentMember}
               requestedSection={annualPlanSectionReq}
+              simpleSectionOnly={isSimpleMode}
               onSelectEvent={(evtId) => {
                 setSelectedEventId(evtId);
                 setActiveTab('workspace');
@@ -2732,6 +3291,7 @@ export default function App() {
               onSendRotationReminders={handleSendRotationReminders}
               onSaveMeetingNote={handleSaveMeetingNote}
               onDeleteMeetingNote={handleDeleteMeetingNote}
+              onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
               onSaveOrgChartBundle={handleSaveOrgChartBundle}
               onOpenFinanceMode={
@@ -2775,6 +3335,7 @@ export default function App() {
               onUpdateEvent={handleUpdateEvent}
               onSaveMeetingNote={handleSaveMeetingNote}
               onDeleteMeetingNote={handleDeleteMeetingNote}
+              onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
               onCreateTask={(newTask) => {
                 commitSnapshot((prev) => ({
@@ -2807,6 +3368,11 @@ export default function App() {
               currentMember={currentMember}
               onAssignTf={handleAssignTf}
               onRemoveTf={handleRemoveTf}
+              onSelectEvent={(evtId) => {
+                setSelectedEventId(evtId);
+                setActiveTab('workspace');
+              }}
+              onToast={showToast}
             />
           )}
 
@@ -2883,13 +3449,11 @@ export default function App() {
               activeTerm={activeTerm}
               currentMemberId={currentMember.id}
               canManageTerm={capabilities.canManageTerm}
+              canManageFinance={capabilities.canManageFinance}
               driveQuota={driveQuota}
               onUpdateSnapshot={commitSnapshot}
               onCreateNewTerm={handleCreateNewTerm}
-              onSwitchTerm={(id) => {
-                setActiveTermId(id);
-                showToast('회기를 전환했습니다.');
-              }}
+              onSwitchTerm={handleSwitchTerm}
               onSyncMasterSheet={handleSyncMasterSheet}
               onOpenOrgChart={handleOpenOrgChartTab}
               onToast={showToast}
@@ -2904,6 +3468,20 @@ export default function App() {
               onShareWorkspaceDriveFolder={
                 repo.mode === 'google_direct'
                   ? handleShareWorkspaceDriveFolder
+                  : undefined
+              }
+              onEnsureFinanceVault={
+                repo.mode === 'google_direct' &&
+                capabilities.canManageTerm &&
+                repo.ensureFinanceVault
+                  ? handleEnsureFinanceVault
+                  : undefined
+              }
+              onSyncFinanceFolderPermissions={
+                repo.mode === 'google_direct' &&
+                capabilities.canManageTerm &&
+                repo.syncFinanceFolderPermissions
+                  ? handleSyncFinanceFolderPermissions
                   : undefined
               }
               onConnectWorkspaceFolder={
@@ -2942,35 +3520,85 @@ export default function App() {
         </main>
       </div>
 
-      {/* 모바일·태블릿(<1024px) 하단 네비게이션 (5탭 컴팩트 바) */}
+      {/* 모바일·태블릿(<1024px) 하단 네비게이션 (간편 3탭 vs 고도화 5탭) */}
       <nav
         aria-label="하단 메뉴"
         className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1">
-          {mobileNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
-                  active
-                    ? 'font-bold text-[#191F28]'
-                    : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
-                }`}
-              >
-                <Icon className="h-[20px] w-[20px] shrink-0" />
-                <span className="max-w-full truncate whitespace-nowrap tracking-tight">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {isSimpleMode ? (
+          <div className="mx-auto grid max-w-xl grid-cols-3 px-1 pt-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('hub')}
+              aria-current={activeTab === 'hub' ? 'page' : undefined}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+                activeTab === 'hub'
+                  ? 'font-bold text-[#191F28]'
+                  : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
+              }`}
+            >
+              <Home className="h-[20px] w-[20px] shrink-0" />
+              <span className="max-w-full truncate whitespace-nowrap tracking-tight">
+                홈
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('timeline')}
+              aria-current={activeTab === 'timeline' ? 'page' : undefined}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+                activeTab === 'timeline'
+                  ? 'font-bold text-[#191F28]'
+                  : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
+              }`}
+            >
+              <CalendarRange className="h-[20px] w-[20px] shrink-0" />
+              <span className="max-w-full truncate whitespace-nowrap tracking-tight">
+                공정표
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenMeetingsTab}
+              aria-current={isSimpleMeetingsActive ? 'page' : undefined}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+                isSimpleMeetingsActive
+                  ? 'font-bold text-[#191F28]'
+                  : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
+              }`}
+            >
+              <FileText className="h-[20px] w-[20px] shrink-0" />
+              <span className="max-w-full truncate whitespace-nowrap tracking-tight">
+                회의록
+              </span>
+            </button>
+          </div>
+        ) : (
+          <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1">
+            {mobileNavItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+                    active
+                      ? 'font-bold text-[#191F28]'
+                      : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
+                  }`}
+                >
+                  <Icon className="h-[20px] w-[20px] shrink-0" />
+                  <span className="max-w-full truncate whitespace-nowrap tracking-tight">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {/* 프로필 · 회기 · 시점 전환 · 맞춤 설정 바텀시트 */}
@@ -3000,9 +3628,64 @@ export default function App() {
         }
       >
         <div className="space-y-5">
+          {/* 인터페이스 모드 전환 (#6 간편 ⇄ 고도화) */}
+          <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">화면 모드</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleChangeUiMode('simple');
+                  setProfileSheetOpen(false);
+                }}
+                className={`flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition ${
+                  isSimpleMode
+                    ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
+                    : 'border-[#E5E8EB] bg-white text-[#4E5968]'
+                }`}
+              >
+                <span className="flex items-center gap-1 text-[13px] font-extrabold">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>간편 모드</span>
+                </span>
+                <span className="text-[11px] opacity-80">홈 · 공정표 · 회의록</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleChangeUiMode('advanced');
+                  setProfileSheetOpen(false);
+                }}
+                className={`flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition ${
+                  !isSimpleMode
+                    ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
+                    : 'border-[#E5E8EB] bg-white text-[#4E5968]'
+                }`}
+              >
+                <span className="flex items-center gap-1 text-[13px] font-extrabold">
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>고도화 모드</span>
+                </span>
+                <span className="text-[11px] opacity-80">전체 7탭 · 임원 기능</span>
+              </button>
+            </div>
+          </div>
+
           {/* 회기 선택 */}
           <div className="space-y-2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">회기 선택</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12px] font-semibold text-[#8B95A1]">회기 선택</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileSheetOpen(false);
+                  setTermSwitcherOpen(true);
+                }}
+                className="text-[12px] font-bold text-[#1B64DA]"
+              >
+                {capabilities.canManageTerm ? '회기 관리 · 추가' : '자세히 보기'}
+              </button>
+            </div>
             <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD]">
               {snapshot.terms.map((term) => {
                 const selected = term.id === activeTerm.id;
@@ -3011,9 +3694,8 @@ export default function App() {
                     key={term.id}
                     type="button"
                     onClick={() => {
-                      setActiveTermId(term.id);
+                      handleSwitchTerm(term.id);
                       setProfileSheetOpen(false);
-                      showToast(`${term.name} 회기로 전환했습니다.`);
                     }}
                     className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-[#F2F4F6]"
                   >
@@ -3337,6 +4019,17 @@ export default function App() {
         )}
       </TdsModal>
 
+      {/* 통합 회기 변경 · 새 회기 생성 모달 (#2) */}
+      <TermSwitcherModal
+        open={termSwitcherOpen}
+        onClose={() => setTermSwitcherOpen(false)}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        canManageTerm={capabilities.canManageTerm}
+        onSwitchTerm={handleSwitchTerm}
+        onCreateNewTerm={handleCreateNewTerm}
+      />
+
       {/* 공용 업무 상세 · 핸드오프 · 알림 규칙 모달 */}
       <TaskDetailModal
         open={Boolean(openTask)}
@@ -3379,6 +4072,9 @@ export default function App() {
         }
         onHandoffTransition={(task, nextStatus) => {
           void handleHandoffTransition(task, nextStatus);
+        }}
+        onDelegateHandoff={(task, delegatedStandingRoleId) => {
+          void handleDelegateHandoff(task, delegatedStandingRoleId);
         }}
         onSaveTaskRules={(taskId, rules) =>
           commitSnapshot((prev) => ({

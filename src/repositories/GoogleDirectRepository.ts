@@ -8,11 +8,22 @@ import {
 import { buildDefaultTermPreset } from '../presets/defaultTermPreset';
 import {
   captureWorkspaceFolderIdFromLocation,
+  DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
   DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
   extractWorkspaceFolderIdFromUrl,
+  getStoredFinanceVaultFolderId,
   getStoredWorkspaceFolderId,
+  setStoredFinanceVaultFolderId,
   setStoredWorkspaceFolderId,
 } from '../utils/appEdition';
+import {
+  buildDriveFolderUrl,
+  DRIVE_ALL_DRIVES_LIST_PARAMS,
+  DRIVE_SUPPORTS_ALL_DRIVES_PARAM,
+  findOrCreateDriveFolder,
+  syncFolderAclPermissions,
+  verifyDriveFolder as verifyDriveFolderDetailed,
+} from '../utils/driveApiClient';
 import {
   clearSharedGoogleSession,
   ensureFreshGoogleSession,
@@ -35,6 +46,7 @@ import {
   ensureStandardDriveHierarchy,
   escapeDriveQueryLiteral,
 } from '../utils/driveHierarchyProvisioner';
+import { getMemberEffectiveCapabilities } from '../utils/permissions';
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import {
@@ -48,11 +60,13 @@ import {
   DataRepository,
   DispatchReminderPayload,
   DriveHierarchyLinks,
+  EnsureFinanceVaultResult,
   PendingAccessState,
   PendingGoogleProfile,
   PullLatestResult,
   RefreshAccessStatusResult,
   RemoteUpdateCheckResult,
+  SyncFinancePermissionsResult,
   SyncWorkspacePermissionsResult,
 } from './DataRepository';
 
@@ -69,6 +83,9 @@ export const GOOGLE_DIRECT_STATUS_CHANGED_EVENT =
 interface CloudWorkspaceMeta {
   rootFolderId?: string;
   rootFolderUrl?: string;
+  financeRootFolderId?: string;
+  financeRootFolderUrl?: string;
+  hasFinanceDriveAccess?: boolean;
   snapshotFileId?: string;
   lastSyncedAt?: string;
   remoteModifiedTime?: string;
@@ -347,23 +364,12 @@ export class GoogleDirectRepository implements DataRepository {
     accessToken: string,
     folderId: string
   ): Promise<DriveFolderRef | null> {
-    const res = await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-        folderId
-      )}?fields=id,name,mimeType,trashed,webViewLink`,
-      accessToken
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data?.id || data.trashed || data.mimeType !== DRIVE_FOLDER_MIME) {
-      return null;
-    }
+    const verified = await verifyDriveFolderDetailed(accessToken, folderId);
+    if (!verified) return null;
     return {
-      id: String(data.id),
-      name: String(data.name || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME),
-      webViewLink:
-        String(data.webViewLink || '') ||
-        `https://drive.google.com/drive/folders/${data.id}`,
+      id: verified.id,
+      name: verified.name || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+      webViewLink: verified.url,
     };
   }
 
@@ -379,7 +385,7 @@ export class GoogleDirectRepository implements DataRepository {
     const res = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
         q
-      )}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=5`,
+      )}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&${DRIVE_ALL_DRIVES_LIST_PARAMS}&pageSize=5`,
       accessToken
     );
     if (!res.ok) return null;
@@ -415,13 +421,13 @@ export class GoogleDirectRepository implements DataRepository {
       }
     }
 
-    // 내 드라이브 + 공유 문서함 전체에서 워크스페이스 폴더 검색 ('me' in owners 제한 없음)
+    // 내 드라이브 + 공유 문서함 + 공유 드라이브 전체에서 워크스페이스 폴더 검색
     const escapedName = escapeDriveQueryLiteral(preferredName);
     const q = `mimeType='${DRIVE_FOLDER_MIME}' and name='${escapedName}' and trashed=false`;
     const listRes = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
         q
-      )}&fields=files(id,name,webViewLink,ownedByMe,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=20`,
+      )}&fields=files(id,name,webViewLink,ownedByMe,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&${DRIVE_ALL_DRIVES_LIST_PARAMS}&pageSize=20`,
       accessToken
     );
 
@@ -468,7 +474,7 @@ export class GoogleDirectRepository implements DataRepository {
 
     // 기존 폴더가 전혀 없으면 새 공용 워크스페이스 폴더 생성
     const createRes = await googleAuthorizedFetch(
-      'https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink',
+      `https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken,
       {
         method: 'POST',
@@ -513,7 +519,7 @@ export class GoogleDirectRepository implements DataRepository {
     const res = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
         fileId
-      )}?alt=media`,
+      )}?alt=media&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken
     );
     if (!res.ok) {
@@ -535,7 +541,7 @@ export class GoogleDirectRepository implements DataRepository {
       const updateRes = await googleAuthorizedFetch(
         `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(
           existingFileId
-        )}?uploadType=media&fields=id,modifiedTime`,
+        )}?uploadType=media&fields=id,modifiedTime&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
         accessToken,
         {
           method: 'PATCH',
@@ -584,7 +590,7 @@ export class GoogleDirectRepository implements DataRepository {
     ].join('\r\n');
 
     const createRes = await googleAuthorizedFetch(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',
+      `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken,
       {
         method: 'POST',
@@ -612,7 +618,12 @@ export class GoogleDirectRepository implements DataRepository {
 
   private async syncWorkspaceFromDrive(
     googleSession: GoogleAuthSession,
-    options?: { allowFoundingAutoRegister?: boolean; forceFolder?: DriveFolderRef }
+    options?: {
+      allowFoundingAutoRegister?: boolean;
+      forceFolder?: DriveFolderRef;
+      serverFinanceRootFolderId?: string;
+      serverFinanceRootFolderUrl?: string;
+    }
   ): Promise<AppSnapshot> {
     const allowAutoRegister = options?.allowFoundingAutoRegister ?? true;
     this.setSyncStatus('syncing');
@@ -666,24 +677,70 @@ export class GoogleDirectRepository implements DataRepository {
         );
       }
 
+      const activeTerm =
+        snapshot.terms.find((t) => t.isActive) || snapshot.terms[0];
+      const cleanEmail = googleSession.email.trim().toLowerCase();
+      const matchedMember = snapshot.members.find(
+        (m) => m.email.trim().toLowerCase() === cleanEmail
+      );
+      const canManageFinance = Boolean(
+        matchedMember &&
+          activeTerm &&
+          getMemberEffectiveCapabilities(snapshot, activeTerm.id, matchedMember.id)
+            .canManageFinance
+      );
+
+      const resolvedFinanceRootId =
+        snapshot.workspace.financeDriveRootFolderId?.trim() ||
+        options?.serverFinanceRootFolderId?.trim() ||
+        undefined;
+      let resolvedFinanceRootUrl =
+        snapshot.workspace.financeDriveRootFolderUrl?.trim() ||
+        options?.serverFinanceRootFolderUrl?.trim() ||
+        (resolvedFinanceRootId ? buildDriveFolderUrl(resolvedFinanceRootId) : undefined);
+
+      let hasFinanceDriveAccess = false;
+      if (resolvedFinanceRootId) {
+        setStoredFinanceVaultFolderId(resolvedFinanceRootId);
+        if (canManageFinance) {
+          const verifiedVault = await verifyDriveFolderDetailed(
+            googleSession.accessToken,
+            resolvedFinanceRootId
+          ).catch(() => null);
+          if (verifiedVault) {
+            hasFinanceDriveAccess = Boolean(
+              verifiedVault.canEdit || verifiedVault.canAddChildren
+            );
+            resolvedFinanceRootUrl = verifiedVault.url;
+          }
+        }
+      } else {
+        setStoredFinanceVaultFolderId(null);
+      }
+
       const nowIso = new Date().toISOString();
       this.writeCachedSnapshot(snapshot);
       this.writeMeta({
         rootFolderId: folder.id,
         rootFolderUrl: folder.webViewLink,
+        financeRootFolderId: resolvedFinanceRootId,
+        financeRootFolderUrl: resolvedFinanceRootUrl,
+        hasFinanceDriveAccess,
         snapshotFileId: fileRef.id,
         remoteModifiedTime: fileRef.modifiedTime,
         lastSyncedAt: nowIso,
       });
 
-      // 활성 회기 기준 3단 표준 Drive 폴더 구조 멱등 자동 프로비저닝 (실패 시 본 스냅샷 로드는 보존)
-      const activeTerm =
-        snapshot.terms.find((t) => t.isActive) || snapshot.terms[0];
+      // 활성 회기 기준 4단 표준 Drive 폴더 구조 멱등 자동 프로비저닝 (실패 시 본 스냅샷 로드는 보존)
       if (activeTerm?.name) {
         await this.provisionHierarchySafe(
           googleSession.accessToken,
           folder.id,
-          activeTerm.name
+          activeTerm.name,
+          {
+            financeRootFolderId: resolvedFinanceRootId,
+            canManageFinance: canManageFinance && hasFinanceDriveAccess,
+          }
         );
       }
 
@@ -701,13 +758,16 @@ export class GoogleDirectRepository implements DataRepository {
   private async provisionHierarchySafe(
     accessToken: string,
     rootFolderId: string,
-    termName: string
+    termName: string,
+    options?: { financeRootFolderId?: string; canManageFinance?: boolean }
   ): Promise<DriveHierarchyLinks | null> {
     const cleanRootId = rootFolderId.trim();
     const cleanTermName = termName.trim();
     if (!cleanRootId || !cleanTermName) return null;
 
-    const dedupeKey = `${cleanRootId}:${cleanTermName}`;
+    const cleanFinanceRootId = options?.financeRootFolderId?.trim() || '';
+    const canManageFinance = Boolean(options?.canManageFinance && cleanFinanceRootId);
+    const dedupeKey = `${cleanRootId}:${cleanTermName}:${canManageFinance ? cleanFinanceRootId : 'collab'}`;
     const existingPromise = this.inFlightHierarchyByKey.get(dedupeKey);
     if (existingPromise) {
       return existingPromise;
@@ -718,6 +778,8 @@ export class GoogleDirectRepository implements DataRepository {
         const links = await ensureStandardDriveHierarchy(accessToken, {
           rootFolderId: cleanRootId,
           termName: cleanTermName,
+          financeRootFolderId: cleanFinanceRootId || undefined,
+          canManageFinance,
         });
         this.writeMeta({
           hierarchyTermName: cleanTermName,
@@ -726,7 +788,7 @@ export class GoogleDirectRepository implements DataRepository {
         return links;
       } catch (err) {
         console.warn(
-          '[GoogleDirectRepository] 3단 표준 Drive 폴더 자동 프로비저닝 경고:',
+          '[GoogleDirectRepository] 4단 표준 Drive 폴더 자동 프로비저닝 경고:',
           err
         );
         return null;
@@ -845,6 +907,8 @@ export class GoogleDirectRepository implements DataRepository {
     const meta = this.readMeta();
     const effectiveState: CloudSyncState =
       !googleSession && this.syncState === 'idle' ? 'needs_auth' : this.syncState;
+    const financeRootFolderId =
+      meta.financeRootFolderId || getStoredFinanceVaultFolderId() || undefined;
 
     return {
       mode: this.mode,
@@ -852,6 +916,11 @@ export class GoogleDirectRepository implements DataRepository {
       connectedName: googleSession?.name || undefined,
       rootFolderId: meta.rootFolderId || getStoredWorkspaceFolderId() || undefined,
       rootFolderUrl: meta.rootFolderUrl,
+      financeRootFolderId,
+      financeRootFolderUrl:
+        meta.financeRootFolderUrl ||
+        (financeRootFolderId ? buildDriveFolderUrl(financeRootFolderId) : undefined),
+      hasFinanceDriveAccess: meta.hasFinanceDriveAccess,
       snapshotFileId: meta.snapshotFileId,
       lastSyncedAt: meta.lastSyncedAt,
       remoteModifiedTime: meta.remoteModifiedTime,
@@ -862,7 +931,8 @@ export class GoogleDirectRepository implements DataRepository {
   }
 
   async ensureDriveHierarchy(
-    termName: string
+    termName: string,
+    options?: { canManageFinance?: boolean }
   ): Promise<DriveHierarchyLinks | null> {
     if (this.pendingAccessState) {
       return null;
@@ -883,10 +953,21 @@ export class GoogleDirectRepository implements DataRepository {
       return null;
     }
 
+    const cached = this.readCachedSnapshot();
+    const financeRootFolderId =
+      cached?.workspace.financeDriveRootFolderId?.trim() ||
+      meta.financeRootFolderId ||
+      getStoredFinanceVaultFolderId() ||
+      undefined;
+
     return this.provisionHierarchySafe(
       googleSession.accessToken,
       rootFolderId,
-      cleanTermName
+      cleanTermName,
+      {
+        financeRootFolderId,
+        canManageFinance: Boolean(options?.canManageFinance),
+      }
     );
   }
 
@@ -1105,6 +1186,8 @@ export class GoogleDirectRepository implements DataRepository {
       const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
         allowFoundingAutoRegister: true,
         forceFolder,
+        serverFinanceRootFolderId: accessStatus.financeRootFolderId,
+        serverFinanceRootFolderUrl: accessStatus.financeRootFolderUrl,
       });
       this.notifyStatusChanged();
       return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
@@ -1128,6 +1211,15 @@ export class GoogleDirectRepository implements DataRepository {
             snapshot.workspace.driveRootFolderName ||
             DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
           rootFolderUrl: meta.rootFolderUrl,
+          ...(meta.financeRootFolderId
+            ? {
+                financeRootFolderId: meta.financeRootFolderId,
+                financeRootFolderName:
+                  snapshot.workspace.financeDriveRootFolderName ||
+                  DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
+                financeRootFolderUrl: meta.financeRootFolderUrl,
+              }
+            : {}),
         }).catch(() => null);
       }
       this.notifyStatusChanged();
@@ -1200,6 +1292,12 @@ export class GoogleDirectRepository implements DataRepository {
 
   async signOut(): Promise<void> {
     clearSharedGoogleSession({ revokeToken: true, clearLoginHint: true });
+    setStoredFinanceVaultFolderId(null);
+    this.writeMeta({
+      financeRootFolderId: undefined,
+      financeRootFolderUrl: undefined,
+      hasFinanceDriveAccess: undefined,
+    });
     this.pendingGoogleProfile = null;
     this.pendingAccessState = null;
     this.pendingAccessCount = 0;
@@ -1366,6 +1464,61 @@ export class GoogleDirectRepository implements DataRepository {
         memberStandingRoles: nextStandingRoles,
       };
       await this.saveSnapshot(finalSnapshot);
+    }
+
+    // Step 2.5: 승인된 멤버 중 재정 권한(canManageFinance)이 배정된 경우 재정 전용 보안 볼트 권한 자동 부여
+    const financeApprovedEmails: string[] = [];
+    for (const item of approvedItems) {
+      const targetTerm =
+        (item.termId && finalSnapshot.terms.find((t) => t.id === item.termId)) ||
+        defaultActiveTerm;
+      const approvedMember = finalSnapshot.members.find(
+        (m) => m.email.trim().toLowerCase() === item.email
+      );
+      if (
+        targetTerm &&
+        approvedMember &&
+        getMemberEffectiveCapabilities(
+          finalSnapshot,
+          targetTerm.id,
+          approvedMember.id
+        ).canManageFinance
+      ) {
+        financeApprovedEmails.push(item.email);
+      }
+    }
+
+    if (financeApprovedEmails.length > 0) {
+      try {
+        const allFinanceEmails = Array.from(
+          new Set([
+            ...financeApprovedEmails,
+            ...finalSnapshot.members
+              .filter(
+                (m) =>
+                  defaultActiveTerm &&
+                  getMemberEffectiveCapabilities(
+                    finalSnapshot,
+                    defaultActiveTerm.id,
+                    m.id
+                  ).canManageFinance
+              )
+              .map((m) => m.email.trim().toLowerCase())
+              .filter(Boolean),
+          ])
+        );
+        const ensured = await this.ensureFinanceVault({
+          financeMemberEmails: allFinanceEmails,
+          termName: defaultActiveTerm?.name,
+          revokeUnlisted: false,
+        });
+        finalSnapshot = ensured.snapshot;
+      } catch (err) {
+        console.warn(
+          '[GoogleDirectRepository] 승인 시 재정 전용 Drive 권한 자동 부여 경고:',
+          err
+        );
+      }
     }
 
     // Step 3: 서버 승인 대기열 상태 'approved' 갱신
@@ -1582,7 +1735,7 @@ export class GoogleDirectRepository implements DataRepository {
       const res = await googleAuthorizedFetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
           meta.snapshotFileId
-        )}?fields=modifiedTime,trashed`,
+        )}?fields=modifiedTime,trashed&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
         googleSession.accessToken
       );
       if (!res.ok) {
@@ -1614,73 +1767,305 @@ export class GoogleDirectRepository implements DataRepository {
     }
 
     const folder = await this.resolveOrCreateRootFolder(googleSession.accessToken);
+    const aclRes = await syncFolderAclPermissions(googleSession.accessToken, {
+      folderId: folder.id,
+      allowedEmails: memberEmails,
+      preserveEmails: [googleSession.email],
+      revokeUnlisted: false,
+    });
 
-    // 현재 공유 폴더의 권한 목록 조회
-    const existingEmails = new Set<string>();
-    const listRes = await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-        folder.id
-      )}/permissions?fields=permissions(id,emailAddress,role,type)&pageSize=100`,
+    return {
+      sharedCount: aclRes.grantedEmails.length,
+      alreadySharedCount: aclRes.alreadyAllowedEmails.length,
+      skippedEmails: aclRes.skippedEmails,
+      rootFolderUrl: folder.webViewLink,
+    };
+  }
+
+  /**
+   * 재정 권한자(canManageFinance) 전용 독립 보안 폴더(`financeDriveRootFolderId`)를
+   * 공용 협업 루트와 분리된 위치에 개설·연결하고, 스냅샷·서버 메타·4단 위계·ACL을 동기화한다.
+   */
+  async ensureFinanceVault(params?: {
+    folderIdOrUrl?: string;
+    financeMemberEmails?: string[];
+    termName?: string;
+    revokeUnlisted?: boolean;
+  }): Promise<EnsureFinanceVaultResult> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      throw new Error(
+        'Google 계정에 로그인한 뒤 재정 전용 드라이브 폴더를 설정할 수 있습니다.'
+      );
+    }
+
+    const meta = this.readMeta();
+    const collabRootFolder = await this.resolveOrCreateRootFolder(
       googleSession.accessToken
     );
 
-    if (listRes.ok) {
-      const data = await listRes.json();
-      for (const perm of data.permissions || []) {
-        if (typeof perm.emailAddress === 'string' && perm.emailAddress.trim()) {
-          existingEmails.add(perm.emailAddress.trim().toLowerCase());
+    let snapshot = this.readCachedSnapshot();
+    if (!snapshot) {
+      try {
+        const pulled = await this.pullLatestFromCloud();
+        snapshot = pulled.snapshot;
+      } catch {
+        snapshot = createCleanProductionSnapshot({
+          email: googleSession.email,
+          name: googleSession.name,
+        });
+      }
+    }
+
+    const activeTerm =
+      snapshot.terms.find((t) => t.isActive) || snapshot.terms[0];
+    const targetTermName =
+      params?.termName?.trim() || activeTerm?.name?.trim() || `${new Date().getFullYear()} 회기`;
+
+    let vaultId = '';
+    let vaultName = DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
+    let vaultUrl = '';
+
+    // 1) 사용자가 명시적으로 재정 폴더 URL/ID를 지정한 경우 검증 후 연결
+    if (params?.folderIdOrUrl?.trim()) {
+      const extractedId = extractWorkspaceFolderIdFromUrl(params.folderIdOrUrl);
+      if (!extractedId) {
+        throw new Error(
+          '유효한 재정 전용 Google Drive 폴더 URL 또는 폴더 ID를 입력해 주세요.'
+        );
+      }
+      if (extractedId === collabRootFolder.id) {
+        throw new Error(
+          '재정 전용 폴더는 전체 리더가 공유하는 공용 협업 폴더와 분리된 별도 폴더여야 합니다.'
+        );
+      }
+      const verified = await verifyDriveFolderDetailed(
+        googleSession.accessToken,
+        extractedId
+      );
+      if (!verified || (!verified.canEdit && !verified.canShare)) {
+        throw new Error(
+          '선택한 재정 전용 폴더에 편집 또는 공유 권한이 없습니다. 폴더 권한을 확인해 주세요.'
+        );
+      }
+      if (verified.parents?.includes(collabRootFolder.id)) {
+        throw new Error(
+          '공용 협업 폴더 내부의 하위 폴더는 일반 리더에게 권한이 자동 상속됩니다. 공용 폴더 밖의 독립 폴더를 지정해 주세요.'
+        );
+      }
+      vaultId = verified.id;
+      vaultName = verified.name || DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
+      vaultUrl = verified.url;
+    }
+
+    // 2) 스냅샷·로컬 메타에 이미 등록된 재정 전용 폴더가 유효하면 재사용
+    if (!vaultId) {
+      const existingVaultId =
+        snapshot.workspace.financeDriveRootFolderId?.trim() ||
+        meta.financeRootFolderId?.trim() ||
+        getStoredFinanceVaultFolderId() ||
+        '';
+      if (existingVaultId && existingVaultId !== collabRootFolder.id) {
+        const verified = await verifyDriveFolderDetailed(
+          googleSession.accessToken,
+          existingVaultId
+        );
+        if (
+          verified &&
+          (verified.canEdit || verified.canAddChildren) &&
+          !verified.parents?.includes(collabRootFolder.id)
+        ) {
+          vaultId = verified.id;
+          vaultName = verified.name || DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
+          vaultUrl = verified.url;
         }
       }
     }
 
-    const uniqueEmails = Array.from(
-      new Set(memberEmails.map((e) => e.trim().toLowerCase()).filter(Boolean))
-    );
-
-    let sharedCount = 0;
-    let alreadySharedCount = 0;
-    const skippedEmails: string[] = [];
-
-    for (const email of uniqueEmails) {
-      if (!isValidEmailAddress(email)) {
-        skippedEmails.push(email);
-        continue;
-      }
-
-      if (existingEmails.has(email)) {
-        alreadySharedCount += 1;
-        continue;
-      }
-
-      const shareRes = await googleAuthorizedFetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-          folder.id
-        )}/permissions?sendNotificationEmail=false`,
+    // 3) 기존 재정 볼트가 없으면 관리자 드라이브 최상위에 독립 보안 폴더 생성
+    if (!vaultId) {
+      const preferredFinanceName =
+        snapshot.workspace.financeDriveRootFolderName?.trim() ||
+        DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
+      const created = await findOrCreateDriveFolder(
         googleSession.accessToken,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            type: 'user',
-            role: 'writer',
-            emailAddress: email,
-          }),
-        }
+        preferredFinanceName
+      );
+      const verified = await verifyDriveFolderDetailed(
+        googleSession.accessToken,
+        created.id
       );
 
-      if (shareRes.ok) {
-        sharedCount += 1;
-        existingEmails.add(email);
+      // 혹시 동명 폴더가 공용 루트 하위에 존재해 조회된 경우, 권한 분리를 위해 독립 최상위 폴더를 명시 생성
+      if (verified?.parents?.includes(collabRootFolder.id)) {
+        const createIsolatedRes = await googleAuthorizedFetch(
+          `https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
+          googleSession.accessToken,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: preferredFinanceName,
+              mimeType: DRIVE_FOLDER_MIME,
+            }),
+          }
+        );
+        if (!createIsolatedRes.ok) {
+          throw new Error(
+            `독립 재정 전용 Drive 폴더 생성 실패 (HTTP ${createIsolatedRes.status})`
+          );
+        }
+        const isolated = (await createIsolatedRes.json()) as {
+          id: string;
+          name?: string;
+          webViewLink?: string;
+        };
+        vaultId = String(isolated.id);
+        vaultName = String(isolated.name || preferredFinanceName);
+        vaultUrl =
+          String(isolated.webViewLink || '') || buildDriveFolderUrl(vaultId);
       } else {
-        skippedEmails.push(email);
+        vaultId = created.id;
+        vaultName = created.name || preferredFinanceName;
+        vaultUrl = created.url;
       }
     }
 
+    // 4) 스냅샷·로컬 캐시·서버 메타 동기화
+    setStoredFinanceVaultFolderId(vaultId);
+    this.writeMeta({
+      financeRootFolderId: vaultId,
+      financeRootFolderUrl: vaultUrl,
+      hasFinanceDriveAccess: true,
+    });
+
+    const nextSnapshot: AppSnapshot = {
+      ...snapshot,
+      workspace: {
+        ...snapshot.workspace,
+        financeDriveRootFolderId: vaultId,
+        financeDriveRootFolderName: vaultName,
+        financeDriveRootFolderUrl: vaultUrl,
+      },
+    };
+    await this.saveSnapshot(nextSnapshot);
+
+    await registerWorkspaceMeta(googleSession.accessToken, {
+      rootFolderId: collabRootFolder.id,
+      rootFolderName:
+        collabRootFolder.name ||
+        nextSnapshot.workspace.driveRootFolderName ||
+        DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+      rootFolderUrl: collabRootFolder.webViewLink,
+      financeRootFolderId: vaultId,
+      financeRootFolderName: vaultName,
+      financeRootFolderUrl: vaultUrl,
+    }).catch(() => null);
+
+    // 5) 재정 권한자 전용 ACL 동기화
+    let permissionResult: SyncFinancePermissionsResult | undefined;
+    const targetFinanceEmails =
+      params?.financeMemberEmails && params.financeMemberEmails.length > 0
+        ? params.financeMemberEmails
+        : activeTerm
+          ? nextSnapshot.members
+              .filter(
+                (m) =>
+                  getMemberEffectiveCapabilities(nextSnapshot, activeTerm.id, m.id)
+                    .canManageFinance
+              )
+              .map((m) => m.email)
+              .filter(Boolean)
+          : [];
+
+    if (targetFinanceEmails.length > 0 || params?.revokeUnlisted) {
+      permissionResult = await this.syncFinanceFolderPermissions(
+        targetFinanceEmails,
+        { revokeUnlisted: params?.revokeUnlisted ?? false }
+      );
+    }
+
+    // 6) 4단 표준 위계({financeVault}/{termName}/04_회계_결산 + 공용 Shortcut) 즉시 프로비저닝
+    await this.provisionHierarchySafe(
+      googleSession.accessToken,
+      collabRootFolder.id,
+      targetTermName,
+      {
+        financeRootFolderId: vaultId,
+        canManageFinance: true,
+      }
+    );
+
     return {
-      sharedCount,
-      alreadySharedCount,
-      skippedEmails,
-      rootFolderUrl: folder.webViewLink,
+      folderId: vaultId,
+      folderName: vaultName,
+      folderUrl: vaultUrl,
+      snapshot: nextSnapshot,
+      permissionResult,
+    };
+  }
+
+  /**
+   * 재정 전용 보안 폴더의 Drive ACL을 `canManageFinance` 멤버 이메일 집합과 일치시킨다.
+   * `revokeUnlisted: true`이면 재정 권한이 제거된 비소유자 계정의 Drive 접근 권한을 실제 회수한다.
+   */
+  async syncFinanceFolderPermissions(
+    financeMemberEmails: string[],
+    options?: { revokeUnlisted?: boolean }
+  ): Promise<SyncFinancePermissionsResult> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      throw new Error(
+        'Google 계정에 로그인한 뒤 재정 전용 폴더 권한을 동기화할 수 있습니다.'
+      );
+    }
+
+    const meta = this.readMeta();
+    const cached = this.readCachedSnapshot();
+    const financeRootFolderId =
+      cached?.workspace.financeDriveRootFolderId?.trim() ||
+      meta.financeRootFolderId?.trim() ||
+      getStoredFinanceVaultFolderId() ||
+      '';
+
+    if (!financeRootFolderId) {
+      const ensured = await this.ensureFinanceVault({
+        financeMemberEmails,
+        revokeUnlisted: options?.revokeUnlisted ?? true,
+      });
+      return (
+        ensured.permissionResult || {
+          grantedEmails: [],
+          alreadyAllowedEmails: [],
+          revokedEmails: [],
+          skippedEmails: [],
+          financeRootFolderId: ensured.folderId,
+          financeRootFolderUrl: ensured.folderUrl,
+        }
+      );
+    }
+
+    const verified = await verifyDriveFolderDetailed(
+      googleSession.accessToken,
+      financeRootFolderId
+    );
+    if (!verified || (!verified.canEdit && !verified.canShare)) {
+      throw new Error(
+        '재정 전용 Drive 폴더의 권한을 관리할 수 없습니다. 폴더 소유자/관리자 계정으로 로그인해 주세요.'
+      );
+    }
+
+    const aclRes = await syncFolderAclPermissions(googleSession.accessToken, {
+      folderId: verified.id,
+      allowedEmails: financeMemberEmails,
+      preserveEmails: [googleSession.email],
+      revokeUnlisted: options?.revokeUnlisted ?? true,
+    });
+
+    return {
+      ...aclRes,
+      financeRootFolderId: verified.id,
+      financeRootFolderUrl: verified.url,
     };
   }
 

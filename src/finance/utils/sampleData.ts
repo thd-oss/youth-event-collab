@@ -1,6 +1,7 @@
 import {
   AppSettings,
   BudgetDocument,
+  DuesLedgerState,
   MokjangGroup,
   Transaction,
 } from '../types/finance';
@@ -647,6 +648,48 @@ export const INITIAL_ANNUAL_BUDGET: BudgetDocument = {
       formula: '25,000원 × 36명 × 2회',
       amount: 1800000,
       note: '자체 충당',
+    },
+  ],
+};
+
+/** 청년부 자체 회비 관리 샘플 데이터 (교회 예산 장부와 완전 별도) */
+export const INITIAL_DUES_LEDGER: DuesLedgerState = {
+  fiscalYear: 2026,
+  carryoverBalance: 320000,
+  updatedAt: '2026-11-26T10:00:00.000Z',
+  entries: [
+    {
+      id: 'dues-202611-01',
+      date: '2026-11-03',
+      type: 'income',
+      title: '11월 청년부 정기회비 입금 (18명)',
+      counterparty: '청년부원 18명',
+      paymentMethod: '계좌이체',
+      amount: 180000,
+      memo: '월 10,000원 × 18명 납부 확인',
+      createdAt: '2026-11-03T13:00:00.000Z',
+    },
+    {
+      id: 'dues-202611-02',
+      date: '2026-11-10',
+      type: 'expense',
+      title: '11월 임원·리더 월례회 다과 및 음료',
+      counterparty: '메가커피·파리바게뜨',
+      paymentMethod: '체크카드',
+      amount: 42000,
+      memo: '월례회 참석자 14명 음료 및 간식',
+      createdAt: '2026-11-10T16:30:00.000Z',
+    },
+    {
+      id: 'dues-202611-03',
+      date: '2026-11-24',
+      type: 'expense',
+      title: '11월 생일자 축하 케이크 및 선물',
+      counterparty: '뚜레쥬르 등촌점',
+      paymentMethod: '체크카드',
+      amount: 35000,
+      memo: '11월 생일 청년 3명 축하',
+      createdAt: '2026-11-24T15:10:00.000Z',
     },
   ],
 };

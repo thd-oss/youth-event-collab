@@ -4,6 +4,7 @@ import {
   StandingRoleCapabilities,
   StandingRoleDef,
   TaskItem,
+  TfAssignment,
   TfRoleDef,
 } from '../types/domain';
 import type { MokjangGroup } from '../finance/types/finance';
@@ -11,6 +12,7 @@ import type { MokjangGroup } from '../finance/types/finance';
 export interface MemberPermissionSummary extends StandingRoleCapabilities {
   standingRoles: StandingRoleDef[];
   canManageFinance: boolean;
+  isPrimaryTfContact: boolean;
 }
 
 export function getMemberStandingRoles(
@@ -28,12 +30,57 @@ export function getMemberStandingRoles(
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+/**
+ * 해당 회기의 TF–임원 대표 소통 창구 직책(기본: 회장)을 SSOT 규칙으로 조회한다.
+ * - isPrimaryTfContact === true 인 직책을 최우선으로 반환하고, 미설정 구 스냅샷은 sortOrder 1번 직책으로 폴백한다.
+ */
+export function getPrimaryTfContactStandingRole(
+  snapshot: AppSnapshot,
+  termId: string
+): StandingRoleDef | undefined {
+  const termRoles = snapshot.standingRoles
+    .filter((r) => r.termId === termId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  return (
+    termRoles.find((r) => r.capabilities.isPrimaryTfContact) || termRoles[0]
+  );
+}
+
+/**
+ * TF 배정 레코드가 행사 TF장(관리 권한)인지 판별한다.
+ * - 개별 배정의 isTfLead 플래그가 명시되면 우선 사용하고, 미설정 레코드는 tfRoleId 권한으로 폴백한다.
+ */
+export function isAssignmentTfLead(
+  snapshot: AppSnapshot,
+  assignment: TfAssignment
+): boolean {
+  if (typeof assignment.isTfLead === 'boolean') {
+    return assignment.isTfLead;
+  }
+  const role = snapshot.tfRoles.find((r) => r.id === assignment.tfRoleId);
+  return Boolean(role?.capabilities.canManageEventTasks);
+}
+
+/**
+ * TF 배정 레코드의 표시 역할명을 반환한다 (자유 입력 customRoleLabel 우선).
+ */
+export function getAssignmentRoleLabel(
+  snapshot: AppSnapshot,
+  assignment: TfAssignment
+): string {
+  const custom = assignment.customRoleLabel?.trim();
+  if (custom) return custom;
+  const role = snapshot.tfRoles.find((r) => r.id === assignment.tfRoleId);
+  return role?.name || 'TF 참여';
+}
+
 export function getMemberEffectiveCapabilities(
   snapshot: AppSnapshot,
   termId: string,
   memberId: string
 ): MemberPermissionSummary {
   const roles = getMemberStandingRoles(snapshot, termId, memberId);
+  const primaryContactRole = getPrimaryTfContactStandingRole(snapshot, termId);
   return {
     standingRoles: roles,
     canManageTerm: roles.some((r) => r.capabilities.canManageTerm),
@@ -44,6 +91,9 @@ export function getMemberEffectiveCapabilities(
       typeof r.capabilities.canManageFinance === 'boolean'
         ? r.capabilities.canManageFinance
         : r.capabilities.canManageTerm
+    ),
+    isPrimaryTfContact: Boolean(
+      primaryContactRole && roles.some((r) => r.id === primaryContactRole.id)
     ),
   };
 }
@@ -132,8 +182,10 @@ export function canManageEventTasks(
 ): boolean {
   const cap = getMemberEffectiveCapabilities(snapshot, termId, memberId);
   if (cap.canManageAllEvents) return true;
-  const tfRole = getMemberTfRoleForEvent(snapshot, eventId, memberId);
-  return Boolean(tfRole?.capabilities.canManageEventTasks);
+  const assignment = snapshot.tfAssignments.find(
+    (a) => a.eventId === eventId && a.memberId === memberId
+  );
+  return assignment ? isAssignmentTfLead(snapshot, assignment) : false;
 }
 
 export function canSendEventReminders(
@@ -160,9 +212,16 @@ export function canActOnTaskHandoff(
   memberId: string
 ): boolean {
   const cap = getMemberEffectiveCapabilities(snapshot, termId, memberId);
-  if (cap.canManageAllEvents) return true;
-  if (task.ownerKind === 'STANDING_ROLE' && task.targetStandingRoleId) {
-    return cap.standingRoles.some((r) => r.id === task.targetStandingRoleId);
+  // 회장(대표 소통 창구) 및 전 행사 관리자는 모든 TF 요청을 접수·처리·내부 배분 가능
+  if (cap.isPrimaryTfContact || cap.canManageAllEvents) return true;
+  if (task.ownerKind === 'STANDING_ROLE') {
+    // 회장이 내부 실무 임원에게 배분한 건은 해당 배분 직책 보유자가 처리 가능
+    if (task.delegatedStandingRoleId) {
+      return cap.standingRoles.some((r) => r.id === task.delegatedStandingRoleId);
+    }
+    if (task.targetStandingRoleId) {
+      return cap.standingRoles.some((r) => r.id === task.targetStandingRoleId);
+    }
   }
   return false;
 }
@@ -179,8 +238,10 @@ export function canManageEventDriveAccess(
 ): boolean {
   const cap = getMemberEffectiveCapabilities(snapshot, termId, memberId);
   if (cap.canManageTerm || cap.canManageAllEvents) return true;
-  const tfRole = getMemberTfRoleForEvent(snapshot, eventId, memberId);
-  return Boolean(tfRole?.capabilities.canManageEventTasks);
+  const assignment = snapshot.tfAssignments.find(
+    (a) => a.eventId === eventId && a.memberId === memberId
+  );
+  return assignment ? isAssignmentTfLead(snapshot, assignment) : false;
 }
 
 export interface EffectiveDriveFolderAccess {

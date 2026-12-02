@@ -2,21 +2,27 @@ import React, { useId, useMemo, useState } from 'react';
 import {
   Check,
   Crown,
+  FolderKanban,
   Grid3X3,
   HandHeart,
+  Pencil,
   Plus,
   UserMinus,
 } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
+  EventItem,
   FiscalTerm,
   Member,
   TfAssignmentMode,
+  TfRoleDef,
 } from '../types/domain';
 import {
+  getAssignmentRoleLabel,
   getMemberEffectiveCapabilities,
   getMemberStandingRoles,
+  isAssignmentTfLead,
 } from '../utils/permissions';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
 import {
@@ -31,6 +37,7 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
+import { TfCategorizedOverview } from '../components/TfCategorizedOverview';
 import {
   KpiTile,
   MemberAvatar,
@@ -46,9 +53,28 @@ interface TfRosterViewProps {
     eventId: string;
     memberId: string;
     tfRoleId: string;
+    customRoleLabel?: string;
+    isTfLead?: boolean;
     mode: TfAssignmentMode;
   }) => void;
   onRemoveTf: (eventId: string, memberId: string) => void;
+  onSelectEvent?: (eventId: string) => void;
+  onToast?: (message: string) => void;
+}
+
+/** 행사별 추천 역할 칩 목록 (행사 커스텀 추천 우선 + 회기 기본 역할 보강, 중복 제거) */
+function getSuggestedRoleChips(evt: EventItem, tfRoles: TfRoleDef[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  const push = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    result.push(clean);
+  };
+  (evt.customTfRoleSuggestions || []).forEach(push);
+  tfRoles.forEach((r) => push(r.name));
+  return result;
 }
 
 export const TfRosterView: React.FC<TfRosterViewProps> = ({
@@ -57,23 +83,37 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
   currentMember,
   onAssignTf,
   onRemoveTf,
+  onSelectEvent,
+  onToast,
 }) => {
   const today = todayPlainDateIso();
   const tableCaptionId = useId();
-  const [viewMode, setViewMode] = useState<'volunteer' | 'matrix'>('volunteer');
-  const [memberFilter, setMemberFilter] = useState<'all' | 'zero' | 'met'>('all');
-  const [draftRoleByEvent, setDraftRoleByEvent] = useState<Record<string, string>>({});
-
-  const [editCell, setEditCell] = useState<{
-    eventId: string;
-    memberId: string;
-  } | null>(null);
-  const [cellRoleId, setCellRoleId] = useState<string>('');
+  const roleInputId = useId();
+  const memberSelectId = useId();
 
   const caps = useMemo(
     () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
     [snapshot, activeTerm.id, currentMember.id]
   );
+
+  const [viewMode, setViewMode] = useState<'volunteer' | 'categorized' | 'matrix'>(
+    'volunteer'
+  );
+  const [memberFilter, setMemberFilter] = useState<'all' | 'zero' | 'met'>('all');
+
+  // 데스크톱 직접 자원 카드의 자유 역할명·TF장 초안
+  const [draftLabelByEvent, setDraftLabelByEvent] = useState<Record<string, string>>({});
+  const [draftLeadByEvent, setDraftLeadByEvent] = useState<Record<string, boolean>>({});
+
+  // 역할 배정·수정 모달 상태 (memberId가 비어있으면 관리자가 행사에 새 인원 선택 추가)
+  const [editCell, setEditCell] = useState<{
+    eventId: string;
+    memberId?: string;
+  } | null>(null);
+  const [cellMemberId, setCellMemberId] = useState<string>('');
+  const [cellRoleId, setCellRoleId] = useState<string>('');
+  const [cellCustomLabel, setCellCustomLabel] = useState<string>('');
+  const [cellIsTfLead, setCellIsTfLead] = useState<boolean>(false);
 
   const termEvents = useMemo(
     () =>
@@ -101,11 +141,16 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     [snapshot.tfRoles, activeTerm.id]
   );
 
-  const leadRoleIds = useMemo(
+  const leadRoleDef = useMemo(
+    () => tfRoles.find((r) => r.capabilities.canManageEventTasks) || tfRoles[0],
+    [tfRoles]
+  );
+  const defaultTfRoleId = useMemo(
     () =>
-      new Set(
-        tfRoles.filter((r) => r.capabilities.canManageEventTasks).map((r) => r.id)
-      ),
+      tfRoles.find((r) => !r.capabilities.canManageEventTasks)?.id ||
+      tfRoles[tfRoles.length - 1]?.id ||
+      tfRoles[0]?.id ||
+      '',
     [tfRoles]
   );
 
@@ -135,7 +180,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     [snapshot.members, nonTfLeaderIds]
   );
 
-  // 충원 KPI 집계
+  // 충원 KPI 집계 (isAssignmentTfLead SSOT 기준)
   const rosterStats = useMemo(() => {
     let zeroCount = 0;
     let metCount = 0;
@@ -147,7 +192,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     const missingLeadEvents = tfLedEvents.filter(
       (evt) =>
         !snapshot.tfAssignments.some(
-          (a) => a.eventId === evt.id && leadRoleIds.has(a.tfRoleId)
+          (a) => a.eventId === evt.id && isAssignmentTfLead(snapshot, a)
         )
     ).length;
 
@@ -169,7 +214,6 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     activeTerm.id,
     activeTerm.advisoryTfCount,
     tfLedEvents,
-    leadRoleIds,
   ]);
 
   const filteredMembers = useMemo(() => {
@@ -187,31 +231,90 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     memberFilter,
   ]);
 
-  const defaultTfRoleId = tfRoles[tfRoles.length - 1]?.id || tfRoles[0]?.id || '';
+  /** 역할 텍스트와 TF장 여부에 가장 잘 맞는 기준 tfRoleId 매칭 */
+  const resolveMatchingTfRoleId = (
+    labelText: string,
+    isLead: boolean,
+    fallbackId?: string
+  ): string => {
+    const clean = labelText.trim();
+    const exactByName = tfRoles.find((r) => r.name === clean);
+    if (exactByName) return exactByName.id;
+    if (isLead && leadRoleDef) return leadRoleDef.id;
+    if (fallbackId && tfRoles.some((r) => r.id === fallbackId)) return fallbackId;
+    return defaultTfRoleId;
+  };
 
-  const openMatrixCellEditor = (eventId: string, memberId: string) => {
-    const existing = snapshot.tfAssignments.find(
-      (a) => a.eventId === eventId && a.memberId === memberId
-    );
+  const openRoleEditorModal = (eventId: string, memberId?: string) => {
+    const targetMemberId =
+      memberId ||
+      tfEligibleMembers.find(
+        (m) =>
+          !snapshot.tfAssignments.some(
+            (a) => a.eventId === eventId && a.memberId === m.id
+          )
+      )?.id ||
+      tfEligibleMembers[0]?.id ||
+      currentMember.id;
+
+    const existing = memberId
+      ? snapshot.tfAssignments.find(
+          (a) => a.eventId === eventId && a.memberId === memberId
+        )
+      : undefined;
+
+    const evt = termEvents.find((e) => e.id === eventId);
+    const suggestions = evt ? getSuggestedRoleChips(evt, tfRoles) : [];
+    const defaultLabel =
+      existing
+        ? getAssignmentRoleLabel(snapshot, existing)
+        : suggestions.find((s) => s !== 'TF장') || suggestions[0] || 'TF 팀원';
+
+    setCellMemberId(targetMemberId);
     setCellRoleId(existing?.tfRoleId || defaultTfRoleId);
+    setCellCustomLabel(defaultLabel);
+    setCellIsTfLead(existing ? isAssignmentTfLead(snapshot, existing) : false);
     setEditCell({ eventId, memberId });
   };
 
-  const editCellMember = editCell
-    ? snapshot.members.find((m) => m.id === editCell.memberId)
-    : undefined;
   const editCellEvent = editCell
     ? termEvents.find((e) => e.id === editCell.eventId)
     : undefined;
-  const editCellHasAssignment = editCell
-    ? snapshot.tfAssignments.some(
-        (a) => a.eventId === editCell.eventId && a.memberId === editCell.memberId
-      )
-    : false;
+  const activeModalMemberId = editCell?.memberId || cellMemberId;
+  const editCellMember = activeModalMemberId
+    ? snapshot.members.find((m) => m.id === activeModalMemberId)
+    : undefined;
+  const editCellExistingAssign =
+    editCell && activeModalMemberId
+      ? snapshot.tfAssignments.find(
+          (a) => a.eventId === editCell.eventId && a.memberId === activeModalMemberId
+        )
+      : undefined;
+  const modalSuggestedRoles = editCellEvent
+    ? getSuggestedRoleChips(editCellEvent, tfRoles)
+    : [];
+
+  // 모달 내 인원 선택 시 미배정 리더를 우선 정렬
+  const sortedModalCandidates = useMemo(() => {
+    if (!editCell) return [];
+    const assignedSet = new Set(
+      snapshot.tfAssignments
+        .filter((a) => a.eventId === editCell.eventId)
+        .map((a) => a.memberId)
+    );
+    return [...tfEligibleMembers].sort((a, b) => {
+      const aAssigned = assignedSet.has(a.id) ? 1 : 0;
+      const bAssigned = assignedSet.has(b.id) ? 1 : 0;
+      if (aAssigned !== bAssigned) return aAssigned - bAssigned;
+      const aCnt = getMemberTermTfEvents(snapshot, activeTerm.id, a.id).length;
+      const bCnt = getMemberTermTfEvents(snapshot, activeTerm.id, b.id).length;
+      return aCnt - bCnt;
+    });
+  }, [editCell, snapshot, tfEligibleMembers, activeTerm.id]);
 
   return (
     <div className="@container space-y-2 md:space-y-5">
-      {/* 모바일: 밑줄 2탭 + 1행 요약 스트립 */}
+      {/* 모바일: 밑줄 3탭 + 1행 요약 스트립 */}
       <section className="bg-white md:hidden">
         <ResponsiveTabStrip
           variant="underline"
@@ -221,7 +324,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
           onChange={setViewMode}
           items={[
             { id: 'volunteer', label: '직접 자원' },
-            { id: 'matrix', label: '전체 매칭표' },
+            { id: 'categorized', label: 'TF별 보기' },
+            { id: 'matrix', label: '매칭표' },
           ]}
         />
 
@@ -244,22 +348,26 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               미참여 {rosterStats.zeroCount}명
             </button>
             {rosterStats.missingLeadEvents > 0 && (
-              <span className="whitespace-nowrap font-semibold text-[#C81E2B]">
+              <button
+                type="button"
+                onClick={() => setViewMode('categorized')}
+                className="whitespace-nowrap font-semibold text-[#C81E2B]"
+              >
                 TF장 미정 {rosterStats.missingLeadEvents}
-              </span>
+              </button>
             )}
           </div>
         </div>
       </section>
 
-      {/* 데스크톱: 헤더 & 관점 전환 + 컨테이너 대응 KPI 스트립 */}
+      {/* 데스크톱: 헤더 & 3관점 전환 + 컨테이너 대응 KPI 스트립 */}
       <section className="hidden space-y-3.5 md:block">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-ko-wrap min-w-0 text-[20px] font-extrabold tracking-tight text-[#191F28]">
             리더십 TF 자원 · 매칭
           </h2>
 
-          <div className="w-full shrink-0 @min-[520px]:w-auto">
+          <div className="w-full shrink-0 @min-[620px]:w-auto">
             <ResponsiveTabStrip
               variant="segment"
               equalWidth
@@ -271,6 +379,11 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                   id: 'volunteer',
                   label: '직접 자원',
                   icon: <HandHeart className="h-3.5 w-3.5" />,
+                },
+                {
+                  id: 'categorized',
+                  label: 'TF별 한눈에 보기',
+                  icon: <FolderKanban className="h-3.5 w-3.5" />,
                 },
                 {
                   id: 'matrix',
@@ -318,7 +431,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             value={`${rosterStats.missingLeadEvents}개`}
             sublabel={`TF 행사 ${tfLedEvents.length}개`}
             tone={rosterStats.missingLeadEvents > 0 ? 'rose' : 'default'}
-            onClick={() => setViewMode('matrix')}
+            active={viewMode === 'categorized'}
+            onClick={() => setViewMode('categorized')}
           />
         </div>
       </section>
@@ -334,16 +448,21 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               const myAssignment = eventMembers.find(
                 (a) => a.memberId === currentMember.id
               );
-              const myRole = myAssignment
-                ? tfRoles.find((r) => r.id === myAssignment.tfRoleId)
-                : undefined;
-              const hasLead = eventMembers.some((a) => leadRoleIds.has(a.tfRoleId));
+              const myRoleLabel = myAssignment
+                ? getAssignmentRoleLabel(snapshot, myAssignment)
+                : '';
+              const myIsLead = myAssignment
+                ? isAssignmentTfLead(snapshot, myAssignment)
+                : false;
+              const hasLead = eventMembers.some((a) =>
+                isAssignmentTfLead(snapshot, a)
+              );
               const pal =
                 COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
               const memberSummary = eventMembers
                 .map((a) => {
                   const m = snapshot.members.find((x) => x.id === a.memberId);
-                  return m?.name;
+                  return m ? `${m.name}(${getAssignmentRoleLabel(snapshot, a)})` : null;
                 })
                 .filter((n): n is string => Boolean(n));
 
@@ -401,16 +520,18 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                   {myAssignment ? (
                     <button
                       type="button"
-                      onClick={() => openMatrixCellEditor(evt.id, currentMember.id)}
-                      className="max-w-[7.5rem] shrink-0 truncate whitespace-nowrap rounded-xl bg-[#EAF8F2] px-3 py-2 text-[12.5px] font-bold text-[#007A52] transition active:bg-[#D5F2E6]"
+                      onClick={() => openRoleEditorModal(evt.id, currentMember.id)}
+                      className="inline-flex max-w-[8.5rem] shrink-0 items-center gap-1 truncate whitespace-nowrap rounded-xl bg-[#EAF8F2] px-3 py-2 text-[12px] font-bold text-[#007A52] transition active:bg-[#D5F2E6]"
                     >
-                      {myRole ? myRole.name : '참여 중'}
+                      {myIsLead && <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                      <span className="truncate">{myRoleLabel || '참여 중'}</span>
+                      <Pencil className="h-3 w-3 shrink-0 opacity-65" aria-hidden="true" />
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={!evt.isRecruitingTf && !caps.canManageAllEvents}
-                      onClick={() => openMatrixCellEditor(evt.id, currentMember.id)}
+                      onClick={() => openRoleEditorModal(evt.id, currentMember.id)}
                       className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition active:bg-[#1B64DA] disabled:bg-[#F2F4F6] disabled:text-[#8B95A1]"
                     >
                       {evt.isRecruitingTf ? '자원하기' : '마감'}
@@ -497,7 +618,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             </section>
           )}
 
-          {/* 데스크톱: 리더십 직접 자원 카드 뷰 (컨테이너 기반 1→2열) */}
+          {/* 데스크톱: 리더십 직접 자원 카드 뷰 (자유 역할 입력 + 추천 칩 + TF장 체크) */}
           <div className="hidden gap-3.5 md:grid md:grid-cols-1 @min-[620px]:grid-cols-2">
             {tfLedEvents.map((evt) => {
               const eventMembers = snapshot.tfAssignments.filter(
@@ -506,9 +627,51 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               const myAssignment = eventMembers.find(
                 (a) => a.memberId === currentMember.id
               );
-              const hasLead = eventMembers.some((a) => leadRoleIds.has(a.tfRoleId));
-              const selectedRoleId =
-                draftRoleByEvent[evt.id] || myAssignment?.tfRoleId || defaultTfRoleId;
+              const hasLead = eventMembers.some((a) =>
+                isAssignmentTfLead(snapshot, a)
+              );
+              const suggestedRoles = getSuggestedRoleChips(evt, tfRoles);
+
+              const existingRoleLabel = myAssignment
+                ? getAssignmentRoleLabel(snapshot, myAssignment)
+                : '';
+              const existingIsLead = myAssignment
+                ? isAssignmentTfLead(snapshot, myAssignment)
+                : false;
+
+              const currentLabel =
+                draftLabelByEvent[evt.id] !== undefined
+                  ? draftLabelByEvent[evt.id]
+                  : existingRoleLabel ||
+                    suggestedRoles.find((s) => s !== 'TF장') ||
+                    suggestedRoles[0] ||
+                    'TF 팀원';
+              const currentIsLead =
+                draftLeadByEvent[evt.id] !== undefined
+                  ? draftLeadByEvent[evt.id]
+                  : existingIsLead;
+
+              const hasUnsavedChange =
+                Boolean(myAssignment) &&
+                (currentLabel.trim() !== existingRoleLabel ||
+                  currentIsLead !== existingIsLead);
+
+              const commitVolunteerRole = () => {
+                const trimmed = currentLabel.trim() || 'TF 참여';
+                const matchedRoleId = resolveMatchingTfRoleId(
+                  trimmed,
+                  currentIsLead,
+                  myAssignment?.tfRoleId
+                );
+                onAssignTf({
+                  eventId: evt.id,
+                  memberId: currentMember.id,
+                  tfRoleId: matchedRoleId,
+                  customRoleLabel: trimmed,
+                  isTfLead: currentIsLead,
+                  mode: 'SELF_VOLUNTEER',
+                });
+              };
 
               return (
                 <article
@@ -552,28 +715,37 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       </p>
                     )}
 
+                    {/* 현재 참여자 칩 */}
                     <div className="mt-3.5 flex flex-wrap gap-1.5">
                       {eventMembers.map((a) => {
                         const m = snapshot.members.find((x) => x.id === a.memberId);
-                        const role = tfRoles.find((r) => r.id === a.tfRoleId);
                         if (!m) return null;
                         const isMe = m.id === currentMember.id;
+                        const isLead = isAssignmentTfLead(snapshot, a);
+                        const roleLabel = getAssignmentRoleLabel(snapshot, a);
+                        const canClick = caps.canManageAllEvents || isMe;
                         return (
-                          <span
+                          <button
                             key={a.id}
-                            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${
+                            type="button"
+                            disabled={!canClick}
+                            onClick={() => openRoleEditorModal(evt.id, m.id)}
+                            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition ${
                               isMe
-                                ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                                : 'bg-[#F2F4F6] text-[#333D4B]'
-                            }`}
+                                ? 'bg-[#E8F3FF] text-[#1B64DA] hover:bg-[#D6E8FF]'
+                                : isLead
+                                ? 'bg-[#EEF5FF] text-[#1B64DA] ring-1 ring-[#BFDBFE] hover:bg-[#DCEBFF]'
+                                : 'bg-[#F2F4F6] text-[#333D4B] hover:bg-[#E5E8EB]'
+                            } disabled:cursor-default`}
                           >
-                            <span>{m.name}</span>
-                            {role && (
-                              <span className={isMe ? 'text-[#3182F6]' : 'text-[#8B95A1]'}>
-                                {role.name}
-                              </span>
+                            {isLead && (
+                              <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />
                             )}
-                          </span>
+                            <span>{m.name}</span>
+                            <span className={isMe || isLead ? 'opacity-80' : 'text-[#8B95A1]'}>
+                              {roleLabel}
+                            </span>
+                          </button>
                         );
                       })}
                       {eventMembers.length === 0 && (
@@ -584,63 +756,114 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-1 items-center gap-2 border-t border-[#F2F4F6] pt-3.5 @min-[290px]:grid-cols-[minmax(0,1fr)_auto]">
-                    <select
-                      aria-label={`${evt.title} 희망 TF 역할`}
-                      value={selectedRoleId}
-                      onChange={(e) => {
-                        const nextRole = e.target.value;
-                        setDraftRoleByEvent((prev) => ({
-                          ...prev,
-                          [evt.id]: nextRole,
-                        }));
-                        if (myAssignment) {
-                          onAssignTf({
-                            eventId: evt.id,
-                            memberId: currentMember.id,
-                            tfRoleId: nextRole,
-                            mode: 'SELF_VOLUNTEER',
-                          });
-                        }
-                      }}
-                      className="min-h-[40px] w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
-                    >
-                      {tfRoles.map((role) => (
-                        <option key={role.id} value={role.id}>
-                          역할 · {role.name}
-                        </option>
-                      ))}
-                    </select>
-
-                    {myAssignment ? (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveTf(evt.id, currentMember.id)}
-                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#FFEBEE] px-3.5 py-2 text-[12.5px] font-bold text-[#C81E2B] transition hover:bg-[#FFD7DC]"
-                      >
-                        <UserMinus className="h-4 w-4 shrink-0" />
-                        <span>참여 취소</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!evt.isRecruitingTf && !caps.canManageAllEvents}
-                        onClick={() =>
-                          onAssignTf({
-                            eventId: evt.id,
-                            memberId: currentMember.id,
-                            tfRoleId: selectedRoleId,
-                            mode: 'SELF_VOLUNTEER',
-                          })
-                        }
-                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
-                      >
-                        <Check className="h-4 w-4 shrink-0" />
-                        <span>
-                          {evt.isRecruitingTf ? 'TF 자원하기' : '모집 마감'}
+                  {/* 자유 역할 입력 + 추천 칩 + TF장 체크박스 + 자원/수정 액션 */}
+                  <div className="mt-4 space-y-2.5 border-t border-[#F2F4F6] pt-3.5">
+                    {suggestedRoles.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="mr-0.5 text-[10.5px] font-semibold text-[#8B95A1]">
+                          추천 역할:
                         </span>
-                      </button>
+                        {suggestedRoles.slice(0, 6).map((chip) => {
+                          const isSelectedChip = currentLabel.trim() === chip;
+                          return (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() => {
+                                setDraftLabelByEvent((prev) => ({
+                                  ...prev,
+                                  [evt.id]: chip,
+                                }));
+                                const matched = tfRoles.find((r) => r.name === chip);
+                                if (matched) {
+                                  setDraftLeadByEvent((prev) => ({
+                                    ...prev,
+                                    [evt.id]: Boolean(
+                                      matched.capabilities.canManageEventTasks
+                                    ),
+                                  }));
+                                }
+                              }}
+                              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
+                                isSelectedChip
+                                  ? 'bg-[#191F28] text-white'
+                                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                              }`}
+                            >
+                              {chip}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
+
+                    <div className="flex flex-col gap-2 @min-[340px]:flex-row @min-[340px]:items-center">
+                      <input
+                        type="text"
+                        aria-label={`${evt.title} 담당 역할 자유 입력`}
+                        value={currentLabel}
+                        onChange={(e) =>
+                          setDraftLabelByEvent((prev) => ({
+                            ...prev,
+                            [evt.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="역할 자유 입력 (예: 차량·음향)"
+                        className="min-h-[38px] w-full min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1.5 text-[12.5px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+                      />
+
+                      <label className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 text-[12px] font-bold text-[#333D4B]">
+                        <input
+                          type="checkbox"
+                          checked={currentIsLead}
+                          onChange={(e) =>
+                            setDraftLeadByEvent((prev) => ({
+                              ...prev,
+                              [evt.id]: e.target.checked,
+                            }))
+                          }
+                          className="h-3.5 w-3.5 rounded accent-[#3182F6]"
+                        />
+                        <span>TF장</span>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {myAssignment ? (
+                        <>
+                          {hasUnsavedChange && (
+                            <button
+                              type="button"
+                              onClick={commitVolunteerRole}
+                              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                            >
+                              <Check className="h-4 w-4 shrink-0" />
+                              <span>역할 변경 저장</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onRemoveTf(evt.id, currentMember.id)}
+                            className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#FFEBEE] px-3.5 py-1.5 text-[12.5px] font-bold text-[#C81E2B] transition hover:bg-[#FFD7DC]"
+                          >
+                            <UserMinus className="h-4 w-4 shrink-0" />
+                            <span>참여 취소</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!evt.isRecruitingTf && !caps.canManageAllEvents}
+                          onClick={commitVolunteerRole}
+                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
+                        >
+                          <Check className="h-4 w-4 shrink-0" />
+                          <span>
+                            {evt.isRecruitingTf ? 'TF 자원하기' : '모집 마감'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
@@ -704,6 +927,19 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             </section>
           )}
         </div>
+      ) : viewMode === 'categorized' ? (
+        <TfCategorizedOverview
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          currentMember={currentMember}
+          canManageAllEvents={caps.canManageAllEvents}
+          onEditAssignment={(eventId, memberId) =>
+            openRoleEditorModal(eventId, memberId)
+          }
+          onOpenAddMember={(eventId) => openRoleEditorModal(eventId)}
+          onSelectEvent={onSelectEvent}
+          onToast={onToast}
+        />
       ) : (
         /* 전체 매칭 매트릭스 테이블 */
         <section className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
@@ -755,7 +991,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       (a) => a.eventId === evt.id
                     );
                     const hasLead = evtAssigns.some((a) =>
-                      leadRoleIds.has(a.tfRoleId)
+                      isAssignmentTfLead(snapshot, a)
                     );
                     return (
                       <th
@@ -870,6 +1106,12 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         const role = assign
                           ? tfRoles.find((r) => r.id === assign.tfRoleId)
                           : undefined;
+                        const label = assign
+                          ? getAssignmentRoleLabel(snapshot, assign)
+                          : '';
+                        const isLead = assign
+                          ? isAssignmentTfLead(snapshot, assign)
+                          : false;
 
                         return (
                           <td
@@ -880,22 +1122,22 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                               type="button"
                               disabled={!canEditRow}
                               aria-label={`${member.name} · ${evt.title} ${
-                                role ? role.name : 'TF 배정'
+                                assign ? label : 'TF 배정'
                               }`}
-                              onClick={() => openMatrixCellEditor(evt.id, member.id)}
+                              onClick={() => openRoleEditorModal(evt.id, member.id)}
                               className={`flex min-h-[36px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-[12px] font-bold transition ${
-                                assign && role
+                                assign
                                   ? 'bg-[#F9FAFB] hover:ring-2 hover:ring-[#3182F6]/30'
                                   : canEditRow
                                   ? 'border border-dashed border-[#D1D6DB] text-[#8B95A1] hover:border-[#3182F6] hover:bg-[#F5F9FF] hover:text-[#3182F6]'
                                   : 'border border-dashed border-[#F2F4F6] text-[#D1D6DB]'
                               } disabled:cursor-default`}
                             >
-                              {assign && role ? (
+                              {assign ? (
                                 <RolePill
-                                  label={role.name}
-                                  colorToken={role.colorToken}
-                                  prefixDot
+                                  label={isLead && !label.includes('TF장') ? `👑 ${label}` : label}
+                                  colorToken={isLead ? 'blue' : role?.colorToken || 'slate'}
+                                  prefixDot={!isLead}
                                 />
                               ) : (
                                 <Plus className="h-3.5 w-3.5" />
@@ -913,11 +1155,11 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
         </section>
       )}
 
-      {/* 매트릭스 셀 배정/해제 모달 (카드형 라디오 선택 UI + sticky ModalActionBar) */}
+      {/* TF 역할 자유 입력 · 배정 · 해제 모달 (#3) */}
       <TdsModal
         open={Boolean(editCell)}
         onClose={() => setEditCell(null)}
-        title="TF 역할 배정"
+        title="TF 역할 배정 · 자유 수정"
         contextMeta={
           editCell ? (
             <>
@@ -939,11 +1181,11 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
           editCell ? (
             <ModalActionBar
               secondary={
-                editCellHasAssignment ? (
+                editCellExistingAssign && activeModalMemberId ? (
                   <button
                     type="button"
                     onClick={() => {
-                      onRemoveTf(editCell.eventId, editCell.memberId);
+                      onRemoveTf(editCell.eventId, activeModalMemberId);
                       setEditCell(null);
                     }}
                     className="whitespace-nowrap rounded-xl bg-[#FFEBEE] px-4 py-2.5 text-[13px] font-bold text-[#C81E2B] transition hover:bg-[#FFD7DC]"
@@ -955,19 +1197,29 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               primary={
                 <button
                   type="button"
+                  disabled={!activeModalMemberId}
                   onClick={() => {
+                    if (!activeModalMemberId) return;
+                    const trimmedLabel = cellCustomLabel.trim() || 'TF 참여';
+                    const matchedRoleId = resolveMatchingTfRoleId(
+                      trimmedLabel,
+                      cellIsTfLead,
+                      cellRoleId
+                    );
                     onAssignTf({
                       eventId: editCell.eventId,
-                      memberId: editCell.memberId,
-                      tfRoleId: cellRoleId || defaultTfRoleId,
+                      memberId: activeModalMemberId,
+                      tfRoleId: matchedRoleId,
+                      customRoleLabel: trimmedLabel,
+                      isTfLead: cellIsTfLead,
                       mode:
-                        editCell.memberId === currentMember.id
+                        activeModalMemberId === currentMember.id
                           ? 'SELF_VOLUNTEER'
                           : 'ADMIN_ASSIGNED',
                     });
                     setEditCell(null);
                   }}
-                  className="whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA]"
+                  className="whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
                 >
                   저장하기
                 </button>
@@ -977,67 +1229,125 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
         }
       >
         {editCell && (
-          <div
-            role="radiogroup"
-            aria-label="배정할 TF 세부 역할"
-            className="grid grid-cols-1 gap-2 @min-[360px]:grid-cols-2"
-          >
-            {tfRoles.map((r) => {
-              const selected = (cellRoleId || defaultTfRoleId) === r.id;
-              const pal = COLOR_PALETTE[r.colorToken] || COLOR_PALETTE.blue;
-              const capsList = [
-                r.capabilities.canManageEventTasks && '일정 편집',
-                r.capabilities.canSendTfReminders && 'TF 알림',
-              ].filter((x): x is string => Boolean(x));
-
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setCellRoleId(r.id)}
-                  className={`flex min-w-0 flex-col items-start gap-1.5 rounded-2xl border p-3 text-left transition ${
-                    selected
-                      ? 'border-[#3182F6] bg-[#F5F9FF] ring-1 ring-[#3182F6]/20'
-                      : 'border-[#E5E8EB] bg-white hover:border-[#C9CFD6]'
-                  }`}
+          <div className="space-y-4">
+            {/* 관리자가 유목화 보드에서 "+ 인원 추가"로 열었을 때 멤버 선택 */}
+            {!editCell.memberId && (
+              <div>
+                <label
+                  htmlFor={memberSelectId}
+                  className="mb-1.5 block text-[12px] font-bold text-[#4E5968]"
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        aria-hidden="true"
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: pal.dot }}
-                      />
-                      <span className="text-ko-wrap text-[13.5px] font-bold text-[#191F28]">
-                        {r.name}
-                      </span>
-                    </span>
-                    {selected && (
-                      <Check className="h-4 w-4 shrink-0 text-[#3182F6]" />
-                    )}
-                  </div>
-                  {r.description && (
-                    <span className="text-ko-wrap line-clamp-2 text-[11.5px] leading-snug text-[#6B7684]">
-                      {r.description}
-                    </span>
-                  )}
-                  {capsList.length > 0 && (
-                    <div className="mt-0.5 flex flex-wrap gap-1">
-                      {capsList.map((cap) => (
-                        <span
-                          key={cap}
-                          className="whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4E5968] ring-1 ring-[#E5E8EB]"
-                        >
-                          {cap}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
+                  배정할 리더 선택
+                </label>
+                <select
+                  id={memberSelectId}
+                  value={cellMemberId}
+                  onChange={(e) => {
+                    const nextMid = e.target.value;
+                    setCellMemberId(nextMid);
+                    const ex = snapshot.tfAssignments.find(
+                      (a) => a.eventId === editCell.eventId && a.memberId === nextMid
+                    );
+                    if (ex) {
+                      setCellCustomLabel(getAssignmentRoleLabel(snapshot, ex));
+                      setCellIsTfLead(isAssignmentTfLead(snapshot, ex));
+                      setCellRoleId(ex.tfRoleId);
+                    }
+                  }}
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+                >
+                  {sortedModalCandidates.map((m) => {
+                    const cnt = getMemberTermTfEvents(snapshot, activeTerm.id, m.id).length;
+                    const alreadyHere = snapshot.tfAssignments.some(
+                      (a) => a.eventId === editCell.eventId && a.memberId === m.id
+                    );
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {m.name} (현재 TF {cnt}개{alreadyHere ? ' · 이 행사 참여 중' : ''})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
+
+            {/* 자유 역할명 직접 입력 */}
+            <div>
+              <label
+                htmlFor={roleInputId}
+                className="mb-1.5 block text-[12px] font-bold text-[#4E5968]"
+              >
+                담당 역할 (자유롭게 입력·수정)
+              </label>
+              <input
+                id={roleInputId}
+                type="text"
+                value={cellCustomLabel}
+                onChange={(e) => setCellCustomLabel(e.target.value)}
+                placeholder="예: 차량·음향 지원, 프로그램 기획, 숙소·식사 총괄"
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13.5px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+              />
+              <p className="mt-1 text-[11.5px] text-[#6B7684]">
+                추천 역할을 클릭하거나 원하는 역할명을 직접 적어 수정할 수 있습니다.
+              </p>
+            </div>
+
+            {/* 추천 역할 칩 */}
+            {modalSuggestedRoles.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="block text-[11.5px] font-bold text-[#6B7684]">
+                  빠른 추천 역할 선택
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {modalSuggestedRoles.map((chip) => {
+                    const selected = cellCustomLabel.trim() === chip;
+                    const matchedRole = tfRoles.find((r) => r.name === chip);
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => {
+                          setCellCustomLabel(chip);
+                          if (matchedRole) {
+                            setCellRoleId(matchedRole.id);
+                            setCellIsTfLead(
+                              Boolean(matchedRole.capabilities.canManageEventTasks)
+                            );
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[12px] font-bold transition ${
+                          selected
+                            ? 'bg-[#191F28] text-white'
+                            : 'border border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#3182F6] hover:text-[#1B64DA]'
+                        }`}
+                      >
+                        {selected && <Check className="h-3 w-3 shrink-0" />}
+                        <span>{chip}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* TF장 관리 권한 분리 체크박스 */}
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 transition hover:border-[#BFDBFE] hover:bg-[#F5F9FF]">
+              <input
+                type="checkbox"
+                checked={cellIsTfLead}
+                onChange={(e) => setCellIsTfLead(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#3182F6]"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1 text-[13px] font-extrabold text-[#191F28]">
+                  <Crown className="h-3.5 w-3.5 text-[#3182F6]" aria-hidden="true" />
+                  <span>TF장(행사 관리) 권한 부여</span>
+                </p>
+                <p className="text-ko-wrap mt-0.5 text-[11.5px] leading-relaxed text-[#6B7684]">
+                  역할명과 무관하게 체크 시 해당 행사의 업무 스텝 편집, 드라이브 권한 관리, TF 알림 발송 권한이 부여됩니다.
+                </p>
+              </div>
+            </label>
           </div>
         )}
       </TdsModal>

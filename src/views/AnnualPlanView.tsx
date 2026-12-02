@@ -43,7 +43,11 @@ import {
   resolvePushAudienceMembers,
   summarizeEventChanges,
 } from '../utils/audienceResolver';
-import { getMemberEffectiveCapabilities } from '../utils/permissions';
+import {
+  getAssignmentRoleLabel,
+  getMemberEffectiveCapabilities,
+  isAssignmentTfLead,
+} from '../utils/permissions';
 import { ROLE_TERMS } from '../constants/terminology';
 import {
   addDaysIso,
@@ -78,6 +82,7 @@ import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import { ChangePushComposer } from '../components/ChangePushComposer';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
+import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
 import { OrgChartPanel, OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
@@ -102,6 +107,8 @@ interface AnnualPlanViewProps {
   activeTerm: FiscalTerm;
   currentMember: Member;
   requestedSection?: { section: AnnualPlanSection; nonce: number } | null;
+  /** 간편 모드에서 월례회 회의록·사역비 현황만 단독으로 깔끔하게 표시할 때 true */
+  simpleSectionOnly?: boolean;
   onSelectEvent: (eventId: string) => void;
   onOpenRoster: () => void;
   onCreateEvent: (params: {
@@ -116,6 +123,7 @@ interface AnnualPlanViewProps {
     operationMode: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
+    customTfRoleSuggestions?: string[];
     planMeta: EventPlanMeta;
     templateId?: string;
     stayOnCurrentTab?: boolean;
@@ -136,6 +144,11 @@ interface AnnualPlanViewProps {
   ) => Promise<void>;
   onSaveMeetingNote: (note: MeetingNote) => void;
   onDeleteMeetingNote: (noteId: string) => void;
+  onCreateMeetingDocOnDrive?: (
+    note: MeetingNote,
+    htmlContent: string,
+    fileName: string
+  ) => Promise<CreateMeetingDocumentResult | null>;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onOpenFinanceMode?: () => void;
@@ -195,12 +208,12 @@ function getShortOwnerBadge(
     return event.isRecruitingTf ? 'TF 모집 중' : 'TF 미배정';
   }
   const leadAssign =
-    assigns.find((a) => roleMap.get(a.tfRoleId)?.capabilities.canManageEventTasks) ||
+    assigns.find((a) => isAssignmentTfLead(snapshot, a)) ||
     assigns[0];
   const leadMember = snapshot.members.find((m) => m.id === leadAssign.memberId);
-  const leadRole = roleMap.get(leadAssign.tfRoleId);
+  const leadRoleLabel = getAssignmentRoleLabel(snapshot, leadAssign);
   const baseLabel = leadMember
-    ? `${leadRole?.name || 'TF'} ${leadMember.name}`
+    ? `${leadRoleLabel} ${leadMember.name}`
     : `TF ${assigns.length}명`;
   return assigns.length > 1 ? `${baseLabel} 외 ${assigns.length - 1}` : baseLabel;
 }
@@ -210,6 +223,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   activeTerm,
   currentMember,
   requestedSection,
+  simpleSectionOnly = false,
   onSelectEvent,
   onOpenRoster,
   onCreateEvent,
@@ -219,6 +233,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onSendRotationReminders,
   onSaveMeetingNote,
   onDeleteMeetingNote,
+  onCreateMeetingDocOnDrive,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
   onOpenFinanceMode,
@@ -313,6 +328,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [fNotes, setFNotes] = useState('');
   const [fRecruitTf, setFRecruitTf] = useState(true);
   const [fCapacity, setFCapacity] = useState<string>('4');
+  const [fSuggestedRolesText, setFSuggestedRolesText] = useState<string>('');
   const [fLeadStandingIds, setFLeadStandingIds] = useState<string[]>([]);
   const [fCustomTagsText, setFCustomTagsText] = useState('');
   const [fTemplateId, setFTemplateId] = useState<string>('');
@@ -567,6 +583,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setFNotes('');
     setFRecruitTf(true);
     setFCapacity('4');
+    setFSuggestedRolesText('');
     setFLeadStandingIds(standingRoles.slice(0, 2).map((r) => r.id));
     setFCustomTagsText('');
     setFTemplateId(templates[0]?.id || '');
@@ -596,13 +613,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setFNotes(evt.planMeta?.notes || '');
     setFRecruitTf(mode === 'TF_LED' ? evt.isRecruitingTf : false);
     setFCapacity(evt.advisoryTfCapacity ? String(evt.advisoryTfCapacity) : '');
+    setFSuggestedRolesText((evt.customTfRoleSuggestions || []).join(', '));
     setFLeadStandingIds(evt.planMeta?.leadStandingRoleIds || []);
     setFCustomTagsText((evt.planMeta?.customTags || []).join(', '));
     setFTemplateId('');
     setFCascadeDates(true);
     setFPushEnabled(false);
     const hasTfMembers = snapshot.tfAssignments.some((a) => a.eventId === evt.id);
-    setFPushGroups(hasTfMembers ? ['EVENT_TF', 'EXECUTIVES'] : ['EXECUTIVES']);
+    setFPushGroups(hasTfMembers ? ['EVENT_TF', 'PRESIDENT'] : ['PRESIDENT']);
     setFPushMessage('');
     setEventModalOpen(true);
   };
@@ -678,6 +696,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           .filter(Boolean)
       )
     );
+    const customTfRoleSuggestions = Array.from(
+      new Set(
+        fSuggestedRolesText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    );
 
     const planMeta: EventPlanMeta = {
       category: fCategory,
@@ -709,6 +735,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         advisoryTfCapacity:
           fOperationMode === 'TF_LED' && parsedCapacity > 0
             ? parsedCapacity
+            : undefined,
+        customTfRoleSuggestions:
+          fOperationMode === 'TF_LED' && customTfRoleSuggestions.length > 0
+            ? customTfRoleSuggestions
             : undefined,
         planMeta,
       };
@@ -750,6 +780,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         advisoryTfCapacity:
           fOperationMode === 'TF_LED' && parsedCapacity > 0
             ? parsedCapacity
+            : undefined,
+        customTfRoleSuggestions:
+          fOperationMode === 'TF_LED' && customTfRoleSuggestions.length > 0
+            ? customTfRoleSuggestions
             : undefined,
         planMeta,
         templateId:
@@ -820,18 +854,24 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setSearchQuery('');
   };
 
+  const hideAnnualChrome =
+    simpleSectionOnly &&
+    (planSection === 'meetings' || planSection === 'budget');
+
   return (
     <div className="space-y-2 @min-[680px]/main:space-y-4">
       {/* 좁은 메인(<680px): 5탭 반응형 밑줄 탭 스트립 (자동 페이드 힌트) */}
-      <div className="@min-[680px]/main:hidden">
-        <ResponsiveTabStrip
-          variant="underline"
-          value={planSection}
-          onChange={setPlanSection}
-          ariaLabel="연간 계획 보기 전환"
-          items={sectionTabItems}
-        />
-      </div>
+      {!hideAnnualChrome && (
+        <div className="@min-[680px]/main:hidden">
+          <ResponsiveTabStrip
+            variant="underline"
+            value={planSection}
+            onChange={setPlanSection}
+            ariaLabel="연간 계획 보기 전환"
+            items={sectionTabItems}
+          />
+        </div>
+      )}
 
       {/* 좁은 메인(<680px): 컴팩트 연간계획안 요약 헤더 */}
       {planSection === 'events' && (
@@ -915,7 +955,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       )}
 
       {/* 풀 헤더 (>=680px 메인 컨테이너): 공식 연간계획안 헤더 + KPI + 5탭 전환 */}
-      <section className="hidden space-y-3.5 rounded-3xl border border-[#E5E8EB] bg-white p-5 @min-[680px]/main:block">
+      {!hideAnnualChrome && (
+        <section className="hidden space-y-3.5 rounded-3xl border border-[#E5E8EB] bg-white p-5 @min-[680px]/main:block">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-[min(100%,15rem)] flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -1034,7 +1075,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             items={sectionTabItems}
           />
         </div>
-      </section>
+        </section>
+      )}
 
       {planSection === 'rotations' ? (
         <RotationSchedulePanel
@@ -1054,6 +1096,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           canEdit={canEditPlan}
           onSaveNote={onSaveMeetingNote}
           onDeleteNote={onDeleteMeetingNote}
+          onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
           onToast={onToast}
         />
       ) : planSection === 'budget' ? (
@@ -2909,6 +2952,18 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   </span>
                 }
               />
+              <div className="min-w-0">
+                <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+                  추천 모집 역할 칩 (쉼표 구분, 자유 추가·수정)
+                </label>
+                <input
+                  type="text"
+                  value={fSuggestedRolesText}
+                  onChange={(e) => setFSuggestedRolesText(e.target.value)}
+                  placeholder="예: TF장, 예배·찬양, 차량·음향, 숙소·식사, 디자인·홍보"
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px]"
+                />
+              </div>
             </div>
           )}
 

@@ -6,9 +6,9 @@ import {
   subscribeReceiptAuthChange,
 } from './driveImageCache';
 import {
+  ensureFreshGoogleSession,
   extractDriveFileId,
   fetchDriveFileBlob,
-  loadGoogleSession,
 } from './googleDirectSync';
 
 export {
@@ -74,7 +74,7 @@ export async function getDriveBlobObjectUrl(
   if (pending) return pending;
 
   const task = (async (): Promise<string | undefined> => {
-    const session = loadGoogleSession();
+    const session = await ensureFreshGoogleSession();
     if (!session?.accessToken) {
       return undefined;
     }

@@ -242,8 +242,34 @@ export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
 export type ActiveViewMode =
   | 'ledger'
   | 'mokjang_share'
+  | 'dues_ledger'
   | 'print_center'
   | 'budget_builder';
+
+/** 회비 전용 입출금 내역 (교회 예산 장부·예산안과 완전히 격리) */
+export interface DuesEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  type: TransactionType; // 'income' | 'expense'
+  title: string; // 적요 (예: 11월 청년부 정기회비 입금, 임원 회의 간식)
+  counterparty?: string; // 입금자 / 사용처 (선택)
+  paymentMethod: PaymentMethod;
+  amount: number;
+  memo?: string;
+  createdAt: string;
+}
+
+export interface ProcessedDuesEntry extends DuesEntry {
+  runningBalance: number;
+}
+
+export interface DuesLedgerState {
+  fiscalYear: number;
+  /** 전기(연초) 이월 회비 잔액 */
+  carryoverBalance: number;
+  entries: DuesEntry[];
+  updatedAt: string;
+}
 
 export const ACCOUNT_LABELS: Record<AccountType, string> = {
   all: '전체',

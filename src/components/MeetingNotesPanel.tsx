@@ -6,15 +6,20 @@ import {
   CheckCircle2,
   ChevronDown,
   Circle,
+  CloudUpload,
   Copy,
+  Download,
   Edit3,
   FileAudio,
+  FileCheck2,
+  FileCode2,
   FileText,
   KeyRound,
   Loader2,
   MapPin,
   Mic,
   Plus,
+  Printer,
   Search,
   Sparkles,
   Trash2,
@@ -39,7 +44,15 @@ import {
   MeetingAiStage,
 } from '../repositories/MeetingAiAdapter';
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
+import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { formatFileSize } from '../utils/fileFormatters';
+import {
+  buildMeetingNoteDocFileName,
+  buildMeetingNoteDocumentHtml,
+  downloadMeetingNoteMarkdown,
+  downloadMeetingNoteWordDoc,
+  openPrintableMeetingNote,
+} from '../utils/meetingNoteDocExporter';
 import { useUnifiedApiConfig } from '../utils/unifiedApiConfig';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import {
@@ -70,6 +83,12 @@ interface MeetingNotesPanelProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<DriveFileItem | null>;
+  /** 회의록(AI 요약 포함)을 Google Drive 공식 문서(Google Docs)로 자동 생성 */
+  onCreateMeetingDocOnDrive?: (
+    note: MeetingNote,
+    htmlContent: string,
+    fileName: string
+  ) => Promise<CreateMeetingDocumentResult | null>;
   onToast: (message: string) => void;
 }
 
@@ -204,6 +223,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   onConvertActionToTask,
   onOpenTask,
   onUploadAudioToDrive,
+  onCreateMeetingDocOnDrive,
   onToast,
 }) => {
   const uid = useId().replace(/:/g, '');
@@ -279,6 +299,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [aiStage, setAiStage] = useState<MeetingAiStage | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 회의록 문서화 · 파일 생성 모달 상태 (#1)
+  const [docExportNote, setDocExportNote] = useState<MeetingNote | null>(null);
+  const [docExportRunning, setDocExportRunning] = useState(false);
+  const [docExportError, setDocExportError] = useState<string | null>(null);
 
   const memberById = useMemo(
     () => new Map(snapshot.members.map((m) => [m.id, m])),
@@ -589,6 +614,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       audioDriveFileId: fAudioDriveFileId,
       audioFileName: fAudioFileName,
       audioFileUrl: fAudioFileUrl,
+      documentDriveFileId: existing?.documentDriveFileId,
+      documentFileName: existing?.documentFileName,
+      documentFileUrl: existing?.documentFileUrl,
       generatedByAi: fGeneratedByAi,
       aiModelUsed: fAiModelUsed,
       authorMemberId: existing?.authorMemberId || currentMember.id,
@@ -599,6 +627,51 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     onSaveNote(note);
     revealNoteById(note.id);
     setEditorOpen(false);
+  };
+
+  const openDocExportModal = (note: MeetingNote) => {
+    setDocExportError(null);
+    setDocExportNote(note);
+  };
+
+  const handleCreateDriveDocument = async (note: MeetingNote) => {
+    if (!onCreateMeetingDocOnDrive) return;
+    setDocExportRunning(true);
+    setDocExportError(null);
+    try {
+      const htmlContent = buildMeetingNoteDocumentHtml(
+        note,
+        snapshot,
+        activeTerm,
+        event
+      );
+      const fileName = buildMeetingNoteDocFileName(note);
+      const created = await onCreateMeetingDocOnDrive(note, htmlContent, fileName);
+      if (created) {
+        const nextNote: MeetingNote = {
+          ...note,
+          documentDriveFileId: created.driveFileId,
+          documentFileName: created.fileName,
+          documentFileUrl: created.webViewLink,
+          updatedAt: new Date().toISOString(),
+        };
+        onSaveNote(nextNote);
+        setDocExportNote(nextNote);
+        onToast(
+          created.storageMode === 'google_docs'
+            ? `Google Docs("${created.fileName}")를 Drive에 생성했습니다.`
+            : `공식 회의록 문서("${created.fileName}")를 로컬 보관함에 생성했습니다.`
+        );
+      }
+    } catch (err) {
+      setDocExportError(
+        err instanceof Error
+          ? err.message
+          : '문서 생성 중 오류가 발생했습니다. 다시 시도해 주세요.'
+      );
+    } finally {
+      setDocExportRunning(false);
+    }
   };
 
   const handleToggleActionDone = (note: MeetingNote, actionId: string) => {
@@ -783,6 +856,18 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[0.6875rem] font-bold text-[#007A52] tabular-nums">
                         할 일 {doneActions}/{note.actionItems.length}
                       </span>
+                    )}
+                    {note.documentFileUrl && (
+                      <a
+                        href={note.documentFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[0.6875rem] font-bold text-[#007A52] ring-1 ring-[#A7F3D0] transition hover:bg-[#D1FAE5]"
+                      >
+                        <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>공식 문서</span>
+                        <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </a>
                     )}
                   </div>
 
@@ -1055,8 +1140,36 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </div>
                     )}
 
+                    {/* AI 요약 → 공식 문서화 빠른 유도 바 */}
+                    {note.generatedByAi && !note.documentFileUrl && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD6FE] bg-[#FAF5FF] px-3.5 py-2.5">
+                        <div className="flex min-w-0 items-center gap-2 text-[0.75rem] font-semibold text-[#5B21B6]">
+                          <Sparkles className="h-4 w-4 shrink-0 text-[#7C3AED]" aria-hidden="true" />
+                          <span className="text-ko-wrap">
+                            AI 요약본이 준비되었습니다. 공식 문서(Google Docs · PDF · Word)로 보관하세요.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openDocExportModal(note)}
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#6D28D9] px-3 py-1.5 text-[0.75rem] font-bold text-white transition hover:bg-[#5B21B6]"
+                        >
+                          <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>문서 생성</span>
+                        </button>
+                      </div>
+                    )}
+
                     {/* 하단 액션 바 */}
                     <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[#F2F4F6] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => openDocExportModal(note)}
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[0.75rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                      >
+                        <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>문서화 · 파일 생성</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleCopyKakao(note)}
@@ -1698,6 +1811,225 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             </div>
           </div>
         </form>
+      </TdsModal>
+
+      {/* ============================================================ */}
+      {/* 3. 회의록 AI 요약 문서화 · 파일 생성 모달 (#1)                */}
+      {/* ============================================================ */}
+      <TdsModal
+        open={Boolean(docExportNote)}
+        onClose={() => {
+          if (!docExportRunning) setDocExportNote(null);
+        }}
+        title="회의록 문서화 · 파일 생성"
+        contextMeta={
+          docExportNote ? (
+            <>
+              <span className="truncate font-semibold text-[#333D4B]">
+                {docExportNote.title}
+              </span>
+              <span className="shrink-0 whitespace-nowrap text-[#8B95A1] tabular-nums">
+                {docExportNote.meetingDate}
+              </span>
+              {docExportNote.generatedByAi && (
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[0.6875rem] font-bold text-[#6D28D9]">
+                  <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>AI 요약 포함</span>
+                </span>
+              )}
+            </>
+          ) : undefined
+        }
+        footer={
+          <ModalActionBar
+            primary={
+              <button
+                type="button"
+                disabled={docExportRunning}
+                onClick={() => setDocExportNote(null)}
+                className="rounded-xl bg-[#191F28] px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+              >
+                닫기
+              </button>
+            }
+          />
+        }
+      >
+        {docExportNote && (
+          <div className="space-y-3.5">
+            {/* 대상 문서 요약 */}
+            <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 text-[0.78125rem] text-[#4E5968]">
+              <p className="text-ko-wrap font-bold text-[#191F28]">
+                {docExportNote.title}
+              </p>
+              <p className="mt-1 text-[0.71875rem] text-[#6B7684]">
+                저장 경로:{' '}
+                <span className="font-semibold text-[#333D4B]">
+                  {scope === 'EVENT_TF' && event
+                    ? `${activeTerm.name} / 03_행사별_TF / ${event.title}`
+                    : `${activeTerm.name} / 01_월례회_자료`}
+                </span>
+              </p>
+              {docExportNote.summary && (
+                <p className="text-ko-wrap mt-2 line-clamp-2 rounded-xl bg-white px-3 py-2 text-[0.75rem] leading-relaxed text-[#4E5968] ring-1 ring-[#E5E8EB]">
+                  {docExportNote.summary}
+                </p>
+              )}
+            </div>
+
+            {docExportNote.documentFileUrl && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2 text-[0.78125rem] font-bold text-[#007A52]">
+                  <FileCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {docExportNote.documentFileName || '생성된 공식 문서'}
+                  </span>
+                </div>
+                <a
+                  href={docExportNote.documentFileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#007A52] px-3 py-1.5 text-[0.75rem] font-bold text-white transition hover:bg-[#006142]"
+                >
+                  <span>문서 열기</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+            )}
+
+            {/* 4종 문서화 액션 */}
+            <div className="grid grid-cols-1 gap-2.5">
+              {onCreateMeetingDocOnDrive && (
+                <button
+                  type="button"
+                  disabled={docExportRunning}
+                  onClick={() => void handleCreateDriveDocument(docExportNote)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] px-4 py-3.5 text-left transition hover:bg-[#DCEBFF] disabled:opacity-60"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
+                      {docExportRunning ? (
+                        <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CloudUpload className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[0.875rem] font-bold text-[#1B64DA]">
+                        {docExportNote.documentFileUrl
+                          ? 'Google Docs로 Drive 새 버전 생성'
+                          : 'Google Docs로 Drive 자동 생성'}
+                      </p>
+                      <p className="text-ko-wrap mt-0.5 text-[0.71875rem] text-[#4E5968]">
+                        AI 요약·안건·결정·후속 할 일이 정리된 편집 가능한 공식 문서를 Drive 폴더에 자동 저장
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#1B64DA]" aria-hidden="true" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={docExportRunning}
+                onClick={() => {
+                  const opened = openPrintableMeetingNote(
+                    docExportNote,
+                    snapshot,
+                    activeTerm,
+                    event
+                  );
+                  onToast(
+                    opened
+                      ? 'A4 공식 회의록 인쇄 창을 열었습니다. PDF 저장도 가능합니다.'
+                      : '팝업이 차단되어 A4 HTML 문서 파일로 대신 다운로드했습니다.'
+                  );
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-left transition hover:bg-[#F9FAFB] disabled:opacity-60"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#191F28]">
+                    <Printer className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[0.84375rem] font-bold text-[#191F28]">
+                      A4 공식 회의록 인쇄 / PDF 저장
+                    </p>
+                    <p className="mt-0.5 text-[0.71875rem] text-[#6B7684]">
+                      결재란(작성·회장·교역자) 포함 A4 공문서 양식 출력
+                    </p>
+                  </div>
+                </div>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-[#8B95A1]" aria-hidden="true" />
+              </button>
+
+              <div className="grid grid-cols-1 gap-2.5 @min-[420px]:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={docExportRunning}
+                  onClick={() => {
+                    downloadMeetingNoteWordDoc(
+                      docExportNote,
+                      snapshot,
+                      activeTerm,
+                      event
+                    );
+                    onToast('Word / 한글 호환 공식 문서(.doc)를 다운로드했습니다.');
+                  }}
+                  className="flex items-center gap-2.5 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB] disabled:opacity-60"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA]">
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[0.8125rem] font-bold text-[#191F28]">
+                      Word 문서 (.doc)
+                    </p>
+                    <p className="text-[0.6875rem] text-[#6B7684]">
+                      Word · 한글 편집용
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={docExportRunning}
+                  onClick={() => {
+                    downloadMeetingNoteMarkdown(
+                      docExportNote,
+                      snapshot,
+                      activeTerm,
+                      event
+                    );
+                    onToast('Markdown(.md) 회의록 파일을 다운로드했습니다.');
+                  }}
+                  className="flex items-center gap-2.5 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB] disabled:opacity-60"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]">
+                    <FileCode2 className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[0.8125rem] font-bold text-[#191F28]">
+                      Markdown (.md)
+                    </p>
+                    <p className="text-[0.6875rem] text-[#6B7684]">
+                      노션 · 깃허브 보관용
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {docExportError && (
+              <p
+                role="alert"
+                className="text-ko-wrap rounded-xl bg-[#FFF0F1] px-3 py-2 text-[0.75rem] font-semibold text-[#C81E2B]"
+              >
+                {docExportError}
+              </p>
+            )}
+          </div>
+        )}
       </TdsModal>
     </div>
   );

@@ -6,6 +6,7 @@ import {
   EventOperationMode,
 } from '../types/domain';
 import { getYearMonthOf } from './temporalBridge';
+import { getAssignmentRoleLabel, isAssignmentTfLead } from './permissions';
 import { ROLE_TERMS } from '../constants/terminology';
 
 export type EventTagKind =
@@ -238,10 +239,11 @@ export function generateEventTags(
       const member = snapshot.members.find((m) => m.id === assign.memberId);
       if (!member) return;
 
-      const isLead = Boolean(role?.capabilities.canManageEventTasks);
+      const isLead = isAssignmentTfLead(snapshot, assign);
       if (isLead) hasLead = true;
 
-      const roleName = role ? role.name.replace(/\s+/g, '') : 'TF';
+      const roleLabel = getAssignmentRoleLabel(snapshot, assign);
+      const roleName = roleLabel.replace(/\s+/g, '');
       pushUnique({
         label: `#${roleName}_${member.name}`,
         plainText: `${roleName}_${member.name}`,
@@ -333,9 +335,9 @@ export function getEventOwnerSummaryText(
   const parts = assigns
     .map((a) => {
       const m = snapshot.members.find((x) => x.id === a.memberId);
-      const r = tfRoles.find((x) => x.id === a.tfRoleId);
       if (!m) return null;
-      return r ? `${r.name} ${m.name}` : m.name;
+      const roleLabel = getAssignmentRoleLabel(snapshot, a);
+      return `${roleLabel} ${m.name}`;
     })
     .filter((x): x is string => Boolean(x));
 

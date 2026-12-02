@@ -47,6 +47,7 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: true,
+        isPrimaryTfContact: true,
       },
     },
     {
@@ -62,6 +63,7 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: true,
+        isPrimaryTfContact: false,
       },
     },
     {

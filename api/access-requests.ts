@@ -5,6 +5,7 @@ const WORKSPACE_META_BLOB_PATH = 'queue/workspace-meta.json';
 const REQUESTS_BLOB_PATH = 'queue/requests.json';
 const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
 const DEFAULT_ROOT_FOLDER_NAME = '등주교회 청년부 행사 허브';
+const DEFAULT_FINANCE_ROOT_FOLDER_NAME = '등주교회 청년부 회계 (재정전용)';
 const DRIVE_FOLDER_ID_PATTERN = /^[a-zA-Z0-9_-]{15,}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_DISPLAY_NAME_LENGTH = 80;
@@ -17,6 +18,9 @@ export interface WorkspaceMetaRecord {
   rootFolderId: string;
   rootFolderName: string;
   rootFolderUrl: string;
+  financeRootFolderId?: string;
+  financeRootFolderName?: string;
+  financeRootFolderUrl?: string;
   ownerEmail: string;
   updatedAt: string;
 }
@@ -346,14 +350,18 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
 
-    const [cap, store] = await Promise.all([
+    const [cap, store, financeCap] = await Promise.all([
       checkDriveFolderCapability(token, meta.rootFolderId),
       readRequestsStore(),
+      meta.financeRootFolderId
+        ? checkDriveFolderCapability(token, meta.financeRootFolderId)
+        : Promise.resolve(null),
     ]);
 
     const myRequest =
       store.requests.find((r) => normalizeEmail(r.email) === user.email) || null;
     const hasDriveAccess = cap.canRead;
+    const hasFinanceDriveAccess = Boolean(financeCap?.canRead);
     const isAdmin = cap.canShare || cap.canEdit;
     const canRevealFolder =
       hasDriveAccess || myRequest?.status === 'approved';
@@ -365,6 +373,7 @@ export async function GET(request: Request): Promise<Response> {
     return jsonResponse(request, 200, {
       initialized: true,
       hasDriveAccess,
+      hasFinanceDriveAccess,
       isAdmin,
       myRequest,
       pendingCount,
@@ -373,6 +382,16 @@ export async function GET(request: Request): Promise<Response> {
             rootFolderId: meta.rootFolderId,
             rootFolderName: meta.rootFolderName,
             rootFolderUrl: meta.rootFolderUrl,
+          }
+        : {}),
+      ...(hasFinanceDriveAccess && meta.financeRootFolderId
+        ? {
+            financeRootFolderId: meta.financeRootFolderId,
+            financeRootFolderName:
+              meta.financeRootFolderName || DEFAULT_FINANCE_ROOT_FOLDER_NAME,
+            financeRootFolderUrl:
+              meta.financeRootFolderUrl ||
+              `https://drive.google.com/drive/folders/${meta.financeRootFolderId}`,
           }
         : {}),
     });
@@ -410,6 +429,9 @@ export async function PUT(request: Request): Promise<Response> {
       rootFolderId?: unknown;
       rootFolderName?: unknown;
       rootFolderUrl?: unknown;
+      financeRootFolderId?: unknown;
+      financeRootFolderName?: unknown;
+      financeRootFolderUrl?: unknown;
     }>(request);
 
     if (!body) {
@@ -456,6 +478,47 @@ export async function PUT(request: Request): Promise<Response> {
       }
     }
 
+    let resolvedFinanceId = existingMeta?.financeRootFolderId;
+    let resolvedFinanceName = existingMeta?.financeRootFolderName;
+    let resolvedFinanceUrl = existingMeta?.financeRootFolderUrl;
+
+    if (typeof body.financeRootFolderId === 'string' && body.financeRootFolderId.trim()) {
+      const candidateFinanceId = body.financeRootFolderId.trim();
+      if (!DRIVE_FOLDER_ID_PATTERN.test(candidateFinanceId)) {
+        recordOpMetrics(action, 'bad_request', startedAt);
+        return jsonResponse(request, 400, {
+          error: '유효한 재정 전용 Google Drive 폴더 ID가 아닙니다.',
+        });
+      }
+      if (candidateFinanceId === rootFolderId) {
+        recordOpMetrics(action, 'bad_request', startedAt);
+        return jsonResponse(request, 400, {
+          error:
+            '재정 전용 폴더는 공용 협업 루트 폴더와 분리된 독립 폴더여야 합니다.',
+        });
+      }
+      const finCap = await checkDriveFolderCapability(token, candidateFinanceId);
+      if (!finCap.canEdit && !finCap.canShare) {
+        recordOpMetrics(action, 'forbidden', startedAt);
+        return jsonResponse(request, 403, {
+          error: '선택한 재정 전용 Google Drive 폴더에 편집 또는 공유 권한이 없습니다.',
+        });
+      }
+      const cleanFinanceName = sanitizeText(body.financeRootFolderName, 120);
+      const cleanFinanceUrl =
+        typeof body.financeRootFolderUrl === 'string' &&
+        body.financeRootFolderUrl.trim().startsWith('https://')
+          ? body.financeRootFolderUrl.trim()
+          : '';
+      resolvedFinanceId = candidateFinanceId;
+      resolvedFinanceName =
+        cleanFinanceName || finCap.name || DEFAULT_FINANCE_ROOT_FOLDER_NAME;
+      resolvedFinanceUrl =
+        cleanFinanceUrl ||
+        finCap.webViewLink ||
+        `https://drive.google.com/drive/folders/${candidateFinanceId}`;
+    }
+
     const cleanName = sanitizeText(body.rootFolderName, 120);
     const cleanUrl =
       typeof body.rootFolderUrl === 'string' &&
@@ -470,6 +533,16 @@ export async function PUT(request: Request): Promise<Response> {
         cleanUrl ||
         newCap.webViewLink ||
         `https://drive.google.com/drive/folders/${rootFolderId}`,
+      ...(resolvedFinanceId
+        ? {
+            financeRootFolderId: resolvedFinanceId,
+            financeRootFolderName:
+              resolvedFinanceName || DEFAULT_FINANCE_ROOT_FOLDER_NAME,
+            financeRootFolderUrl:
+              resolvedFinanceUrl ||
+              `https://drive.google.com/drive/folders/${resolvedFinanceId}`,
+          }
+        : {}),
       ownerEmail: existingMeta?.ownerEmail || user.email,
       updatedAt: new Date().toISOString(),
     };

@@ -9,6 +9,11 @@ import {
   TaskItem,
 } from '../types/domain';
 import { addDaysIso, compareIsoDates, diffCalendarDays } from './temporalBridge';
+import {
+  getAssignmentRoleLabel,
+  getPrimaryTfContactStandingRole,
+  isAssignmentTfLead,
+} from './permissions';
 
 export function createId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -28,13 +33,23 @@ export function resolveTaskOwnerMembers(
 
   if (task.ownerKind === 'INDIVIDUAL' && task.assigneeMemberId) {
     ids.add(task.assigneeMemberId);
-  } else if (task.ownerKind === 'STANDING_ROLE' && task.targetStandingRoleId) {
-    snapshot.memberStandingRoles
-      .filter(
-        (msr) =>
-          msr.termId === termId && msr.standingRoleId === task.targetStandingRoleId
-      )
-      .forEach((msr) => ids.add(msr.memberId));
+  } else if (task.ownerKind === 'STANDING_ROLE') {
+    // 회장이 내부 실무 임원에게 배분한 경우 배분 대상 직책 우선, 미배분 핸드오프 요청은 대표 창구(회장)로 일원화
+    const effectiveStandingRoleId =
+      task.delegatedStandingRoleId ||
+      (task.requiresHandoff
+        ? getPrimaryTfContactStandingRole(snapshot, termId)?.id
+        : undefined) ||
+      task.targetStandingRoleId;
+
+    if (effectiveStandingRoleId) {
+      snapshot.memberStandingRoles
+        .filter(
+          (msr) =>
+            msr.termId === termId && msr.standingRoleId === effectiveStandingRoleId
+        )
+        .forEach((msr) => ids.add(msr.memberId));
+    }
   } else if (task.ownerKind === 'TF_ROLE' && task.targetTfRoleId) {
     snapshot.tfAssignments
       .filter(
@@ -75,13 +90,8 @@ export function resolveRuleRecipients(
   }
 
   if (rule.recipientMode === 'TF_LEADS') {
-    const leadRoleIds = new Set(
-      snapshot.tfRoles
-        .filter((r) => r.termId === termId && r.capabilities.canManageEventTasks)
-        .map((r) => r.id)
-    );
     const ids = snapshot.tfAssignments
-      .filter((a) => a.eventId === task.eventId && leadRoleIds.has(a.tfRoleId))
+      .filter((a) => a.eventId === task.eventId && isAssignmentTfLead(snapshot, a))
       .map((a) => a.memberId);
     return Array.from(new Set(ids))
       .map((id) => memberMap.get(id))
@@ -105,12 +115,35 @@ export function getTaskOwnerLabel(
   snapshot: AppSnapshot,
   task: TaskItem
 ): { label: string; badgeType: 'standing' | 'tf' | 'member'; colorToken: string } {
-  if (task.ownerKind === 'STANDING_ROLE' && task.targetStandingRoleId) {
-    const role = snapshot.standingRoles.find(
-      (r) => r.id === task.targetStandingRoleId
-    );
+  if (task.ownerKind === 'STANDING_ROLE') {
+    if (task.delegatedStandingRoleId) {
+      const delegated = snapshot.standingRoles.find(
+        (r) => r.id === task.delegatedStandingRoleId
+      );
+      return {
+        label: delegated ? `회장 → ${delegated.name}` : '임원 배분',
+        badgeType: 'standing',
+        colorToken: delegated?.colorToken || 'blue',
+      };
+    }
+    const role = task.targetStandingRoleId
+      ? snapshot.standingRoles.find((r) => r.id === task.targetStandingRoleId)
+      : undefined;
+    if (task.requiresHandoff) {
+      const event = snapshot.events.find((e) => e.id === task.eventId);
+      const primary = event
+        ? getPrimaryTfContactStandingRole(snapshot, event.termId)
+        : undefined;
+      if (primary) {
+        return {
+          label: `${primary.name} 창구`,
+          badgeType: 'standing',
+          colorToken: primary.colorToken || 'blue',
+        };
+      }
+    }
     return {
-      label: role ? `${role.name}` : '미지정 직책',
+      label: role ? `${role.name}` : '임원 창구',
       badgeType: 'standing',
       colorToken: role?.colorToken || 'slate',
     };
@@ -213,7 +246,13 @@ export function getMemberTermTfEvents(
   snapshot: AppSnapshot,
   termId: string,
   memberId: string
-): Array<{ event: EventItem; tfRoleId: string; assignmentId: string }> {
+): Array<{
+  event: EventItem;
+  tfRoleId: string;
+  roleLabel: string;
+  isTfLead: boolean;
+  assignmentId: string;
+}> {
   const termEventMap = new Map(
     snapshot.events
       .filter((e) => e.termId === termId)
@@ -224,6 +263,8 @@ export function getMemberTermTfEvents(
     .map((a) => ({
       event: termEventMap.get(a.eventId)!,
       tfRoleId: a.tfRoleId,
+      roleLabel: getAssignmentRoleLabel(snapshot, a),
+      isTfLead: isAssignmentTfLead(snapshot, a),
       assignmentId: a.id,
     }))
     .sort((a, b) => compareIsoDates(a.event.startDate, b.event.startDate));

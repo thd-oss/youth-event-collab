@@ -13,7 +13,16 @@ import {
   IS_PRODUCTION_EDITION,
 } from './appEdition';
 import {
-  getActiveGoogleAccessToken,
+  createSpreadsheetInFolder,
+  DRIVE_ALL_DRIVES_LIST_PARAMS,
+  DRIVE_FOLDER_MIME,
+  escapeDriveQueryLiteral,
+  findOrCreateDriveFolder,
+  GOOGLE_SPREADSHEET_MIME,
+  verifyDriveFolder,
+} from './driveApiClient';
+import {
+  ensureFreshGoogleSession,
   googleAuthorizedFetch,
 } from './googleAuthSession';
 import {
@@ -30,18 +39,28 @@ export const DRIVE_HIERARCHY_SECTIONS = [
     title: '01_월례회_자료/',
     description: '월별 월례회 녹음 파일, 피드백 PDF, 회의 첨부 자료',
     accessNote: '리더십 전체 공유 (임원 편집 · 리더 보기)',
+    requiresFinanceAccess: false,
   },
   {
     code: '02_공통_연간자료',
     title: '02_공통_연간자료/',
     description: '연간행사계획안 공문 PDF, 청년부 로고·공통 서식',
     accessNote: '청년부 리더십 공용',
+    requiresFinanceAccess: false,
   },
   {
     code: '03_행사별_TF',
     title: '03_행사별_TF/{YYYY-MM_행사명}/',
     description: '행사별 TF 폴더 (포스터·홍보물 / 예산·정산 / 현장 사진·영상 / 회의 녹음)',
     accessNote: '행사별 폴더 접근 권한(없음·보기·편집) 독립 제어',
+    requiresFinanceAccess: false,
+  },
+  {
+    code: '04_회계_결산',
+    title: '04_회계_결산/',
+    description: '연도별 5탭 회계장부 시트 · 월별 영수증 증빙 원본',
+    accessNote: '재정 권한자 전용 (독립 보안 폴더 분리)',
+    requiresFinanceAccess: true,
   },
 ] as const;
 
@@ -432,13 +451,8 @@ export interface SheetsSyncResult {
   pulledTables?: MasterSheetTables;
 }
 
-const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
-const GOOGLE_SPREADSHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 const DEMO_SHEET_ID_PREFIX = 'demo_sheet_';
-
-function escapeSheetsDriveQuery(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-}
+const MASTER_SHEET_SEARCH_PAGE_SIZE = 5;
 
 async function resolveDirectRootFolderId(
   accessToken: string,
@@ -446,27 +460,19 @@ async function resolveDirectRootFolderId(
 ): Promise<string | null> {
   const storedId = getStoredWorkspaceFolderId();
   if (storedId) {
-    const verifyRes = await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-        storedId
-      )}?fields=id,trashed,mimeType`,
-      accessToken
-    );
-    if (verifyRes.ok) {
-      const info = await verifyRes.json();
-      if (info?.id && !info.trashed && info.mimeType === DRIVE_FOLDER_MIME) {
-        return String(info.id);
-      }
+    const verified = await verifyDriveFolder(accessToken, storedId);
+    if (verified) {
+      return verified.id;
     }
   }
 
-  const q = `mimeType='${DRIVE_FOLDER_MIME}' and name='${escapeSheetsDriveQuery(
+  const q = `mimeType='${DRIVE_FOLDER_MIME}' and name='${escapeDriveQueryLiteral(
     rootFolderName || DEFAULT_WORKSPACE_ROOT_FOLDER_NAME
   )}' and trashed=false`;
   const searchRes = await googleAuthorizedFetch(
     `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
       q
-    )}&fields=files(id)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=5`,
+    )}&fields=files(id)&orderBy=modifiedTime%20desc&spaces=drive&${DRIVE_ALL_DRIVES_LIST_PARAMS}&pageSize=${MASTER_SHEET_SEARCH_PAGE_SIZE}`,
     accessToken
   );
   if (searchRes.ok) {
@@ -475,6 +481,26 @@ async function resolveDirectRootFolderId(
     if (first?.id) return String(first.id);
   }
   return null;
+}
+
+async function findSpreadsheetByNameInFolder(
+  accessToken: string,
+  title: string,
+  parentFolderId: string
+): Promise<string | null> {
+  const q = `mimeType='${GOOGLE_SPREADSHEET_MIME}' and name='${escapeDriveQueryLiteral(
+    title
+  )}' and '${escapeDriveQueryLiteral(parentFolderId)}' in parents and trashed=false`;
+  const searchRes = await googleAuthorizedFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+      q
+    )}&fields=files(id)&orderBy=modifiedTime%20desc&spaces=drive&${DRIVE_ALL_DRIVES_LIST_PARAMS}&pageSize=${MASTER_SHEET_SEARCH_PAGE_SIZE}`,
+    accessToken
+  );
+  if (!searchRes.ok) return null;
+  const searchData = await searchRes.json();
+  const first = Array.isArray(searchData.files) ? searchData.files[0] : null;
+  return first?.id ? String(first.id) : null;
 }
 
 async function resolveOrCreateMasterSpreadsheetDirect(params: {
@@ -491,7 +517,7 @@ async function resolveOrCreateMasterSpreadsheetDirect(params: {
     const verifyRes = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
         existingSheetId
-      )}?fields=id,trashed`,
+      )}?fields=id,trashed&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
       accessToken
     );
     if (verifyRes.ok) {
@@ -503,73 +529,46 @@ async function resolveOrCreateMasterSpreadsheetDirect(params: {
   }
 
   const rootFolderId = await resolveDirectRootFolderId(accessToken, rootFolderName);
-  const targetTitle = `${termName.trim() || '청년부'}_청년부_허브_통합데이터`;
-  const parentClause = rootFolderId
-    ? ` and '${escapeSheetsDriveQuery(rootFolderId)}' in parents`
-    : '';
-  const searchQ = `mimeType='${GOOGLE_SPREADSHEET_MIME}' and name='${escapeSheetsDriveQuery(
-    targetTitle
-  )}' and trashed=false${parentClause}`;
-
-  const searchRes = await googleAuthorizedFetch(
-    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-      searchQ
-    )}&fields=files(id)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=5`,
-    accessToken
-  );
-  if (searchRes.ok) {
-    const searchData = await searchRes.json();
-    const first = Array.isArray(searchData.files) ? searchData.files[0] : null;
-    if (first?.id) {
-      return String(first.id);
-    }
-  }
-
-  // 2) 없으면 8개 탭 구조를 갖춘 새 마스터 Google Sheets 생성
-  const createRes = await googleAuthorizedFetch(
-    'https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId',
-    accessToken,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        properties: { title: targetTitle, locale: 'ko_KR', timeZone: 'Asia/Seoul' },
-        sheets: sheetNames.map((name, index) => ({
-          properties: {
-            title: name,
-            index,
-            gridProperties: { frozenRowCount: 1 },
-          },
-        })),
-      }),
-    }
-  );
-
-  if (!createRes.ok) {
-    const errText = await createRes.text().catch(() => '');
+  if (!rootFolderId) {
     throw new Error(
-      `Google Sheets 생성 실패 (HTTP ${createRes.status}): ${errText.slice(0, 140)}`
+      '공용 Google Drive 워크스페이스 폴더를 찾을 수 없습니다. 먼저 공용 폴더에 연결해 주세요.'
     );
   }
 
-  const created = await createRes.json();
-  const spreadsheetId = String(created.spreadsheetId || '');
-  if (!spreadsheetId) {
-    throw new Error('생성된 Google Sheets ID를 확인하지 못했습니다.');
-  }
+  const cleanTermName = termName.trim() || '회기 자료';
+  const termFolder = await findOrCreateDriveFolder(
+    accessToken,
+    cleanTermName,
+    rootFolderId
+  );
+  const targetTitle = `${cleanTermName}_청년부_허브_통합데이터`;
 
-  // 공용 워크스페이스 폴더 내부로 이동 (실패 시 무시하고 생성 위치 유지)
-  if (rootFolderId) {
-    await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-        spreadsheetId
-      )}?addParents=${encodeURIComponent(rootFolderId)}&removeParents=root&fields=id`,
-      accessToken,
-      { method: 'PATCH' }
-    ).catch(() => null);
-  }
+  // 2) 회기 폴더 우선 검색 → 없으면 구버전 공용 루트 직하위 검색
+  const inTerm = await findSpreadsheetByNameInFolder(
+    accessToken,
+    targetTitle,
+    termFolder.id
+  );
+  if (inTerm) return inTerm;
 
-  return spreadsheetId;
+  const inLegacyRoot = await findSpreadsheetByNameInFolder(
+    accessToken,
+    targetTitle,
+    rootFolderId
+  );
+  if (inLegacyRoot) return inLegacyRoot;
+
+  // 3) 없으면 회기 폴더 내부에 8개 탭 구조를 갖춘 새 마스터 Google Sheets를 원자적 직접 생성
+  const created = await createSpreadsheetInFolder(accessToken, {
+    title: targetTitle,
+    parentFolderId: termFolder.id,
+    sheetTitles: sheetNames,
+    locale: 'ko_KR',
+    timeZone: 'Asia/Seoul',
+    applyHeaderStyle: true,
+  });
+
+  return created.id;
 }
 
 async function ensureMasterSheetTabsDirect(
@@ -628,7 +627,8 @@ async function syncMasterSpreadsheetDirect(params: {
   sheetNames: string[];
   tables: MasterSheetTables;
 }): Promise<SheetsSyncResult> {
-  const accessToken = getActiveGoogleAccessToken();
+  const session = await ensureFreshGoogleSession();
+  const accessToken = session?.accessToken || null;
   if (!accessToken) {
     throw new Error(
       'Google 계정에 먼저 로그인한 뒤 마스터 Google Sheets를 동기화해 주세요.'

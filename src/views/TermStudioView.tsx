@@ -19,11 +19,13 @@ import {
   Layers,
   Link2,
   Loader2,
+  Lock,
   LogOut,
   Plus,
   RefreshCw,
   Share2,
   Shield,
+  ShieldCheck,
   Square,
   Trash2,
   Upload,
@@ -64,7 +66,11 @@ import {
   DriveHierarchyFolderKey,
   RepositoryMode,
 } from '../repositories/DataRepository';
-import { buildWorkspaceShareUrl } from '../utils/appEdition';
+import {
+  buildWorkspaceShareUrl,
+  DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
+} from '../utils/appEdition';
+import { getMemberEffectiveCapabilities } from '../utils/permissions';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import { StandingRoleTagPicker } from '../components/StandingRoleTagPicker';
 import { UnifiedApiSettingsCard } from '../components/UnifiedApiSettingsCard';
@@ -83,6 +89,7 @@ interface TermStudioViewProps {
   activeTerm: FiscalTerm;
   currentMemberId: string;
   canManageTerm: boolean;
+  canManageFinance?: boolean;
   driveQuota: DriveQuotaInfo | null;
   onUpdateSnapshot: (updater: (prev: AppSnapshot) => AppSnapshot) => void;
   onCreateNewTerm: (params: {
@@ -101,6 +108,10 @@ interface TermStudioViewProps {
   onSyncCloudNow?: () => Promise<void>;
   onReconnectGoogle?: () => Promise<void>;
   onShareWorkspaceDriveFolder?: () => Promise<void>;
+  onEnsureFinanceVault?: (
+    folderIdOrUrl?: string
+  ) => Promise<{ folderId: string; folderUrl: string } | null>;
+  onSyncFinanceFolderPermissions?: (revokeUnlisted?: boolean) => Promise<void>;
   onConnectWorkspaceFolder?: (folderIdOrUrl: string) => Promise<void>;
   onSignOutGoogle?: () => Promise<void>;
   accessRequests?: AccessRequestItem[];
@@ -568,6 +579,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   activeTerm,
   currentMemberId,
   canManageTerm,
+  canManageFinance = false,
   driveQuota,
   onUpdateSnapshot,
   onCreateNewTerm,
@@ -580,6 +592,8 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   onSyncCloudNow,
   onReconnectGoogle,
   onShareWorkspaceDriveFolder,
+  onEnsureFinanceVault,
+  onSyncFinanceFolderPermissions,
   onConnectWorkspaceFolder,
   onSignOutGoogle,
   accessRequests = [],
@@ -598,6 +612,10 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   const [sheetSyncing, setSheetSyncing] = useState<'push' | 'pull' | null>(null);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
   const [shareDriveBusy, setShareDriveBusy] = useState(false);
+  const [financeVaultBusy, setFinanceVaultBusy] = useState(false);
+  const [financeSyncBusy, setFinanceSyncBusy] = useState(false);
+  const [connectFinanceFolderInput, setConnectFinanceFolderInput] = useState('');
+  const [connectFinanceFolderBusy, setConnectFinanceFolderBusy] = useState(false);
   const [reconnectBusy, setReconnectBusy] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [connectFolderBusy, setConnectFolderBusy] = useState(false);
@@ -641,6 +659,26 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
     );
     return unique.size;
   }, [snapshot.members]);
+
+  const financeAuthorizedMembers = useMemo(
+    () =>
+      snapshot.members.filter(
+        (m) =>
+          getMemberEffectiveCapabilities(snapshot, activeTerm.id, m.id)
+            .canManageFinance
+      ),
+    [snapshot, activeTerm.id]
+  );
+
+  const validFinanceEmailCount = useMemo(() => {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const unique = new Set(
+      financeAuthorizedMembers
+        .map((m) => m.email.trim().toLowerCase())
+        .filter((email) => emailPattern.test(email))
+    );
+    return unique.size;
+  }, [financeAuthorizedMembers]);
 
   const masterSheetTables = useMemo(
     () => buildMasterSheetTables(snapshot, activeTerm),
@@ -1158,6 +1196,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 .filter((m): m is Member => Boolean(m));
 
               const capLabels = [
+                role.capabilities.isPrimaryTfContact && 'TF 대표 창구',
                 role.capabilities.canManageTerm && '구조 편집',
                 role.capabilities.canManageAllEvents && '전 행사 관리',
                 role.capabilities.canReceiveHandoff && '지원 요청 수신',
@@ -2420,6 +2459,179 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                     </form>
                   </details>
                 )}
+
+                {/* 재정 전용 Google Drive 보안 권한 분리 패널 (회장·회계 등 canManageFinance 전용) */}
+                {(onEnsureFinanceVault ||
+                  onSyncFinanceFolderPermissions ||
+                  canManageFinance) &&
+                  (() => {
+                    const financeVaultId =
+                      cloudStatus?.financeRootFolderId ||
+                      snapshot.workspace.financeDriveRootFolderId;
+                    const financeVaultUrl =
+                      cloudStatus?.financeRootFolderUrl ||
+                      snapshot.workspace.financeDriveRootFolderUrl;
+                    const financeVaultName =
+                      snapshot.workspace.financeDriveRootFolderName ||
+                      DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
+                    const financeNamesPreview = financeAuthorizedMembers
+                      .map((m) => m.name)
+                      .join(', ');
+
+                    return (
+                      <div className="space-y-3 rounded-2xl border border-[#DCEBFF] bg-[#F8FBFF] p-3.5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E8F3FF] text-[#1B64DA]">
+                              <ShieldCheck className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <h4 className="text-[13.5px] font-bold text-[#191F28]">
+                                  재정 전용 Drive 보안 권한
+                                </h4>
+                                <RolePill
+                                  label={
+                                    financeVaultId
+                                      ? '독립 볼트 연결됨'
+                                      : '미개설'
+                                  }
+                                  colorToken={
+                                    financeVaultId ? 'emerald' : 'amber'
+                                  }
+                                  prefixDot
+                                />
+                              </div>
+                              <p className="text-ko-wrap mt-0.5 text-[11.5px] leading-snug text-[#4E5968]">
+                                공용 행사 허브와 분리된 독립 루트(
+                                <strong>{financeVaultName}</strong>)에 장부·비공개
+                                영수증을 보관하며, 재정 권한자(회장·회계)에게만
+                                편집 권한을 부여합니다.
+                              </p>
+                              <p className="mt-1 text-[11.5px] font-semibold text-[#1B64DA]">
+                                현재 회기 재정 권한자 ({validFinanceEmailCount}
+                                명):{' '}
+                                <span className="font-medium text-[#333D4B]">
+                                  {financeNamesPreview || '지정된 멤버 없음'}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!financeVaultId && onEnsureFinanceVault && (
+                            <button
+                              type="button"
+                              disabled={financeVaultBusy}
+                              onClick={async () => {
+                                setFinanceVaultBusy(true);
+                                try {
+                                  await onEnsureFinanceVault();
+                                } finally {
+                                  setFinanceVaultBusy(false);
+                                }
+                              }}
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1B64DA] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#1552B5] disabled:opacity-50"
+                            >
+                              {financeVaultBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                              ) : (
+                                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span>재정 전용 폴더 생성·연결</span>
+                            </button>
+                          )}
+
+                          {financeVaultId && onSyncFinanceFolderPermissions && (
+                            <button
+                              type="button"
+                              disabled={financeSyncBusy}
+                              onClick={async () => {
+                                setFinanceSyncBusy(true);
+                                try {
+                                  await onSyncFinanceFolderPermissions(true);
+                                } finally {
+                                  setFinanceSyncBusy(false);
+                                }
+                              }}
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+                            >
+                              {financeSyncBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                              ) : (
+                                <Share2 className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span>재정 Drive 권한 동기화</span>
+                              <span className="rounded-md bg-white/15 px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums">
+                                {validFinanceEmailCount}명
+                              </span>
+                            </button>
+                          )}
+
+                          {canManageFinance && financeVaultUrl && (
+                            <a
+                              href={financeVaultUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DCEBFF] bg-white px-3 py-2 text-[12px] font-semibold text-[#1B64DA] transition hover:bg-[#EEF5FF]"
+                            >
+                              <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                              <span>재정 폴더 열기</span>
+                              <ArrowUpRight className="h-3 w-3 shrink-0" />
+                            </a>
+                          )}
+                        </div>
+
+                        {onEnsureFinanceVault && (
+                          <details className="tds-details rounded-xl border border-[#E5E8EB] bg-white px-3 py-2">
+                            <summary className="cursor-pointer text-[12px] font-bold text-[#4E5968]">
+                              기존 청년부 재정 폴더 URL/ID 직접 연결
+                            </summary>
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                const trimmed = connectFinanceFolderInput.trim();
+                                if (!trimmed) return;
+                                setConnectFinanceFolderBusy(true);
+                                try {
+                                  await onEnsureFinanceVault(trimmed);
+                                  setConnectFinanceFolderInput('');
+                                } finally {
+                                  setConnectFinanceFolderBusy(false);
+                                }
+                              }}
+                              className="mt-2 flex flex-col gap-2 @min-[420px]:flex-row @min-[420px]:items-center"
+                            >
+                              <input
+                                type="text"
+                                aria-label="재정 전용 Google Drive 폴더 URL 또는 ID"
+                                value={connectFinanceFolderInput}
+                                onChange={(e) =>
+                                  setConnectFinanceFolderInput(e.target.value)
+                                }
+                                placeholder="재정 전용 Drive 폴더 URL 또는 ID"
+                                className="w-full min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1.5 text-[12px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                              />
+                              <button
+                                type="submit"
+                                disabled={
+                                  connectFinanceFolderBusy ||
+                                  !connectFinanceFolderInput.trim()
+                                }
+                                className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1B64DA] px-3.5 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1552B5] disabled:opacity-40"
+                              >
+                                {connectFinanceFolderBusy && (
+                                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                                )}
+                                <span>재정 폴더 연결</span>
+                              </button>
+                            </form>
+                          </details>
+                        )}
+                      </div>
+                    );
+                  })()}
               </section>
             );
           })()}
@@ -2556,7 +2768,10 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
               : undefined;
             const termFolderRef = hierarchyLinks?.term;
             const termFolderUrl = termFolderRef?.url || cloudStatus?.rootFolderUrl;
-            const linkedSubfolderCount = DRIVE_HIERARCHY_SECTIONS.filter((sec) =>
+            const accessibleSections = DRIVE_HIERARCHY_SECTIONS.filter(
+              (sec) => !sec.requiresFinanceAccess || canManageFinance
+            );
+            const linkedSubfolderCount = accessibleSections.filter((sec) =>
               Boolean(hierarchyLinks?.[sec.code as DriveHierarchyFolderKey]?.url)
             ).length;
 
@@ -2631,7 +2846,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                   </div>
                 )}
 
-                {/* 3단 표준 폴더 위계 (접이식 경로 트리 · Google Drive 바로가기 연동) */}
+                {/* 4단 표준 폴더 위계 (접이식 경로 트리 · Google Drive 바로가기 및 재정 보안 격리 연동) */}
                 <details
                   open={driveHierarchyOpen}
                   onToggle={(e) => setDriveHierarchyOpen(e.currentTarget.open)}
@@ -2641,7 +2856,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                     <span className="inline-flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex min-w-0 items-center gap-1.5">
                         <FolderTree className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                        <span className="text-ko-wrap">3단 표준 폴더 위계</span>
+                        <span className="text-ko-wrap">4단 표준 폴더 위계</span>
                       </span>
                       {linkedSubfolderCount > 0 && (
                         <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] tabular-nums">
@@ -2650,7 +2865,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                             aria-hidden="true"
                           />
                           <span>
-                            연결됨 {linkedSubfolderCount}/{DRIVE_HIERARCHY_SECTIONS.length}
+                            연결됨 {linkedSubfolderCount}/{accessibleSections.length}
                           </span>
                         </span>
                       )}
@@ -2685,12 +2900,40 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                       </p>
                     )}
 
-                    <div className="grid grid-cols-1 gap-2 @min-[540px]:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-2 @min-[540px]:grid-cols-2 @min-[760px]:grid-cols-4">
                       {DRIVE_HIERARCHY_SECTIONS.map((sec) => {
                         const folderRef =
                           hierarchyLinks?.[sec.code as DriveHierarchyFolderKey];
-                        const targetUrl = folderRef?.url || cloudStatus?.rootFolderUrl;
+                        const isFinanceRestricted = Boolean(
+                          sec.requiresFinanceAccess
+                        );
+
+                        if (isFinanceRestricted && !canManageFinance) {
+                          return (
+                            <div
+                              key={sec.code}
+                              className="flex min-w-0 flex-col justify-between rounded-xl border border-dashed border-[#D1D6DB] bg-[#F9FAFB] p-3 opacity-85"
+                            >
+                              <div className="flex min-w-0 items-start justify-between gap-2">
+                                <p className="text-ko-wrap min-w-0 flex-1 text-[12.5px] font-bold text-[#6B7684]">
+                                  {sec.title}
+                                </p>
+                                <Lock
+                                  aria-label="재정 권한자 전용"
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8B95A1]"
+                                />
+                              </div>
+                              <p className="text-ko-wrap mt-1.5 text-[11px] font-semibold text-[#8B95A1]">
+                                재정 권한자 전용 · 접근 제한
+                              </p>
+                            </div>
+                          );
+                        }
+
                         const isDirectFolderLinked = Boolean(folderRef?.url);
+                        const targetUrl = isFinanceRestricted
+                          ? folderRef?.url
+                          : folderRef?.url || cloudStatus?.rootFolderUrl;
 
                         if (targetUrl) {
                           return (
@@ -2731,13 +2974,20 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                         return (
                           <div
                             key={sec.code}
-                            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white p-3"
+                            className="flex min-w-0 flex-col justify-between rounded-xl border border-[#E5E8EB] bg-white p-3"
                           >
-                            <p className="text-ko-wrap text-[12.5px] font-bold text-[#191F28]">
-                              {sec.title}
-                            </p>
-                            <p className="text-ko-wrap mt-1 text-[11px] font-semibold text-[#1B64DA]">
-                              {sec.accessNote}
+                            <div className="flex min-w-0 items-start justify-between gap-2">
+                              <p className="text-ko-wrap min-w-0 flex-1 text-[12.5px] font-bold text-[#191F28]">
+                                {sec.title}
+                              </p>
+                              {isFinanceRestricted && (
+                                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1B64DA]" />
+                              )}
+                            </div>
+                            <p className="text-ko-wrap mt-1.5 text-[11px] font-semibold text-[#1B64DA]">
+                              {isFinanceRestricted
+                                ? '재정 폴더 연결 대기'
+                                : sec.accessNote}
                             </p>
                           </div>
                         );
@@ -2981,6 +3231,22 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                     <PermissionTag>TF 매칭표</PermissionTag>
                   </>
                 }
+              />
+              <TdsSwitch
+                id={`${idPrefix}-cap-primary-contact`}
+                checked={Boolean(editingSr.capabilities.isPrimaryTfContact)}
+                onChange={(v) =>
+                  setEditingSr({
+                    ...editingSr,
+                    capabilities: {
+                      ...editingSr.capabilities,
+                      isPrimaryTfContact: v,
+                      canReceiveHandoff: v ? true : editingSr.capabilities.canReceiveHandoff,
+                    },
+                  })
+                }
+                label="TF–임원 대표 소통 창구 (단일 접수)"
+                meta={<PermissionTag>회장 대표 접수함</PermissionTag>}
               />
               <TdsSwitch
                 id={`${idPrefix}-cap-handoff`}

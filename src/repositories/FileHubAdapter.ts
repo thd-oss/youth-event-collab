@@ -13,12 +13,17 @@ import {
   IS_PRODUCTION_EDITION,
 } from '../utils/appEdition';
 import {
+  DRIVE_ALL_DRIVES_LIST_PARAMS,
+  DRIVE_SUPPORTS_ALL_DRIVES_PARAM,
+} from '../utils/driveApiClient';
+import {
   DRIVE_FOLDER_MIME,
   escapeDriveQueryLiteral,
   EVENT_TF_SECTION_FOLDER_CODE,
   findOrCreateDriveFolder,
 } from '../utils/driveHierarchyProvisioner';
 import {
+  ensureFreshGoogleSession,
   getActiveGoogleAccessToken,
   googleAuthorizedFetch,
 } from '../utils/googleAuthSession';
@@ -116,6 +121,23 @@ export interface SyncFolderPermissionResult {
   rootFolderUrl?: string;
 }
 
+export interface CreateMeetingDocumentParams {
+  rootFolderName: string;
+  termName: string;
+  scope: 'MONTHLY' | 'EVENT_TF';
+  eventTitle?: string;
+  fileName: string;
+  htmlContent: string;
+}
+
+export interface CreateMeetingDocumentResult {
+  driveFileId: string;
+  fileName: string;
+  webViewLink: string;
+  folderUrl?: string;
+  storageMode: 'google_docs' | 'local_demo';
+}
+
 export interface FileHubAdapter {
   readonly mode: 'google_drive' | 'local_demo';
   uploadFile(params: UploadDriveFileParams): Promise<UploadDriveFileResult>;
@@ -124,6 +146,9 @@ export interface FileHubAdapter {
   syncFolderPermission(
     params: SyncFolderPermissionParams
   ): Promise<SyncFolderPermissionResult>;
+  createMeetingDocumentOnDrive(
+    params: CreateMeetingDocumentParams
+  ): Promise<CreateMeetingDocumentResult>;
   downloadFile(fileItem: DriveFileItem): Promise<void>;
   openPreview(fileItem: DriveFileItem): Promise<void>;
   setPublicSharing(
@@ -371,6 +396,25 @@ export class LocalDemoFileHubAdapter implements FileHubAdapter {
       source: 'local_demo',
       connectedEmail: 'deungju.youth@gmail.com (데모 시뮬레이션)',
       rootFolderUrl: 'https://drive.google.com/drive/my-drive',
+    };
+  }
+
+  async createMeetingDocumentOnDrive(
+    params: CreateMeetingDocumentParams
+  ): Promise<CreateMeetingDocumentResult> {
+    const driveFileId = createId('localdoc');
+    const blob = new Blob(['\uFEFF', params.htmlContent], {
+      type: 'application/msword;charset=utf-8',
+    });
+    await idbPutBlob(driveFileId, blob);
+    const fullName = `${params.fileName}.doc`;
+    triggerBrowserDownload(blob, fullName);
+    return {
+      driveFileId,
+      fileName: fullName,
+      webViewLink: `https://drive.google.com/file/d/${driveFileId}/view`,
+      folderUrl: 'https://drive.google.com/drive/my-drive',
+      storageMode: 'local_demo',
     };
   }
 }
@@ -844,14 +888,31 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
       rootFolderUrl: data.rootFolderUrl,
     };
   }
+
+  async createMeetingDocumentOnDrive(
+    params: CreateMeetingDocumentParams
+  ): Promise<CreateMeetingDocumentResult> {
+    const blob = new Blob(['\uFEFF', params.htmlContent], {
+      type: 'application/msword;charset=utf-8',
+    });
+    const fullName = `${params.fileName}.doc`;
+    triggerBrowserDownload(blob, fullName);
+    return {
+      driveFileId: createId('supadoc'),
+      fileName: fullName,
+      webViewLink: 'https://drive.google.com/drive/my-drive',
+      storageMode: 'local_demo',
+    };
+  }
 }
 
 /* ===========================
  * Google Direct File Hub Adapter (Option B: 공용 공유 Drive 폴더)
  * =========================== */
 
-function requireGoogleAccessToken(): string {
-  const token = getActiveGoogleAccessToken();
+async function requireGoogleAccessToken(): Promise<string> {
+  const session = await ensureFreshGoogleSession();
+  const token = session?.accessToken || getActiveGoogleAccessToken();
   if (!token) {
     throw new Error(
       'Google 계정에 먼저 로그인한 뒤 자료실 기능을 이용해 주세요.'
@@ -949,7 +1010,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
   }
 
   async uploadFile(params: UploadDriveFileParams): Promise<UploadDriveFileResult> {
-    const accessToken = requireGoogleAccessToken();
+    const accessToken = await requireGoogleAccessToken();
     const mimeType = params.file.type || 'application/octet-stream';
     const hierarchy = await this.ensureEventFolderHierarchy(
       accessToken,
@@ -961,7 +1022,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
 
     // Step 1: Google Drive Resumable Upload 세션 직접 발급
     const initRes = await googleAuthorizedFetch(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink,webContentLink',
+      `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink,webContentLink&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken,
       {
         method: 'POST',
@@ -1060,7 +1121,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       const permRes = await googleAuthorizedFetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
           uploadedGoogleFile.id
-        )}/permissions`,
+        )}/permissions?${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
         accessToken,
         {
           method: 'POST',
@@ -1074,7 +1135,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     const metaRes = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
         uploadedGoogleFile.id
-      )}?fields=id,name,mimeType,size,webViewLink,webContentLink`,
+      )}?fields=id,name,mimeType,size,webViewLink,webContentLink&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
       accessToken
     );
     const meta = metaRes.ok ? await metaRes.json() : uploadedGoogleFile;
@@ -1120,7 +1181,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     if (!cleanName) {
       throw new Error('폴더 이름을 입력해 주세요.');
     }
-    const accessToken = requireGoogleAccessToken();
+    const accessToken = await requireGoogleAccessToken();
     const hierarchy = await this.ensureEventFolderHierarchy(
       accessToken,
       params.rootFolderName,
@@ -1158,7 +1219,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
   async listFolderContents(
     params: ListFolderContentsParams
   ): Promise<ListFolderContentsResult> {
-    const accessToken = requireGoogleAccessToken();
+    const accessToken = await requireGoogleAccessToken();
     const hierarchy = await this.ensureEventFolderHierarchy(
       accessToken,
       params.rootFolderName,
@@ -1171,7 +1232,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     const listRes = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
         q
-      )}&fields=files(id,name,mimeType,size,webViewLink,webContentLink,createdTime,modifiedTime)&orderBy=folder,name&spaces=drive&pageSize=200`,
+      )}&fields=files(id,name,mimeType,size,webViewLink,webContentLink,createdTime,modifiedTime)&orderBy=folder,name&spaces=drive&${DRIVE_ALL_DRIVES_LIST_PARAMS}&pageSize=200`,
       accessToken
     );
 
@@ -1273,7 +1334,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
   async syncFolderPermission(
     params: SyncFolderPermissionParams
   ): Promise<SyncFolderPermissionResult> {
-    const accessToken = requireGoogleAccessToken();
+    const accessToken = await requireGoogleAccessToken();
     const hierarchy = params.eventDriveFolderId
       ? {
           eventFolderId: params.eventDriveFolderId,
@@ -1297,7 +1358,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       const listRes = await googleAuthorizedFetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
           targetFolderId
-        )}/permissions?fields=permissions(id,emailAddress,role,type)&pageSize=100`,
+        )}/permissions?fields=permissions(id,emailAddress,role,type)&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}&pageSize=100`,
         accessToken
       );
       if (listRes.ok) {
@@ -1318,7 +1379,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
         const delRes = await googleAuthorizedFetch(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
             targetFolderId
-          )}/permissions/${encodeURIComponent(permissionId)}`,
+          )}/permissions/${encodeURIComponent(permissionId)}?${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
           accessToken,
           { method: 'DELETE' }
         );
@@ -1339,7 +1400,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       const patchRes = await googleAuthorizedFetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
           targetFolderId
-        )}/permissions/${encodeURIComponent(permissionId)}?fields=id`,
+        )}/permissions/${encodeURIComponent(permissionId)}?fields=id&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
         accessToken,
         {
           method: 'PATCH',
@@ -1362,7 +1423,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     const createRes = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
         targetFolderId
-      )}/permissions?sendNotificationEmail=false&fields=id`,
+      )}/permissions?sendNotificationEmail=false&fields=id&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken,
       {
         method: 'POST',
@@ -1398,11 +1459,11 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       return;
     }
 
-    const accessToken = requireGoogleAccessToken();
+    const accessToken = await requireGoogleAccessToken();
     const res = await googleAuthorizedFetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
         fileItem.driveFileId
-      )}?alt=media`,
+      )}?alt=media&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken
     );
 
@@ -1421,12 +1482,12 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     fileItem: DriveFileItem,
     isPublic: boolean
   ): Promise<{ isPublicShared: boolean; webViewLink: string; downloadLink: string }> {
-    const accessToken = requireGoogleAccessToken();
+    const accessToken = await requireGoogleAccessToken();
     const encodedId = encodeURIComponent(fileItem.driveFileId);
 
     if (isPublic) {
       const res = await googleAuthorizedFetch(
-        `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions`,
+        `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions?${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
         accessToken,
         {
           method: 'POST',
@@ -1439,7 +1500,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       }
     } else {
       const listRes = await googleAuthorizedFetch(
-        `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions?fields=permissions(id,type)`,
+        `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions?fields=permissions(id,type)&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
         accessToken
       );
       if (listRes.ok) {
@@ -1451,7 +1512,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
           await googleAuthorizedFetch(
             `https://www.googleapis.com/drive/v3/files/${encodedId}/permissions/${encodeURIComponent(
               perm.id
-            )}`,
+            )}?${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
             accessToken,
             { method: 'DELETE' }
           );
@@ -1460,7 +1521,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     }
 
     const metaRes = await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodedId}?fields=webViewLink,webContentLink`,
+      `https://www.googleapis.com/drive/v3/files/${encodedId}?fields=webViewLink,webContentLink&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
       accessToken
     );
     const meta = metaRes.ok ? await metaRes.json() : {};
@@ -1473,12 +1534,12 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
   }
 
   async deleteFile(fileItem: DriveFileItem): Promise<void> {
-    const accessToken = requireGoogleAccessToken();
+    const accessToken = await requireGoogleAccessToken();
     const encodedId = encodeURIComponent(fileItem.driveFileId);
 
     // 공유 폴더 공동 편집자(writer) 권한과 휴지통 복구 안전성을 고려해 trashed=true 우선 적용
     const trashRes = await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodedId}`,
+      `https://www.googleapis.com/drive/v3/files/${encodedId}?${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken,
       {
         method: 'PATCH',
@@ -1490,7 +1551,7 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     if (trashRes.ok) return;
 
     const delRes = await googleAuthorizedFetch(
-      `https://www.googleapis.com/drive/v3/files/${encodedId}`,
+      `https://www.googleapis.com/drive/v3/files/${encodedId}?${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken,
       { method: 'DELETE' }
     );
@@ -1549,6 +1610,88 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
         rootFolderUrl: fallbackRootUrl,
       };
     }
+  }
+
+  async createMeetingDocumentOnDrive(
+    params: CreateMeetingDocumentParams
+  ): Promise<CreateMeetingDocumentResult> {
+    const accessToken = await requireGoogleAccessToken();
+    const root = await this.resolveRootFolder(accessToken, params.rootFolderName);
+    const termFolder = await findOrCreateDriveFolder(
+      accessToken,
+      params.termName.trim() || '회기 자료',
+      root.id
+    );
+
+    let targetFolder: { id: string; url: string };
+    if (params.scope === 'EVENT_TF' && params.eventTitle?.trim()) {
+      const sectionFolder = await findOrCreateDriveFolder(
+        accessToken,
+        EVENT_TF_SECTION_FOLDER_CODE,
+        termFolder.id
+      );
+      targetFolder = await findOrCreateDriveFolder(
+        accessToken,
+        params.eventTitle.trim(),
+        sectionFolder.id
+      );
+    } else {
+      targetFolder = await findOrCreateDriveFolder(
+        accessToken,
+        '01_월례회_자료',
+        termFolder.id
+      );
+    }
+
+    const boundary = `deungju_doc_${Date.now()}`;
+    const metadata = {
+      name: params.fileName,
+      mimeType: 'application/vnd.google-apps.document',
+      parents: [targetFolder.id],
+    };
+
+    const multipartBody = [
+      `--${boundary}`,
+      'Content-Type: application/json; charset=UTF-8',
+      '',
+      JSON.stringify(metadata),
+      `--${boundary}`,
+      'Content-Type: text/html; charset=UTF-8',
+      '',
+      params.htmlContent,
+      `--${boundary}--`,
+    ].join('\r\n');
+
+    const res = await googleAuthorizedFetch(
+      `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
+      accessToken,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body: multipartBody,
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(
+        `Google Docs 회의록 문서 생성 실패 (HTTP ${res.status}): ${errText.slice(0, 120)}`
+      );
+    }
+
+    const created = await res.json();
+    const docId = String(created.id || '');
+    return {
+      driveFileId: docId,
+      fileName: String(created.name || params.fileName),
+      webViewLink:
+        String(created.webViewLink || '') ||
+        `https://docs.google.com/document/d/${docId}/edit`,
+      folderUrl: targetFolder.url,
+      storageMode: 'google_docs',
+    };
   }
 }
 

@@ -3,8 +3,12 @@
 export type AppEdition = 'production' | 'demo';
 
 export const WORKSPACE_FOLDER_ID_STORAGE_KEY = 'deungju_hub_workspace_folder_id_v1';
+export const FINANCE_VAULT_FOLDER_ID_STORAGE_KEY =
+  'deungju_hub_finance_vault_folder_id_v1';
 export const WORKSPACE_FOLDER_QUERY_PARAM = 'folder';
 export const DEFAULT_WORKSPACE_ROOT_FOLDER_NAME = '등주교회 청년부 행사 허브';
+export const DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME =
+  '등주교회 청년부 회계 (재정전용)';
 
 const DRIVE_FOLDER_ID_PATTERN = /^[a-zA-Z0-9_-]{15,}$/;
 const DRIVE_FOLDER_URL_PATTERNS: readonly RegExp[] = [
@@ -66,6 +70,32 @@ export function setStoredWorkspaceFolderId(folderId: string | null): void {
       localStorage.setItem(WORKSPACE_FOLDER_ID_STORAGE_KEY, normalized);
     } else {
       localStorage.removeItem(WORKSPACE_FOLDER_ID_STORAGE_KEY);
+    }
+  } catch {
+    // private mode 등 스토리지 예외 무시
+  }
+}
+
+export function getStoredFinanceVaultFolderId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(FINANCE_VAULT_FOLDER_ID_STORAGE_KEY);
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    return DRIVE_FOLDER_ID_PATTERN.test(trimmed) ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredFinanceVaultFolderId(folderId: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const normalized = folderId ? extractWorkspaceFolderIdFromUrl(folderId) : null;
+    if (normalized) {
+      localStorage.setItem(FINANCE_VAULT_FOLDER_ID_STORAGE_KEY, normalized);
+    } else {
+      localStorage.removeItem(FINANCE_VAULT_FOLDER_ID_STORAGE_KEY);
     }
   } catch {
     // private mode 등 스토리지 예외 무시

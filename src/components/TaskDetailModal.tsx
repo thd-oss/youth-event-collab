@@ -37,6 +37,8 @@ import {
   canActOnTaskHandoff,
   canManageEventTasks,
   canSendEventReminders,
+  getMemberEffectiveCapabilities,
+  getPrimaryTfContactStandingRole,
 } from '../utils/permissions';
 import {
   createId,
@@ -76,6 +78,8 @@ interface TaskDetailModalProps {
     nextStatus: HandoffStatus,
     note?: string
   ) => void;
+  /** 회장(대표 창구)이 TF 요청을 내부 실무 임원에게 배분하거나 직접 처리로 되돌림 */
+  onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onSaveTaskRules: (taskId: string, rules: NotificationRule[]) => void;
   onSendQuickReminder: (task: TaskItem) => void;
   onUploadTaskFile: (params: {
@@ -109,6 +113,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onDeleteTask,
   onAddComment,
   onHandoffTransition,
+  onDelegateHandoff,
   onSaveTaskRules,
   onSendQuickReminder,
   onUploadTaskFile,
@@ -187,6 +192,30 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     event.id,
     currentMember.id
   );
+  const currentCaps = getMemberEffectiveCapabilities(
+    snapshot,
+    activeTerm.id,
+    currentMember.id
+  );
+  const primaryContactRole = getPrimaryTfContactStandingRole(
+    snapshot,
+    activeTerm.id
+  );
+  const canDelegateHandoff = Boolean(
+    onDelegateHandoff &&
+      (currentCaps.isPrimaryTfContact || currentCaps.canManageAllEvents)
+  );
+  const delegatedRole = task.delegatedStandingRoleId
+    ? standingRoles.find((r) => r.id === task.delegatedStandingRoleId)
+    : undefined;
+  const getStandingRoleHoldersText = (roleId: string) =>
+    snapshot.memberStandingRoles
+      .filter(
+        (msr) => msr.termId === activeTerm.id && msr.standingRoleId === roleId
+      )
+      .map((msr) => snapshot.members.find((m) => m.id === msr.memberId)?.name)
+      .filter(Boolean)
+      .join('·');
 
   const isEditingSettings = canEdit && modalMode === 'settings';
   const resolvedOwners = resolveTaskOwnerMembers(snapshot, activeTerm.id, task);
@@ -214,7 +243,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     patchTask({
       ownerKind: nextKind,
       targetStandingRoleId:
-        nextKind === 'STANDING_ROLE' ? standingRoles[0]?.id : undefined,
+        nextKind === 'STANDING_ROLE'
+          ? primaryContactRole?.id || standingRoles[0]?.id
+          : undefined,
       targetTfRoleId: nextKind === 'TF_ROLE' ? tfRoles[0]?.id : undefined,
       assigneeMemberId:
         nextKind === 'INDIVIDUAL' ? currentMember.id : undefined,
@@ -892,15 +923,41 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               })}
             </div>
 
-            {/* 임원 지원 요청 액션 바 (연결된 경우에만 표시) */}
+            {/* 임원 지원 요청 액션 바 (회장 단일 접수 + 내부 임원 배분 #5) */}
             {task.requiresHandoff && (
-              <section className="rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] px-3.5 py-3">
+              <section className="space-y-2.5 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] px-3.5 py-3">
                 <div className="flex flex-col gap-2.5 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="whitespace-nowrap text-[13px] font-bold text-[#1B64DA]">
-                      임원 지원 요청
-                    </span>
-                    <HandoffStatusBadge status={task.handoffStatus} />
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="whitespace-nowrap text-[13px] font-bold text-[#1B64DA]">
+                        {primaryContactRole?.name || '회장'} 대표 창구 · 임원 지원 요청
+                      </span>
+                      <HandoffStatusBadge status={task.handoffStatus} />
+                    </div>
+                    <p className="text-[11.5px] font-medium text-[#4E5968]">
+                      {delegatedRole ? (
+                        <>
+                          내부 배분:{' '}
+                          <strong className="font-bold text-[#1B64DA]">
+                            {delegatedRole.name}
+                            {getStandingRoleHoldersText(delegatedRole.id)
+                              ? ` (${getStandingRoleHoldersText(delegatedRole.id)})`
+                              : ''}
+                          </strong>
+                        </>
+                      ) : (
+                        <>
+                          접수 창구:{' '}
+                          <strong className="font-bold text-[#191F28]">
+                            {primaryContactRole?.name || '회장'}
+                            {primaryContactRole &&
+                            getStandingRoleHoldersText(primaryContactRole.id)
+                              ? ` (${getStandingRoleHoldersText(primaryContactRole.id)})`
+                              : ''}
+                          </strong>
+                        </>
+                      )}
+                    </p>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
@@ -911,7 +968,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         onClick={() => onHandoffTransition(task, 'REQUESTED')}
                         className="w-full whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] @min-[420px]:w-auto"
                       >
-                        요청 제출
+                        {primaryContactRole?.name || '회장'}에게 요청 제출
                       </button>
                     )}
                     {canHandoffAct && task.handoffStatus === 'REQUESTED' && (
@@ -936,6 +993,40 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     )}
                   </div>
                 </div>
+
+                {/* 회장 전용 내부 임원 배분 컨트롤 */}
+                {canDelegateHandoff &&
+                  task.handoffStatus !== 'COMPLETED' &&
+                  standingRoles.length > 1 && (
+                    <div className="flex flex-col gap-1.5 border-t border-[#DBEAFE] pt-2.5 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between">
+                      <span className="text-[11.5px] font-bold text-[#1B64DA]">
+                        내부 실무 임원 배분
+                      </span>
+                      <select
+                        aria-label="내부 실무 임원 배분 선택"
+                        value={task.delegatedStandingRoleId || ''}
+                        onChange={(e) =>
+                          onDelegateHandoff?.(task, e.target.value || undefined)
+                        }
+                        className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-1.5 text-[12px] font-bold text-[#191F28] focus:border-[#3182F6] focus:outline-none @min-[420px]:w-auto"
+                      >
+                        <option value="">
+                          직접 처리 ({primaryContactRole?.name || '회장'})
+                        </option>
+                        {standingRoles
+                          .filter((r) => r.id !== primaryContactRole?.id)
+                          .map((r) => {
+                            const holders = getStandingRoleHoldersText(r.id);
+                            return (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                                {holders ? ` (${holders})` : ''}에게 배분
+                              </option>
+                            );
+                          })}
+                      </select>
+                    </div>
+                  )}
               </section>
             )}
 

@@ -18,7 +18,10 @@ import {
   Member,
   TaskItem,
 } from '../types/domain';
-import { getMemberEffectiveCapabilities } from '../utils/permissions';
+import {
+  getMemberEffectiveCapabilities,
+  getPrimaryTfContactStandingRole,
+} from '../utils/permissions';
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import {
   getEventProgress,
@@ -57,6 +60,7 @@ interface MyHubViewProps {
     taskId: string,
     nextStatus: 'COMPLETED' | 'REVISION_NEEDED'
   ) => void;
+  onDelegateHandoff?: (taskId: string, delegatedStandingRoleId?: string) => void;
   onNavigateTab: (tab: ActiveTab) => void;
   onOpenBudgetStatusTab: () => void;
   onOpenFinanceMode?: () => void;
@@ -71,6 +75,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   onOpenTask,
   onToggleTaskDone,
   onQuickHandoffAction,
+  onDelegateHandoff,
   onNavigateTab,
   onOpenBudgetStatusTab,
   onOpenFinanceMode,
@@ -104,21 +109,64 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     [capabilities.standingRoles]
   );
 
-  // 상시 직책 인박스를 '지금 처리할 요청' vs '예정 지원(아직 TF 미제출)'으로 계열 분리
+  const termStandingRoles = useMemo(
+    () =>
+      snapshot.standingRoles
+        .filter((r) => r.termId === activeTerm.id)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [snapshot.standingRoles, activeTerm.id]
+  );
+
+  const primaryContactRole = useMemo(
+    () => getPrimaryTfContactStandingRole(snapshot, activeTerm.id),
+    [snapshot, activeTerm.id]
+  );
+
+  const getRoleHolderNames = (roleId: string) =>
+    snapshot.memberStandingRoles
+      .filter(
+        (msr) => msr.termId === activeTerm.id && msr.standingRoleId === roleId
+      )
+      .map((msr) => snapshot.members.find((m) => m.id === msr.memberId)?.name)
+      .filter(Boolean)
+      .join('·');
+
+  // 상시 직책 인박스 (#5 회장 단일 접수 + 내부 임원 배분 2단계 흐름)
   const { actionableInbox, scheduledInbox } = useMemo(() => {
     if (!capabilities.canReceiveHandoff || myStandingRoleIds.size === 0) {
       return { actionableInbox: [] as TaskItem[], scheduledInbox: [] as TaskItem[] };
     }
     const allStanding = snapshot.tasks
-      .filter(
-        (t) =>
-          eventMap.has(t.eventId) &&
-          t.ownerKind === 'STANDING_ROLE' &&
-          t.targetStandingRoleId &&
-          myStandingRoleIds.has(t.targetStandingRoleId) &&
-          t.status !== 'DONE' &&
-          t.handoffStatus !== 'COMPLETED'
-      )
+      .filter((t) => {
+        if (
+          !eventMap.has(t.eventId) ||
+          t.ownerKind !== 'STANDING_ROLE' ||
+          t.status === 'DONE' ||
+          t.handoffStatus === 'COMPLETED'
+        ) {
+          return false;
+        }
+        // 1) 대표 소통 창구(회장): 모든 TF→임원 지원 요청(requiresHandoff) 단일 접수 + 본인 직책 업무
+        if (capabilities.isPrimaryTfContact) {
+          if (t.requiresHandoff) return true;
+          if (t.delegatedStandingRoleId && myStandingRoleIds.has(t.delegatedStandingRoleId)) {
+            return true;
+          }
+          return Boolean(
+            t.targetStandingRoleId && myStandingRoleIds.has(t.targetStandingRoleId)
+          );
+        }
+        // 2) 일반 임원(회계·총무·서기·부회장): 회장이 배분한 핸드오프 요청 OR 직접 배정된 비핸드오프 임원 업무
+        if (t.requiresHandoff) {
+          return Boolean(
+            t.delegatedStandingRoleId &&
+              myStandingRoleIds.has(t.delegatedStandingRoleId)
+          );
+        }
+        return Boolean(
+          t.targetStandingRoleId && myStandingRoleIds.has(t.targetStandingRoleId)
+        );
+      })
       .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate));
 
     const actionable: TaskItem[] = [];
@@ -131,7 +179,13 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
       }
     });
     return { actionableInbox: actionable, scheduledInbox: scheduled };
-  }, [snapshot.tasks, eventMap, capabilities.canReceiveHandoff, myStandingRoleIds]);
+  }, [
+    snapshot.tasks,
+    eventMap,
+    capabilities.canReceiveHandoff,
+    capabilities.isPrimaryTfContact,
+    myStandingRoleIds,
+  ]);
 
   // 나에게 연결된 미완료 업무를 시간 버킷(지연·오늘 / 이번 주 7일 / 예정)으로 계열화
   const taskBuckets = useMemo(() => {
@@ -456,7 +510,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           {capabilities.canReceiveHandoff && capabilities.standingRoles.length > 0 && (
             <section className="space-y-3 bg-white px-4 py-4 @min-[620px]/main:space-y-4 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-5">
               <SectionHeader
-                title="지금 처리할 직책 요청"
+                title={
+                  capabilities.isPrimaryTfContact
+                    ? `${primaryContactRole?.name || '회장'} 대표 접수함 (TF → 임원)`
+                    : '지금 처리할 직책 요청'
+                }
                 badge={
                   <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA] tabular-nums">
                     {actionableInbox.length}건
@@ -482,7 +540,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                     aria-hidden="true"
                     className="h-4 w-4 shrink-0 text-[#00A870]"
                   />
-                  <span>대기 중인 요청 없음</span>
+                  <span>
+                    {capabilities.isPrimaryTfContact
+                      ? '접수 대기 중인 TF 지원 요청 없음'
+                      : '배분·대기 중인 요청 없음'}
+                  </span>
                 </div>
               ) : (
                 <div className="divide-y divide-[#F2F4F6] @min-[620px]/main:space-y-2.5 @min-[620px]/main:divide-y-0">
@@ -491,10 +553,15 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                     const palette = evt
                       ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
                       : COLOR_PALETTE.blue;
+                    const delegatedRole = task.delegatedStandingRoleId
+                      ? termStandingRoles.find(
+                          (r) => r.id === task.delegatedStandingRoleId
+                        )
+                      : undefined;
                     return (
                       <div
                         key={task.id}
-                        className="@container py-3.5 transition first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:p-4 @min-[620px]/main:first:pt-4 @min-[620px]/main:last:pb-4 @min-[620px]/main:hover:border-[#C9CFD6]"
+                        className="@container space-y-2.5 py-3.5 transition first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:p-4 @min-[620px]/main:first:pt-4 @min-[620px]/main:last:pb-4 @min-[620px]/main:hover:border-[#C9CFD6]"
                       >
                         <div className="flex flex-col gap-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
                           <button
@@ -502,14 +569,23 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                             onClick={() => onOpenTask(task.id)}
                             className="group min-w-0 flex-1 text-left"
                           >
-                            <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
                               <p className="text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
                                 {task.title}
                               </p>
-                              <HandoffStatusBadge
-                                status={task.handoffStatus}
-                                className="shrink-0"
-                              />
+                              <div className="flex shrink-0 items-center gap-1">
+                                {delegatedRole && (
+                                  <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                                    {capabilities.isPrimaryTfContact
+                                      ? `배분 · ${delegatedRole.name}`
+                                      : `${primaryContactRole?.name || '회장'} 배분 요청`}
+                                  </span>
+                                )}
+                                <HandoffStatusBadge
+                                  status={task.handoffStatus}
+                                  className="shrink-0"
+                                />
+                              </div>
                             </div>
                             <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684]">
                               {evt && (
@@ -564,6 +640,43 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                             </button>
                           </div>
                         </div>
+
+                        {/* 회장 전용 인라인 내부 임원 배분 선택기 */}
+                        {capabilities.isPrimaryTfContact &&
+                          onDelegateHandoff &&
+                          termStandingRoles.length > 1 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAFBFD] px-3 py-2 ring-1 ring-[#ECEFF2]">
+                              <span className="text-[11.5px] font-bold text-[#4E5968]">
+                                임원 내부 배분
+                              </span>
+                              <select
+                                aria-label={`${task.title} 내부 임원 배분`}
+                                value={task.delegatedStandingRoleId || ''}
+                                onChange={(e) =>
+                                  onDelegateHandoff(
+                                    task.id,
+                                    e.target.value || undefined
+                                  )
+                                }
+                                className="rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px] font-bold text-[#191F28] focus:border-[#3182F6] focus:outline-none"
+                              >
+                                <option value="">
+                                  직접 처리 ({primaryContactRole?.name || '회장'})
+                                </option>
+                                {termStandingRoles
+                                  .filter((r) => r.id !== primaryContactRole?.id)
+                                  .map((r) => {
+                                    const holders = getRoleHolderNames(r.id);
+                                    return (
+                                      <option key={r.id} value={r.id}>
+                                        {r.name}
+                                        {holders ? ` (${holders})` : ''}에게 배분
+                                      </option>
+                                    );
+                                  })}
+                              </select>
+                            </div>
+                          )}
                       </div>
                     );
                   })}
@@ -755,8 +868,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               />
             ) : (
               <div className="divide-y divide-[#F2F4F6] @min-[620px]/main:space-y-2.5 @min-[620px]/main:divide-y-0">
-                {myTfEvents.map(({ event, tfRoleId }) => {
-                  const tfRole = snapshot.tfRoles.find((r) => r.id === tfRoleId);
+                {myTfEvents.map(({ event, roleLabel, isTfLead }) => {
                   const prog = getEventProgress(snapshot, event.id);
                   const palette =
                     COLOR_PALETTE[getEventModeColorToken(event)] || COLOR_PALETTE.blue;
@@ -795,7 +907,9 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 
                       <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-[#6B7684]">
                         <span className="min-w-0 truncate">
-                          {tfRole ? tfRole.name : 'TF 참여'}
+                          {isTfLead && !roleLabel.includes('TF장')
+                            ? `👑 ${roleLabel}`
+                            : roleLabel}
                         </span>
                         <span className="shrink-0 whitespace-nowrap font-semibold text-[#333D4B] tabular-nums">
                           {prog.done}/{prog.total} ({prog.percent}%)

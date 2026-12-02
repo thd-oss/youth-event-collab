@@ -4,6 +4,8 @@ import {
   AppSettings,
   BudgetDocument,
   BudgetLineItem,
+  DuesEntry,
+  DuesLedgerState,
   MokjangExpenseSubType,
   MokjangGroup,
   PaymentMethod,
@@ -33,9 +35,28 @@ import {
   loadUnifiedApiConfig,
   normalizeGoogleClientIdOverride,
 } from '../../utils/unifiedApiConfig';
-import { getStoredWorkspaceFolderId } from '../../utils/appEdition';
+import {
+  getStoredFinanceVaultFolderId,
+  getStoredWorkspaceFolderId,
+  IS_PRODUCTION_EDITION,
+} from '../../utils/appEdition';
+import {
+  buildSpreadsheetUrl,
+  createSpreadsheetInFolder,
+  DRIVE_ALL_DRIVES_LIST_PARAMS,
+  DRIVE_FOLDER_MIME,
+  DRIVE_SUPPORTS_ALL_DRIVES_PARAM,
+  escapeDriveQueryLiteral,
+  findDriveFolderOnly,
+  findOrCreateDriveFolder,
+  GOOGLE_SPREADSHEET_MIME,
+  verifyDriveFolder,
+} from '../../utils/driveApiClient';
+import { ensureFinanceSectionFolder } from '../../utils/driveHierarchyProvisioner';
 import {
   clearSharedGoogleSession,
+  ensureFreshGoogleSession,
+  GOOGLE_AUTH_SESSION_CHANGED_EVENT,
   GoogleAuthSession,
   googleAuthorizedFetch,
   loadStoredGoogleSession,
@@ -43,16 +64,44 @@ import {
   trySilentGoogleReconnect as trySilentSharedGoogleReconnect,
 } from '../../utils/googleAuthSession';
 
+export { ensureFreshGoogleSession, GOOGLE_AUTH_SESSION_CHANGED_EVENT };
+
 // 빌드 시 환경변수(VITE_GOOGLE_CLIENT_ID)로 기본 클라이언트 ID를 내장할 수 있습니다.
 export const BUILTIN_GOOGLE_CLIENT_ID: string = BUILTIN_UNIFIED_GOOGLE_CLIENT_ID;
 
-const ROOT_FOLDER_NAME = '청년부_회계_통합관리';
+const LEGACY_ROOT_FOLDER_NAME = '청년부_회계_통합관리';
 const RECEIPT_FOLDER_NAME = '영수증_증빙';
 const DEFAULT_SPREADSHEET_TITLE = '청년부 회계장부 (통합백업)';
 const DRIVE_THUMBNAIL_WIDTH_PX = 2000;
 const RECEIPT_LAYOUT_SETTING_PREFIX = 'receiptLayout:';
 const CLAIM_DOC_KEY_PREFIX = 'retreat_claim:';
-const FISCAL_YEAR_FOLDER_REGEX = /^(\d{4})년$/;
+const FISCAL_TERM_FOLDER_REGEX = /^(\d{4})\s*(?:회기|년)$/;
+const DRIVE_LIST_PAGE_SIZE = 100;
+
+export type FinanceVaultErrorCode =
+  | 'VAULT_NOT_CONFIGURED'
+  | 'VAULT_ACCESS_DENIED';
+
+export class FinanceVaultAccessError extends Error {
+  readonly code: FinanceVaultErrorCode;
+
+  constructor(code: FinanceVaultErrorCode, message: string) {
+    super(message);
+    this.name = 'FinanceVaultAccessError';
+    this.code = code;
+  }
+}
+
+export interface FinanceDriveTargetContext {
+  /** 재정 권한자(canManageFinance) 전용 Google Drive 보안 루트 폴더 ID */
+  financeRootFolderId?: string;
+  /** 공용 협업 루트 폴더 ID (회기 폴더 내 04_회계_결산 Shortcut 연결 및 레거시 이관용) */
+  collabRootFolderId?: string;
+  /** 활성 협업 회기명 (예: "2026 회기") */
+  termName?: string;
+  /** true이면 개인 드라이브 무음 폴백을 금지하고 재정 전용 볼트 바인딩을 강제한다. */
+  requireSharedVault?: boolean;
+}
 
 const SHEET_NAMES = {
   LEDGER: '장부내역',
@@ -60,7 +109,10 @@ const SHEET_NAMES = {
   BUDGET_ITEMS: '예산안_항목',
   BUDGET_META: '예산안_문서정보',
   SETTINGS: '설정',
+  DUES: '회비관리',
 } as const;
+
+const DUES_CARRYOVER_ROW_ID = '__DUES_CARRYOVER__';
 
 export type GoogleSession = GoogleAuthSession;
 
@@ -139,7 +191,7 @@ export async function getSpreadsheetModifiedTime(
   const res = await googleApiFetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
       cleanId
-    )}?fields=modifiedTime,trashed`,
+    )}?fields=modifiedTime,trashed&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
     accessToken
   );
 
@@ -165,53 +217,72 @@ async function googleApiFetch(
   return googleAuthorizedFetch(url, accessToken, init);
 }
 
-async function queryDriveFolderByName(
-  accessToken: string,
-  folderName: string,
-  parentId?: string
-): Promise<{ id: string; webViewLink: string } | null> {
-  const escapedName = folderName.replace(/'/g, "\\'");
-  const parentClause = parentId ? ` and '${parentId}' in parents` : '';
-  const q = `mimeType='application/vnd.google-apps.folder' and name='${escapedName}' and trashed=false${parentClause}`;
-
-  const searchRes = await googleApiFetch(
-    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-      q
-    )}&fields=files(id,name,webViewLink,ownedByMe,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&pageSize=20`,
-    accessToken
-  );
-  if (!searchRes.ok) return null;
-  const searchData = await searchRes.json();
-  if (Array.isArray(searchData.files) && searchData.files.length > 0) {
-    const f = searchData.files[0];
-    return {
-      id: f.id,
-      webViewLink:
-        f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`,
-    };
+function resolveFiscalTermFolderName(
+  fiscalYear: number,
+  preferredTermName?: string
+): string {
+  const trimmed = preferredTermName?.trim() || '';
+  if (trimmed && trimmed.includes(String(fiscalYear))) {
+    return trimmed;
   }
-  return null;
+  return `${fiscalYear} 회기`;
 }
 
-async function findDriveFolderOnly(
+async function resolveFinanceRootFolder(
   accessToken: string,
-  folderName: string,
-  parentId?: string
-): Promise<{ id: string; webViewLink: string } | null> {
-  // Option B: 공용 워크스페이스 폴더가 바인딩되어 있으면 그 내부의 회계 루트 폴더를 최우선 탐색
-  if (!parentId && folderName === ROOT_FOLDER_NAME) {
-    const sharedWorkspaceFolderId = getStoredWorkspaceFolderId();
-    if (sharedWorkspaceFolderId) {
-      const insideShared = await queryDriveFolderByName(
-        accessToken,
-        folderName,
-        sharedWorkspaceFolderId
+  targetContext?: FinanceDriveTargetContext
+): Promise<{ id: string; url: string; isSharedVault: boolean }> {
+  const requireSharedVault =
+    targetContext?.requireSharedVault ?? IS_PRODUCTION_EDITION;
+  const candidateVaultId =
+    targetContext?.financeRootFolderId?.trim() ||
+    getStoredFinanceVaultFolderId() ||
+    '';
+
+  if (requireSharedVault) {
+    if (!candidateVaultId) {
+      throw new FinanceVaultAccessError(
+        'VAULT_NOT_CONFIGURED',
+        '재정 전용 청년부 Google Drive 폴더가 아직 설정되지 않았습니다. 관리자(회장)가 [맞춤 설정 → 재정 전용 Drive]에서 폴더를 생성·연결해야 합니다.'
       );
-      if (insideShared) return insideShared;
+    }
+
+    const verified = await verifyDriveFolder(accessToken, candidateVaultId);
+    if (!verified || (!verified.canEdit && !verified.canAddChildren)) {
+      throw new FinanceVaultAccessError(
+        'VAULT_ACCESS_DENIED',
+        '재정 전용 청년부 Google Drive 폴더의 편집 권한이 없습니다. 관리자(회장)에게 [재정 Drive 권한 동기화]를 요청해 주세요.'
+      );
+    }
+
+    return {
+      id: verified.id,
+      url: verified.url,
+      isSharedVault: true,
+    };
+  }
+
+  // 데모 에디션: 재정 볼트가 연결돼 있으면 우선 사용, 없으면 개인 테스트 폴더 허용
+  if (candidateVaultId) {
+    const verified = await verifyDriveFolder(accessToken, candidateVaultId);
+    if (verified && (verified.canEdit || verified.canAddChildren)) {
+      return {
+        id: verified.id,
+        url: verified.url,
+        isSharedVault: true,
+      };
     }
   }
 
-  return queryDriveFolderByName(accessToken, folderName, parentId);
+  const demoRoot = await findOrCreateDriveFolder(
+    accessToken,
+    LEGACY_ROOT_FOLDER_NAME
+  );
+  return {
+    id: demoRoot.id,
+    url: demoRoot.url,
+    isSharedVault: false,
+  };
 }
 
 async function moveDriveFileToFolder(
@@ -227,7 +298,9 @@ async function moveDriveFileToFolder(
     const res = await googleApiFetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
         fileId
-      )}?addParents=${encodeURIComponent(targetParentId)}${removeClause}&fields=id,parents`,
+      )}?addParents=${encodeURIComponent(
+        targetParentId
+      )}${removeClause}&fields=id,parents&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
       accessToken,
       { method: 'PATCH' }
     );
@@ -237,21 +310,54 @@ async function moveDriveFileToFolder(
   }
 }
 
+async function findSpreadsheetInFolder(
+  accessToken: string,
+  parentFolderId: string
+): Promise<{
+  id: string;
+  url: string;
+  modifiedTime?: string;
+} | null> {
+  const q = `mimeType='${GOOGLE_SPREADSHEET_MIME}' and '${escapeDriveQueryLiteral(
+    parentFolderId
+  )}' in parents and trashed=false`;
+  const listRes = await googleApiFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+      q
+    )}&fields=files(id,name,webViewLink,modifiedTime)&orderBy=modifiedTime%20desc&spaces=drive&${DRIVE_ALL_DRIVES_LIST_PARAMS}&pageSize=10`,
+    accessToken
+  );
+  if (!listRes.ok) return null;
+  const listData = await listRes.json();
+  const first = Array.isArray(listData.files) ? listData.files[0] : null;
+  if (!first?.id) return null;
+
+  const id = String(first.id);
+  return {
+    id,
+    url: String(first.webViewLink || '') || buildSpreadsheetUrl(id),
+    modifiedTime:
+      typeof first.modifiedTime === 'string' && first.modifiedTime
+        ? first.modifiedTime
+        : undefined,
+  };
+}
+
 /**
- * 구글 드라이브의 청년부_회계_통합관리 폴더에서 생성되어 있는 회계연도(YYYY년) 목록을 조회합니다.
+ * 재정 전용 보안 볼트(또는 데모 폴더)에서 생성되어 있는 회계연도 목록을 조회합니다.
+ * `{YYYY} 회기` 및 구버전 `{YYYY}년` 폴더를 모두 인식합니다.
  */
 export async function listDriveFiscalYears(
-  accessToken: string
+  accessToken: string,
+  targetContext?: FinanceDriveTargetContext
 ): Promise<number[]> {
   try {
-    const rootFolder = await findDriveFolderOnly(accessToken, ROOT_FOLDER_NAME);
-    if (!rootFolder) return [];
-
-    const q = `'${rootFolder.id}' in parents and trashed=false`;
+    const rootFolder = await resolveFinanceRootFolder(accessToken, targetContext);
+    const q = `'${escapeDriveQueryLiteral(rootFolder.id)}' in parents and trashed=false`;
     const res = await googleApiFetch(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
         q
-      )}&fields=files(id,name,mimeType)&pageSize=100`,
+      )}&fields=files(id,name,mimeType)&spaces=drive&${DRIVE_ALL_DRIVES_LIST_PARAMS}&pageSize=${DRIVE_LIST_PAGE_SIZE}`,
       accessToken
     );
     if (!res.ok) return [];
@@ -260,13 +366,13 @@ export async function listDriveFiscalYears(
     let hasLegacyRootSheet = false;
 
     for (const f of data.files || []) {
-      if (f.mimeType === 'application/vnd.google-apps.folder' && f.name) {
-        const match = String(f.name).trim().match(FISCAL_YEAR_FOLDER_REGEX);
+      if (f.mimeType === DRIVE_FOLDER_MIME && f.name) {
+        const match = String(f.name).trim().match(FISCAL_TERM_FOLDER_REGEX);
         if (match?.[1]) {
           const y = Number(match[1]);
           if (isValidFiscalYear(y)) years.add(y);
         }
-      } else if (f.mimeType === 'application/vnd.google-apps.spreadsheet') {
+      } else if (f.mimeType === GOOGLE_SPREADSHEET_MIME) {
         hasLegacyRootSheet = true;
       }
     }
@@ -279,60 +385,6 @@ export async function listDriveFiscalYears(
   } catch {
     return [];
   }
-}
-
-async function findOrCreateDriveFolder(
-  accessToken: string,
-  folderName: string,
-  parentId?: string
-): Promise<{ id: string; webViewLink: string }> {
-  const existing = await findDriveFolderOnly(accessToken, folderName, parentId);
-  if (existing) {
-    return existing;
-  }
-
-  // Option B: 회계 루트 폴더를 새로 생성할 때 공유 워크스페이스 폴더가 바인딩되어 있으면 내부에 생성 시도
-  const resolvedParentId =
-    parentId ||
-    (folderName === ROOT_FOLDER_NAME
-      ? getStoredWorkspaceFolderId() || undefined
-      : undefined);
-
-  const createFolder = async (targetParentId?: string) =>
-    googleApiFetch(
-      'https://www.googleapis.com/drive/v3/files?fields=id,webViewLink',
-      accessToken,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: folderName,
-          mimeType: 'application/vnd.google-apps.folder',
-          ...(targetParentId ? { parents: [targetParentId] } : {}),
-        }),
-      }
-    );
-
-  let createRes = await createFolder(resolvedParentId);
-  // 공유 워크스페이스 폴더 접근 권한 부족 등으로 실패하면 본인 Drive 루트로 안전 폴백
-  if (!createRes.ok && !parentId && resolvedParentId) {
-    createRes = await createFolder(undefined);
-  }
-
-  if (!createRes.ok) {
-    const errText = await createRes.text().catch(() => '');
-    throw new Error(
-      `Google Drive 폴더 생성 실패 (${createRes.status}): Drive API 권한을 확인해 주세요. ${errText.slice(0, 120)}`
-    );
-  }
-
-  const created = await createRes.json();
-  return {
-    id: created.id,
-    webViewLink:
-      created.webViewLink ||
-      `https://drive.google.com/drive/folders/${created.id}`,
-  };
 }
 
 async function ensureAllSheetTabs(
@@ -380,28 +432,90 @@ async function ensureAllSheetTabs(
 }
 
 /**
- * 로그인한 구글 계정의 드라이브에 회계연도별 독립 폴더(청년부_회계_통합관리/YYYY년/)와
- * 연도 전용 5개 시트 스프레드시트·영수증 폴더를 자동 준비합니다.
- * 기존 루트에 저장된 레거시 시트·영수증 폴더가 있으면 파일 ID 변경 없이 연도 폴더로 무손실 이관합니다.
+ * 재정 전용 보안 볼트(`등주교회 청년부 회계 (재정전용)/{YYYY 회기}/04_회계_결산/`)에
+ * 연도 전용 5개 시트 스프레드시트와 비공개 영수증 폴더(`영수증_증빙/`)를 원자적으로 준비합니다.
+ * - 프로덕션 모드에서는 공용 재정 볼트가 없거나 권한이 없으면 개인 드라이브로 폴백하지 않고 명시 오류를 던집니다.
+ * - 스프레드시트는 Drive API v3로 `04_회계_결산/` 내부에 직접 생성(Create-in-Parent)합니다.
+ * - 구버전 경로(`청년부_회계_통합관리/{YYYY}년/`)에 남아 있는 시트·영수증 폴더가 있으면 무손실 이관합니다.
  */
 export async function ensureGoogleWorkspace(
   accessToken: string,
   departmentName: string,
   fiscalYear = DEFAULT_FISCAL_YEAR,
-  existingSpreadsheetId?: string
+  existingSpreadsheetId?: string,
+  targetContext?: FinanceDriveTargetContext
 ): Promise<GoogleWorkspaceInfo> {
   const safeYear = isValidFiscalYear(fiscalYear)
     ? fiscalYear
     : DEFAULT_FISCAL_YEAR;
-  const rootFolder = await findOrCreateDriveFolder(
-    accessToken,
-    ROOT_FOLDER_NAME
+  const termFolderName = resolveFiscalTermFolderName(
+    safeYear,
+    targetContext?.termName
   );
-  const yearFolder = await findOrCreateDriveFolder(
+  const rootFolder = await resolveFinanceRootFolder(accessToken, targetContext);
+
+  // 공용 협업 회기 폴더에 `04_회계_결산` Shortcut을 멱등 동기화할 상위 폴더 조회
+  const collabRootId =
+    targetContext?.collabRootFolderId?.trim() ||
+    getStoredWorkspaceFolderId() ||
+    undefined;
+  let collabTermFolderId: string | undefined;
+  if (collabRootId && collabRootId !== rootFolder.id) {
+    try {
+      const verifiedCollabRoot = await verifyDriveFolder(
+        accessToken,
+        collabRootId
+      );
+      if (verifiedCollabRoot && verifiedCollabRoot.canAddChildren) {
+        const collabTerm = await findOrCreateDriveFolder(
+          accessToken,
+          termFolderName,
+          verifiedCollabRoot.id
+        );
+        collabTermFolderId = collabTerm.id;
+      }
+    } catch {
+      // 공용 Shortcut 연결은 보조 기능이므로 실패해도 재정 볼트 프로비저닝은 계속 진행
+    }
+  }
+
+  const ensuredSection = await ensureFinanceSectionFolder(accessToken, {
+    financeRootFolderId: rootFolder.id,
+    termName: termFolderName,
+    collabTermFolderId,
+  });
+  const sectionFolder = ensuredSection.sectionFolder;
+
+  // 레거시 이관 후보 폴더 목록 (구 통합 경로 `청년부_회계_통합관리/YYYY년` 및 루트 직하위 `YYYY년`)
+  const legacyCandidateFolders: Array<{ id: string }> = [];
+  const legacyYearInVault = await findDriveFolderOnly(
     accessToken,
     `${safeYear}년`,
     rootFolder.id
   );
+  if (legacyYearInVault && legacyYearInVault.id !== sectionFolder.id) {
+    legacyCandidateFolders.push({ id: legacyYearInVault.id });
+  }
+  if (collabRootId) {
+    const legacyRootInCollab = await findDriveFolderOnly(
+      accessToken,
+      LEGACY_ROOT_FOLDER_NAME,
+      collabRootId
+    );
+    if (legacyRootInCollab) {
+      const legacyYearInCollab = await findDriveFolderOnly(
+        accessToken,
+        `${safeYear}년`,
+        legacyRootInCollab.id
+      );
+      if (legacyYearInCollab) {
+        legacyCandidateFolders.push({ id: legacyYearInCollab.id });
+      }
+      if (safeYear === DEFAULT_FISCAL_YEAR) {
+        legacyCandidateFolders.push({ id: legacyRootInCollab.id });
+      }
+    }
+  }
 
   let spreadsheetId = '';
   let spreadsheetUrl = '';
@@ -409,211 +523,124 @@ export async function ensureGoogleWorkspace(
   let createdNewSpreadsheet = false;
   let migratedFromLegacyRoot = false;
 
-  // 1) 전달받은 기존 spreadsheetId가 유효하며 해당 연도 폴더(또는 루트 레거시)에 있는지 확인
+  // 1) 전달받은 기존 spreadsheetId가 유효하며 현재 `04_회계_결산/` 폴더 내부에 있는지 엄격 검증
+  //    (과거 개인 드라이브 시트 ID가 캐시돼 있었더라도 재정 볼트로 자동 전환되도록 부모 일치 강제)
   if (existingSpreadsheetId?.trim()) {
     const checkRes = await googleApiFetch(
-      `https://www.googleapis.com/drive/v3/files/${existingSpreadsheetId.trim()}?fields=id,trashed,webViewLink,modifiedTime,parents`,
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        existingSpreadsheetId.trim()
+      )}?fields=id,trashed,webViewLink,modifiedTime,parents&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
       accessToken
     );
     if (checkRes.ok) {
       const info = await checkRes.json();
       const parents: string[] = Array.isArray(info.parents) ? info.parents : [];
-      if (info.id && !info.trashed) {
-        if (parents.includes(yearFolder.id)) {
-          spreadsheetId = info.id;
-          spreadsheetUrl =
-            info.webViewLink ||
-            `https://docs.google.com/spreadsheets/d/${info.id}/edit`;
-          if (typeof info.modifiedTime === 'string' && info.modifiedTime) {
-            remoteModifiedTime = info.modifiedTime;
-          }
-        } else if (parents.includes(rootFolder.id)) {
-          // 기존 루트에 있던 시트를 연도 폴더로 무손실 이동 (spreadsheetId 100% 유지)
-          await moveDriveFileToFolder(
-            accessToken,
-            info.id,
-            yearFolder.id,
-            rootFolder.id
-          );
-          migratedFromLegacyRoot = true;
-          spreadsheetId = info.id;
-          spreadsheetUrl =
-            info.webViewLink ||
-            `https://docs.google.com/spreadsheets/d/${info.id}/edit`;
-          if (typeof info.modifiedTime === 'string' && info.modifiedTime) {
-            remoteModifiedTime = info.modifiedTime;
-          }
+      if (info.id && !info.trashed && parents.includes(sectionFolder.id)) {
+        spreadsheetId = String(info.id);
+        spreadsheetUrl =
+          String(info.webViewLink || '') || buildSpreadsheetUrl(spreadsheetId);
+        if (typeof info.modifiedTime === 'string' && info.modifiedTime) {
+          remoteModifiedTime = info.modifiedTime;
         }
       }
     }
   }
 
-  // 2) 해당 연도 폴더 안에서 기존 스프레드시트 검색
+  // 2) 현재 `04_회계_결산/` 폴더 안에서 기존 스프레드시트 검색
   if (!spreadsheetId) {
-    const q = `mimeType='application/vnd.google-apps.spreadsheet' and '${yearFolder.id}' in parents and trashed=false`;
-    const listRes = await googleApiFetch(
-      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-        q
-      )}&fields=files(id,name,webViewLink,modifiedTime)&orderBy=modifiedTime desc`,
-      accessToken
+    const foundInSection = await findSpreadsheetInFolder(
+      accessToken,
+      sectionFolder.id
     );
-    if (listRes.ok) {
-      const listData = await listRes.json();
-      if (Array.isArray(listData.files) && listData.files.length > 0) {
-        const f = listData.files[0];
-        spreadsheetId = f.id;
-        spreadsheetUrl =
-          f.webViewLink ||
-          `https://docs.google.com/spreadsheets/d/${f.id}/edit`;
-        if (typeof f.modifiedTime === 'string' && f.modifiedTime) {
-          remoteModifiedTime = f.modifiedTime;
-        }
-      }
+    if (foundInSection) {
+      spreadsheetId = foundInSection.id;
+      spreadsheetUrl = foundInSection.url;
+      remoteModifiedTime = foundInSection.modifiedTime;
     }
   }
 
-  // 3) 연도 폴더가 비어 있을 때, 기본 연도(2026)라면 루트에 남아 있는 레거시 통합 시트를 무손실 이관
-  if (!spreadsheetId && safeYear === DEFAULT_FISCAL_YEAR) {
-    const legacyQ = `mimeType='application/vnd.google-apps.spreadsheet' and '${rootFolder.id}' in parents and trashed=false`;
-    const legacyListRes = await googleApiFetch(
-      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-        legacyQ
-      )}&fields=files(id,name,webViewLink,modifiedTime)&orderBy=modifiedTime desc`,
-      accessToken
-    );
-    if (legacyListRes.ok) {
-      const legacyData = await legacyListRes.json();
-      if (Array.isArray(legacyData.files) && legacyData.files.length > 0) {
-        const f = legacyData.files[0];
-        await moveDriveFileToFolder(
-          accessToken,
-          f.id,
-          yearFolder.id,
-          rootFolder.id
-        );
+  // 3) 새 폴더가 비어 있으면 레거시 폴더(`청년부_회계_통합관리/YYYY년` 등)에서 무손실 이관 시도
+  if (!spreadsheetId && legacyCandidateFolders.length > 0) {
+    for (const candidate of legacyCandidateFolders) {
+      const legacySheet = await findSpreadsheetInFolder(
+        accessToken,
+        candidate.id
+      );
+      if (!legacySheet) continue;
+      const moved = await moveDriveFileToFolder(
+        accessToken,
+        legacySheet.id,
+        sectionFolder.id,
+        candidate.id
+      );
+      if (moved) {
         migratedFromLegacyRoot = true;
-        spreadsheetId = f.id;
-        spreadsheetUrl =
-          f.webViewLink ||
-          `https://docs.google.com/spreadsheets/d/${f.id}/edit`;
-        if (typeof f.modifiedTime === 'string' && f.modifiedTime) {
-          remoteModifiedTime = f.modifiedTime;
-        }
+        spreadsheetId = legacySheet.id;
+        spreadsheetUrl = legacySheet.url;
+        remoteModifiedTime = legacySheet.modifiedTime;
+        break;
       }
     }
   }
 
-  // 4) 연도 폴더 안 영수증_증빙 폴더 준비 (루트에 레거시 영수증 폴더가 있으면 파일 ID 유지한 채 통째 이동)
+  // 4) `04_회계_결산/영수증_증빙/` 폴더 준비 (레거시 영수증 폴더가 있으면 무손실 이동)
   let receiptFolder = await findDriveFolderOnly(
     accessToken,
     RECEIPT_FOLDER_NAME,
-    yearFolder.id
+    sectionFolder.id
   );
-  if (!receiptFolder && (migratedFromLegacyRoot || safeYear === DEFAULT_FISCAL_YEAR)) {
-    const legacyReceiptFolder = await findDriveFolderOnly(
-      accessToken,
-      RECEIPT_FOLDER_NAME,
-      rootFolder.id
-    );
-    if (legacyReceiptFolder) {
-      await moveDriveFileToFolder(
+  if (!receiptFolder && legacyCandidateFolders.length > 0) {
+    for (const candidate of legacyCandidateFolders) {
+      const legacyReceipt = await findDriveFolderOnly(
         accessToken,
-        legacyReceiptFolder.id,
-        yearFolder.id,
-        rootFolder.id
+        RECEIPT_FOLDER_NAME,
+        candidate.id
       );
-      receiptFolder = legacyReceiptFolder;
+      if (!legacyReceipt) continue;
+      const moved = await moveDriveFileToFolder(
+        accessToken,
+        legacyReceipt.id,
+        sectionFolder.id,
+        candidate.id
+      );
+      if (moved) {
+        migratedFromLegacyRoot = true;
+        receiptFolder = legacyReceipt;
+        break;
+      }
     }
   }
   if (!receiptFolder) {
     receiptFolder = await findOrCreateDriveFolder(
       accessToken,
       RECEIPT_FOLDER_NAME,
-      yearFolder.id
+      sectionFolder.id
     );
   }
 
-  // 5) 없으면 연도 전용 새 스프레드시트를 5개 시트 구성으로 자동 생성하고 연도 폴더로 이동
+  // 5) 시트가 없으면 `04_회계_결산/` 내부에 5개 시트 구성으로 원자적 직접 생성 (Create-in-Parent)
   if (!spreadsheetId) {
     const title = departmentName?.trim()
       ? `${safeYear}년 ${departmentName.trim()} 회계장부`
       : `${safeYear}년 ${DEFAULT_SPREADSHEET_TITLE}`;
 
-    const createRes = await googleApiFetch(
-      'https://sheets.googleapis.com/v4/spreadsheets',
-      accessToken,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          properties: { title, locale: 'ko_KR' },
-          sheets: Object.values(SHEET_NAMES).map((sheetTitle) => ({
-            properties: {
-              title: sheetTitle,
-              gridProperties: { frozenRowCount: 1 },
-            },
-          })),
-        }),
-      }
-    );
-
-    if (!createRes.ok) {
-      const errText = await createRes.text();
-      throw new Error(
-        `구글 스프레드시트 자동 생성 실패 (${createRes.status}): Google Sheets API가 활성화되었는지 확인해 주세요. ${errText.slice(0, 120)}`
-      );
-    }
-
-    const created = await createRes.json();
-    spreadsheetId = created.spreadsheetId;
-    spreadsheetUrl =
-      created.spreadsheetUrl ||
-      `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+    const created = await createSpreadsheetInFolder(accessToken, {
+      title,
+      parentFolderId: sectionFolder.id,
+      sheetTitles: Object.values(SHEET_NAMES),
+      locale: 'ko_KR',
+      timeZone: 'Asia/Seoul',
+      applyHeaderStyle: true,
+    });
+    spreadsheetId = created.id;
+    spreadsheetUrl = created.url;
+    remoteModifiedTime = created.modifiedTime;
     createdNewSpreadsheet = true;
-
-    // 생성된 시트를 청년부_회계_통합관리/YYYY년/ 폴더로 이동
-    await moveDriveFileToFolder(
-      accessToken,
-      spreadsheetId,
-      yearFolder.id,
-      'root'
-    );
-
-    // 5개 시트 머리글 행 볼드 + 회색 배경 스타일 적용
-    try {
-      const sheetIds: number[] = (created.sheets || []).map(
-        (s: { properties: { sheetId: number } }) => s.properties.sheetId
-      );
-      await googleApiFetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,
-        accessToken,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            requests: sheetIds.map((sheetId) => ({
-              repeatCell: {
-                range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
-                cell: {
-                  userEnteredFormat: {
-                    backgroundColor: { red: 0.95, green: 0.96, blue: 0.97 },
-                    textFormat: { bold: true },
-                  },
-                },
-                fields: 'userEnteredFormat(backgroundColor,textFormat)',
-              },
-            })),
-          }),
-        }
-      );
-    } catch {
-      // 서식 적용 실패는 무시
-    }
   } else {
     await ensureAllSheetTabs(accessToken, spreadsheetId);
   }
 
-  // 4) 기존 시트에 이미 저장된 행이 있는지 확인
+  // 6) 기존 시트에 이미 저장된 행이 있는지 확인
   let hasExistingData = false;
   if (!createdNewSpreadsheet) {
     try {
@@ -654,10 +681,10 @@ export async function ensureGoogleWorkspace(
   return {
     fiscalYear: safeYear,
     rootFolderId: rootFolder.id,
-    yearFolderId: yearFolder.id,
-    yearFolderUrl: yearFolder.webViewLink,
+    yearFolderId: sectionFolder.id,
+    yearFolderUrl: sectionFolder.url,
     receiptFolderId: receiptFolder.id,
-    receiptFolderUrl: receiptFolder.webViewLink,
+    receiptFolderUrl: receiptFolder.url,
     spreadsheetId,
     spreadsheetUrl,
     createdNewSpreadsheet,
@@ -708,7 +735,7 @@ export async function fetchDriveFileBlob(
   const res = await googleApiFetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
       cleanId
-    )}?alt=media`,
+    )}?alt=media&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
     accessToken
   );
   if (!res.ok) {
@@ -780,7 +807,7 @@ async function uploadReceiptImageToDrive(
   form.append('file', blob, fileName);
 
   const uploadRes = await googleApiFetch(
-    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink',
+    `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
     accessToken,
     {
       method: 'POST',
@@ -789,35 +816,25 @@ async function uploadReceiptImageToDrive(
   );
 
   if (!uploadRes.ok) {
-    return {
-      thumbnailUrl: tx.receiptImage,
-      driveUrl: tx.receiptDriveUrl || '',
-    };
+    const errText = await uploadRes.text().catch(() => '');
+    throw new Error(
+      `영수증 Drive 업로드 실패 (${fileName}, HTTP ${uploadRes.status}): ${errText.slice(0, 120)}`
+    );
   }
 
   const uploaded = await uploadRes.json();
-  const fileId = uploaded.id;
+  const fileId = typeof uploaded?.id === 'string' ? uploaded.id : '';
+  if (!fileId) {
+    throw new Error(`영수증 Drive 업로드 결과에서 파일 ID를 확인하지 못했습니다 (${fileName}).`);
+  }
 
   // 업로드 직후 방금 만든 원본 Blob을 동일 출처 캐시에 즉시 워밍업 (iOS PWA 동기화 직후 엑박·깜빡임 방지)
-  if (fileId && blob.size > 0) {
+  if (blob.size > 0) {
     primeDriveImageCache(fileId, blob);
   }
 
-  // 링크가 있는 사용자 읽기 권한 설정 (다른 기기·시트에서도 썸네일 즉시 표시)
-  try {
-    await googleApiFetch(
-      `https://www.googleapis.com/drive/v3/files/${fileId}/permissions`,
-      accessToken,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: 'reader', type: 'anyone' }),
-      }
-    );
-  } catch {
-    // 조직 정책상 외부 공유가 제한된 경우 기본 권한 유지
-  }
-
+  // 재정 전용 보안 볼트의 ACL만 상속하도록 외부 전체 공개(type: 'anyone') 권한을 부여하지 않습니다.
+  // 앱 내 영수증 표시·편집·인쇄는 OAuth Bearer 토큰 기반 fetchDriveFileBlob(alt=media)로 안전하게 로드됩니다.
   return {
     thumbnailUrl: `https://drive.google.com/thumbnail?id=${fileId}&sz=w${DRIVE_THUMBNAIL_WIDTH_PX}`,
     driveUrl:
@@ -838,6 +855,7 @@ export async function pushAllToGoogleSheets(
     transactions: ProcessedTransaction[];
     budgets: BudgetsMap;
     mokjangs: MokjangGroup[];
+    duesLedger?: DuesLedgerState;
     settings: AppSettings;
     receiptLayouts?: ReceiptBookLayoutsMap;
   }
@@ -1091,7 +1109,46 @@ export async function pushAllToGoogleSheets(
     ]);
   }
 
-  // 3) 기존 시트 내용 클리어 후 5개 시트 일괄 쓰기
+  // 회비관리 전용 시트 행 생성 (교회 장부와 완전 격리)
+  const duesCarryover = Number(payload.duesLedger?.carryoverBalance) || 0;
+  const duesEntries = payload.duesLedger?.entries || [];
+  const duesRows: (string | number)[][] = [
+    [
+      'ID',
+      '일자',
+      '구분',
+      '내용(적요)',
+      '입금자/사용처',
+      '결제수단',
+      '금액',
+      '메모',
+      '생성일시',
+    ],
+    [
+      DUES_CARRYOVER_ROW_ID,
+      `${activeFiscalYear}-01-01`,
+      'carryover',
+      '전기 이월 회비 잔액',
+      '',
+      '',
+      duesCarryover,
+      '',
+      now,
+    ],
+    ...duesEntries.map((entry) => [
+      entry.id,
+      entry.date,
+      entry.type,
+      entry.title,
+      entry.counterparty || '',
+      entry.paymentMethod || '계좌이체',
+      Number(entry.amount) || 0,
+      entry.memo || '',
+      entry.createdAt || now,
+    ]),
+  ];
+
+  // 3) 기존 시트 내용 클리어 후 6개 시트 일괄 쓰기
   const clearRanges = Object.values(SHEET_NAMES).map((name) => `${name}!A:Z`);
   await googleApiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchClear`,
@@ -1117,6 +1174,7 @@ export async function pushAllToGoogleSheets(
           { range: `${SHEET_NAMES.BUDGET_ITEMS}!A1`, values: budgetItemRows },
           { range: `${SHEET_NAMES.BUDGET_META}!A1`, values: budgetMetaRows },
           { range: `${SHEET_NAMES.SETTINGS}!A1`, values: settingRows },
+          { range: `${SHEET_NAMES.DUES}!A1`, values: duesRows },
         ],
       }),
     }
@@ -1157,6 +1215,7 @@ export async function pullAllFromGoogleSheets(
 ): Promise<{
   transactions: Transaction[];
   mokjangs: MokjangGroup[];
+  duesLedger: DuesLedgerState;
   budgets: BudgetsMap;
   settings: AppSettings;
   receiptLayouts: ReceiptBookLayoutsMap;
@@ -1170,6 +1229,7 @@ export async function pullAllFromGoogleSheets(
     `${SHEET_NAMES.BUDGET_ITEMS}!A1:J`,
     `${SHEET_NAMES.BUDGET_META}!A1:R`,
     `${SHEET_NAMES.SETTINGS}!A1:C`,
+    `${SHEET_NAMES.DUES}!A1:I`,
   ];
 
   const [res, remoteMeta] = await Promise.all([
@@ -1438,9 +1498,53 @@ export async function pullAllFromGoogleSheets(
     }
   }
 
+  // 5) 회비관리 전용 시트 파싱
+  const duesValues: string[][] = valueRanges[5]?.values || [];
+  let duesCarryoverBalance = 0;
+  const duesEntries: DuesEntry[] = [];
+  for (let i = 1; i < duesValues.length; i++) {
+    const r = duesValues[i];
+    if (!r || !r[0]) continue;
+    const rowId = String(r[0]).trim();
+    if (rowId === DUES_CARRYOVER_ROW_ID || String(r[2]) === 'carryover') {
+      const parsedCarry = Number(r[6]);
+      if (Number.isFinite(parsedCarry)) {
+        duesCarryoverBalance = Math.round(parsedCarry);
+      }
+      continue;
+    }
+    const pmRaw = String(r[5] || '계좌이체');
+    const paymentMethod: PaymentMethod =
+      pmRaw === '체크카드' ||
+      pmRaw === '계좌이체' ||
+      pmRaw === '현금' ||
+      pmRaw === '개인선결제(청구)'
+        ? pmRaw
+        : '계좌이체';
+    duesEntries.push({
+      id: rowId,
+      date: String(r[1] || `${safeYear}-01-01`),
+      type: String(r[2]) === 'income' ? 'income' : 'expense',
+      title: String(r[3] || ''),
+      counterparty: r[4] ? String(r[4]) : undefined,
+      paymentMethod,
+      amount: Number(r[6]) || 0,
+      memo: r[7] ? String(r[7]) : undefined,
+      createdAt: String(r[8] || new Date().toISOString()),
+    });
+  }
+
+  const duesLedger: DuesLedgerState = {
+    fiscalYear: safeYear,
+    carryoverBalance: duesCarryoverBalance,
+    entries: duesEntries,
+    updatedAt: new Date().toISOString(),
+  };
+
   return {
     transactions,
     mokjangs,
+    duesLedger,
     budgets: resolvedBudgets,
     settings: {
       ...nextSettings,

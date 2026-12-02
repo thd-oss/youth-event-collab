@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { AccountBalancesSummary } from '../types/finance';
 import { formatNumber, formatWon } from '../utils/koreanCurrency';
+import { DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME } from '../../utils/appEdition';
+import { FINANCE_SECTION_FOLDER_CODE } from '../../utils/driveHierarchyProvisioner';
 import { TdsDialog } from './TdsDialog';
 
 interface NewFiscalYearModalProps {
@@ -264,7 +266,12 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
 
         {isGoogleConnected && (
           <div className="px-3.5 py-2.5 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold break-words [word-break:keep-all]">
-            구글 드라이브에 <strong>청년부_회계_통합관리/{targetYear}년/</strong> 폴더와 전용 회계장부 시트가 자동 생성됩니다.
+            구글 드라이브에{' '}
+            <strong>
+              {DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME}/{targetYear} 회기/
+              {FINANCE_SECTION_FOLDER_CODE}/
+            </strong>{' '}
+            폴더와 전용 회계장부 시트가 자동 생성됩니다.
           </div>
         )}
 

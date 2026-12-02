@@ -14,7 +14,8 @@ export type DriveHierarchyFolderKey =
   | 'term'
   | '01_월례회_자료'
   | '02_공통_연간자료'
-  | '03_행사별_TF';
+  | '03_행사별_TF'
+  | '04_회계_결산';
 
 export interface DriveFolderLinkRef {
   id: string;
@@ -32,6 +33,9 @@ export interface CloudWorkspaceStatus {
   connectedName?: string;
   rootFolderId?: string;
   rootFolderUrl?: string;
+  financeRootFolderId?: string;
+  financeRootFolderUrl?: string;
+  hasFinanceDriveAccess?: boolean;
   snapshotFileId?: string;
   lastSyncedAt?: string;
   remoteModifiedTime?: string;
@@ -63,6 +67,23 @@ export interface SyncWorkspacePermissionsResult {
   alreadySharedCount: number;
   skippedEmails: string[];
   rootFolderUrl?: string;
+}
+
+export interface SyncFinancePermissionsResult {
+  grantedEmails: string[];
+  alreadyAllowedEmails: string[];
+  revokedEmails: string[];
+  skippedEmails: string[];
+  financeRootFolderId: string;
+  financeRootFolderUrl: string;
+}
+
+export interface EnsureFinanceVaultResult {
+  folderId: string;
+  folderName: string;
+  folderUrl: string;
+  snapshot: AppSnapshot;
+  permissionResult?: SyncFinancePermissionsResult;
 }
 
 export interface ConnectWorkspaceFolderResult {
@@ -162,10 +183,23 @@ export interface DataRepository {
   syncWorkspaceFolderPermissions?(
     memberEmails: string[]
   ): Promise<SyncWorkspacePermissionsResult>;
+  ensureFinanceVault?(params?: {
+    folderIdOrUrl?: string;
+    financeMemberEmails?: string[];
+    termName?: string;
+    revokeUnlisted?: boolean;
+  }): Promise<EnsureFinanceVaultResult>;
+  syncFinanceFolderPermissions?(
+    financeMemberEmails: string[],
+    options?: { revokeUnlisted?: boolean }
+  ): Promise<SyncFinancePermissionsResult>;
   connectWorkspaceFolder?(
     folderIdOrUrl: string
   ): Promise<ConnectWorkspaceFolderResult>;
-  ensureDriveHierarchy?(termName: string): Promise<DriveHierarchyLinks | null>;
+  ensureDriveHierarchy?(
+    termName: string,
+    options?: { canManageFinance?: boolean }
+  ): Promise<DriveHierarchyLinks | null>;
   getPendingAccessState?(): PendingAccessState | null;
   getPendingAccessCount?(): number;
   refreshAccessStatus?(): Promise<RefreshAccessStatusResult>;

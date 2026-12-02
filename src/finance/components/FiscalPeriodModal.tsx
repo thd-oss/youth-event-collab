@@ -2,6 +2,8 @@ import React from 'react';
 import { Calendar, Check, FolderOpen, Loader2, Plus } from 'lucide-react';
 import { FiscalYearCloudRef } from '../types/finance';
 import { getFiscalYearMonths } from '../utils/syncManager';
+import { DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME } from '../../utils/appEdition';
+import { FINANCE_SECTION_FOLDER_CODE } from '../../utils/driveHierarchyProvisioner';
 import { TdsDialog } from './TdsDialog';
 
 interface FiscalPeriodModalProps {
@@ -104,7 +106,8 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
           {currentCloudRef?.folderUrl && (
             <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F9FAFB] text-[11.5px] text-[#4E5968]">
               <span className="truncate">
-                드라이브 폴더: 청년부_회계_통합관리/{activeFiscalYear}년
+                드라이브 폴더: {DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME}/
+                {activeFiscalYear} 회기/{FINANCE_SECTION_FOLDER_CODE}
               </span>
               <a
                 href={currentCloudRef.folderUrl}

@@ -15,6 +15,10 @@ export interface Workspace {
   /** 공용 Google Drive 허브 루트 폴더명 */
   driveRootFolderName?: string;
   driveRootFolderUrl?: string;
+  /** 재정 권한자(canManageFinance) 전용 Google Drive 보안 루트 폴더 ID (공용 루트와 ACL 분리) */
+  financeDriveRootFolderId?: string;
+  financeDriveRootFolderName?: string;
+  financeDriveRootFolderUrl?: string;
   createdAt: string;
 }
 
@@ -74,6 +78,8 @@ export interface StandingRoleCapabilities {
   canSendReminders: boolean;
   /** 회계·결산 모드(장부·영수증·이중결재 인쇄·예산안) 접근 및 전체 목장 사역비 관리 권한 */
   canManageFinance?: boolean;
+  /** TF–임원 소통 대표 창구(회장 단일 접수·내부 임원 배분) 여부 */
+  isPrimaryTfContact?: boolean;
 }
 
 /** 회기별 커스텀 상시 직책(임원) 정의 */
@@ -176,6 +182,8 @@ export interface EventItem {
   isRecruitingTf: boolean;
   /** 선택적 권장 TF 인원 수 (소프트 가이드, 차단 없음) */
   advisoryTfCapacity?: number;
+  /** 행사별 커스텀 추천 TF 역할 목록 (자유 추가·삭제 가능) */
+  customTfRoleSuggestions?: string[];
   /** 연간계획안 메타데이터 */
   planMeta?: EventPlanMeta;
   /** 자동 생성된 행사 Google Drive 폴더 ID (실연동 권한·탐색용, 선택) */
@@ -194,6 +202,10 @@ export interface TfAssignment {
   eventId: string;
   memberId: string;
   tfRoleId: string;
+  /** 사용자가 자유롭게 입력·수정한 역할명 (미입력 시 tfRoleId의 기본 명칭 사용) */
+  customRoleLabel?: string;
+  /** 행사 TF장(업무·일정·자료 권한) 여부 (미설정 시 tfRoleId.capabilities.canManageEventTasks 폴백) */
+  isTfLead?: boolean;
   assignedByMode: TfAssignmentMode;
   joinedAt: string;
 }
@@ -309,6 +321,10 @@ export interface TaskItem {
   /** 경량 핸드오프 활성화 여부 */
   requiresHandoff: boolean;
   handoffStatus: HandoffStatus;
+  /** 회장 대표 창구 접수 후 내부 실무 임원에게 배분된 직책 ID (예: 회계·총무·서기) */
+  delegatedStandingRoleId?: string;
+  delegatedByMemberId?: string;
+  delegatedAt?: string;
   checklist: TaskChecklistItem[];
   attachments: TaskAttachmentLink[];
   sortOrder: number;
@@ -350,6 +366,7 @@ export type NotificationKind =
 
 export type PushAudienceGroup =
   | 'EVENT_TF'
+  | 'PRESIDENT'
   | 'EXECUTIVES'
   | 'PASTOR'
   | 'ALL_LEADERSHIP';
@@ -476,6 +493,10 @@ export interface MeetingNote {
   audioDriveFileId?: string;
   audioFileName?: string;
   audioFileUrl?: string;
+  /** AI 요약·회의록으로 생성된 공식 문서(Google Docs 등) 연결 정보 */
+  documentDriveFileId?: string;
+  documentFileName?: string;
+  documentFileUrl?: string;
   generatedByAi?: boolean;
   aiModelUsed?: string;
   authorMemberId: string;
@@ -547,6 +568,8 @@ export interface OrgChartConfig {
   mokjangUnits: OrgMokjangUnit[];
   updatedAt: string;
 }
+
+export type WorkspaceUiMode = 'simple' | 'advanced';
 
 export type ActiveTab =
   | 'hub'

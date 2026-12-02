@@ -6,6 +6,9 @@ export interface WorkspaceMetaInfo {
   rootFolderId: string;
   rootFolderName: string;
   rootFolderUrl: string;
+  financeRootFolderId?: string;
+  financeRootFolderName?: string;
+  financeRootFolderUrl?: string;
   ownerEmail: string;
   updatedAt: string;
 }
@@ -26,12 +29,16 @@ export interface MyAccessStatusResponse {
   available: boolean;
   initialized: boolean;
   hasDriveAccess: boolean;
+  hasFinanceDriveAccess: boolean;
   isAdmin: boolean;
   myRequest: AccessRequestRecord | null;
   pendingCount: number;
   rootFolderId?: string;
   rootFolderName?: string;
   rootFolderUrl?: string;
+  financeRootFolderId?: string;
+  financeRootFolderName?: string;
+  financeRootFolderUrl?: string;
   error?: string;
 }
 
@@ -154,12 +161,16 @@ export async function fetchMyAccessStatus(
   const res = await callAccessRequestsApi<{
     initialized?: boolean;
     hasDriveAccess?: boolean;
+    hasFinanceDriveAccess?: boolean;
     isAdmin?: boolean;
     myRequest?: AccessRequestRecord | null;
     pendingCount?: number;
     rootFolderId?: string;
     rootFolderName?: string;
     rootFolderUrl?: string;
+    financeRootFolderId?: string;
+    financeRootFolderName?: string;
+    financeRootFolderUrl?: string;
   }>(`${ACCESS_REQUESTS_API_PATH}?scope=status`, accessToken, {
     method: 'GET',
   });
@@ -169,6 +180,7 @@ export async function fetchMyAccessStatus(
       available: res.available,
       initialized: false,
       hasDriveAccess: false,
+      hasFinanceDriveAccess: false,
       isAdmin: false,
       myRequest: null,
       pendingCount: 0,
@@ -180,12 +192,16 @@ export async function fetchMyAccessStatus(
     available: true,
     initialized: Boolean(res.data.initialized),
     hasDriveAccess: Boolean(res.data.hasDriveAccess),
+    hasFinanceDriveAccess: Boolean(res.data.hasFinanceDriveAccess),
     isAdmin: Boolean(res.data.isAdmin),
     myRequest: res.data.myRequest ?? null,
     pendingCount: Number(res.data.pendingCount || 0),
     rootFolderId: res.data.rootFolderId,
     rootFolderName: res.data.rootFolderName,
     rootFolderUrl: res.data.rootFolderUrl,
+    financeRootFolderId: res.data.financeRootFolderId,
+    financeRootFolderName: res.data.financeRootFolderName,
+    financeRootFolderUrl: res.data.financeRootFolderUrl,
   };
 }
 
@@ -234,6 +250,9 @@ export async function registerWorkspaceMeta(
     rootFolderId: string;
     rootFolderName?: string;
     rootFolderUrl?: string;
+    financeRootFolderId?: string;
+    financeRootFolderName?: string;
+    financeRootFolderUrl?: string;
   }
 ): Promise<RegisterWorkspaceMetaResponse> {
   const res = await callAccessRequestsApi<{
