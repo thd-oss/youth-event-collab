@@ -2659,79 +2659,100 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     </>
   );
 
+  const grantNavTabs: Array<{
+    id: Exclude<ActiveViewMode, 'dues_ledger'>;
+    mobileLabel: string;
+    desktopLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'ledger', mobileLabel: '장부', desktopLabel: '장부', icon: BookOpen },
+    { id: 'mokjang_share', mobileLabel: '목장', desktopLabel: '목장 현황', icon: Users },
+    { id: 'print_center', mobileLabel: '결산', desktopLabel: '결산·인쇄', icon: Printer },
+    { id: 'budget_builder', mobileLabel: '예산', desktopLabel: '예산안·청구서', icon: Calculator },
+  ];
+
+  const isDuesActive = activeView === 'dues_ledger';
+
   const fourTabNav = (
     <nav
-      aria-label="주요 화면 전환"
-      className="bg-[#F2F4F6] p-1 rounded-2xl grid grid-cols-5 gap-1"
+      aria-label="재정 영역 전환 (교회 교부금 / 자체 회비)"
+      className="flex items-center gap-1.5 sm:gap-2.5"
     >
-      <button
-        type="button"
-        onClick={() => setActiveView('ledger')}
-        className={`py-2 sm:py-2.5 px-1 sm:px-2 rounded-xl text-[11.5px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-          activeView === 'ledger'
-            ? 'bg-[#FFFFFF] text-[#3182F6]'
-            : 'text-[#4E5968] hover:text-[#191F28]'
-        }`}
+      {/* 좌측 그룹: 교회 교부금 예산 (블루 시맨틱) */}
+      <div
+        role="group"
+        aria-label="교회 교부금"
+        className="flex min-w-0 flex-1 items-center gap-1 rounded-2xl bg-[#F2F4F6] p-1"
       >
-        <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-        <span>장부</span>
-      </button>
+        <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-bold text-[#4E5968] md:inline-flex">
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 rounded-full bg-[#3182F6]"
+          />
+          <span>교부금</span>
+        </span>
+        <span
+          aria-hidden="true"
+          className="hidden h-4 w-px shrink-0 bg-[#D8DCE2] md:block"
+        />
+        <div className="grid min-w-0 flex-1 grid-cols-4 gap-1">
+          {grantNavTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setActiveView(tab.id)}
+                className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1 py-2 text-[11.5px] font-semibold transition-all duration-150 ease-out active:scale-[0.97] sm:gap-1.5 sm:px-2 sm:py-2.5 sm:text-[13px] ${
+                  active
+                    ? 'bg-[#FFFFFF] text-[#3182F6] shadow-2xs'
+                    : 'text-[#4E5968] hover:text-[#191F28]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                <span className="sm:hidden">{tab.mobileLabel}</span>
+                <span className="hidden sm:inline">{tab.desktopLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      <button
-        type="button"
-        onClick={() => setActiveView('mokjang_share')}
-        className={`py-2 sm:py-2.5 px-1 sm:px-2 rounded-xl text-[11.5px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-          activeView === 'mokjang_share'
-            ? 'bg-[#FFFFFF] text-[#3182F6]'
-            : 'text-[#4E5968] hover:text-[#191F28]'
-        }`}
-      >
-        <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-        <span className="sm:hidden">목장</span>
-        <span className="hidden sm:inline">목장 현황</span>
-      </button>
+      {/* 자금 성격 물리적 구분선 */}
+      <span
+        aria-hidden="true"
+        className="h-6 w-px shrink-0 bg-[#D1D6DB]"
+      />
 
-      <button
-        type="button"
-        onClick={() => setActiveView('dues_ledger')}
-        className={`py-2 sm:py-2.5 px-1 sm:px-2 rounded-xl text-[11.5px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-          activeView === 'dues_ledger'
-            ? 'bg-[#FFFFFF] text-[#3182F6]'
-            : 'text-[#4E5968] hover:text-[#191F28]'
+      {/* 우측 독립 그룹: 청년부 자체 회비 (에메랄드 시맨틱 · 경조사·생일주간) */}
+      <div
+        role="group"
+        aria-label="청년부 자체 회비"
+        className={`shrink-0 rounded-2xl border p-1 transition-colors ${
+          isDuesActive
+            ? 'border-[#00A870]/50 bg-[#E6F7F1]'
+            : 'border-[#B7EBD4] bg-[#F0FBF7] hover:border-[#00A870]/50'
         }`}
       >
-        <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-        <span className="sm:hidden">회비</span>
-        <span className="hidden sm:inline">회비 관리</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setActiveView('print_center')}
-        className={`py-2 sm:py-2.5 px-1 sm:px-2 rounded-xl text-[11.5px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-          activeView === 'print_center'
-            ? 'bg-[#FFFFFF] text-[#3182F6]'
-            : 'text-[#4E5968] hover:text-[#191F28]'
-        }`}
-      >
-        <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-        <span className="sm:hidden">결산</span>
-        <span className="hidden sm:inline">결산·인쇄</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setActiveView('budget_builder')}
-        className={`py-2 sm:py-2.5 px-1 sm:px-2 rounded-xl text-[11.5px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] ${
-          activeView === 'budget_builder'
-            ? 'bg-[#FFFFFF] text-[#3182F6]'
-            : 'text-[#4E5968] hover:text-[#191F28]'
-        }`}
-      >
-        <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-        <span className="sm:hidden">예산</span>
-        <span className="hidden sm:inline">예산안·청구서</span>
-      </button>
+        <button
+          type="button"
+          aria-current={isDuesActive ? 'page' : undefined}
+          aria-label="자체 회비 (경조사·생일주간)"
+          title="청년부 자체 회비 (경조사 · 생일기념주간 간식)"
+          onClick={() => setActiveView('dues_ledger')}
+          className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11.5px] font-bold transition-all duration-150 ease-out active:scale-[0.97] sm:gap-1.5 sm:px-3.5 sm:py-2.5 sm:text-[13px] ${
+            isDuesActive
+              ? 'bg-[#008A5E] text-white shadow-2xs'
+              : 'text-[#007A52] hover:bg-white/80'
+          }`}
+        >
+          <Wallet className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+          <span className="sm:hidden">회비</span>
+          <span className="hidden sm:inline">자체 회비</span>
+        </button>
+      </div>
     </nav>
   );
 
