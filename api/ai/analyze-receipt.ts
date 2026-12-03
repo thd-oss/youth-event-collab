@@ -3,8 +3,8 @@ import {
   aiJsonResponse,
   aiOptionsResponse,
   checkOriginAllowed,
+  executeGeminiWithModelCascade,
   extractNonThoughtText,
-  FALLBACK_STABLE_GEMINI_MODEL,
   getServerGeminiConfig,
   guardAiPostRequest,
   recordAiMetric,
@@ -129,7 +129,6 @@ async function callGeminiReceiptVision(params: {
         },
       ],
       generationConfig: {
-        temperature: 0.1,
         responseMimeType: 'application/json',
         responseSchema: {
           type: 'OBJECT',
@@ -218,7 +217,7 @@ export async function GET(request: Request): Promise<Response> {
 
 /**
  * POST /api/ai/analyze-receipt
- * 부서 접근 코드를 검증한 뒤 서버의 청년부 GEMINI_API_KEY(`gemini-flash-latest`)로 영수증을 분석합니다.
+ * 부서 접근 코드를 검증한 뒤 서버의 청년부 GEMINI_API_KEY(`gemini-3.5-flash-lite` 주력 + 자동 페일오버)로 영수증을 분석합니다.
  */
 export async function POST(request: Request): Promise<Response> {
   const startedAt = performance.now();
@@ -308,35 +307,29 @@ export async function POST(request: Request): Promise<Response> {
 12. summaryComment: 사용자에게 보여줄 1줄 완료 브리핑 (예: "김밥천국 70,000원 · 품목 산출근거 추출 완료").`;
 
   try {
-    let usedModel = model;
-    let upstreamRes = await callGeminiReceiptVision({
-      apiKey,
-      model: usedModel,
-      systemPrompt,
-      mimeType,
-      base64Data,
+    const {
+      response: upstreamRes,
+      usedModel,
+      attemptedModels,
+    } = await executeGeminiWithModelCascade({
+      preferredModel: model,
+      feature: 'receipt',
+      invokeModel: (candidateModel) =>
+        callGeminiReceiptVision({
+          apiKey,
+          model: candidateModel,
+          systemPrompt,
+          mimeType,
+          base64Data,
+        }),
     });
-
-    if (
-      upstreamRes.status === 404 &&
-      usedModel !== FALLBACK_STABLE_GEMINI_MODEL
-    ) {
-      usedModel = FALLBACK_STABLE_GEMINI_MODEL;
-      upstreamRes = await callGeminiReceiptVision({
-        apiKey,
-        model: usedModel,
-        systemPrompt,
-        mimeType,
-        base64Data,
-      });
-    }
 
     if (!upstreamRes.ok) {
       const errJson = (await upstreamRes.json().catch(() => ({}))) as {
         error?: { message?: string };
       };
       console.error(
-        `[analyze-receipt] Gemini HTTP ${upstreamRes.status}:`,
+        `[analyze-receipt] Gemini HTTP ${upstreamRes.status} after [${attemptedModels.join(' -> ')}]:`,
         errJson?.error?.message || 'unknown'
       );
       recordAiMetric('receipt', `upstream_${upstreamRes.status}`, startedAt);
@@ -346,8 +339,8 @@ export async function POST(request: Request): Promise<Response> {
           ok: false,
           code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
           message:
-            upstreamRes.status === 429
-              ? 'AI 스캔 요청이 일시적으로 많습니다. 잠시 후 다시 시도해 주세요.'
+            upstreamRes.status === 429 || upstreamRes.status === 503
+              ? 'Google AI 서버 요청이 일시적으로 몰리고 있습니다. 약 10초 후 다시 시도해 주세요.'
               : '영수증 AI 분석에 실패했습니다. 잠시 후 다시 시도하거나 직접 입력해 주세요.',
         },
         502

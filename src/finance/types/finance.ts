@@ -186,11 +186,11 @@ export interface BudgetDocument {
   items: BudgetLineItem[];
 }
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export interface GeminiModelOption {
-  id: string; // 예: 'gemini-flash-latest'
-  displayName: string; // 예: 'Gemini Flash Latest'
+  id: string; // 예: 'gemini-3.5-flash-lite'
+  displayName: string; // 예: 'Gemini 3.5 Flash-Lite'
   description?: string;
 }
 

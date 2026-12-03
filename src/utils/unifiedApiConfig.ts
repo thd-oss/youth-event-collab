@@ -36,8 +36,33 @@ interface LegacyStoredUnifiedApiConfig extends Partial<StoredUnifiedApiConfig> {
   googleClientId?: string;
 }
 
-export const DEFAULT_UNIFIED_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_UNIFIED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const AI_ACCESS_CODE_QUERY_PARAM = 'code';
+
+const LEGACY_GEMINI_MODEL_UPGRADE_MAP: Record<string, string> = {
+  'gemini-flash-latest': 'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.0-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-1.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-1.5-pro': 'gemini-4-hydrogen',
+  'gemini-2.5-pro': 'gemini-4-hydrogen',
+  'gemini-3-flash-preview': 'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
+  'gemini-3.5-flash': 'gemini-4-hydrogen',
+  'gemini-3.7-flash': 'gemini-4-hydrogen',
+  'gemini-3-pro-preview': 'gemini-4-hydrogen',
+  'gemini-3.1-pro-preview': 'gemini-4-hydrogen',
+};
+
+export function normalizeActiveGeminiModelId(raw?: string | null): string {
+  const cleaned = (raw || '').replace(/^models\//, '').trim();
+  if (!cleaned) return DEFAULT_UNIFIED_GEMINI_MODEL;
+  const lower = cleaned.toLowerCase();
+  return LEGACY_GEMINI_MODEL_UPGRADE_MAP[lower] || lower;
+}
 
 const VERCEL_PRODUCTION_ORIGIN = 'https://youth-event-collab.vercel.app';
 
@@ -245,9 +270,9 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
   const geminiApiKey = parsedUnified
     ? sanitizeUnifiedApiKey(parsedUnified.geminiApiKey || '')
     : legacy.geminiApiKey;
-  const geminiModel = parsedUnified
-    ? (parsedUnified.geminiModel || '').trim() || DEFAULT_UNIFIED_GEMINI_MODEL
-    : legacy.geminiModel || DEFAULT_UNIFIED_GEMINI_MODEL;
+  const geminiModel = normalizeActiveGeminiModelId(
+    parsedUnified ? parsedUnified.geminiModel : legacy.geminiModel
+  );
   const availableGeminiModels = parsedUnified
     ? Array.isArray(parsedUnified.availableGeminiModels)
       ? parsedUnified.availableGeminiModels

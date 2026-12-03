@@ -61,23 +61,19 @@ const DEFAULT_FALLBACK_HEIGHT_PX = 550;
 export const FALLBACK_GEMINI_MODELS: GeminiModelOption[] = [
   {
     id: DEFAULT_GEMINI_MODEL,
-    displayName: 'Gemini Flash Latest (최신 Flash 자동 연결 · 권장)',
+    displayName: 'Gemini 3.5 Flash-Lite (최신 초고속 가성비 · 권장)',
   },
   {
-    id: 'gemini-2.5-flash',
-    displayName: 'Gemini 2.5 Flash (고정 버전 비전)',
+    id: 'gemini-3.1-flash-lite',
+    displayName: 'Gemini 3.1 Flash-Lite (초경량 보조 풀)',
   },
   {
-    id: 'gemini-3-flash-preview',
-    displayName: 'Gemini 3 Flash Preview (고속 비전)',
+    id: 'gemini-4-hydrogen',
+    displayName: 'Gemini 4 Hydrogen (최신 4세대 고성능 고속)',
   },
   {
-    id: 'gemini-3.1-flash-lite-preview',
-    displayName: 'Gemini 3.1 Flash-Lite Preview (초경량 고속)',
-  },
-  {
-    id: 'gemini-3.1-pro-preview',
-    displayName: 'Gemini 3.1 Pro Preview (고정밀 다품목 판독)',
+    id: 'gemini-4-argon',
+    displayName: 'Gemini 4 Argon (4세대 심층 추론)',
   },
 ];
 
@@ -169,18 +165,20 @@ export async function verifyServerAccessCode(
 }
 
 function scoreModelPriority(modelId: string): number {
-  if (modelId === DEFAULT_GEMINI_MODEL) return 500;
+  if (modelId === DEFAULT_GEMINI_MODEL) return 600;
+  if (modelId === 'gemini-4-hydrogen') return 550;
+  if (modelId === 'gemini-3.1-flash-lite') return 520;
 
   let score = 0;
-  if (modelId.startsWith('gemini-3')) score += 300;
-  else if (modelId.startsWith('gemini-2.5')) score += 200;
-  else if (modelId.startsWith('gemini-2.0')) score += 100;
+  if (modelId.startsWith('gemini-4')) score += 400;
+  else if (modelId.startsWith('gemini-3.8')) score += 320;
+  else if (modelId.startsWith('gemini-3')) score += 280;
 
-  if (modelId.includes('flash') && !modelId.includes('lite')) score += 40;
-  else if (modelId.includes('flash-lite')) score += 30;
-  else if (modelId.includes('pro')) score += 20;
+  if (modelId.includes('flash-lite')) score += 45;
+  else if (modelId.includes('hydrogen')) score += 40;
+  else if (modelId.includes('flash')) score += 35;
 
-  if (!/\d{3,4}|-\d{2}-\d{2}/.test(modelId)) score += 10;
+  if (!modelId.includes('preview')) score += 15;
   return score;
 }
 
@@ -248,6 +246,13 @@ export async function fetchAvailableGeminiModels(apiKey: string): Promise<{
         const name = m.name || '';
         const id = name.replace(/^models\//, '');
         if (!id.startsWith('gemini-')) return false;
+        if (
+          id.startsWith('gemini-1.') ||
+          id.startsWith('gemini-2.0') ||
+          id.startsWith('gemini-2.5')
+        ) {
+          return false;
+        }
         const methods = m.supportedGenerationMethods || [];
         if (!methods.includes('generateContent')) return false;
         const lowerId = id.toLowerCase();
@@ -597,7 +602,6 @@ async function analyzeWithLocalApiKeyFallback(params: {
         },
       ],
       generationConfig: {
-        temperature: 0.1,
         responseMimeType: 'application/json',
       },
     }),

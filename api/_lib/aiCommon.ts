@@ -4,8 +4,39 @@ declare const process: {
   env: Record<string, string | undefined>;
 };
 
-export const DEFAULT_SERVER_GEMINI_MODEL = 'gemini-flash-latest';
-export const FALLBACK_STABLE_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_SERVER_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const SERVER_GEMINI_FAILOVER_CHAIN = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
+] as const;
+
+const LEGACY_TO_CURRENT_MODEL_MAP: Record<string, string> = {
+  'gemini-flash-latest': 'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.0-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-1.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-1.5-pro': 'gemini-4-hydrogen',
+  'gemini-2.5-pro': 'gemini-4-hydrogen',
+  'gemini-3-flash-preview': 'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
+  'gemini-3.5-flash': 'gemini-4-hydrogen',
+  'gemini-3.7-flash': 'gemini-4-hydrogen',
+  'gemini-3-pro-preview': 'gemini-4-hydrogen',
+  'gemini-3.1-pro-preview': 'gemini-4-hydrogen',
+};
+
+export function normalizeServerGeminiModel(raw?: string | null): string {
+  const cleaned = (raw || '').replace(/^models\//, '').trim();
+  if (!cleaned || !/^gemini-[a-z0-9.-]+$/i.test(cleaned)) {
+    return DEFAULT_SERVER_GEMINI_MODEL;
+  }
+  const lower = cleaned.toLowerCase();
+  return LEGACY_TO_CURRENT_MODEL_MAP[lower] || lower;
+}
 
 export type AiApiErrorCode =
   | 'SERVER_KEY_MISSING'
@@ -130,12 +161,7 @@ export function getServerGeminiConfig(): {
 } {
   const apiKey = sanitizeSecret(process.env.GEMINI_API_KEY);
   const expectedCode = sanitizeAccessCode(process.env.APP_ACCESS_CODE);
-  const rawModel = (process.env.GEMINI_MODEL || '')
-    .replace(/^models\//, '')
-    .trim();
-  const model = /^gemini-[a-z0-9.-]+$/i.test(rawModel)
-    ? rawModel
-    : DEFAULT_SERVER_GEMINI_MODEL;
+  const model = normalizeServerGeminiModel(process.env.GEMINI_MODEL);
 
   return { apiKey, expectedCode, model };
 }
@@ -264,6 +290,85 @@ export function extractNonThoughtText(data: unknown): string {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
+}
+
+const RETRYABLE_UPSTREAM_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
+const PRIMARY_TRANSIENT_RETRY_BASE_MS = 500;
+const PRIMARY_TRANSIENT_RETRY_JITTER_MS = 250;
+
+/**
+ * 주력 모델 호출 시 일시 과부하(503/429/502/504 등)가 발생하면
+ * 기 업로드 리소스를 재사용한 채 독립 서빙 풀(`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-4-hydrogen`)로 순차 자동 우회합니다.
+ */
+export async function executeGeminiWithModelCascade(params: {
+  preferredModel: string;
+  feature: 'receipt' | 'meeting';
+  invokeModel: (model: string) => Promise<Response>;
+}): Promise<{
+  response: Response;
+  usedModel: string;
+  attemptedModels: string[];
+}> {
+  const normalizedPrimary = normalizeServerGeminiModel(params.preferredModel);
+  const candidates = Array.from(
+    new Set([normalizedPrimary, ...SERVER_GEMINI_FAILOVER_CHAIN])
+  );
+
+  const attemptedModels: string[] = [];
+  let lastResponse: Response | null = null;
+  let lastModel = normalizedPrimary;
+
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const candidateModel = candidates[idx];
+    attemptedModels.push(candidateModel);
+    lastModel = candidateModel;
+
+    let res = await params.invokeModel(candidateModel);
+    if (res.ok) {
+      return {
+        response: res,
+        usedModel: candidateModel,
+        attemptedModels,
+      };
+    }
+
+    // 1순위 모델에서 순간 502/503/504 스파이크 발생 시 짧은 지터 대기 후 1회 즉시 재확인
+    if (
+      idx === 0 &&
+      (res.status === 502 || res.status === 503 || res.status === 504)
+    ) {
+      const delayMs =
+        PRIMARY_TRANSIENT_RETRY_BASE_MS +
+        Math.floor(Math.random() * PRIMARY_TRANSIENT_RETRY_JITTER_MS);
+      await new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
+      res = await params.invokeModel(candidateModel);
+      if (res.ok) {
+        return {
+          response: res,
+          usedModel: candidateModel,
+          attemptedModels,
+        };
+      }
+    }
+
+    lastResponse = res;
+
+    if (!RETRYABLE_UPSTREAM_STATUSES.has(res.status)) {
+      break;
+    }
+
+    if (idx < candidates.length - 1) {
+      console.warn(
+        `[ai-gateway:${params.feature}] ${candidateModel} returned HTTP ${res.status}; failing over to ${candidates[idx + 1]}`
+      );
+    }
+  }
+
+  return {
+    response: lastResponse as Response,
+    usedModel: lastModel,
+    attemptedModels,
+  };
 }
 
 export function recordAiMetric(

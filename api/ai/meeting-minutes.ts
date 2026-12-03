@@ -4,8 +4,8 @@ import {
   AiApiErrorCode,
   aiJsonResponse,
   aiOptionsResponse,
+  executeGeminiWithModelCascade,
   extractNonThoughtText,
-  FALLBACK_STABLE_GEMINI_MODEL,
   guardAiPostRequest,
   recordAiMetric,
 } from '../_lib/aiCommon.js';
@@ -348,7 +348,6 @@ async function callGeminiMeetingMinutes(params: {
         },
       ],
       generationConfig: {
-        temperature: 0.2,
         responseMimeType: 'application/json',
         responseSchema: MEETING_MINUTES_JSON_SCHEMA,
       },
@@ -584,33 +583,28 @@ export async function POST(request: Request): Promise<Response> {
       };
     }
 
-    let usedModel = model;
-    let upstreamRes = await callGeminiMeetingMinutes({
-      apiKey,
-      model: usedModel,
-      promptText,
-      audioPart,
+    const {
+      response: upstreamRes,
+      usedModel,
+      attemptedModels,
+    } = await executeGeminiWithModelCascade({
+      preferredModel: model,
+      feature: 'meeting',
+      invokeModel: (candidateModel) =>
+        callGeminiMeetingMinutes({
+          apiKey,
+          model: candidateModel,
+          promptText,
+          audioPart,
+        }),
     });
-
-    if (
-      upstreamRes.status === 404 &&
-      usedModel !== FALLBACK_STABLE_GEMINI_MODEL
-    ) {
-      usedModel = FALLBACK_STABLE_GEMINI_MODEL;
-      upstreamRes = await callGeminiMeetingMinutes({
-        apiKey,
-        model: usedModel,
-        promptText,
-        audioPart,
-      });
-    }
 
     if (!upstreamRes.ok) {
       const errJson = (await upstreamRes.json().catch(() => ({}))) as {
         error?: { message?: string };
       };
       console.error(
-        `[meeting-minutes] Gemini HTTP ${upstreamRes.status}:`,
+        `[meeting-minutes] Gemini HTTP ${upstreamRes.status} after [${attemptedModels.join(' -> ')}]:`,
         errJson?.error?.message || 'unknown'
       );
       recordAiMetric('meeting', `upstream_${upstreamRes.status}`, startedAt);
@@ -620,8 +614,8 @@ export async function POST(request: Request): Promise<Response> {
           ok: false,
           code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
           message:
-            upstreamRes.status === 429
-              ? 'AI 요청이 일시적으로 많습니다. 잠시 후 다시 시도해 주세요.'
+            upstreamRes.status === 429 || upstreamRes.status === 503
+              ? 'Google AI 서버 요청이 일시적으로 몰리고 있습니다. 약 10초 후 다시 시도해 주세요.'
               : '녹음 회의록 AI 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.',
         },
         502
