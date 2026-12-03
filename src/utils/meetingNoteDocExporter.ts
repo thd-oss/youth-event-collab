@@ -290,11 +290,15 @@ export function buildMeetingNoteDocumentHtml(
           <td colspan="3">${escapeHtml(attendeesText)}</td>
         </tr>
         ${
-          note.audioFileName
-            ? `<tr><th>녹음 원본</th><td colspan="3">${escapeHtml(
-                note.audioFileName
+          note.audioFiles && note.audioFiles.length > 0
+            ? `<tr><th>녹음 원본 (${note.audioFiles.length}건)</th><td colspan="3">${escapeHtml(
+                note.audioFiles.map((item) => item.fileName).join(', ')
               )}</td></tr>`
-            : ''
+            : note.audioFileName
+              ? `<tr><th>녹음 원본</th><td colspan="3">${escapeHtml(
+                  note.audioFileName
+                )}</td></tr>`
+              : ''
         }
       </tbody>
     </table>
@@ -356,7 +360,15 @@ export function buildMeetingNoteMarkdown(
     ...(note.generatedByAi
       ? [`- **작성 방식**: AI 요약 초안 기반${note.aiModelUsed ? ` (${note.aiModelUsed})` : ''}`]
       : []),
-    ...(note.audioFileName ? [`- **녹음 파일**: ${note.audioFileName}`] : []),
+    ...(note.audioFiles && note.audioFiles.length > 0
+      ? [
+          `- **녹음 파일 (${note.audioFiles.length}건)**: ${note.audioFiles
+            .map((item) => item.fileName)
+            .join(', ')}`,
+        ]
+      : note.audioFileName
+        ? [`- **녹음 파일**: ${note.audioFileName}`]
+        : []),
     '',
   ];
 

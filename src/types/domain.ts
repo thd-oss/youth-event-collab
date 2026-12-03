@@ -471,6 +471,13 @@ export interface MeetingActionItem {
   done: boolean;
 }
 
+export interface MeetingAudioAttachment {
+  fileName: string;
+  driveFileId?: string;
+  fileUrl?: string;
+  sizeBytes?: number;
+}
+
 /** 월례회 전체 회의록 · TF 내부 회의록 통합 모델 */
 export interface MeetingNote {
   id: string;
@@ -493,6 +500,8 @@ export interface MeetingNote {
   audioDriveFileId?: string;
   audioFileName?: string;
   audioFileUrl?: string;
+  /** 다중 녹음 파일 원본 목록 (순서 유지) */
+  audioFiles?: MeetingAudioAttachment[];
   /** AI 요약·회의록으로 생성된 공식 문서(Google Docs 등) 연결 정보 */
   documentDriveFileId?: string;
   documentFileName?: string;

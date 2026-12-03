@@ -14,6 +14,8 @@ import {
 const MAX_INLINE_AUDIO_BASE64_LENGTH = 3_600_000;
 /** 대용량 회의 녹음 파일 최대 허용 크기 (200 MB) */
 const MAX_RESUMABLE_AUDIO_BYTES = 200 * 1024 * 1024;
+/** 한 번의 회의록 생성에 결합 가능한 최대 녹음 파일 개수 */
+const MAX_AUDIO_FILE_COUNT = 10;
 /** 임시 오디오 비공개 스토리지 격리 경로 접두사 */
 const TEMP_AUDIO_BLOB_PREFIX = 'temp-meeting-audio/';
 /** 클라이언트 업로드 토큰 유효 시간 (15분) */
@@ -58,6 +60,20 @@ const MEETING_MINUTES_JSON_SCHEMA = {
   ],
 };
 
+interface RawAudioItemInput {
+  fileName?: unknown;
+  mimeType?: unknown;
+  audioBase64?: unknown;
+  blobPathname?: unknown;
+}
+
+interface NormalizedAudioItem {
+  fileName: string;
+  mimeType: string;
+  audioBase64: string;
+  blobPathname: string;
+}
+
 interface MeetingMinutesRequestBody {
   action?: unknown;
   fileName?: unknown;
@@ -65,6 +81,7 @@ interface MeetingMinutesRequestBody {
   fileSize?: unknown;
   audioBase64?: unknown;
   blobPathname?: unknown;
+  audioItems?: unknown;
   scope?: unknown;
   termName?: unknown;
   eventTitle?: unknown;
@@ -72,6 +89,11 @@ interface MeetingMinutesRequestBody {
   rosterNames?: unknown;
   eventTitles?: unknown;
 }
+
+type GeminiContentPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } }
+  | { fileData: { mimeType: string; fileUri: string } };
 
 function sanitizeStringArray(raw: unknown, limit: number): string[] {
   if (!Array.isArray(raw)) return [];
@@ -326,10 +348,7 @@ async function deleteGeminiTempFile(
 async function callGeminiMeetingMinutes(params: {
   apiKey: string;
   model: string;
-  promptText: string;
-  audioPart:
-    | { inlineData: { mimeType: string; data: string } }
-    | { fileData: { mimeType: string; fileUri: string } };
+  parts: GeminiContentPart[];
 }): Promise<Response> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     params.model
@@ -344,7 +363,7 @@ async function callGeminiMeetingMinutes(params: {
     body: JSON.stringify({
       contents: [
         {
-          parts: [{ text: params.promptText }, params.audioPart],
+          parts: params.parts,
         },
       ],
       generationConfig: {
@@ -353,6 +372,44 @@ async function callGeminiMeetingMinutes(params: {
       },
     }),
   });
+}
+
+function normalizeAudioItemsFromBody(
+  body: MeetingMinutesRequestBody
+): NormalizedAudioItem[] {
+  if (Array.isArray(body.audioItems) && body.audioItems.length > 0) {
+    return body.audioItems
+      .filter((item): item is RawAudioItemInput =>
+        Boolean(item && typeof item === 'object')
+      )
+      .map((item, idx) => {
+        const fileName = sanitizeShortText(
+          item.fileName,
+          `meeting_audio_${idx + 1}.m4a`
+        );
+        const rawMime = sanitizeShortText(item.mimeType, 'audio/mp4');
+        const mimeType = normalizeAudioMimeType(fileName, rawMime);
+        const audioBase64 =
+          typeof item.audioBase64 === 'string' ? item.audioBase64.trim() : '';
+        const blobPathname =
+          typeof item.blobPathname === 'string' ? item.blobPathname.trim() : '';
+        return { fileName, mimeType, audioBase64, blobPathname };
+      })
+      .filter((item) => Boolean(item.audioBase64 || item.blobPathname));
+  }
+
+  const fileName = sanitizeShortText(body.fileName, 'meeting_audio.m4a');
+  const rawMime = sanitizeShortText(body.mimeType, 'audio/mp4');
+  const mimeType = normalizeAudioMimeType(fileName, rawMime);
+  const audioBase64 =
+    typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+  const blobPathname =
+    typeof body.blobPathname === 'string' ? body.blobPathname.trim() : '';
+
+  if (!audioBase64 && !blobPathname) {
+    return [];
+  }
+  return [{ fileName, mimeType, audioBase64, blobPathname }];
 }
 
 export async function OPTIONS(request: Request): Promise<Response> {
@@ -445,16 +502,10 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  // Step B: 인라인 오디오 또는 비공개 Blob 오디오를 서버 간 통신으로 Gemini에 전달해 회의록 생성
-  const fileName = sanitizeShortText(body.fileName, 'meeting_audio.m4a');
-  const rawMime = sanitizeShortText(body.mimeType, 'audio/mp4');
-  const mimeType = normalizeAudioMimeType(fileName, rawMime);
-  const audioBase64 =
-    typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
-  const blobPathname =
-    typeof body.blobPathname === 'string' ? body.blobPathname.trim() : '';
+  // Step B: 단일 또는 다중(최대 10개) 오디오를 순서대로 결합해 통합 회의록 생성
+  const audioItems = normalizeAudioItemsFromBody(body);
 
-  if (!audioBase64 && !blobPathname) {
+  if (audioItems.length === 0) {
     return aiJsonResponse(
       corsOrigin,
       {
@@ -466,25 +517,43 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  if (blobPathname && !isValidTempAudioBlobPath(blobPathname)) {
-    return aiJsonResponse(
-      corsOrigin,
-      {
-        ok: false,
-        code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
-        message: '허용되지 않은 임시 오디오 경로입니다.',
-      },
-      400
-    );
-  }
-
-  if (audioBase64 && audioBase64.length > MAX_INLINE_AUDIO_BASE64_LENGTH) {
+  if (audioItems.length > MAX_AUDIO_FILE_COUNT) {
     return aiJsonResponse(
       corsOrigin,
       {
         ok: false,
         code: 'PAYLOAD_TOO_LARGE' satisfies AiApiErrorCode,
-        message: '오디오 용량이 인라인 한도를 초과했습니다.',
+        message: `녹음 파일은 한 번에 최대 ${MAX_AUDIO_FILE_COUNT}개까지 통합 분석할 수 있습니다.`,
+      },
+      413
+    );
+  }
+
+  let totalInlineBase64Length = 0;
+  for (const item of audioItems) {
+    if (item.blobPathname && !isValidTempAudioBlobPath(item.blobPathname)) {
+      return aiJsonResponse(
+        corsOrigin,
+        {
+          ok: false,
+          code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+          message: '허용되지 않은 임시 오디오 경로입니다.',
+        },
+        400
+      );
+    }
+    if (item.audioBase64) {
+      totalInlineBase64Length += item.audioBase64.length;
+    }
+  }
+
+  if (totalInlineBase64Length > MAX_INLINE_AUDIO_BASE64_LENGTH) {
+    return aiJsonResponse(
+      corsOrigin,
+      {
+        ok: false,
+        code: 'PAYLOAD_TOO_LARGE' satisfies AiApiErrorCode,
+        message: '오디오 합산 용량이 인라인 한도를 초과했습니다.',
       },
       413
     );
@@ -505,82 +574,118 @@ export async function POST(request: Request): Promise<Response> {
       ? `행사 TF 내부 회의 (${eventTitle})`
       : '청년부 전체 월례회';
 
+  const multiFileGuidance =
+    audioItems.length > 1
+      ? `- 첨부 녹음 구성: 총 ${audioItems.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 모든 파트의 내용을 빠짐없이 종합해 하나의 연속된 회의록으로 통합 정리하세요.`
+      : '';
+
   const promptText = [
     '당신은 한국 교회 청년부 서기입니다. 첨부된 녹음 파일을 듣고 한국어 회의록을 JSON으로 구조화해 주세요.',
     `- 회의 구분: ${scopeLabel} / 회기: ${termName} / 일자: ${meetingDate}`,
     `- 청년부 리더 명단: ${rosterNames.join(', ') || '미지정'}`,
     `- 주요 행사 목록: ${eventTitles.join(', ') || '미지정'}`,
-  ].join('\n');
+    multiFileGuidance,
+  ]
+    .filter(Boolean)
+    .join('\n');
 
-  let geminiTempFileName = '';
-  let blobDeleted = false;
+  const pendingBlobPaths = new Set(
+    audioItems.map((item) => item.blobPathname).filter(Boolean)
+  );
+  const geminiTempFileNames: string[] = [];
 
   try {
-    let audioPart:
-      | { inlineData: { mimeType: string; data: string } }
-      | { fileData: { mimeType: string; fileUri: string } };
+    const geminiParts: GeminiContentPart[] = [{ text: promptText }];
+    let totalUploadedBytes = 0;
 
-    if (blobPathname) {
-      let audioBuffer: ArrayBuffer;
-      try {
-        const blobResult = await get(blobPathname, {
-          access: 'private',
-          useCache: false,
+    for (let idx = 0; idx < audioItems.length; idx++) {
+      const item = audioItems[idx];
+      if (audioItems.length > 1) {
+        geminiParts.push({
+          text: `[녹음 파트 ${idx + 1}/${audioItems.length}] 파일명: ${item.fileName}`,
         });
-        if (!blobResult || blobResult.statusCode !== 200 || !blobResult.stream) {
+      }
+
+      if (item.blobPathname) {
+        let audioBuffer: ArrayBuffer;
+        try {
+          const blobResult = await get(item.blobPathname, {
+            access: 'private',
+            useCache: false,
+          });
+          if (!blobResult || blobResult.statusCode !== 200 || !blobResult.stream) {
+            return aiJsonResponse(
+              corsOrigin,
+              {
+                ok: false,
+                code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+                message: `업로드된 녹음 파일(${item.fileName})을 찾지 못했습니다. 다시 시도해 주세요.`,
+              },
+              404
+            );
+          }
+          audioBuffer = await new Response(blobResult.stream).arrayBuffer();
+        } catch (err) {
+          if (err instanceof BlobNotFoundError) {
+            return aiJsonResponse(
+              corsOrigin,
+              {
+                ok: false,
+                code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+                message: `업로드된 녹음 파일(${item.fileName})이 만료되었거나 존재하지 않습니다.`,
+              },
+              404
+            );
+          }
+          throw err;
+        }
+
+        // 읽은 즉시 비공개 Blob 삭제 (스토리지 누적 0B)
+        await safeDeleteTempBlob(item.blobPathname);
+        pendingBlobPaths.delete(item.blobPathname);
+
+        totalUploadedBytes += audioBuffer.byteLength;
+        if (totalUploadedBytes > MAX_RESUMABLE_AUDIO_BYTES) {
           return aiJsonResponse(
             corsOrigin,
             {
               ok: false,
-              code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
-              message: '업로드된 녹음 파일을 찾지 못했습니다. 다시 시도해 주세요.',
+              code: 'PAYLOAD_TOO_LARGE' satisfies AiApiErrorCode,
+              message: '첨부된 녹음 파일의 합산 크기는 200MB 이하만 지원됩니다.',
             },
-            404
+            413
           );
         }
-        audioBuffer = await new Response(blobResult.stream).arrayBuffer();
-      } catch (err) {
-        if (err instanceof BlobNotFoundError) {
-          return aiJsonResponse(
-            corsOrigin,
-            {
-              ok: false,
-              code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
-              message: '업로드된 녹음 파일이 만료되었거나 존재하지 않습니다.',
-            },
-            404
-          );
+
+        const uploadedGemini = await uploadBufferToGeminiFilesApi({
+          apiKey,
+          audioBuffer,
+          mimeType: item.mimeType,
+          displayName: item.fileName,
+        });
+        if (uploadedGemini.fileName) {
+          geminiTempFileNames.push(uploadedGemini.fileName);
         }
-        throw err;
+        geminiParts.push({
+          fileData: {
+            mimeType: item.mimeType,
+            fileUri: uploadedGemini.fileUri,
+          },
+        });
+      } else {
+        geminiParts.push({
+          inlineData: {
+            mimeType: item.mimeType,
+            data: item.audioBase64,
+          },
+        });
       }
+    }
 
-      // 읽은 즉시 비공개 Blob 삭제 (스토리지 누적 0B)
-      await safeDeleteTempBlob(blobPathname);
-      blobDeleted = true;
-
-      const uploadedGemini = await uploadBufferToGeminiFilesApi({
-        apiKey,
-        audioBuffer,
-        mimeType,
-        displayName: fileName,
-      });
-      geminiTempFileName = uploadedGemini.fileName;
-      if (geminiTempFileName) {
-        await waitUntilGeminiFileActive(apiKey, geminiTempFileName);
-      }
-      audioPart = {
-        fileData: {
-          mimeType,
-          fileUri: uploadedGemini.fileUri,
-        },
-      };
-    } else {
-      audioPart = {
-        inlineData: {
-          mimeType,
-          data: audioBase64,
-        },
-      };
+    if (geminiTempFileNames.length > 0) {
+      await Promise.all(
+        geminiTempFileNames.map((fn) => waitUntilGeminiFileActive(apiKey, fn))
+      );
     }
 
     const {
@@ -594,8 +699,7 @@ export async function POST(request: Request): Promise<Response> {
         callGeminiMeetingMinutes({
           apiKey,
           model: candidateModel,
-          promptText,
-          audioPart,
+          parts: geminiParts,
         }),
     });
 
@@ -669,11 +773,15 @@ export async function POST(request: Request): Promise<Response> {
       500
     );
   } finally {
-    if (blobPathname && !blobDeleted) {
-      await safeDeleteTempBlob(blobPathname);
+    const cleanupJobs: Promise<void>[] = [];
+    for (const remainingPath of pendingBlobPaths) {
+      cleanupJobs.push(safeDeleteTempBlob(remainingPath));
     }
-    if (geminiTempFileName) {
-      await deleteGeminiTempFile(apiKey, geminiTempFileName);
+    for (const tempFileName of geminiTempFileNames) {
+      cleanupJobs.push(deleteGeminiTempFile(apiKey, tempFileName));
+    }
+    if (cleanupJobs.length > 0) {
+      await Promise.allSettled(cleanupJobs);
     }
   }
 }

@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Circle,
   CloudUpload,
   Copy,
@@ -33,6 +34,7 @@ import {
   EventItem,
   FiscalTerm,
   MeetingActionItem,
+  MeetingAudioAttachment,
   MeetingNote,
   MeetingNoteScope,
   Member,
@@ -41,6 +43,8 @@ import { createId } from '../utils/scheduleEngine';
 import { compareIsoDates, todayPlainDateIso } from '../utils/temporalBridge';
 import {
   generateMeetingMinutesFromAudio,
+  MAX_MEETING_AUDIO_FILES,
+  MAX_TOTAL_MEETING_AUDIO_BYTES,
   MeetingAiStage,
 } from '../repositories/MeetingAiAdapter';
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
@@ -160,6 +164,34 @@ function matchMemberIdsByNames(members: Member[], names: string[]): string[] {
   return Array.from(matched);
 }
 
+function getNoteAudioAttachments(note: MeetingNote): MeetingAudioAttachment[] {
+  if (note.audioFiles && note.audioFiles.length > 0) {
+    return note.audioFiles;
+  }
+  if (note.audioFileName) {
+    return [
+      {
+        fileName: note.audioFileName,
+        driveFileId: note.audioDriveFileId,
+        fileUrl: note.audioFileUrl,
+      },
+    ];
+  }
+  return [];
+}
+
+function formatAudioAttachmentSummary(
+  files: MeetingAudioAttachment[]
+): string | undefined {
+  if (files.length === 0) return undefined;
+  if (files.length === 1) return files[0].fileName;
+  return `${files[0].fileName} 외 ${files.length - 1}건`;
+}
+
+function getFileSignature(file: File): string {
+  return `${file.name}::${file.size}::${file.lastModified}`;
+}
+
 function formatMeetingNoteForKakao(
   note: MeetingNote,
   members: Member[],
@@ -209,8 +241,11 @@ function formatMeetingNoteForKakao(
       ''
     );
   }
-  if (note.audioFileName) {
-    lines.push(`🎙️ 녹음: ${note.audioFileName}`);
+  const audioAttachments = getNoteAudioAttachments(note);
+  if (audioAttachments.length > 0) {
+    lines.push(
+      `🎙️ 녹음: ${audioAttachments.map((item) => item.fileName).join(', ')}`
+    );
   }
   return lines.join('\n').trim();
 }
@@ -291,12 +326,13 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     undefined
   );
   const [fAudioFileUrl, setFAudioFileUrl] = useState<string | undefined>(undefined);
+  const [fAudioFiles, setFAudioFiles] = useState<MeetingAudioAttachment[]>([]);
   const [fGeneratedByAi, setFGeneratedByAi] = useState(false);
   const [fAiModelUsed, setFAiModelUsed] = useState<string | undefined>(undefined);
 
-  // 녹음 → AI 회의록 자동생성 모달 상태
+  // 녹음 → AI 회의록 자동생성 모달 상태 (다중 녹음 지원)
   const [aiModalOpen, setAiModalOpen] = useState(false);
-  const [aiAudioFile, setAiAudioFile] = useState<File | null>(null);
+  const [aiAudioFiles, setAiAudioFiles] = useState<File[]>([]);
   const [aiMeetingDate, setAiMeetingDate] = useState(today);
   const [aiLocation, setAiLocation] = useState('');
   const [aiAttachToDrive, setAiAttachToDrive] = useState(true);
@@ -305,6 +341,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [aiTempKey, setAiTempKey] = useState('');
   const [aiRunning, setAiRunning] = useState(false);
   const [aiStage, setAiStage] = useState<MeetingAiStage | null>(null);
+  const [aiProgressDetail, setAiProgressDetail] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -415,6 +452,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setFAudioFileName(undefined);
     setFAudioDriveFileId(undefined);
     setFAudioFileUrl(undefined);
+    setFAudioFiles([]);
     setFGeneratedByAi(false);
     setFAiModelUsed(undefined);
     setEditorOpen(true);
@@ -437,21 +475,81 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setFAudioFileName(note.audioFileName);
     setFAudioDriveFileId(note.audioDriveFileId);
     setFAudioFileUrl(note.audioFileUrl);
+    setFAudioFiles(getNoteAudioAttachments(note));
     setFGeneratedByAi(Boolean(note.generatedByAi));
     setFAiModelUsed(note.aiModelUsed);
     setEditorOpen(true);
   };
 
   const openAiAudioModal = () => {
-    setAiAudioFile(null);
+    setAiAudioFiles([]);
     setAiMeetingDate(today);
     setAiLocation(scope === 'EVENT_TF' ? event?.location || '청년부실' : '청년부실');
     setAiAttachToDrive(Boolean(scope === 'EVENT_TF' && event && onUploadAudioToDrive));
     setAiAccessCodeDraft(unifiedApi.aiAccessCode || '');
     setNeedsAccessCodePrompt(false);
     setAiStage(null);
+    setAiProgressDetail(null);
     setAiError(null);
     setAiModalOpen(true);
+  };
+
+  const handlePickAudioFiles = (pickedList: FileList | null) => {
+    if (!pickedList || pickedList.length === 0) return;
+    const incoming = Array.from(pickedList).sort((a, b) =>
+      a.name.localeCompare(b.name, 'ko', { numeric: true, sensitivity: 'base' })
+    );
+
+    const existingSigs = new Set(aiAudioFiles.map(getFileSignature));
+    const merged = [...aiAudioFiles];
+    for (const file of incoming) {
+      const sig = getFileSignature(file);
+      if (!existingSigs.has(sig)) {
+        existingSigs.add(sig);
+        merged.push(file);
+      }
+    }
+
+    if (merged.length > MAX_MEETING_AUDIO_FILES) {
+      setAiError(
+        `녹음 파일은 한 번에 최대 ${MAX_MEETING_AUDIO_FILES}개까지 선택할 수 있습니다.`
+      );
+      setAiAudioFiles(merged.slice(0, MAX_MEETING_AUDIO_FILES));
+    } else {
+      const totalBytes = merged.reduce((sum, f) => sum + f.size, 0);
+      if (totalBytes > MAX_TOTAL_MEETING_AUDIO_BYTES) {
+        setAiError('첨부된 녹음 파일의 합산 크기는 200MB 이하만 지원됩니다.');
+      } else {
+        setAiError(null);
+      }
+      setAiAudioFiles(merged);
+    }
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleMoveAudioFile = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= aiAudioFiles.length) return;
+    setAiAudioFiles((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const handleRemoveAudioFile = (index: number) => {
+    setAiAudioFiles((prev) => {
+      const next = prev.filter((_, idx) => idx !== index);
+      const totalBytes = next.reduce((sum, f) => sum + f.size, 0);
+      if (totalBytes <= MAX_TOTAL_MEETING_AUDIO_BYTES) {
+        setAiError(null);
+      }
+      return next;
+    });
   };
 
   const handleSelectSampleAudio = () => {
@@ -461,54 +559,74 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         : `${today.slice(0, 7)}_청년부_월례회_녹음샘플.m4a`;
     const sampleBlob = new Blob(['DEMO_AUDIO_SAMPLE'], { type: 'audio/mp4' });
     const sampleFile = new File([sampleBlob], fileName, { type: 'audio/mp4' });
-    setAiAudioFile(sampleFile);
+    setAiAudioFiles([sampleFile]);
     setAiError(null);
   };
 
   const executeAiGeneration = async (accessCodeOverride?: string) => {
-    if (!aiAudioFile) {
+    if (aiAudioFiles.length === 0) {
       setAiError('회의 녹음 파일(.m4a, .mp3, .wav 등)을 선택해 주세요.');
+      return;
+    }
+
+    const totalBytes = aiAudioFiles.reduce((sum, f) => sum + f.size, 0);
+    if (totalBytes > MAX_TOTAL_MEETING_AUDIO_BYTES) {
+      setAiError('첨부된 녹음 파일의 합산 크기는 200MB 이하만 지원됩니다.');
       return;
     }
 
     setAiRunning(true);
     setAiError(null);
     setAiStage('uploading');
+    setAiProgressDetail(null);
 
     try {
-      let uploadedDriveFile: DriveFileItem | null = null;
+      const driveUploadedMap = new Map<number, DriveFileItem>();
       if (
         scope === 'EVENT_TF' &&
         event &&
         aiAttachToDrive &&
-        onUploadAudioToDrive &&
-        aiAudioFile.size > 64
+        onUploadAudioToDrive
       ) {
-        try {
-          const controller = new AbortController();
-          uploadedDriveFile = await onUploadAudioToDrive({
-            eventId: event.id,
-            file: aiAudioFile,
-            sharePublic: false,
-            onProgress: () => undefined,
-            signal: controller.signal,
-          });
-        } catch {
-          // 녹음 Drive 백업이 실패하더라도 AI 초안 생성은 계속 진행
+        for (let idx = 0; idx < aiAudioFiles.length; idx++) {
+          const audioFile = aiAudioFiles[idx];
+          if (audioFile.size <= 64) continue;
+          try {
+            if (aiAudioFiles.length > 1) {
+              setAiProgressDetail(
+                `Google Drive 보관 중 (${idx + 1}/${aiAudioFiles.length})`
+              );
+            }
+            const controller = new AbortController();
+            const uploaded = await onUploadAudioToDrive({
+              eventId: event.id,
+              file: audioFile,
+              sharePublic: false,
+              onProgress: () => undefined,
+              signal: controller.signal,
+            });
+            if (uploaded) {
+              driveUploadedMap.set(idx, uploaded);
+            }
+          } catch {
+            // 녹음 Drive 백업이 실패하더라도 AI 초안 생성은 계속 진행
+          }
         }
       }
 
+      const firstDriveFile = driveUploadedMap.get(0);
       const draft = await generateMeetingMinutesFromAudio({
         snapshot,
         activeTerm,
         scope,
         event,
         meetingDate: aiMeetingDate,
-        audioFile: aiAudioFile,
-        driveFileId: uploadedDriveFile?.driveFileId,
+        audioFiles: aiAudioFiles,
+        driveFileId: firstDriveFile?.driveFileId,
         temporaryTestApiKey: aiTempKey.trim() || undefined,
         accessCodeOverride,
         onStageChange: setAiStage,
+        onProgressDetail: setAiProgressDetail,
       });
 
       const matchedAttendeeIds = matchMemberIdsByNames(
@@ -537,6 +655,18 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         };
       });
 
+      const savedAttachments: MeetingAudioAttachment[] = aiAudioFiles.map(
+        (file, idx) => {
+          const driveItem = driveUploadedMap.get(idx);
+          return {
+            fileName: file.name,
+            driveFileId: driveItem?.driveFileId,
+            fileUrl: driveItem?.webViewLink,
+            sizeBytes: file.size,
+          };
+        }
+      );
+
       setEditingNoteId(null);
       setFTitle(draft.title || `${aiMeetingDate} 회의록`);
       setFDate(aiMeetingDate);
@@ -552,16 +682,21 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       setFNewActionText('');
       setFNewActionOwnerId('');
       setFNewActionDue(event?.startDate || '');
-      setFAudioFileName(aiAudioFile.name);
-      setFAudioDriveFileId(uploadedDriveFile?.driveFileId);
-      setFAudioFileUrl(uploadedDriveFile?.webViewLink);
+      setFAudioFiles(savedAttachments);
+      setFAudioFileName(formatAudioAttachmentSummary(savedAttachments));
+      setFAudioDriveFileId(savedAttachments[0]?.driveFileId);
+      setFAudioFileUrl(savedAttachments[0]?.fileUrl);
       setFGeneratedByAi(true);
       setFAiModelUsed(draft.modelUsed);
 
       setNeedsAccessCodePrompt(false);
       setAiModalOpen(false);
       setEditorOpen(true);
-      onToast('AI 회의록 초안을 생성했습니다. 내용을 확인 후 저장하세요.');
+      onToast(
+        aiAudioFiles.length > 1
+          ? `녹음 ${aiAudioFiles.length}개를 통합해 AI 회의록 초안을 생성했습니다.`
+          : 'AI 회의록 초안을 생성했습니다. 내용을 확인 후 저장하세요.'
+      );
     } catch (err) {
       if (err instanceof ReceiptAccessCodeError) {
         setNeedsAccessCodePrompt(true);
@@ -577,6 +712,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     } finally {
       setAiRunning(false);
       setAiStage(null);
+      setAiProgressDetail(null);
     }
   };
 
@@ -646,6 +782,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       audioDriveFileId: fAudioDriveFileId,
       audioFileName: fAudioFileName,
       audioFileUrl: fAudioFileUrl,
+      audioFiles: fAudioFiles.length > 0 ? fAudioFiles : undefined,
       documentDriveFileId: existing?.documentDriveFileId,
       documentFileName: existing?.documentFileName,
       documentFileUrl: existing?.documentFileUrl,
@@ -858,6 +995,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             const expanded = effectiveExpandedSet.has(note.id);
             const author = memberById.get(note.authorMemberId);
             const doneActions = note.actionItems.filter((a) => a.done).length;
+            const noteAudioSummary = formatAudioAttachmentSummary(
+              getNoteAudioAttachments(note)
+            );
             const panelId = `${uid}-note-panel-${note.id}`;
 
             return (
@@ -878,10 +1018,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         <span>AI</span>
                       </span>
                     )}
-                    {note.audioFileName && (
+                    {noteAudioSummary && (
                       <span className="inline-flex max-w-[11rem] shrink-0 items-center gap-1 rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[0.6875rem] font-semibold text-[#1B64DA]">
                         <FileAudio className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <FilenameTruncate filename={note.audioFileName} />
+                        <FilenameTruncate filename={noteAudioSummary} />
                       </span>
                     )}
                     {note.actionItems.length > 0 && (
@@ -982,33 +1122,43 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         )}
                       </div>
 
-                      {note.audioFileName && (
-                        <div className="flex min-w-0 max-w-full items-center gap-1.5 text-[0.71875rem]">
-                          {note.audioFileUrl ? (
-                            <a
-                              href={note.audioFileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
-                            >
-                              <FileAudio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <FilenameTruncate
-                                filename={note.audioFileName}
-                                className="max-w-[11rem]"
-                              />
-                              <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            </a>
-                          ) : (
-                            <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 font-semibold text-[#4E5968]">
-                              <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
-                              <FilenameTruncate
-                                filename={note.audioFileName}
-                                className="max-w-[12rem]"
-                              />
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      {(() => {
+                        const attachments = getNoteAudioAttachments(note);
+                        if (attachments.length === 0) return null;
+                        return (
+                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[0.71875rem]">
+                            {attachments.map((att, idx) =>
+                              att.fileUrl ? (
+                                <a
+                                  key={`${att.fileName}-${idx}`}
+                                  href={att.fileUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                                >
+                                  <FileAudio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <FilenameTruncate
+                                    filename={att.fileName}
+                                    className="max-w-[11rem]"
+                                  />
+                                  <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                </a>
+                              ) : (
+                                <span
+                                  key={`${att.fileName}-${idx}`}
+                                  className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 font-semibold text-[#4E5968]"
+                                >
+                                  <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
+                                  <FilenameTruncate
+                                    filename={att.fileName}
+                                    className="max-w-[12rem]"
+                                  />
+                                </span>
+                              )
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* 주요 안건 & 확정 결정사항 2컬럼 (@container) */}
@@ -1272,7 +1422,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               <button
                 type="submit"
                 form={aiFormId}
-                disabled={aiRunning || !aiAudioFile}
+                disabled={aiRunning || aiAudioFiles.length === 0}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
               >
                 {aiRunning ? (
@@ -1292,64 +1442,122 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         }
       >
         <form id={aiFormId} onSubmit={handleRunAiGeneration} className="space-y-4">
-          {/* 파일 선택 영역 */}
-          <div className="space-y-2">
+          {/* 다중 파일 선택 및 순서 관리 영역 */}
+          <div className="space-y-2.5">
             <input
               ref={fileInputRef}
               type="file"
-              accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg"
-              onChange={(e) => {
-                const picked = e.target.files?.[0] || null;
-                setAiAudioFile(picked);
-                setAiError(null);
-              }}
+              multiple
+              accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.aac"
+              onChange={(e) => handlePickAudioFiles(e.target.files)}
               className="hidden"
             />
 
-            <button
-              type="button"
-              disabled={aiRunning}
-              onClick={() => fileInputRef.current?.click()}
-              className={`flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition ${
-                aiAudioFile
-                  ? 'border-[#3182F6] bg-[#F5F9FF]'
-                  : 'border-[#D1D6DB] bg-[#FAFBFD] hover:border-[#3182F6] hover:bg-[#F5F9FF]/50'
-              }`}
-            >
-              <div
-                aria-hidden="true"
-                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#3182F6]"
+            {aiAudioFiles.length === 0 ? (
+              <button
+                type="button"
+                disabled={aiRunning}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#D1D6DB] bg-[#FAFBFD] px-4 py-5 text-center transition hover:border-[#3182F6] hover:bg-[#F5F9FF]/50"
               >
-                {aiAudioFile ? (
-                  <FileAudio className="h-5 w-5" />
-                ) : (
+                <div
+                  aria-hidden="true"
+                  className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#3182F6]"
+                >
                   <Upload className="h-5 w-5" />
-                )}
-              </div>
-              {aiAudioFile ? (
-                <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
-                  <FilenameTruncate
-                    filename={aiAudioFile.name}
-                    sizeText={formatFileSize(aiAudioFile.size)}
-                    className="max-w-full text-[0.84375rem] font-bold text-[#191F28]"
-                  />
-                  <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[0.6875rem] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE]">
-                    변경
-                  </span>
                 </div>
-              ) : (
                 <div className="space-y-0.5">
                   <p className="text-[0.84375rem] font-bold text-[#191F28]">
-                    회의 녹음 파일 선택
+                    회의 녹음 파일 선택 (복수 선택 가능)
                   </p>
                   <p className="text-[0.71875rem] text-[#6B7684]">
-                    m4a · mp3 · wav · webm
+                    m4a · mp3 · wav · webm (최대 {MAX_MEETING_AUDIO_FILES}개)
                   </p>
                 </div>
-              )}
-            </button>
+              </button>
+            ) : (
+              <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[0.75rem] font-bold text-[#1B64DA] tabular-nums">
+                    <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      녹음 {aiAudioFiles.length}개 ·{' '}
+                      {formatFileSize(
+                        aiAudioFiles.reduce((sum, f) => sum + f.size, 0)
+                      )}
+                    </span>
+                  </div>
+                  {aiAudioFiles.length < MAX_MEETING_AUDIO_FILES && (
+                    <button
+                      type="button"
+                      disabled={aiRunning}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[0.71875rem] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE] transition hover:bg-[#EEF5FF] disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>녹음 추가</span>
+                    </button>
+                  )}
+                </div>
 
-            {!isSupabaseConfigured && !aiAudioFile && (
+                <ul className="space-y-1.5">
+                  {aiAudioFiles.map((file, idx) => (
+                    <li
+                      key={getFileSignature(file)}
+                      className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-2 ring-1 ring-[#E5E8EB]"
+                    >
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF5FF] text-[0.6875rem] font-bold text-[#1B64DA] tabular-nums">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <FilenameTruncate
+                          filename={file.name}
+                          sizeText={formatFileSize(file.size)}
+                          className="max-w-full text-[0.78125rem] font-semibold text-[#191F28]"
+                        />
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {aiAudioFiles.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={aiRunning || idx === 0}
+                              aria-label={`${idx + 1}번 녹음 위로 이동`}
+                              onClick={() => handleMoveAudioFile(idx, -1)}
+                              className="ui-target-btn inline-flex items-center justify-center rounded-lg p-1 text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28] disabled:opacity-30"
+                            >
+                              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                aiRunning || idx === aiAudioFiles.length - 1
+                              }
+                              aria-label={`${idx + 1}번 녹음 아래로 이동`}
+                              onClick={() => handleMoveAudioFile(idx, 1)}
+                              className="ui-target-btn inline-flex items-center justify-center rounded-lg p-1 text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28] disabled:opacity-30"
+                            >
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          disabled={aiRunning}
+                          aria-label={`${file.name} 제거`}
+                          onClick={() => handleRemoveAudioFile(idx)}
+                          className="ui-target-btn inline-flex items-center justify-center rounded-lg p-1 text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B] disabled:opacity-30"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {!isSupabaseConfigured && aiAudioFiles.length === 0 && (
               <button
                 type="button"
                 disabled={aiRunning}
@@ -1475,9 +1683,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           {/* 진행 단계 표시 */}
           {aiRunning && aiStage && (
             <div className="space-y-2.5 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
-              <div className="flex items-center gap-2 text-[0.78125rem] font-bold text-[#1B64DA]">
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-                <span>AI 초안 생성 중</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[0.78125rem] font-bold text-[#1B64DA]">
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                  <span>AI 초안 생성 중</span>
+                </span>
+                {aiProgressDetail && (
+                  <span className="text-[0.71875rem] font-semibold text-[#4E5968] tabular-nums">
+                    {aiProgressDetail}
+                  </span>
+                )}
               </div>
               <progress
                 aria-label="AI 회의록 생성 진행 중"

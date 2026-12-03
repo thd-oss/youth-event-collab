@@ -22,8 +22,10 @@ import {
 } from '../finance/utils/receiptAiAnalyzer';
 
 export const GEMINI_MEETING_MODEL = DEFAULT_UNIFIED_GEMINI_MODEL;
+export const MAX_MEETING_AUDIO_FILES = 10;
+export const MAX_TOTAL_MEETING_AUDIO_BYTES = 200 * 1024 * 1024;
 
-const SERVER_INLINE_AUDIO_LIMIT_BYTES = 2_600_000; // ~3.5MB Base64 (Vercel 4.5MB 한도 이내)
+const SERVER_INLINE_AUDIO_LIMIT_BYTES = 2_600_000; // 합산 ~3.5MB Base64 (Vercel 4.5MB 한도 이내)
 const BLOB_MULTIPART_THRESHOLD_BYTES = 4_500_000; // 4.5MB 초과 시 자동 멀티파트 병렬 업로드
 const GEMINI_INLINE_AUDIO_LIMIT_BYTES = 18 * 1024 * 1024; // 18 MB (로컬 키 직접 폴백용)
 const GEMINI_FILE_POLL_INTERVAL_MS = 1500;
@@ -143,12 +145,17 @@ export interface GenerateMeetingMinutesParams {
   scope: MeetingNoteScope;
   event?: EventItem;
   meetingDate: string;
-  audioFile: File;
+  /** 순서가 정렬된 1~10개의 회의 녹음 파일 목록 */
+  audioFiles: File[];
+  /** 하위 호환용 단일 파일(미지정 시 audioFiles 사용) */
+  audioFile?: File;
   driveFileId?: string;
   /** 인라인 입력 시 즉시 검증할 부서 접근 코드 오버라이드 */
   accessCodeOverride?: string;
   temporaryTestApiKey?: string;
   onStageChange?: (stage: MeetingAiStage) => void;
+  /** 다중 파일 업로드/분석 중 상세 진행 문구 콜백 */
+  onProgressDetail?: (detail: string | null) => void;
 }
 
 const MEETING_MINUTES_JSON_SCHEMA = {
@@ -301,10 +308,25 @@ async function deleteGeminiUploadedFile(
   }
 }
 
+function resolveAudioFileList(params: GenerateMeetingMinutesParams): File[] {
+  if (Array.isArray(params.audioFiles) && params.audioFiles.length > 0) {
+    return params.audioFiles;
+  }
+  return params.audioFile ? [params.audioFile] : [];
+}
+
+function formatAudioFilesSummaryLabel(files: File[]): string {
+  if (files.length === 0) return '녹음 파일';
+  if (files.length === 1) return files[0].name;
+  return `${files[0].name} 외 ${files.length - 1}건`;
+}
+
 function buildSimulatedDemoDraft(
   params: GenerateMeetingMinutesParams
 ): MeetingAiDraft {
-  const { snapshot, activeTerm, scope, event, meetingDate, audioFile } = params;
+  const { snapshot, activeTerm, scope, event, meetingDate } = params;
+  const files = resolveAudioFileList(params);
+  const audioLabel = formatAudioFilesSummaryLabel(files);
   const monthNum = Number(meetingDate.split('-')[1]) || new Date().getMonth() + 1;
   const memberNames = snapshot.members.map((m) => m.name);
 
@@ -320,7 +342,7 @@ function buildSimulatedDemoDraft(
 
     return {
       title: `${event.title} TF 회의록 (${meetingDate})`,
-      summary: `"${audioFile.name}" 녹음 분석 결과: ${event.title}의 전체 진행 타임라인, 예산 집행 범위, 홍보 및 현장 역할 분담을 확정했습니다.`,
+      summary: `"${audioLabel}" 녹음 분석 결과: ${event.title}의 전체 진행 타임라인, 예산 집행 범위, 홍보 및 현장 역할 분담을 확정했습니다.`,
       agendaItems: [
         `${event.title} 세부 프로그램 및 진행 시간표 확정`,
         '예산 산출표 검토 및 임원(회계) 사전 승인 일정 확인',
@@ -333,7 +355,7 @@ function buildSimulatedDemoDraft(
       ],
       body: [
         '### 1. 프로그램 및 일정 점검',
-        `- 녹음 파일(${audioFile.name}) 기준, 본 행사(${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ''}) 당일 동선과 진행 순서를 확정함.`,
+        `- 녹음 파일(${audioLabel}) 기준, 본 행사(${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ''}) 당일 동선과 진행 순서를 확정함.`,
         '- 리허설 및 현장 세팅 시간을 행사 시작 1시간 전으로 앞당겨 여유를 확보하기로 함.',
         '',
         '### 2. 예산 및 임원 협업 사항',
@@ -375,7 +397,7 @@ function buildSimulatedDemoDraft(
 
   return {
     title: `${activeTerm.name} ${monthNum}월 월례회 회의록`,
-    summary: `"${audioFile.name}" 녹음 분석 결과: 다가오는 주요 행사(${upcomingTitles.join(', ') || '연간 사역'}) 준비 현황과 예산 집행, 정기 순번표(기도회·대표기도·간증) 일정을 점검·확정했습니다.`,
+    summary: `"${audioLabel}" 녹음 분석 결과: 다가오는 주요 행사(${upcomingTitles.join(', ') || '연간 사역'}) 준비 현황과 예산 집행, 정기 순번표(기도회·대표기도·간증) 일정을 점검·확정했습니다.`,
     agendaItems: [
       '전월 사역 피드백 및 재정 결산 보고',
       `다가오는 행사(${upcomingTitles[0] || '다음 행사'}) TF 준비 현황 및 일정 중첩 점검`,
@@ -389,7 +411,7 @@ function buildSimulatedDemoDraft(
     ],
     body: [
       '### 1. 사역 피드백 및 결산 공유',
-      `- 녹음 파일(${audioFile.name}) 기준, 직전 행사 진행 피드백과 참석 인원·예산 집행 결과를 전체 리더십과 공유함.`,
+      `- 녹음 파일(${audioLabel}) 기준, 직전 행사 진행 피드백과 참석 인원·예산 집행 결과를 전체 리더십과 공유함.`,
       '',
       '### 2. 다가오는 행사 TF 점검',
       ...(upcomingTitles.length > 0
@@ -425,7 +447,7 @@ function buildSimulatedDemoDraft(
 }
 
 /**
- * 녹음 파일 업로드 → Gemini API(`gemini-flash-latest`) 분석 → 구조화 회의록 초안 생성.
+ * 단일 또는 다중 녹음 파일 업로드 → Gemini API(`gemini-3.5-flash-lite` 주력 + 자동 페일오버) 통합 분석 → 구조화 회의록 초안 생성.
  * 0) 내장 샘플 버튼(`<= 64B` 더미 Blob)일 경우 즉시 시뮬레이션 초안 제공
  * 1) Supabase Edge Function 설정 시 호출
  * 2) Vercel 공용 AI 게이트웨이(`/api/ai/meeting-minutes` + 부서 접근 코드) 우선 호출
@@ -434,8 +456,23 @@ function buildSimulatedDemoDraft(
 export async function generateMeetingMinutesFromAudio(
   params: GenerateMeetingMinutesParams
 ): Promise<MeetingAiDraft> {
+  const files = resolveAudioFileList(params);
+  if (files.length === 0) {
+    throw new Error('회의 녹음 파일(.m4a, .mp3, .wav 등)을 선택해 주세요.');
+  }
+  if (files.length > MAX_MEETING_AUDIO_FILES) {
+    throw new Error(
+      `녹음 파일은 한 번에 최대 ${MAX_MEETING_AUDIO_FILES}개까지 선택할 수 있습니다.`
+    );
+  }
+
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  if (totalBytes > MAX_TOTAL_MEETING_AUDIO_BYTES) {
+    throw new Error('첨부된 녹음 파일의 합산 크기는 200MB 이하만 지원됩니다.');
+  }
+
   // 0) 내장 '샘플 녹음으로 체험' 더미 파일 처리
-  if (params.audioFile.size <= 64) {
+  if (files.every((file) => file.size <= 64)) {
     params.onStageChange?.('uploading');
     await new Promise((r) => window.setTimeout(r, 300));
     params.onStageChange?.('analyzing');
@@ -454,6 +491,7 @@ export async function generateMeetingMinutesFromAudio(
 
   // 1) Supabase Edge Function 모드
   if (cfg.isConfigured) {
+    const primaryFile = files[0];
     params.onStageChange?.('uploading');
     const client = createClient(cfg.url, cfg.anonKey, {
       auth: { persistSession: true, autoRefreshToken: true },
@@ -461,7 +499,7 @@ export async function generateMeetingMinutesFromAudio(
 
     const audioBase64 = params.driveFileId
       ? undefined
-      : await fileToBase64(params.audioFile);
+      : await fileToBase64(primaryFile);
 
     params.onStageChange?.('analyzing');
     const { data, error } = await client.functions.invoke('meeting-ai', {
@@ -470,8 +508,8 @@ export async function generateMeetingMinutesFromAudio(
         termName: params.activeTerm.name,
         eventTitle: params.event?.title,
         meetingDate: params.meetingDate,
-        fileName: params.audioFile.name,
-        mimeType: params.audioFile.type || 'audio/mp4',
+        fileName: primaryFile.name,
+        mimeType: normalizeMeetingAudioMimeType(primaryFile.name, primaryFile.type),
         driveFileId: params.driveFileId,
         audioBase64,
         rosterNames,
@@ -510,12 +548,8 @@ export async function generateMeetingMinutesFromAudio(
   );
   const resolvedLocalKey =
     params.temporaryTestApiKey?.trim() || getEffectiveUnifiedGeminiKey();
-  const mimeType = normalizeMeetingAudioMimeType(
-    params.audioFile.name,
-    params.audioFile.type
-  );
 
-  // 2) Vercel 공용 AI 게이트웨이 우선 호출 (정식 버셀 + 테스트 GitHub Pages 모두 지원)
+  // 2) Vercel 공용 AI 게이트웨이 우선 호출 (단일·다중 녹음 모두 지원)
   try {
     const reqHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -526,87 +560,132 @@ export async function generateMeetingMinutesFromAudio(
 
     params.onStageChange?.('uploading');
     const endpointUrl = resolveAiEndpoint('/api/ai/meeting-minutes');
+    const useBlobRelay = totalBytes > SERVER_INLINE_AUDIO_LIMIT_BYTES;
 
-    let blobPathname: string | undefined;
-    let audioBase64: string | undefined;
+    const preparedAudioItems: Array<{
+      fileName: string;
+      mimeType: string;
+      audioBase64?: string;
+      blobPathname?: string;
+    }> = [];
 
-    if (params.audioFile.size > SERVER_INLINE_AUDIO_LIMIT_BYTES) {
-      const initRes = await fetch(endpointUrl, {
-        method: 'POST',
-        headers: reqHeaders,
-        body: JSON.stringify({
-          action: 'init_upload',
-          fileName: params.audioFile.name,
+    for (let idx = 0; idx < files.length; idx++) {
+      const file = files[idx];
+      const mimeType = normalizeMeetingAudioMimeType(file.name, file.type);
+
+      if (useBlobRelay) {
+        if (files.length > 1) {
+          params.onProgressDetail?.(
+            `녹음 업로드 준비 중 (${idx + 1}/${files.length})`
+          );
+        }
+
+        const initRes = await fetch(endpointUrl, {
+          method: 'POST',
+          headers: reqHeaders,
+          body: JSON.stringify({
+            action: 'init_upload',
+            fileName: file.name,
+            mimeType,
+            fileSize: file.size,
+          }),
+        });
+
+        const initCt = initRes.headers.get('content-type') || '';
+        const initIsJson = initCt.includes('application/json');
+
+        if (initRes.status === 401 && initIsJson) {
+          const errData = (await initRes.json()) as {
+            code?: string;
+            message?: string;
+          };
+          const reason: AccessCodeErrorReason =
+            errData.code === 'ACCESS_CODE_INVALID'
+              ? 'ACCESS_CODE_INVALID'
+              : 'ACCESS_CODE_REQUIRED';
+          throw new ReceiptAccessCodeError(
+            reason,
+            errData.message || '부서 접근 코드를 입력해 주세요.'
+          );
+        }
+
+        if (!initRes.ok || !initIsJson) {
+          if (initRes.status === 404 || !initIsJson) {
+            throw new Error('LOCAL_PROXY_UNAVAILABLE');
+          }
+          const errData = (await initRes.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new Error(
+            errData.message || '대용량 녹음 파일 업로드 준비에 실패했습니다.'
+          );
+        }
+
+        const initPayload = (await initRes.json()) as {
+          ok?: boolean;
+          blobPathname?: string;
+          clientToken?: string;
+          message?: string;
+        };
+        if (
+          !initPayload.ok ||
+          !initPayload.blobPathname ||
+          !initPayload.clientToken
+        ) {
+          throw new Error(initPayload.message || '업로드 토큰 발급에 실패했습니다.');
+        }
+
+        const uploadedBlob = await putClientBlob(
+          initPayload.blobPathname,
+          file,
+          {
+            access: 'private',
+            token: initPayload.clientToken,
+            contentType: mimeType,
+            multipart: file.size > BLOB_MULTIPART_THRESHOLD_BYTES,
+            onUploadProgress: (evt) => {
+              const pct = Math.min(100, Math.max(0, Math.round(evt.percentage)));
+              params.onProgressDetail?.(
+                files.length > 1
+                  ? `녹음 전송 중 (${idx + 1}/${files.length}) · ${pct}%`
+                  : `녹음 전송 중 · ${pct}%`
+              );
+            },
+          }
+        );
+
+        preparedAudioItems.push({
+          fileName: file.name,
           mimeType,
-          fileSize: params.audioFile.size,
-        }),
-      });
-
-      const initCt = initRes.headers.get('content-type') || '';
-      const initIsJson = initCt.includes('application/json');
-
-      if (initRes.status === 401 && initIsJson) {
-        const errData = (await initRes.json()) as {
-          code?: string;
-          message?: string;
-        };
-        const reason: AccessCodeErrorReason =
-          errData.code === 'ACCESS_CODE_INVALID'
-            ? 'ACCESS_CODE_INVALID'
-            : 'ACCESS_CODE_REQUIRED';
-        throw new ReceiptAccessCodeError(
-          reason,
-          errData.message || '부서 접근 코드를 입력해 주세요.'
-        );
-      }
-
-      if (!initRes.ok || !initIsJson) {
-        if (initRes.status === 404 || !initIsJson) {
-          throw new Error('LOCAL_PROXY_UNAVAILABLE');
+          blobPathname: uploadedBlob.pathname,
+        });
+      } else {
+        if (files.length > 1) {
+          params.onProgressDetail?.(
+            `녹음 준비 중 (${idx + 1}/${files.length})`
+          );
         }
-        const errData = (await initRes.json().catch(() => ({}))) as {
-          message?: string;
-        };
-        throw new Error(
-          errData.message || '대용량 녹음 파일 업로드 준비에 실패했습니다.'
-        );
+        preparedAudioItems.push({
+          fileName: file.name,
+          mimeType,
+          audioBase64: await fileToBase64(file),
+        });
       }
-
-      const initPayload = (await initRes.json()) as {
-        ok?: boolean;
-        blobPathname?: string;
-        clientToken?: string;
-        message?: string;
-      };
-      if (!initPayload.ok || !initPayload.blobPathname || !initPayload.clientToken) {
-        throw new Error(initPayload.message || '업로드 토큰 발급에 실패했습니다.');
-      }
-
-      const uploadedBlob = await putClientBlob(
-        initPayload.blobPathname,
-        params.audioFile,
-        {
-          access: 'private',
-          token: initPayload.clientToken,
-          contentType: mimeType,
-          multipart: params.audioFile.size > BLOB_MULTIPART_THRESHOLD_BYTES,
-        }
-      );
-      blobPathname = uploadedBlob.pathname;
-    } else {
-      audioBase64 = await fileToBase64(params.audioFile);
     }
 
     params.onStageChange?.('analyzing');
+    params.onProgressDetail?.(
+      files.length > 1
+        ? `${files.length}개 녹음 통합 분석 중...`
+        : '녹음 내용 분석 중...'
+    );
+
     const genRes = await fetch(endpointUrl, {
       method: 'POST',
       headers: reqHeaders,
       body: JSON.stringify({
         action: 'generate',
-        fileName: params.audioFile.name,
-        mimeType,
-        audioBase64,
-        blobPathname,
+        audioItems: preparedAudioItems,
         scope: params.scope,
         termName: params.activeTerm.name,
         eventTitle: params.event?.title,
@@ -627,6 +706,7 @@ export async function generateMeetingMinutesFromAudio(
       };
       if (payload.ok && payload.draft) {
         params.onStageChange?.('structuring');
+        params.onProgressDetail?.(null);
         await new Promise((r) => window.setTimeout(r, 150));
         params.onStageChange?.('done');
         return {
@@ -694,7 +774,7 @@ export async function generateMeetingMinutesFromAudio(
     }
   }
 
-  // 3) 로컬 개발 환경용 개인 API 키 폴백
+  // 3) 로컬 개발 환경용 개인 API 키 폴백 (다중 파일 지원)
   if (resolvedLocalKey) {
     const selectedModel = unifiedCfg.geminiModel || GEMINI_MEETING_MODEL;
     params.onStageChange?.('uploading');
@@ -709,33 +789,52 @@ export async function generateMeetingMinutesFromAudio(
       `- 회의 구분: ${scopeLabel} / 회기: ${params.activeTerm.name} / 일자: ${params.meetingDate}`,
       `- 청년부 리더 명단: ${rosterNames.join(', ')}`,
       `- 주요 행사 목록: ${eventTitles.join(', ')}`,
-    ].join('\n');
+      files.length > 1
+        ? `- 총 ${files.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 모든 파트를 종합해 하나의 회의록으로 정리하세요.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
-    let uploadedTempFile: GeminiUploadedFileRef | null = null;
+    const uploadedTempFiles: GeminiUploadedFileRef[] = [];
     try {
-      let audioPart:
+      const requestParts: Array<
+        | { text: string }
         | { file_data: { mime_type: string; file_uri: string } }
-        | { inline_data: { mime_type: string; data: string } };
+        | { inline_data: { mime_type: string; data: string } }
+      > = [{ text: promptText }];
 
-      if (params.audioFile.size > GEMINI_INLINE_AUDIO_LIMIT_BYTES) {
-        uploadedTempFile = await uploadAudioToGeminiFilesApi(
-          resolvedLocalKey,
-          params.audioFile,
-          mimeType
-        );
-        audioPart = {
-          file_data: {
-            mime_type: mimeType,
-            file_uri: uploadedTempFile.uri,
-          },
-        };
-      } else {
-        audioPart = {
-          inline_data: {
-            mime_type: mimeType,
-            data: await fileToBase64(params.audioFile),
-          },
-        };
+      const useFilesApi = totalBytes > GEMINI_INLINE_AUDIO_LIMIT_BYTES;
+
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        const mimeType = normalizeMeetingAudioMimeType(file.name, file.type);
+        if (files.length > 1) {
+          requestParts.push({
+            text: `[녹음 파트 ${idx + 1}/${files.length}] 파일명: ${file.name}`,
+          });
+        }
+        if (useFilesApi) {
+          const uploaded = await uploadAudioToGeminiFilesApi(
+            resolvedLocalKey,
+            file,
+            mimeType
+          );
+          uploadedTempFiles.push(uploaded);
+          requestParts.push({
+            file_data: {
+              mime_type: mimeType,
+              file_uri: uploaded.uri,
+            },
+          });
+        } else {
+          requestParts.push({
+            inline_data: {
+              mime_type: mimeType,
+              data: await fileToBase64(file),
+            },
+          });
+        }
       }
 
       params.onStageChange?.('analyzing');
@@ -751,7 +850,7 @@ export async function generateMeetingMinutesFromAudio(
         body: JSON.stringify({
           contents: [
             {
-              parts: [{ text: promptText }, audioPart],
+              parts: requestParts,
             },
           ],
           generationConfig: {
@@ -795,8 +894,12 @@ export async function generateMeetingMinutesFromAudio(
         sourceMode: 'direct_test_key',
       };
     } finally {
-      if (uploadedTempFile?.name) {
-        await deleteGeminiUploadedFile(resolvedLocalKey, uploadedTempFile.name);
+      if (uploadedTempFiles.length > 0) {
+        await Promise.allSettled(
+          uploadedTempFiles
+            .filter((f) => Boolean(f.name))
+            .map((f) => deleteGeminiUploadedFile(resolvedLocalKey, f.name))
+        );
       }
     }
   }
