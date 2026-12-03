@@ -358,6 +358,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         setNeedsAccessCodePrompt(true);
         setErrorMsg(err.message);
       } else {
+        setNeedsAccessCodePrompt(false);
         setErrorMsg(
           err instanceof Error
             ? err.message
@@ -591,7 +592,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                 </span>
               </div>
 
-              {(hasGeminiKey || hasAiAccessCode) && (
+              {!needsAccessCodePrompt && (hasGeminiKey || hasAiAccessCode) && (
                 <span className="text-[11.5px] font-semibold text-[#007A52] flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>
@@ -620,10 +621,10 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     type="button"
                     disabled={isAnalyzingAi}
                     onClick={() => void handleConfirmAccessCodeAndScan()}
-                    className="h-11 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-1 shrink-0 active:scale-[0.97] disabled:opacity-50"
+                    className="h-11 px-4 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-1 shrink-0 active:scale-[0.97] disabled:opacity-50"
                   >
                     <Check className="w-4 h-4 shrink-0" />
-                    <span>확인 후 스캔</span>
+                    <span>코드 적용</span>
                   </button>
                 </div>
               </div>

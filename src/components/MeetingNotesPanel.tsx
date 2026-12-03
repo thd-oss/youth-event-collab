@@ -567,6 +567,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         setNeedsAccessCodePrompt(true);
         setAiError(err.message);
       } else {
+        setNeedsAccessCodePrompt(false);
         setAiError(
           err instanceof Error
             ? err.message
@@ -581,23 +582,17 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
   const handleRunAiGeneration = async (e: React.FormEvent) => {
     e.preventDefault();
-    const pendingCode = sanitizeAiAccessCode(aiAccessCodeDraft);
-    if (needsAccessCodePrompt && pendingCode) {
+    if (needsAccessCodePrompt) {
+      const pendingCode = sanitizeAiAccessCode(aiAccessCodeDraft);
+      if (!pendingCode) {
+        setAiError('부서 접근 코드를 입력해 주세요.');
+        return;
+      }
       updateUnifiedApi({ aiAccessCode: pendingCode });
       await executeAiGeneration(pendingCode);
       return;
     }
     await executeAiGeneration();
-  };
-
-  const handleConfirmAccessCodeAndGenerate = async () => {
-    const cleanCode = sanitizeAiAccessCode(aiAccessCodeDraft);
-    if (!cleanCode) {
-      setAiError('부서 접근 코드를 입력해 주세요.');
-      return;
-    }
-    updateUnifiedApi({ aiAccessCode: cleanCode });
-    await executeAiGeneration(cleanCode);
   };
 
   const handleAddDraftAction = () => {
@@ -1369,7 +1364,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
           {/* 회의 일자 & 장소 */}
           <div className="grid grid-cols-1 gap-3 @min-[400px]:grid-cols-2">
-            <div className="min-w-0">
+            <div className="min-w-0 overflow-hidden">
               <label
                 htmlFor={aiDateId}
                 className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
@@ -1383,7 +1378,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 disabled={aiRunning}
                 value={aiMeetingDate}
                 onChange={(e) => setAiMeetingDate(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] font-semibold focus:border-[#3182F6] focus:bg-white"
+                className="block w-full max-w-full min-w-0 appearance-none rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold focus:border-[#3182F6] focus:bg-white sm:text-[0.8125rem]"
               />
             </div>
             <div className="min-w-0">
@@ -1400,7 +1395,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 value={aiLocation}
                 onChange={(e) => setAiLocation(e.target.value)}
                 placeholder="청년부실 / 온라인"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] focus:border-[#3182F6] focus:bg-white"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] focus:border-[#3182F6] focus:bg-white sm:text-[0.8125rem]"
               />
             </div>
           </div>
@@ -1417,81 +1412,65 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             </label>
           )}
 
-          {/* 청년부 공용 AI 연동 상태 또는 최초 1회 부서 접근 코드 입력 */}
-          {!isSupabaseConfigured && (
-            <>
-              {needsAccessCodePrompt && (
-                <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] p-3.5">
-                  <label
-                    htmlFor={aiAccessCodeInputId}
-                    className="flex items-center gap-1.5 text-[0.78125rem] font-bold text-[#1B64DA]"
-                  >
-                    <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>부서 접근 코드 입력 (최초 1회)</span>
-                  </label>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      id={aiAccessCodeInputId}
-                      type="text"
-                      value={aiAccessCodeDraft}
-                      onChange={(e) => setAiAccessCodeDraft(e.target.value)}
-                      placeholder="예: DJYOUTH2027"
-                      autoComplete="off"
-                      className="flex-1 rounded-xl border border-[#BFDBFE] bg-white px-3 py-2 font-mono text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] sm:text-[0.8125rem]"
-                    />
-                    <button
-                      type="button"
-                      disabled={aiRunning}
-                      onClick={() => void handleConfirmAccessCodeAndGenerate()}
-                      className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[0.78125rem] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
-                    >
-                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>확인 후 생성</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {hasUnifiedGeminiKey || hasUnifiedAccessCode ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B7EBD4] bg-[#E6F9F1]/70 px-3 py-2 text-[0.75rem] font-semibold text-[#007A52]">
-                  <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 truncate">
-                      {hasUnifiedGeminiKey
-                        ? `개인 Gemini 연결됨 (${unifiedApi.geminiModel})`
-                        : '청년부 공용 AI 연결됨'}
-                    </span>
+          {/* 청년부 공용 AI 연동 상태 또는 최초 1회 부서 접근 코드 입력 (상호 배타 · 단일 Primary CTA 준수) */}
+          {!isSupabaseConfigured &&
+            (needsAccessCodePrompt ? (
+              <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] p-3.5">
+                <label
+                  htmlFor={aiAccessCodeInputId}
+                  className="flex items-center gap-1.5 text-[0.78125rem] font-bold text-[#1B64DA]"
+                >
+                  <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>부서 접근 코드 입력 (최초 1회)</span>
+                </label>
+                <input
+                  id={aiAccessCodeInputId}
+                  type="text"
+                  value={aiAccessCodeDraft}
+                  onChange={(e) => setAiAccessCodeDraft(e.target.value)}
+                  placeholder="예: DJYOUTH2027"
+                  autoComplete="off"
+                  className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-2 font-mono text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] sm:text-[0.8125rem]"
+                />
+              </div>
+            ) : hasUnifiedGeminiKey || hasUnifiedAccessCode ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B7EBD4] bg-[#E6F9F1]/70 px-3 py-2 text-[0.75rem] font-semibold text-[#007A52]">
+                <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">
+                    {hasUnifiedGeminiKey
+                      ? `개인 Gemini 연결됨 (${unifiedApi.geminiModel})`
+                      : '청년부 공용 AI 연결됨'}
                   </span>
-                </div>
-              ) : (
-                <details className="tds-details">
-                  <summary>
-                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                      <KeyRound
-                        className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]"
-                        aria-hidden="true"
-                      />
-                      <span className="text-ko-wrap">개인 API 키 직접 사용 (선택)</span>
-                    </span>
-                  </summary>
-                  <div className="border-t border-[#E5E8EB] bg-white p-3">
-                    <label htmlFor={aiTempKeyId} className="sr-only">
-                      임시 개인 Gemini API 키
-                    </label>
-                    <input
-                      id={aiTempKeyId}
-                      type="password"
-                      value={aiTempKey}
-                      onChange={(e) => setAiTempKey(e.target.value)}
-                      placeholder="AIzaSy... (미입력 시 청년부 공용 AI 사용)"
-                      autoComplete="off"
-                      className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] focus:border-[#3182F6] focus:bg-white sm:text-[0.78125rem]"
+                </span>
+              </div>
+            ) : (
+              <details className="tds-details">
+                <summary>
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <KeyRound
+                      className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]"
+                      aria-hidden="true"
                     />
-                  </div>
-                </details>
-              )}
-            </>
-          )}
+                    <span className="text-ko-wrap">개인 API 키 직접 사용 (선택)</span>
+                  </span>
+                </summary>
+                <div className="border-t border-[#E5E8EB] bg-white p-3">
+                  <label htmlFor={aiTempKeyId} className="sr-only">
+                    임시 개인 Gemini API 키
+                  </label>
+                  <input
+                    id={aiTempKeyId}
+                    type="password"
+                    value={aiTempKey}
+                    onChange={(e) => setAiTempKey(e.target.value)}
+                    placeholder="AIzaSy... (미입력 시 청년부 공용 AI 사용)"
+                    autoComplete="off"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] focus:border-[#3182F6] focus:bg-white sm:text-[0.78125rem]"
+                  />
+                </div>
+              </details>
+            ))}
 
           {/* 진행 단계 표시 */}
           {aiRunning && aiStage && (

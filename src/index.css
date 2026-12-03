@@ -71,6 +71,19 @@
     outline: 2px solid var(--accent-color, #3182F6);
     outline-offset: 2px;
   }
+
+  /* iOS Safari 네이티브 date/time 인풋 고유 최소 너비로 인한 모달 우측 오버플로우 원천 차단 */
+  input[type="date"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="time"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
 }
 
 @layer utilities {

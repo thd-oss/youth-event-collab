@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { put as putClientBlob } from '@vercel/blob/client';
 import {
   AppSnapshot,
   EventItem,
@@ -23,10 +24,94 @@ import {
 export const GEMINI_MEETING_MODEL = DEFAULT_UNIFIED_GEMINI_MODEL;
 
 const SERVER_INLINE_AUDIO_LIMIT_BYTES = 2_600_000; // ~3.5MB Base64 (Vercel 4.5MB 한도 이내)
+const BLOB_MULTIPART_THRESHOLD_BYTES = 4_500_000; // 4.5MB 초과 시 자동 멀티파트 병렬 업로드
 const GEMINI_INLINE_AUDIO_LIMIT_BYTES = 18 * 1024 * 1024; // 18 MB (로컬 키 직접 폴백용)
 const GEMINI_FILE_POLL_INTERVAL_MS = 1500;
 const GEMINI_FILE_POLL_MAX_ATTEMPTS = 20;
 const ACCESS_CODE_HEADER = 'x-app-access-code';
+
+export function normalizeMeetingAudioMimeType(
+  fileName: string,
+  rawMime?: string
+): string {
+  const lowerMime = (rawMime || '').trim().toLowerCase().split(';')[0].trim();
+  const ext = (fileName.split('.').pop() || '').trim().toLowerCase();
+
+  if (
+    lowerMime === 'audio/x-m4a' ||
+    lowerMime === 'audio/m4a' ||
+    lowerMime === 'audio/mp4a-latm' ||
+    lowerMime === 'audio/mp4' ||
+    (lowerMime === 'video/mp4' && ext === 'm4a')
+  ) {
+    return 'audio/mp4';
+  }
+  if (
+    lowerMime === 'audio/mp3' ||
+    lowerMime === 'audio/x-mp3' ||
+    lowerMime === 'audio/mpeg3' ||
+    lowerMime === 'audio/mpeg'
+  ) {
+    return 'audio/mpeg';
+  }
+  if (
+    lowerMime === 'audio/x-wav' ||
+    lowerMime === 'audio/wave' ||
+    lowerMime === 'audio/vnd.wave' ||
+    lowerMime === 'audio/wav'
+  ) {
+    return 'audio/wav';
+  }
+  if (lowerMime === 'audio/x-aac' || lowerMime === 'audio/aac') {
+    return 'audio/aac';
+  }
+  if (lowerMime === 'audio/x-flac' || lowerMime === 'audio/flac') {
+    return 'audio/flac';
+  }
+  if (
+    lowerMime === 'audio/opus' ||
+    lowerMime === 'application/ogg' ||
+    lowerMime === 'audio/ogg'
+  ) {
+    return 'audio/ogg';
+  }
+  if (lowerMime === 'audio/webm' || lowerMime === 'video/webm') {
+    return 'audio/webm';
+  }
+  if (lowerMime === 'audio/amr') {
+    return 'audio/amr';
+  }
+  if (lowerMime === 'audio/3gpp' || lowerMime === 'audio/3gpp2') {
+    return lowerMime;
+  }
+
+  switch (ext) {
+    case 'm4a':
+    case 'mp4':
+      return 'audio/mp4';
+    case 'mp3':
+      return 'audio/mpeg';
+    case 'wav':
+      return 'audio/wav';
+    case 'webm':
+      return 'audio/webm';
+    case 'aac':
+      return 'audio/aac';
+    case 'ogg':
+    case 'oga':
+    case 'opus':
+      return 'audio/ogg';
+    case 'flac':
+      return 'audio/flac';
+    case 'amr':
+      return 'audio/amr';
+    case '3gp':
+    case '3ga':
+      return 'audio/3gpp';
+    default:
+      return lowerMime.startsWith('audio/') ? lowerMime : 'audio/mp4';
+  }
+}
 
 export type MeetingAiStage = 'uploading' | 'analyzing' | 'structuring' | 'done';
 
@@ -425,7 +510,10 @@ export async function generateMeetingMinutesFromAudio(
   );
   const resolvedLocalKey =
     params.temporaryTestApiKey?.trim() || getEffectiveUnifiedGeminiKey();
-  const mimeType = params.audioFile.type || 'audio/mp4';
+  const mimeType = normalizeMeetingAudioMimeType(
+    params.audioFile.name,
+    params.audioFile.type
+  );
 
   // 2) Vercel 공용 AI 게이트웨이 우선 호출 (정식 버셀 + 테스트 GitHub Pages 모두 지원)
   try {
@@ -439,8 +527,7 @@ export async function generateMeetingMinutesFromAudio(
     params.onStageChange?.('uploading');
     const endpointUrl = resolveAiEndpoint('/api/ai/meeting-minutes');
 
-    let uploadedFileName: string | undefined;
-    let uploadedFileUri: string | undefined;
+    let blobPathname: string | undefined;
     let audioBase64: string | undefined;
 
     if (params.audioFile.size > SERVER_INLINE_AUDIO_LIMIT_BYTES) {
@@ -474,37 +561,38 @@ export async function generateMeetingMinutesFromAudio(
       }
 
       if (!initRes.ok || !initIsJson) {
+        if (initRes.status === 404 || !initIsJson) {
+          throw new Error('LOCAL_PROXY_UNAVAILABLE');
+        }
+        const errData = (await initRes.json().catch(() => ({}))) as {
+          message?: string;
+        };
         throw new Error(
-          initRes.status === 404 || !initIsJson
-            ? 'LOCAL_PROXY_UNAVAILABLE'
-            : '대용량 녹음 파일 업로드 준비에 실패했습니다.'
+          errData.message || '대용량 녹음 파일 업로드 준비에 실패했습니다.'
         );
       }
 
       const initPayload = (await initRes.json()) as {
         ok?: boolean;
-        uploadUrl?: string;
+        blobPathname?: string;
+        clientToken?: string;
         message?: string;
       };
-      if (!initPayload.ok || !initPayload.uploadUrl) {
-        throw new Error(initPayload.message || '업로드 세션 생성 실패');
+      if (!initPayload.ok || !initPayload.blobPathname || !initPayload.clientToken) {
+        throw new Error(initPayload.message || '업로드 토큰 발급에 실패했습니다.');
       }
 
-      const uploadRes = await fetch(initPayload.uploadUrl, {
-        method: 'POST',
-        headers: {
-          'X-Goog-Upload-Offset': '0',
-          'X-Goog-Upload-Command': 'upload, finalize',
-          'Content-Type': mimeType,
-        },
-        body: params.audioFile,
-      });
-      const uploadedJson = await uploadRes.json().catch(() => ({}));
-      if (!uploadRes.ok || !uploadedJson?.file?.uri) {
-        throw new Error('대용량 오디오 파일 전송에 실패했습니다.');
-      }
-      uploadedFileName = String(uploadedJson.file.name || '');
-      uploadedFileUri = String(uploadedJson.file.uri);
+      const uploadedBlob = await putClientBlob(
+        initPayload.blobPathname,
+        params.audioFile,
+        {
+          access: 'private',
+          token: initPayload.clientToken,
+          contentType: mimeType,
+          multipart: params.audioFile.size > BLOB_MULTIPART_THRESHOLD_BYTES,
+        }
+      );
+      blobPathname = uploadedBlob.pathname;
     } else {
       audioBase64 = await fileToBase64(params.audioFile);
     }
@@ -515,10 +603,10 @@ export async function generateMeetingMinutesFromAudio(
       headers: reqHeaders,
       body: JSON.stringify({
         action: 'generate',
+        fileName: params.audioFile.name,
         mimeType,
         audioBase64,
-        uploadedFileName,
-        uploadedFileUri,
+        blobPathname,
         scope: params.scope,
         termName: params.activeTerm.name,
         eventTitle: params.event?.title,

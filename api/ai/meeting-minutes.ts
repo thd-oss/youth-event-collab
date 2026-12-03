@@ -1,3 +1,5 @@
+import { BlobNotFoundError, del, get } from '@vercel/blob';
+import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
 import {
   AiApiErrorCode,
   aiJsonResponse,
@@ -12,9 +14,14 @@ import {
 const MAX_INLINE_AUDIO_BASE64_LENGTH = 3_600_000;
 /** 대용량 회의 녹음 파일 최대 허용 크기 (200 MB) */
 const MAX_RESUMABLE_AUDIO_BYTES = 200 * 1024 * 1024;
+/** 임시 오디오 비공개 스토리지 격리 경로 접두사 */
+const TEMP_AUDIO_BLOB_PREFIX = 'temp-meeting-audio/';
+/** 클라이언트 업로드 토큰 유효 시간 (15분) */
+const CLIENT_TOKEN_TTL_MS = 15 * 60 * 1000;
 const MAX_ROSTER_COUNT = 120;
 const MAX_EVENT_COUNT = 60;
 const MAX_TEXT_LENGTH = 120;
+const MAX_BLOB_PATH_LENGTH = 260;
 const FILE_POLL_DELAY_MS = 1500;
 const FILE_POLL_MAX_ATTEMPTS = 24;
 
@@ -57,8 +64,7 @@ interface MeetingMinutesRequestBody {
   mimeType?: unknown;
   fileSize?: unknown;
   audioBase64?: unknown;
-  uploadedFileName?: unknown;
-  uploadedFileUri?: unknown;
+  blobPathname?: unknown;
   scope?: unknown;
   termName?: unknown;
   eventTitle?: unknown;
@@ -80,6 +86,195 @@ function sanitizeShortText(raw: unknown, fallback = ''): string {
   if (typeof raw !== 'string') return fallback;
   const trimmed = raw.trim().slice(0, MAX_TEXT_LENGTH);
   return trimmed || fallback;
+}
+
+function normalizeAudioMimeType(fileName: string, rawMime: string): string {
+  const lowerMime = rawMime.trim().toLowerCase().split(';')[0].trim();
+  const ext = (fileName.split('.').pop() || '').trim().toLowerCase();
+
+  if (
+    lowerMime === 'audio/x-m4a' ||
+    lowerMime === 'audio/m4a' ||
+    lowerMime === 'audio/mp4a-latm' ||
+    lowerMime === 'audio/mp4' ||
+    (lowerMime === 'video/mp4' && ext === 'm4a')
+  ) {
+    return 'audio/mp4';
+  }
+  if (
+    lowerMime === 'audio/mp3' ||
+    lowerMime === 'audio/x-mp3' ||
+    lowerMime === 'audio/mpeg3' ||
+    lowerMime === 'audio/mpeg'
+  ) {
+    return 'audio/mpeg';
+  }
+  if (
+    lowerMime === 'audio/x-wav' ||
+    lowerMime === 'audio/wave' ||
+    lowerMime === 'audio/vnd.wave' ||
+    lowerMime === 'audio/wav'
+  ) {
+    return 'audio/wav';
+  }
+  if (lowerMime === 'audio/x-aac' || lowerMime === 'audio/aac') {
+    return 'audio/aac';
+  }
+  if (lowerMime === 'audio/x-flac' || lowerMime === 'audio/flac') {
+    return 'audio/flac';
+  }
+  if (
+    lowerMime === 'audio/opus' ||
+    lowerMime === 'application/ogg' ||
+    lowerMime === 'audio/ogg'
+  ) {
+    return 'audio/ogg';
+  }
+  if (lowerMime === 'audio/webm' || lowerMime === 'video/webm') {
+    return 'audio/webm';
+  }
+  if (lowerMime === 'audio/amr') {
+    return 'audio/amr';
+  }
+  if (lowerMime === 'audio/3gpp' || lowerMime === 'audio/3gpp2') {
+    return lowerMime;
+  }
+
+  switch (ext) {
+    case 'm4a':
+    case 'mp4':
+      return 'audio/mp4';
+    case 'mp3':
+      return 'audio/mpeg';
+    case 'wav':
+      return 'audio/wav';
+    case 'webm':
+      return 'audio/webm';
+    case 'aac':
+      return 'audio/aac';
+    case 'ogg':
+    case 'oga':
+    case 'opus':
+      return 'audio/ogg';
+    case 'flac':
+      return 'audio/flac';
+    case 'amr':
+      return 'audio/amr';
+    case '3gp':
+    case '3ga':
+      return 'audio/3gpp';
+    default:
+      return lowerMime.startsWith('audio/') ? lowerMime : 'audio/mp4';
+  }
+}
+
+function extractSafeAudioExtension(fileName: string, mimeType: string): string {
+  const rawExt = (fileName.split('.').pop() || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (rawExt && rawExt.length <= 6) {
+    return rawExt;
+  }
+  if (mimeType === 'audio/mpeg') return 'mp3';
+  if (mimeType === 'audio/wav') return 'wav';
+  if (mimeType === 'audio/webm') return 'webm';
+  if (mimeType === 'audio/ogg') return 'ogg';
+  if (mimeType === 'audio/flac') return 'flac';
+  if (mimeType === 'audio/aac') return 'aac';
+  return 'm4a';
+}
+
+function isValidTempAudioBlobPath(pathname: string): boolean {
+  return (
+    pathname.length > TEMP_AUDIO_BLOB_PREFIX.length &&
+    pathname.length <= MAX_BLOB_PATH_LENGTH &&
+    pathname.startsWith(TEMP_AUDIO_BLOB_PREFIX) &&
+    !pathname.includes('..') &&
+    !pathname.includes('\\')
+  );
+}
+
+async function safeDeleteTempBlob(pathname: string): Promise<void> {
+  if (!isValidTempAudioBlobPath(pathname)) return;
+  try {
+    await del(pathname);
+  } catch {
+    // ignore cleanup failure
+  }
+}
+
+async function uploadBufferToGeminiFilesApi(params: {
+  apiKey: string;
+  audioBuffer: ArrayBuffer;
+  mimeType: string;
+  displayName: string;
+}): Promise<{ fileName: string; fileUri: string }> {
+  const startRes = await fetch(
+    'https://generativelanguage.googleapis.com/upload/v1beta/files',
+    {
+      method: 'POST',
+      headers: {
+        'x-goog-api-key': params.apiKey,
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(
+          params.audioBuffer.byteLength
+        ),
+        'X-Goog-Upload-Header-Content-Type': params.mimeType,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        file: { display_name: params.displayName },
+      }),
+    }
+  );
+
+  if (!startRes.ok) {
+    const errJson = (await startRes.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    throw new Error(
+      `Gemini Files 세션 생성 실패 (${startRes.status}): ${
+        errJson?.error?.message || 'unknown'
+      }`
+    );
+  }
+
+  const uploadUrl =
+    startRes.headers.get('X-Goog-Upload-URL') ||
+    startRes.headers.get('x-goog-upload-url');
+  if (!uploadUrl) {
+    throw new Error('Gemini Files 업로드 URL을 받지 못했습니다.');
+  }
+
+  const finalizeRes = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      'X-Goog-Upload-Offset': '0',
+      'X-Goog-Upload-Command': 'upload, finalize',
+      'Content-Type': params.mimeType,
+    },
+    body: params.audioBuffer,
+  });
+
+  const finalizeJson = (await finalizeRes.json().catch(() => ({}))) as {
+    file?: { name?: string; uri?: string };
+    error?: { message?: string };
+  };
+
+  if (!finalizeRes.ok || !finalizeJson?.file?.uri) {
+    throw new Error(
+      `Gemini Files 오디오 전달 실패 (${finalizeRes.status}): ${
+        finalizeJson?.error?.message || 'unknown'
+      }`
+    );
+  }
+
+  return {
+    fileName: String(finalizeJson.file.name || ''),
+    fileUri: String(finalizeJson.file.uri),
+  };
 }
 
 async function waitUntilGeminiFileActive(
@@ -198,10 +393,11 @@ export async function POST(request: Request): Promise<Response> {
   const action =
     typeof body.action === 'string' ? body.action.trim() : 'generate';
 
-  // Step A: 대용량 녹음 파일용 일회성 Resumable Upload URL 발급
+  // Step A: 대용량 녹음 파일용 비공개 Vercel Blob 단기 업로드 토큰 발급 (브라우저 CORS 안전)
   if (action === 'init_upload') {
     const fileName = sanitizeShortText(body.fileName, 'meeting_audio.m4a');
-    const mimeType = sanitizeShortText(body.mimeType, 'audio/mp4');
+    const rawMime = sanitizeShortText(body.mimeType, 'audio/mp4');
+    const normalizedMimeType = normalizeAudioMimeType(fileName, rawMime);
     const fileSize = Math.max(0, Math.round(Number(body.fileSize) || 0));
 
     if (fileSize <= 0 || fileSize > MAX_RESUMABLE_AUDIO_BYTES) {
@@ -216,88 +412,68 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    const startHeaders: Record<string, string> = {
-      'x-goog-api-key': apiKey,
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(fileSize),
-      'X-Goog-Upload-Header-Content-Type': mimeType,
-      'Content-Type': 'application/json',
-    };
-    const clientOrigin = request.headers.get('origin');
-    if (clientOrigin) {
-      startHeaders['Origin'] = clientOrigin;
-    }
+    try {
+      const ext = extractSafeAudioExtension(fileName, normalizedMimeType);
+      const blobPathname = `${TEMP_AUDIO_BLOB_PREFIX}${Date.now()}-${globalThis.crypto.randomUUID()}.${ext}`;
+      const clientToken = await generateClientTokenFromReadWriteToken({
+        pathname: blobPathname,
+        maximumSizeInBytes: MAX_RESUMABLE_AUDIO_BYTES,
+        validUntil: Date.now() + CLIENT_TOKEN_TTL_MS,
+        addRandomSuffix: true,
+        allowOverwrite: false,
+      });
 
-    const startRes = await fetch(
-      'https://generativelanguage.googleapis.com/upload/v1beta/files',
-      {
-        method: 'POST',
-        headers: startHeaders,
-        body: JSON.stringify({
-          file: { display_name: fileName },
-        }),
-      }
-    );
-
-    if (!startRes.ok) {
-      const errJson = (await startRes.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      console.error(
-        `[meeting-minutes] Files API init failed (${startRes.status}):`,
-        errJson?.error?.message || 'unknown'
-      );
+      recordAiMetric('meeting', 'upload_init_ok', startedAt);
+      return aiJsonResponse(corsOrigin, {
+        ok: true,
+        blobPathname,
+        clientToken,
+        normalizedMimeType,
+      });
+    } catch (err) {
+      console.error('[meeting-minutes] Blob client token generation failed:', err);
       recordAiMetric('meeting', 'upload_init_failed', startedAt);
       return aiJsonResponse(
         corsOrigin,
         {
           ok: false,
           code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
-          message: '대용량 오디오 업로드 세션을 준비하지 못했습니다.',
+          message:
+            '임시 업로드 저장소가 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.',
         },
         502
       );
     }
-
-    const uploadUrl =
-      startRes.headers.get('X-Goog-Upload-URL') ||
-      startRes.headers.get('x-goog-upload-url');
-
-    if (!uploadUrl) {
-      return aiJsonResponse(
-        corsOrigin,
-        {
-          ok: false,
-          code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
-          message: '업로드 세션 URL을 받지 못했습니다.',
-        },
-        502
-      );
-    }
-
-    recordAiMetric('meeting', 'upload_init_ok', startedAt);
-    return aiJsonResponse(corsOrigin, {
-      ok: true,
-      uploadUrl,
-    });
   }
 
-  // Step B: 인라인 오디오 또는 업로드된 fileUri로 회의록 구조화 생성
-  const mimeType = sanitizeShortText(body.mimeType, 'audio/mp4');
+  // Step B: 인라인 오디오 또는 비공개 Blob 오디오를 서버 간 통신으로 Gemini에 전달해 회의록 생성
+  const fileName = sanitizeShortText(body.fileName, 'meeting_audio.m4a');
+  const rawMime = sanitizeShortText(body.mimeType, 'audio/mp4');
+  const mimeType = normalizeAudioMimeType(fileName, rawMime);
   const audioBase64 =
     typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
-  const uploadedFileName = sanitizeShortText(body.uploadedFileName, '');
-  const uploadedFileUri =
-    typeof body.uploadedFileUri === 'string' ? body.uploadedFileUri.trim() : '';
+  const blobPathname =
+    typeof body.blobPathname === 'string' ? body.blobPathname.trim() : '';
 
-  if (!audioBase64 && !uploadedFileUri) {
+  if (!audioBase64 && !blobPathname) {
     return aiJsonResponse(
       corsOrigin,
       {
         ok: false,
         code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
         message: '분석할 오디오 데이터가 없습니다.',
+      },
+      400
+    );
+  }
+
+  if (blobPathname && !isValidTempAudioBlobPath(blobPathname)) {
+    return aiJsonResponse(
+      corsOrigin,
+      {
+        ok: false,
+        code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+        message: '허용되지 않은 임시 오디오 경로입니다.',
       },
       400
     );
@@ -337,14 +513,76 @@ export async function POST(request: Request): Promise<Response> {
     `- 주요 행사 목록: ${eventTitles.join(', ') || '미지정'}`,
   ].join('\n');
 
-  try {
-    if (uploadedFileName) {
-      await waitUntilGeminiFileActive(apiKey, uploadedFileName);
-    }
+  let geminiTempFileName = '';
+  let blobDeleted = false;
 
-    const audioPart = uploadedFileUri
-      ? { fileData: { mimeType, fileUri: uploadedFileUri } }
-      : { inlineData: { mimeType, data: audioBase64 } };
+  try {
+    let audioPart:
+      | { inlineData: { mimeType: string; data: string } }
+      | { fileData: { mimeType: string; fileUri: string } };
+
+    if (blobPathname) {
+      let audioBuffer: ArrayBuffer;
+      try {
+        const blobResult = await get(blobPathname, {
+          access: 'private',
+          useCache: false,
+        });
+        if (!blobResult || blobResult.statusCode !== 200 || !blobResult.stream) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+              message: '업로드된 녹음 파일을 찾지 못했습니다. 다시 시도해 주세요.',
+            },
+            404
+          );
+        }
+        audioBuffer = await new Response(blobResult.stream).arrayBuffer();
+      } catch (err) {
+        if (err instanceof BlobNotFoundError) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+              message: '업로드된 녹음 파일이 만료되었거나 존재하지 않습니다.',
+            },
+            404
+          );
+        }
+        throw err;
+      }
+
+      // 읽은 즉시 비공개 Blob 삭제 (스토리지 누적 0B)
+      await safeDeleteTempBlob(blobPathname);
+      blobDeleted = true;
+
+      const uploadedGemini = await uploadBufferToGeminiFilesApi({
+        apiKey,
+        audioBuffer,
+        mimeType,
+        displayName: fileName,
+      });
+      geminiTempFileName = uploadedGemini.fileName;
+      if (geminiTempFileName) {
+        await waitUntilGeminiFileActive(apiKey, geminiTempFileName);
+      }
+      audioPart = {
+        fileData: {
+          mimeType,
+          fileUri: uploadedGemini.fileUri,
+        },
+      };
+    } else {
+      audioPart = {
+        inlineData: {
+          mimeType,
+          data: audioBase64,
+        },
+      };
+    }
 
     let usedModel = model;
     let upstreamRes = await callGeminiMeetingMinutes({
@@ -437,8 +675,11 @@ export async function POST(request: Request): Promise<Response> {
       500
     );
   } finally {
-    if (uploadedFileName) {
-      await deleteGeminiTempFile(apiKey, uploadedFileName);
+    if (blobPathname && !blobDeleted) {
+      await safeDeleteTempBlob(blobPathname);
+    }
+    if (geminiTempFileName) {
+      await deleteGeminiTempFile(apiKey, geminiTempFileName);
     }
   }
 }
