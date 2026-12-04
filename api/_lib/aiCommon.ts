@@ -18,10 +18,10 @@ export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
 export const DEFAULT_MEETING_GEMINI_MODEL = 'gemini-4-hydrogen';
 export const MEETING_GEMINI_FAILOVER_CHAIN = [
   'gemini-4-hydrogen',
-  'gemini-3.8-flash',
   'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
 ] as const;
 
 const SECOND_ROUND_STABLE_POOL = [
@@ -382,9 +382,46 @@ const PRIMARY_TRANSIENT_RETRY_BASE_MS = 500;
 const PRIMARY_TRANSIENT_RETRY_JITTER_MS = 250;
 const DEFAULT_ROUND_BACKOFF_MS = 3000;
 const ROUND_BACKOFF_JITTER_MS = 500;
+const DEFAULT_PER_ATTEMPT_TIMEOUT_MS = 25_000;
+const DEFAULT_CASCADE_MAX_TOTAL_MS = 95_000;
+const MIN_ATTEMPT_TIMEOUT_MS = 4_000;
+
+async function invokeModelWithTimeout(
+  invokeModel: (model: string, signal: AbortSignal) => Promise<Response>,
+  model: string,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timerId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await invokeModel(model, controller.signal);
+  } catch (err) {
+    const isAbort =
+      controller.signal.aborted ||
+      (err instanceof Error &&
+        (err.name === 'AbortError' || err.name === 'TimeoutError'));
+    return new Response(
+      JSON.stringify({
+        error: {
+          message: isAbort
+            ? `Upstream model ${model} timed out after ${timeoutMs}ms`
+            : err instanceof Error
+              ? err.message
+              : 'Upstream fetch failed',
+        },
+      }),
+      {
+        status: isAbort ? 504 : 502,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  } finally {
+    globalThis.clearTimeout(timerId);
+  }
+}
 
 /**
- * 주력 모델 호출 시 일시 과부하(503/429/502/504 등)가 발생하면
+ * 주력 모델 호출 시 일시 과부하(503/429/502/504 등) 또는 소켓 무응답 타임아웃이 발생하면
  * 기 업로드 리소스를 재사용한 채 독립 서빙 풀로 순차 자동 우회합니다.
  * `maxRounds >= 2`인 경우 1라운드 전원 일시 과부하 시 백오프 대기 후 안정 풀로 2라운드를 수행합니다.
  */
@@ -394,7 +431,9 @@ export async function executeGeminiWithModelCascade(params: {
   failoverChain?: readonly string[];
   maxRounds?: number;
   roundBackoffMs?: number;
-  invokeModel: (model: string) => Promise<Response>;
+  perAttemptTimeoutMs?: number;
+  maxTotalMs?: number;
+  invokeModel: (model: string, signal: AbortSignal) => Promise<Response>;
 }): Promise<{
   response: Response;
   usedModel: string;
@@ -405,6 +444,10 @@ export async function executeGeminiWithModelCascade(params: {
   const primaryCandidates = Array.from(new Set([normalizedPrimary, ...chain]));
   const totalRounds = Math.max(1, Math.min(2, params.maxRounds ?? 1));
   const roundBackoffMs = params.roundBackoffMs ?? DEFAULT_ROUND_BACKOFF_MS;
+  const perAttemptTimeoutMs =
+    params.perAttemptTimeoutMs ?? DEFAULT_PER_ATTEMPT_TIMEOUT_MS;
+  const maxTotalMs = params.maxTotalMs ?? DEFAULT_CASCADE_MAX_TOTAL_MS;
+  const cascadeDeadline = Date.now() + maxTotalMs;
 
   const attemptedModels: string[] = [];
   let lastResponse: Response | null = null;
@@ -424,6 +467,10 @@ export async function executeGeminiWithModelCascade(params: {
           );
 
     if (round > 0) {
+      const remainingBeforeBackoff = cascadeDeadline - Date.now();
+      if (remainingBeforeBackoff <= MIN_ATTEMPT_TIMEOUT_MS + roundBackoffMs) {
+        break;
+      }
       const waitMs =
         roundBackoffMs + Math.floor(Math.random() * ROUND_BACKOFF_JITTER_MS);
       console.warn(
@@ -435,11 +482,25 @@ export async function executeGeminiWithModelCascade(params: {
     let hitNonRetryable = false;
 
     for (let idx = 0; idx < candidates.length; idx++) {
+      const remainingMs = cascadeDeadline - Date.now();
+      if (remainingMs < MIN_ATTEMPT_TIMEOUT_MS) {
+        console.warn(
+          `[ai-gateway:${params.feature}] Stopping cascade before ${candidates[idx]} due to overall timeout budget`
+        );
+        hitNonRetryable = true;
+        break;
+      }
+
       const candidateModel = candidates[idx];
+      const effectiveTimeoutMs = Math.min(perAttemptTimeoutMs, remainingMs);
       attemptedModels.push(candidateModel);
       lastModel = candidateModel;
 
-      let res = await params.invokeModel(candidateModel);
+      let res = await invokeModelWithTimeout(
+        params.invokeModel,
+        candidateModel,
+        effectiveTimeoutMs
+      );
       if (res.ok) {
         return {
           response: res,
@@ -448,24 +509,31 @@ export async function executeGeminiWithModelCascade(params: {
         };
       }
 
-      // 단일 라운드 모드에서는 1순위 순간 스파이크에 1회 짧은 지터 재확인
+      // 단일 라운드 모드에서는 1순위 순간 스파이크에 1회 짧은 지터 재확인 (단, 타임아웃 504 제외)
       if (
         totalRounds === 1 &&
         round === 0 &&
         idx === 0 &&
-        (res.status === 502 || res.status === 503 || res.status === 504)
+        (res.status === 502 || res.status === 503)
       ) {
-        const delayMs =
-          PRIMARY_TRANSIENT_RETRY_BASE_MS +
-          Math.floor(Math.random() * PRIMARY_TRANSIENT_RETRY_JITTER_MS);
-        await new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
-        res = await params.invokeModel(candidateModel);
-        if (res.ok) {
-          return {
-            response: res,
-            usedModel: candidateModel,
-            attemptedModels,
-          };
+        const retryRemaining = cascadeDeadline - Date.now();
+        if (retryRemaining > MIN_ATTEMPT_TIMEOUT_MS + 1000) {
+          const delayMs =
+            PRIMARY_TRANSIENT_RETRY_BASE_MS +
+            Math.floor(Math.random() * PRIMARY_TRANSIENT_RETRY_JITTER_MS);
+          await new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
+          res = await invokeModelWithTimeout(
+            params.invokeModel,
+            candidateModel,
+            Math.min(perAttemptTimeoutMs, cascadeDeadline - Date.now())
+          );
+          if (res.ok) {
+            return {
+              response: res,
+              usedModel: candidateModel,
+              attemptedModels,
+            };
+          }
         }
       }
 
@@ -489,7 +557,12 @@ export async function executeGeminiWithModelCascade(params: {
   }
 
   return {
-    response: lastResponse as Response,
+    response:
+      lastResponse ||
+      new Response(JSON.stringify({ error: { message: 'Cascade timed out' } }), {
+        status: 504,
+        headers: { 'Content-Type': 'application/json' },
+      }),
     usedModel: lastModel,
     attemptedModels,
   };

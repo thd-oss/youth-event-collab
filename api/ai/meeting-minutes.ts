@@ -678,9 +678,11 @@ async function callGeminiDeepMeetingMinutes(params: {
   apiKey: string;
   model: string;
   input: string | InteractionInputPart[];
+  signal?: AbortSignal;
 }): Promise<Response> {
   return fetch(GEMINI_INTERACTIONS_API_URL, {
     method: 'POST',
+    signal: params.signal,
     headers: {
       'Content-Type': 'application/json',
       'x-goog-api-key': params.apiKey,
@@ -845,6 +847,8 @@ function normalizeAudioItemsFromBody(
 
 const MEETING_CASCADE_MAX_ROUNDS = 2;
 const MEETING_CASCADE_ROUND_BACKOFF_MS = 3000;
+const MEETING_PER_ATTEMPT_TIMEOUT_MS = 32_000;
+const MEETING_MAX_TOTAL_MS = 98_000;
 
 function buildMetadataPromptLines(params: {
   scope: 'EVENT_TF' | 'MONTHLY';
@@ -913,11 +917,14 @@ async function runDeepMinutesSynthesis(params: {
     failoverChain: MEETING_GEMINI_FAILOVER_CHAIN,
     maxRounds: MEETING_CASCADE_MAX_ROUNDS,
     roundBackoffMs: MEETING_CASCADE_ROUND_BACKOFF_MS,
-    invokeModel: (candidateModel) =>
+    perAttemptTimeoutMs: MEETING_PER_ATTEMPT_TIMEOUT_MS,
+    maxTotalMs: MEETING_MAX_TOTAL_MS,
+    invokeModel: (candidateModel, signal) =>
       callGeminiDeepMeetingMinutes({
         apiKey: params.apiKey,
         model: candidateModel,
         input: synthesisInput,
+        signal,
       }),
   });
 

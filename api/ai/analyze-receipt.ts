@@ -103,6 +103,7 @@ async function callGeminiReceiptVision(params: {
   systemPrompt: string;
   mimeType: string;
   base64Data: string;
+  signal?: AbortSignal;
 }): Promise<Response> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     params.model
@@ -110,6 +111,7 @@ async function callGeminiReceiptVision(params: {
 
   return fetch(endpoint, {
     method: 'POST',
+    signal: params.signal,
     headers: {
       'Content-Type': 'application/json',
       'x-goog-api-key': params.apiKey,
@@ -314,13 +316,16 @@ export async function POST(request: Request): Promise<Response> {
     } = await executeGeminiWithModelCascade({
       preferredModel: model,
       feature: 'receipt',
-      invokeModel: (candidateModel) =>
+      perAttemptTimeoutMs: 20_000,
+      maxTotalMs: 75_000,
+      invokeModel: (candidateModel, signal) =>
         callGeminiReceiptVision({
           apiKey,
           model: candidateModel,
           systemPrompt,
           mimeType,
           base64Data,
+          signal,
         }),
     });
 

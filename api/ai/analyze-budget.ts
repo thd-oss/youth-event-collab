@@ -34,6 +34,8 @@ const FILE_POLL_MAX_ATTEMPTS = 20;
 const BUDGET_MAX_OUTPUT_TOKENS = 16_384;
 const BUDGET_CASCADE_MAX_ROUNDS = 2;
 const BUDGET_CASCADE_ROUND_BACKOFF_MS = 2500;
+const BUDGET_PER_ATTEMPT_TIMEOUT_MS = 22_000;
+const BUDGET_MAX_TOTAL_MS = 92_000;
 
 type SupportedBudgetDocFormat = 'pdf' | 'hwpx' | 'hwp';
 
@@ -385,9 +387,11 @@ function callGeminiBudgetExtractor(params: {
   apiKey: string;
   model: string;
   input: string | InteractionInputPart[];
+  signal?: AbortSignal;
 }): Promise<Response> {
   return fetch(GEMINI_INTERACTIONS_API_URL, {
     method: 'POST',
+    signal: params.signal,
     headers: {
       'Content-Type': 'application/json',
       'x-goog-api-key': params.apiKey,
@@ -855,11 +859,14 @@ export async function POST(request: Request): Promise<Response> {
       failoverChain: MEETING_GEMINI_FAILOVER_CHAIN,
       maxRounds: BUDGET_CASCADE_MAX_ROUNDS,
       roundBackoffMs: BUDGET_CASCADE_ROUND_BACKOFF_MS,
-      invokeModel: (candidateModel) =>
+      perAttemptTimeoutMs: BUDGET_PER_ATTEMPT_TIMEOUT_MS,
+      maxTotalMs: BUDGET_MAX_TOTAL_MS,
+      invokeModel: (candidateModel, signal) =>
         callGeminiBudgetExtractor({
           apiKey,
           model: candidateModel,
           input: synthesisInput,
+          signal,
         }),
     });
 
