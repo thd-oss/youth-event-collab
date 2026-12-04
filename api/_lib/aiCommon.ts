@@ -390,7 +390,7 @@ const ROUND_BACKOFF_JITTER_MS = 500;
  */
 export async function executeGeminiWithModelCascade(params: {
   preferredModel: string;
-  feature: 'receipt' | 'meeting';
+  feature: 'receipt' | 'meeting' | 'budget';
   failoverChain?: readonly string[];
   maxRounds?: number;
   roundBackoffMs?: number;
@@ -496,7 +496,7 @@ export async function executeGeminiWithModelCascade(params: {
 }
 
 export function recordAiMetric(
-  feature: 'receipt' | 'meeting',
+  feature: 'receipt' | 'meeting' | 'budget',
   outcome: string,
   startedAt: number
 ): void {

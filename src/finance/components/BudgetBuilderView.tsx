@@ -7,9 +7,11 @@ import {
   Eraser,
   Eye,
   FileText,
+  FileUp,
   FolderPlus,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   Pencil,
   Plus,
   Printer,
@@ -45,6 +47,7 @@ import {
 } from '../utils/syncManager';
 import { A4ScalePreview } from './A4ScalePreview';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
+import { BudgetDocumentImportModal } from './BudgetDocumentImportModal';
 
 interface BudgetBuilderViewProps {
   fiscalYear: number;
@@ -218,6 +221,23 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
   const [screenMode, setScreenMode] =
     useState<BuilderScreenMode>('card_editor');
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        headerMenuRef.current &&
+        !headerMenuRef.current.contains(e.target as Node)
+      ) {
+        setHeaderMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [headerMenuOpen]);
   const [a4ZoomMode, setA4ZoomMode] = useState<'fit' | 'actual'>('fit');
 
   // 아코디언 / 트리 UI 상태
@@ -2096,20 +2116,11 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleClearAllItems}
-              className="h-9 px-3 rounded-2xl bg-[#FFEEF0] text-[#F04452] text-[12px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all"
+              onClick={() => setImportModalOpen(true)}
+              className="h-9 px-3.5 rounded-2xl bg-[#EEF5FF] text-[#1B64DA] text-[12.5px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all hover:bg-[#DCEBFF]"
             >
-              <Eraser className="w-3.5 h-3.5" />
-              <span>비우기</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetTemplate}
-              className="h-9 px-3 rounded-2xl bg-[#F2F4F6] text-[#4E5968] text-[12px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>샘플 복원</span>
+              <FileUp className="w-3.5 h-3.5" />
+              <span>문서 불러오기</span>
             </button>
 
             <button
@@ -2120,6 +2131,44 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               <Printer className="w-4 h-4" />
               <span>인쇄 / PDF</span>
             </button>
+
+            <div className="relative" ref={headerMenuRef}>
+              <button
+                type="button"
+                aria-label="예산안 추가 작업"
+                aria-expanded={headerMenuOpen}
+                onClick={() => setHeaderMenuOpen((v) => !v)}
+                className="h-9 w-9 rounded-2xl bg-[#F2F4F6] text-[#4E5968] flex items-center justify-center active:scale-[0.97] transition-all hover:bg-[#E5E8EB]"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+              {headerMenuOpen && (
+                <div className="absolute right-0 top-11 z-30 min-w-[144px] rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      handleResetTemplate();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#333D4B] hover:bg-[#F2F4F6]"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#6B7684]" />
+                    <span>샘플 복원</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      handleClearAllItems();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#F04452] hover:bg-[#FFEEF0]"
+                  >
+                    <Eraser className="w-3.5 h-3.5" />
+                    <span>항목 비우기</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -3279,6 +3328,23 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           </article>
         </A4ScalePreview>
       </div>
+
+      <BudgetDocumentImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        templateType={activeTemplate}
+        fiscalYear={fiscalYear}
+        departmentName={settings.departmentName || doc.department || '청년부'}
+        currentDoc={doc}
+        existingExpenseCategories={activeExpenseCategories}
+        existingIncomeCategories={activeIncomeCategories}
+        onApplyDocument={(nextDoc, meta) => {
+          onUpdateBudget(activeTemplate, nextDoc);
+          showToast(
+            `"${meta.fileName}"에서 인식한 예산 항목 ${meta.count}건을 적용했습니다.`
+          );
+        }}
+      />
     </div>
   );
 };
