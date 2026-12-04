@@ -128,6 +128,8 @@ export interface CreateMeetingDocumentParams {
   eventTitle?: string;
   fileName: string;
   htmlContent: string;
+  /** 이미 연결된 Google Docs 파일 ID가 있으면 중복 생성 대신 기존 문서를 최신 내용으로 덮어씁니다. */
+  existingDriveFileId?: string;
 }
 
 export interface CreateMeetingDocumentResult {
@@ -156,6 +158,8 @@ export interface FileHubAdapter {
     isPublic: boolean
   ): Promise<{ isPublicShared: boolean; webViewLink: string; downloadLink: string }>;
   deleteFile(fileItem: DriveFileItem): Promise<void>;
+  /** Google Drive 파일 ID(회의록 공식 문서·백업 녹음 등)를 안전하게 휴지통으로 이동합니다. */
+  trashDriveFileById(driveFileId: string): Promise<boolean>;
   getQuota(rootFolderName: string, currentFiles: DriveFileItem[]): Promise<DriveQuotaInfo>;
 }
 
@@ -383,6 +387,12 @@ export class LocalDemoFileHubAdapter implements FileHubAdapter {
     if (fileItem.storageBackend === 'local_indexeddb') {
       await idbDeleteBlob(fileItem.driveFileId);
     }
+  }
+
+  async trashDriveFileById(driveFileId: string): Promise<boolean> {
+    if (!driveFileId.trim()) return false;
+    await idbDeleteBlob(driveFileId);
+    return true;
   }
 
   async getQuota(
@@ -898,11 +908,23 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
     const fullName = `${params.fileName}.doc`;
     triggerBrowserDownload(blob, fullName);
     return {
-      driveFileId: createId('supadoc'),
+      driveFileId: params.existingDriveFileId || createId('supadoc'),
       fileName: fullName,
       webViewLink: 'https://drive.google.com/drive/my-drive',
       storageMode: 'local_demo',
     };
+  }
+
+  async trashDriveFileById(driveFileId: string): Promise<boolean> {
+    if (!driveFileId.trim()) return false;
+    try {
+      const { error } = await this.client.functions.invoke('drive-hub', {
+        body: { action: 'delete_file', driveFileId },
+      });
+      return !error;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -1644,6 +1666,54 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     }
 
     const boundary = `deungju_doc_${Date.now()}`;
+    const existingId = params.existingDriveFileId?.trim();
+
+    // 이미 연결된 공식 문서가 있으면 중복 생성하지 않고 기존 Google Docs를 최신 내용으로 Upsert(PATCH)
+    if (existingId && !existingId.startsWith('localdoc')) {
+      const patchMeta = { name: params.fileName };
+      const patchBody = [
+        `--${boundary}`,
+        'Content-Type: application/json; charset=UTF-8',
+        '',
+        JSON.stringify(patchMeta),
+        `--${boundary}`,
+        'Content-Type: text/html; charset=UTF-8',
+        '',
+        params.htmlContent,
+        `--${boundary}--`,
+      ].join('\r\n');
+
+      const patchRes = await googleAuthorizedFetch(
+        `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(
+          existingId
+        )}?uploadType=multipart&fields=id,name,webViewLink,trashed&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
+        accessToken,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': `multipart/related; boundary=${boundary}`,
+          },
+          body: patchBody,
+        }
+      );
+
+      if (patchRes.ok) {
+        const updated = await patchRes.json();
+        if (!updated?.trashed && updated?.id) {
+          const docId = String(updated.id);
+          return {
+            driveFileId: docId,
+            fileName: String(updated.name || params.fileName),
+            webViewLink:
+              String(updated.webViewLink || '') ||
+              `https://docs.google.com/document/d/${docId}/edit`,
+            folderUrl: targetFolder.url,
+            storageMode: 'google_docs',
+          };
+        }
+      }
+    }
+
     const metadata = {
       name: params.fileName,
       mimeType: 'application/vnd.google-apps.document',
@@ -1692,6 +1762,33 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       folderUrl: targetFolder.url,
       storageMode: 'google_docs',
     };
+  }
+
+  /**
+   * Google Drive 파일을 영구 삭제 대신 휴지통(`trashed: true`)으로 안전하게 이동합니다. (30일 내 복구 가능)
+   */
+  async trashDriveFileById(driveFileId: string): Promise<boolean> {
+    const cleanId = driveFileId.trim();
+    if (!cleanId || cleanId.startsWith('localdoc') || cleanId.startsWith('demo')) {
+      return false;
+    }
+    try {
+      const accessToken = await requireGoogleAccessToken();
+      const res = await googleAuthorizedFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          cleanId
+        )}?${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
+        accessToken,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ trashed: true }),
+        }
+      );
+      return res.ok;
+    } catch {
+      return false;
+    }
   }
 }
 

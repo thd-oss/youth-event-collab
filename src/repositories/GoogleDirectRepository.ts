@@ -49,6 +49,7 @@ import {
 import { getMemberEffectiveCapabilities } from '../utils/permissions';
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
+import { mergeSnapshotsThreeWay } from '../utils/snapshotMergeEngine';
 import {
   AccessRequestItem,
   ApproveAccessRequestInput,
@@ -79,6 +80,13 @@ const MAX_NOTIFICATION_LOGS = 200;
 
 export const GOOGLE_DIRECT_STATUS_CHANGED_EVENT =
   'deungju-google-direct-status-changed';
+export const GOOGLE_DIRECT_SNAPSHOT_MERGED_EVENT =
+  'deungju-google-direct-snapshot-merged';
+
+export interface GoogleDirectMergedEventDetail {
+  snapshot: AppSnapshot;
+  conflictedEntities: number;
+}
 
 interface CloudWorkspaceMeta {
   rootFolderId?: string;
@@ -286,6 +294,8 @@ export class GoogleDirectRepository implements DataRepository {
   private evaluatedAccessToken: string | null = null;
   private hasAttemptedSilentReconnect = false;
   private hasHydratedFromDriveThisRun = false;
+  /** 마지막으로 Drive와 동기화된 기준 스냅샷 (3-Way 자동 병합용 Base) */
+  private lastSyncedBaseSnapshot: AppSnapshot | null = null;
   private pendingSaveSnapshot: AppSnapshot | null = null;
   private activeSavePromise: Promise<void> | null = null;
   private inFlightHierarchyByKey = new Map<
@@ -301,6 +311,52 @@ export class GoogleDirectRepository implements DataRepository {
   private notifyStatusChanged(): void {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(GOOGLE_DIRECT_STATUS_CHANGED_EVENT));
+    }
+  }
+
+  private notifySnapshotMerged(detail: GoogleDirectMergedEventDetail): void {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<GoogleDirectMergedEventDetail>(
+          GOOGLE_DIRECT_SNAPSHOT_MERGED_EVENT,
+          { detail }
+        )
+      );
+    }
+  }
+
+  private updateSyncedBase(snapshot: AppSnapshot): void {
+    try {
+      this.lastSyncedBaseSnapshot = JSON.parse(
+        JSON.stringify(snapshot)
+      ) as AppSnapshot;
+    } catch {
+      this.lastSyncedBaseSnapshot = snapshot;
+    }
+  }
+
+  private async fetchSnapshotModifiedTime(
+    accessToken: string,
+    snapshotFileId: string
+  ): Promise<{ modifiedTime: string | null; trashed: boolean } | null> {
+    try {
+      const res = await googleAuthorizedFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          snapshotFileId
+        )}?fields=modifiedTime,trashed&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
+        accessToken
+      );
+      if (!res.ok) return null;
+      const info = await res.json();
+      return {
+        modifiedTime:
+          typeof info.modifiedTime === 'string' && info.modifiedTime
+            ? info.modifiedTime
+            : null,
+        trashed: Boolean(info.trashed),
+      };
+    } catch {
+      return null;
     }
   }
 
@@ -719,6 +775,7 @@ export class GoogleDirectRepository implements DataRepository {
       }
 
       const nowIso = new Date().toISOString();
+      this.updateSyncedBase(snapshot);
       this.writeCachedSnapshot(snapshot);
       this.writeMeta({
         rootFolderId: folder.id,
@@ -870,14 +927,51 @@ export class GoogleDirectRepository implements DataRepository {
           }
 
           const hydratedTarget = hydrateSnapshot(target, rootFolderUrl);
+          let snapshotToUpload = hydratedTarget;
+          let mergedRemoteChanges = false;
+          let conflictedEntities = 0;
+
+          // 저장 직전 낙관적 동시성 검증(CAS): 원격 modifiedTime이 바뀌었으면 덮어쓰기 대신 3-Way 자동 병합
+          if (snapshotFileId && meta.remoteModifiedTime) {
+            const remoteInfo = await this.fetchSnapshotModifiedTime(
+              googleSession.accessToken,
+              snapshotFileId
+            );
+            if (
+              remoteInfo &&
+              !remoteInfo.trashed &&
+              remoteInfo.modifiedTime &&
+              remoteInfo.modifiedTime !== meta.remoteModifiedTime
+            ) {
+              try {
+                const remoteSnapshot = await this.downloadSnapshotFromDrive(
+                  googleSession.accessToken,
+                  snapshotFileId,
+                  rootFolderUrl
+                );
+                const mergeRes = mergeSnapshotsThreeWay(
+                  this.lastSyncedBaseSnapshot,
+                  hydratedTarget,
+                  remoteSnapshot
+                );
+                snapshotToUpload = hydrateSnapshot(mergeRes.merged, rootFolderUrl);
+                mergedRemoteChanges = mergeRes.mergedRemoteChanges;
+                conflictedEntities = mergeRes.conflictedEntities;
+              } catch {
+                // 원격 읽기 실패 시 기존 로컬 대상 저장을 계속 진행
+              }
+            }
+          }
+
           const uploaded = await this.uploadSnapshotToDrive(
             googleSession.accessToken,
             rootFolderId,
-            hydratedTarget,
+            snapshotToUpload,
             snapshotFileId
           );
 
-          this.writeCachedSnapshot(hydratedTarget);
+          this.updateSyncedBase(snapshotToUpload);
+          this.writeCachedSnapshot(snapshotToUpload);
           this.writeMeta({
             rootFolderId,
             rootFolderUrl,
@@ -886,6 +980,13 @@ export class GoogleDirectRepository implements DataRepository {
             lastSyncedAt: new Date().toISOString(),
           });
           this.setSyncStatus('synced');
+
+          if (mergedRemoteChanges || conflictedEntities > 0) {
+            this.notifySnapshotMerged({
+              snapshot: snapshotToUpload,
+              conflictedEntities,
+            });
+          }
         } catch (err) {
           const message =
             err instanceof Error

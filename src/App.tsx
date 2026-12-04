@@ -69,9 +69,15 @@ import {
   PendingGoogleProfile,
 } from './repositories/DataRepository';
 import {
+  GOOGLE_DIRECT_SNAPSHOT_MERGED_EVENT,
   GOOGLE_DIRECT_STATUS_CHANGED_EVENT,
+  GoogleDirectMergedEventDetail,
   GoogleDirectRepository,
 } from './repositories/GoogleDirectRepository';
+import {
+  buildMeetingNoteDocFileName,
+  buildMeetingNoteDocumentHtml,
+} from './utils/meetingNoteDocExporter';
 import { LocalDemoRepository } from './repositories/LocalDemoRepository';
 import { SupabaseRepository } from './repositories/SupabaseRepository';
 import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
@@ -141,10 +147,41 @@ const FinanceWorkspaceShell = React.lazy(
 
 const CLOUD_SAVE_DEBOUNCE_MS = 2000;
 const VISIBILITY_CHECK_THROTTLE_MS = 15_000;
+const REMOTE_POLL_INTERVAL_MS = 60_000;
 const MIN_FISCAL_YEAR = 2020;
 const MAX_FISCAL_YEAR = 2099;
 const FISCAL_YEAR_REGEX = /(20\d{2})/;
 const UI_MODE_STORAGE_KEY = 'deungju_hub_ui_mode_v1';
+
+/** 사용자가 입력창 포커스 중이거나 모달 편집 중이면 백그라운드 동기화로 화면이 덮이지 않도록 보호합니다. */
+function isUserActivelyEditing(): boolean {
+  if (typeof document === 'undefined') return false;
+  if (document.querySelector('[role="dialog"], dialog[open]')) return true;
+  const active = document.activeElement;
+  if (!active) return false;
+  const tag = active.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return (active as HTMLElement).isContentEditable === true;
+}
+
+function hasMeetingNoteContentChanged(
+  prev: MeetingNote,
+  next: MeetingNote
+): boolean {
+  return (
+    prev.title !== next.title ||
+    prev.meetingDate !== next.meetingDate ||
+    (prev.location || '') !== (next.location || '') ||
+    prev.summary !== next.summary ||
+    prev.body !== next.body ||
+    (prev.transcript || '') !== (next.transcript || '') ||
+    JSON.stringify(prev.agendaItems) !== JSON.stringify(next.agendaItems) ||
+    JSON.stringify(prev.decisions) !== JSON.stringify(next.decisions) ||
+    JSON.stringify(prev.actionItems) !== JSON.stringify(next.actionItems) ||
+    JSON.stringify(prev.attendeeMemberIds) !==
+      JSON.stringify(next.attendeeMemberIds)
+  );
+}
 
 function parseFiscalYearFromTerm(term: {
   name: string;
@@ -324,12 +361,32 @@ export default function App() {
       setPendingAccessState(repo.getPendingAccessState?.() ?? null);
       setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
     };
+    const handleSnapshotMerged = (evt: Event) => {
+      const detail = (evt as CustomEvent<GoogleDirectMergedEventDetail>).detail;
+      if (!detail?.snapshot) return;
+      if (pendingCloudSnapshotRef.current) return;
+      applySnapshotState(detail.snapshot);
+      showToast(
+        detail.conflictedEntities > 0
+          ? '동시 수정된 항목을 최신 기준으로 자동 병합해 저장했습니다.'
+          : '다른 기기의 변경 사항과 자동 병합해 저장했습니다.'
+      );
+    };
+
     syncStatus();
     window.addEventListener(GOOGLE_DIRECT_STATUS_CHANGED_EVENT, syncStatus);
+    window.addEventListener(
+      GOOGLE_DIRECT_SNAPSHOT_MERGED_EVENT,
+      handleSnapshotMerged
+    );
     return () => {
       window.removeEventListener(GOOGLE_DIRECT_STATUS_CHANGED_EVENT, syncStatus);
+      window.removeEventListener(
+        GOOGLE_DIRECT_SNAPSHOT_MERGED_EVENT,
+        handleSnapshotMerged
+      );
     };
-  }, [repo]);
+  }, [repo, applySnapshotState, showToast]);
 
   useEffect(() => {
     return () => {
@@ -348,12 +405,20 @@ export default function App() {
   useEffect(() => {
     if (repo.mode !== 'google_direct') return;
     if (!session && !pendingAccessState) return;
-    const handleVisibilityChange = () => {
+
+    const runRemoteSyncCheck = (respectThrottle: boolean) => {
       if (document.visibilityState !== 'visible') return;
       const now = Date.now();
-      if (now - lastRemoteCheckAtRef.current < VISIBILITY_CHECK_THROTTLE_MS) return;
-      lastRemoteCheckAtRef.current = now;
+      if (
+        respectThrottle &&
+        now - lastRemoteCheckAtRef.current < VISIBILITY_CHECK_THROTTLE_MS
+      ) {
+        return;
+      }
       if (pendingCloudSnapshotRef.current) return;
+      if (session && isUserActivelyEditing()) return;
+
+      lastRemoteCheckAtRef.current = now;
 
       void (async () => {
         try {
@@ -383,10 +448,17 @@ export default function App() {
 
           const check = await repo.checkRemoteUpdate?.();
           if (check?.hasRemoteUpdate) {
+            if (pendingCloudSnapshotRef.current || isUserActivelyEditing()) {
+              return;
+            }
             const pulled = await enqueueRepoOperation(async () =>
               repo.pullLatestFromCloud ? repo.pullLatestFromCloud() : null
             );
-            if (pulled?.snapshot) {
+            if (
+              pulled?.snapshot &&
+              !pendingCloudSnapshotRef.current &&
+              !isUserActivelyEditing()
+            ) {
               applySnapshotState(pulled.snapshot);
               setCloudStatus(repo.getCloudStatus?.() ?? null);
               showToast('다른 기기의 최신 변경 사항을 반영했습니다.');
@@ -401,9 +473,18 @@ export default function App() {
       })();
     };
 
+    const handleVisibilityChange = () => runRemoteSyncCheck(true);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const pollTimerId = session
+      ? window.setInterval(() => runRemoteSyncCheck(false), REMOTE_POLL_INTERVAL_MS)
+      : null;
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (pollTimerId !== null) {
+        window.clearInterval(pollTimerId);
+      }
     };
   }, [
     repo,
@@ -2004,9 +2085,19 @@ export default function App() {
   };
 
   const handleSaveMeetingNote = (note: MeetingNote) => {
-    const isUpdate = (snapshotRef.current?.meetingNotes || []).some(
+    const prevSnapshot = snapshotRef.current;
+    const existingNote = (prevSnapshot?.meetingNotes || []).find(
       (n) => n.id === note.id
     );
+    const isUpdate = Boolean(existingNote);
+    const shouldRefreshLinkedDriveDoc = Boolean(
+      existingNote &&
+        existingNote.documentDriveFileId &&
+        note.documentDriveFileId === existingNote.documentDriveFileId &&
+        fileHub.mode === 'google_drive' &&
+        hasMeetingNoteContentChanged(existingNote, note)
+    );
+
     commitSnapshot((prev) => {
       const existing = prev.meetingNotes || [];
       const nextNotes = existing.some((n) => n.id === note.id)
@@ -2017,14 +2108,79 @@ export default function App() {
         meetingNotes: nextNotes,
       };
     });
+
+    if (shouldRefreshLinkedDriveDoc) {
+      const latest = snapshotRef.current || snapshot;
+      const term =
+        latest?.terms.find((t) => t.id === note.termId) || activeTerm;
+      if (latest && term) {
+        const targetEvent = note.eventId
+          ? latest.events.find((ev) => ev.id === note.eventId)
+          : undefined;
+        const htmlContent = buildMeetingNoteDocumentHtml(
+          note,
+          latest,
+          term,
+          targetEvent
+        );
+        const fileName = buildMeetingNoteDocFileName(note);
+        void handleCreateMeetingDocOnDrive(note, htmlContent, fileName)
+          .then((updated) => {
+            if (updated) {
+              showToast('회의록과 연결된 Google Docs 문서를 최신화했습니다.');
+            }
+          })
+          .catch(() => {
+            showToast('회의록은 저장되었으나 Drive 문서 자동 갱신에 실패했습니다.');
+          });
+        return;
+      }
+    }
+
     showToast(isUpdate ? '회의록을 수정했습니다.' : '새 회의록을 저장했습니다.');
   };
 
   const handleDeleteMeetingNote = (noteId: string) => {
+    const targetNote = (snapshotRef.current?.meetingNotes || []).find(
+      (n) => n.id === noteId
+    );
+    const linkedDriveIds = Array.from(
+      new Set(
+        [
+          targetNote?.documentDriveFileId,
+          targetNote?.audioDriveFileId,
+          ...(targetNote?.audioFiles || []).map((att) => att.driveFileId),
+        ].filter((id): id is string => Boolean(id && id.trim()))
+      )
+    );
+
     commitSnapshot((prev) => ({
       ...prev,
       meetingNotes: (prev.meetingNotes || []).filter((n) => n.id !== noteId),
+      driveFiles:
+        linkedDriveIds.length > 0
+          ? (prev.driveFiles || []).filter(
+              (df) => !linkedDriveIds.includes(df.driveFileId)
+            )
+          : prev.driveFiles,
     }));
+
+    if (linkedDriveIds.length > 0) {
+      void Promise.allSettled(
+        linkedDriveIds.map((driveId) => fileHub.trashDriveFileById(driveId))
+      ).then((results) => {
+        const trashedCount = results.filter(
+          (r) => r.status === 'fulfilled' && r.value
+        ).length;
+        showToast(
+          trashedCount > 0
+            ? '회의록과 연결된 Google Drive 파일을 휴지통으로 이동했습니다.'
+            : '회의록을 삭제했습니다.'
+        );
+      });
+      return;
+    }
+
     showToast('회의록을 삭제했습니다.');
   };
 
@@ -2049,6 +2205,7 @@ export default function App() {
       eventTitle: targetEvent?.title,
       fileName,
       htmlContent,
+      existingDriveFileId: note.documentDriveFileId,
     });
   };
 

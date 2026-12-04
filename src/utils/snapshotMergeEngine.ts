@@ -1,0 +1,391 @@
+import { AppSnapshot } from '../types/domain';
+
+interface IdentifiableEntity {
+  id: string;
+  updatedAt?: string;
+}
+
+export interface ThreeWayMergeResult {
+  merged: AppSnapshot;
+  /** 원격 최신본의 변경(추가·수정·삭제)이 병합 결과에 반영되었는지 여부 */
+  mergedRemoteChanges: boolean;
+  /** 동일 엔티티를 양쪽이 동시에 수정·충돌해 최신 updatedAt 기준으로 해소한 건수 */
+  conflictedEntities: number;
+}
+
+function stableJsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function pickNewerEntity<T extends IdentifiableEntity>(
+  local: T,
+  remote: T
+): { chosen: T; pickedRemote: boolean } {
+  const localTs =
+    typeof local.updatedAt === 'string' ? Date.parse(local.updatedAt) : NaN;
+  const remoteTs =
+    typeof remote.updatedAt === 'string' ? Date.parse(remote.updatedAt) : NaN;
+
+  if (Number.isFinite(localTs) && Number.isFinite(remoteTs)) {
+    if (remoteTs > localTs) {
+      return { chosen: remote, pickedRemote: true };
+    }
+    return { chosen: local, pickedRemote: false };
+  }
+  // updatedAt 비교가 불가능한 엔티티는 방금 저장을 요청한 로컬 변경을 우선
+  return { chosen: local, pickedRemote: false };
+}
+
+function mergeEntityArrayThreeWay<T extends IdentifiableEntity>(
+  baseArr: T[] | undefined,
+  localArr: T[] | undefined,
+  remoteArr: T[] | undefined
+): {
+  items: T[];
+  mergedRemoteChanges: boolean;
+  conflictedEntities: number;
+} {
+  const safeLocal = Array.isArray(localArr) ? localArr : [];
+  const safeRemote = Array.isArray(remoteArr) ? remoteArr : [];
+
+  // 기준 스냅샷(base)이 없으면 양쪽 합집합 (원격 전용 항목은 보존, 동일 ID는 로컬 우선)
+  if (!Array.isArray(baseArr)) {
+    const localMap = new Map(safeLocal.map((item) => [item.id, item]));
+    const items: T[] = [...safeLocal];
+    let mergedRemoteChanges = false;
+
+    for (const remoteItem of safeRemote) {
+      if (!localMap.has(remoteItem.id)) {
+        items.push(remoteItem);
+        mergedRemoteChanges = true;
+      }
+    }
+    return { items, mergedRemoteChanges, conflictedEntities: 0 };
+  }
+
+  const baseMap = new Map(baseArr.map((item) => [item.id, item]));
+  const localMap = new Map(safeLocal.map((item) => [item.id, item]));
+  const remoteMap = new Map(safeRemote.map((item) => [item.id, item]));
+
+  // 로컬 순서를 우선 유지하되, 원격에만 새로 추가된 항목도 누락 없이 포함
+  const orderedIds: string[] = [];
+  const seenIds = new Set<string>();
+  for (const item of safeLocal) {
+    if (!seenIds.has(item.id)) {
+      seenIds.add(item.id);
+      orderedIds.push(item.id);
+    }
+  }
+  for (const item of safeRemote) {
+    if (!seenIds.has(item.id)) {
+      seenIds.add(item.id);
+      orderedIds.push(item.id);
+    }
+  }
+
+  const items: T[] = [];
+  let mergedRemoteChanges = false;
+  let conflictedEntities = 0;
+
+  for (const id of orderedIds) {
+    const b = baseMap.get(id);
+    const l = localMap.get(id);
+    const r = remoteMap.get(id);
+
+    if (!b) {
+      // 양쪽 중 한쪽 또는 양쪽에서 신규 추가
+      if (l && !r) {
+        items.push(l);
+      } else if (!l && r) {
+        items.push(r);
+        mergedRemoteChanges = true;
+      } else if (l && r) {
+        if (stableJsonEqual(l, r)) {
+          items.push(l);
+        } else {
+          const { chosen, pickedRemote } = pickNewerEntity(l, r);
+          items.push(chosen);
+          if (pickedRemote) mergedRemoteChanges = true;
+          conflictedEntities++;
+        }
+      }
+      continue;
+    }
+
+    // base에 존재하던 기존 엔티티
+    if (!l && !r) {
+      // 양쪽 모두 삭제
+      continue;
+    }
+
+    if (!l && r) {
+      // 로컬에서 삭제함: 원격이 수정하지 않았으면 삭제 유지, 원격이 수정했으면 데이터 유실 방지를 위해 원격본 보존
+      if (stableJsonEqual(b, r)) {
+        continue;
+      }
+      items.push(r);
+      mergedRemoteChanges = true;
+      conflictedEntities++;
+      continue;
+    }
+
+    if (l && !r) {
+      // 원격에서 삭제함: 로컬이 수정하지 않았으면 원격 삭제 반영, 로컬이 수정했으면 로컬 수정본 보존
+      if (stableJsonEqual(b, l)) {
+        mergedRemoteChanges = true;
+        continue;
+      }
+      items.push(l);
+      conflictedEntities++;
+      continue;
+    }
+
+    // base, local, remote 모두 존재
+    if (l && r) {
+      const localChanged = !stableJsonEqual(b, l);
+      const remoteChanged = !stableJsonEqual(b, r);
+
+      if (!localChanged && !remoteChanged) {
+        items.push(r);
+      } else if (localChanged && !remoteChanged) {
+        items.push(l);
+      } else if (!localChanged && remoteChanged) {
+        items.push(r);
+        mergedRemoteChanges = true;
+      } else if (stableJsonEqual(l, r)) {
+        items.push(l);
+      } else {
+        const { chosen, pickedRemote } = pickNewerEntity(l, r);
+        items.push(chosen);
+        if (pickedRemote) mergedRemoteChanges = true;
+        conflictedEntities++;
+      }
+    }
+  }
+
+  return { items, mergedRemoteChanges, conflictedEntities };
+}
+
+function extractUpdatedAtTimestamp(val: unknown): number {
+  if (
+    val &&
+    typeof val === 'object' &&
+    'updatedAt' in val &&
+    typeof (val as { updatedAt?: unknown }).updatedAt === 'string'
+  ) {
+    return Date.parse((val as { updatedAt: string }).updatedAt);
+  }
+  return NaN;
+}
+
+function mergeSingletonThreeWay<T>(
+  baseVal: T | undefined,
+  localVal: T,
+  remoteVal: T
+): {
+  value: T;
+  mergedRemoteChanges: boolean;
+  conflictedEntities: number;
+} {
+  if (baseVal === undefined && localVal === undefined && remoteVal === undefined) {
+    return { value: localVal, mergedRemoteChanges: false, conflictedEntities: 0 };
+  }
+
+  const localChanged = !stableJsonEqual(baseVal, localVal);
+  const remoteChanged = !stableJsonEqual(baseVal, remoteVal);
+
+  if (!localChanged && remoteChanged) {
+    return { value: remoteVal, mergedRemoteChanges: true, conflictedEntities: 0 };
+  }
+  if (localChanged && !remoteChanged) {
+    return { value: localVal, mergedRemoteChanges: false, conflictedEntities: 0 };
+  }
+  if (!localChanged && !remoteChanged) {
+    return { value: remoteVal ?? localVal, mergedRemoteChanges: false, conflictedEntities: 0 };
+  }
+  if (stableJsonEqual(localVal, remoteVal)) {
+    return { value: localVal, mergedRemoteChanges: false, conflictedEntities: 0 };
+  }
+
+  const localTs = extractUpdatedAtTimestamp(localVal);
+  const remoteTs = extractUpdatedAtTimestamp(remoteVal);
+
+  if (Number.isFinite(localTs) && Number.isFinite(remoteTs) && remoteTs > localTs) {
+    return { value: remoteVal, mergedRemoteChanges: true, conflictedEntities: 1 };
+  }
+  return {
+    value: localVal ?? remoteVal,
+    mergedRemoteChanges: false,
+    conflictedEntities: 1,
+  };
+}
+
+/**
+ * 기준 스냅샷(base), 로컬 수정본(local), 원격 최신본(remote)을 엔티티 ID 단위로 3-Way 자동 병합합니다.
+ * 서로 다른 항목(예: A가 업무 수정 + B가 회의록 추가)을 동시에 편집해도 덮어쓰기(Lost Update) 없이 100% 보존합니다.
+ */
+export function mergeSnapshotsThreeWay(
+  base: AppSnapshot | null,
+  local: AppSnapshot,
+  remote: AppSnapshot
+): ThreeWayMergeResult {
+  let mergedRemoteChanges = false;
+  let conflictedEntities = 0;
+
+  const track = <R extends { mergedRemoteChanges: boolean; conflictedEntities: number }>(
+    res: R
+  ): R => {
+    if (res.mergedRemoteChanges) mergedRemoteChanges = true;
+    conflictedEntities += res.conflictedEntities;
+    return res;
+  };
+
+  const workspace = track(
+    mergeSingletonThreeWay(base?.workspace, local.workspace, remote.workspace)
+  ).value;
+
+  const ministryBudgetPolicy = track(
+    mergeSingletonThreeWay(
+      base?.ministryBudgetPolicy,
+      local.ministryBudgetPolicy,
+      remote.ministryBudgetPolicy
+    )
+  ).value;
+
+  const orgChart = track(
+    mergeSingletonThreeWay(base?.orgChart, local.orgChart, remote.orgChart)
+  ).value;
+
+  const members = track(
+    mergeEntityArrayThreeWay(base?.members, local.members, remote.members)
+  ).items;
+  const inviteCodes = track(
+    mergeEntityArrayThreeWay(base?.inviteCodes, local.inviteCodes, remote.inviteCodes)
+  ).items;
+  const terms = track(
+    mergeEntityArrayThreeWay(base?.terms, local.terms, remote.terms)
+  ).items;
+  const standingRoles = track(
+    mergeEntityArrayThreeWay(
+      base?.standingRoles,
+      local.standingRoles,
+      remote.standingRoles
+    )
+  ).items;
+  const tfRoles = track(
+    mergeEntityArrayThreeWay(base?.tfRoles, local.tfRoles, remote.tfRoles)
+  ).items;
+  const phases = track(
+    mergeEntityArrayThreeWay(base?.phases, local.phases, remote.phases)
+  ).items;
+  const memberStandingRoles = track(
+    mergeEntityArrayThreeWay(
+      base?.memberStandingRoles,
+      local.memberStandingRoles,
+      remote.memberStandingRoles
+    )
+  ).items;
+  const events = track(
+    mergeEntityArrayThreeWay(base?.events, local.events, remote.events)
+  ).items;
+  const tfAssignments = track(
+    mergeEntityArrayThreeWay(
+      base?.tfAssignments,
+      local.tfAssignments,
+      remote.tfAssignments
+    )
+  ).items;
+  const tasks = track(
+    mergeEntityArrayThreeWay(base?.tasks, local.tasks, remote.tasks)
+  ).items;
+  const taskComments = track(
+    mergeEntityArrayThreeWay(
+      base?.taskComments,
+      local.taskComments,
+      remote.taskComments
+    )
+  ).items;
+  const notificationRules = track(
+    mergeEntityArrayThreeWay(
+      base?.notificationRules,
+      local.notificationRules,
+      remote.notificationRules
+    )
+  ).items;
+  const notificationLogs = track(
+    mergeEntityArrayThreeWay(
+      base?.notificationLogs,
+      local.notificationLogs,
+      remote.notificationLogs
+    )
+  ).items;
+  const eventTemplates = track(
+    mergeEntityArrayThreeWay(
+      base?.eventTemplates,
+      local.eventTemplates,
+      remote.eventTemplates
+    )
+  ).items;
+  const driveFiles = track(
+    mergeEntityArrayThreeWay(base?.driveFiles, local.driveFiles, remote.driveFiles)
+  ).items;
+  const driveFolders = track(
+    mergeEntityArrayThreeWay(
+      base?.driveFolders,
+      local.driveFolders,
+      remote.driveFolders
+    )
+  ).items;
+  const driveFolderPermissions = track(
+    mergeEntityArrayThreeWay(
+      base?.driveFolderPermissions,
+      local.driveFolderPermissions,
+      remote.driveFolderPermissions
+    )
+  ).items;
+  const rotationSchedules = track(
+    mergeEntityArrayThreeWay(
+      base?.rotationSchedules,
+      local.rotationSchedules,
+      remote.rotationSchedules
+    )
+  ).items;
+  const meetingNotes = track(
+    mergeEntityArrayThreeWay(
+      base?.meetingNotes,
+      local.meetingNotes,
+      remote.meetingNotes
+    )
+  ).items;
+
+  return {
+    merged: {
+      workspace,
+      members,
+      inviteCodes,
+      terms,
+      standingRoles,
+      tfRoles,
+      phases,
+      memberStandingRoles,
+      events,
+      tfAssignments,
+      tasks,
+      taskComments,
+      notificationRules,
+      notificationLogs,
+      eventTemplates,
+      driveFiles,
+      driveFolders,
+      driveFolderPermissions,
+      rotationSchedules,
+      meetingNotes,
+      ministryBudgetPolicy,
+      orgChart,
+    },
+    mergedRemoteChanges,
+    conflictedEntities,
+  };
+}
