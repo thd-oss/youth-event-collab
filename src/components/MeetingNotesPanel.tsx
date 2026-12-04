@@ -426,6 +426,15 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [aiStage, setAiStage] = useState<MeetingAiStage | null>(null);
   const [aiProgressDetail, setAiProgressDetail] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  /** 1단계 전사 체크포인트 (2단계 일시 과부하 시 재업로드·재전사 없이 이어서 생성) */
+  const [aiTranscriptCheckpoint, setAiTranscriptCheckpoint] = useState<{
+    filesKey: string;
+    transcript: string;
+  } | null>(null);
+  const [aiDriveUploadCache, setAiDriveUploadCache] = useState<{
+    filesKey: string;
+    uploads: Array<[number, DriveFileItem]>;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // 회의록 문서화 · 파일 생성 모달 상태 (#1)
@@ -577,7 +586,73 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setAiStage(null);
     setAiProgressDetail(null);
     setAiError(null);
+    setAiTranscriptCheckpoint(null);
+    setAiDriveUploadCache(null);
     setAiModalOpen(true);
+  };
+
+  const currentAiFilesKey = useMemo(
+    () => aiAudioFiles.map(getFileSignature).join('|'),
+    [aiAudioFiles]
+  );
+
+  const activeCheckpointTranscript =
+    aiTranscriptCheckpoint &&
+    currentAiFilesKey &&
+    aiTranscriptCheckpoint.filesKey === currentAiFilesKey
+      ? aiTranscriptCheckpoint.transcript
+      : undefined;
+
+  const handleOpenDraftWithTranscriptOnly = () => {
+    if (!activeCheckpointTranscript) return;
+    const driveMap = new Map<number, DriveFileItem>(
+      aiDriveUploadCache?.filesKey === currentAiFilesKey
+        ? aiDriveUploadCache.uploads
+        : []
+    );
+    const savedAttachments: MeetingAudioAttachment[] = aiAudioFiles.map(
+      (file, idx) => {
+        const driveItem = driveMap.get(idx);
+        return {
+          fileName: file.name,
+          driveFileId: driveItem?.driveFileId,
+          fileUrl: driveItem?.webViewLink,
+          sizeBytes: file.size,
+        };
+      }
+    );
+    const fallbackAttendees =
+      scope === 'EVENT_TF' && defaultTfMemberIds.length > 0
+        ? defaultTfMemberIds
+        : [currentMember.id];
+
+    setEditingNoteId(null);
+    setFTitle(
+      scope === 'EVENT_TF' && event
+        ? `${event.title} TF 회의록 (${aiMeetingDate})`
+        : `${aiMeetingDate} 월례회 회의록`
+    );
+    setFDate(aiMeetingDate);
+    setFLocation(aiLocation.trim());
+    setFAttendees(fallbackAttendees);
+    setFSummary('');
+    setFAgendaText('');
+    setFDecisionsText('');
+    setFBody('');
+    setFTranscript(activeCheckpointTranscript);
+    setFActions([]);
+    setFNewActionText('');
+    setFNewActionOwnerId('');
+    setFNewActionDue(event?.startDate || '');
+    setFAudioFiles(savedAttachments);
+    setFAudioFileName(formatAudioAttachmentSummary(savedAttachments));
+    setFAudioDriveFileId(savedAttachments[0]?.driveFileId);
+    setFAudioFileUrl(savedAttachments[0]?.fileUrl);
+    setFGeneratedByAi(true);
+    setFAiModelUsed('gemini-3.5-transcribe');
+    setAiModalOpen(false);
+    setEditorOpen(true);
+    onToast('확보된 원문 녹취록으로 초안을 열었습니다.');
   };
 
   const handlePickAudioFiles = (pickedList: FileList | null) => {
@@ -663,12 +738,19 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
     setAiRunning(true);
     setAiError(null);
-    setAiStage('uploading');
+    setAiStage(activeCheckpointTranscript ? 'structuring' : 'uploading');
     setAiProgressDetail(null);
 
+    const filesKeyForRun = currentAiFilesKey;
+
     try {
-      const driveUploadedMap = new Map<number, DriveFileItem>();
+      const driveUploadedMap = new Map<number, DriveFileItem>(
+        aiDriveUploadCache?.filesKey === filesKeyForRun
+          ? aiDriveUploadCache.uploads
+          : []
+      );
       if (
+        driveUploadedMap.size === 0 &&
         scope === 'EVENT_TF' &&
         event &&
         aiAttachToDrive &&
@@ -698,6 +780,12 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             // 녹음 Drive 백업이 실패하더라도 AI 초안 생성은 계속 진행
           }
         }
+        if (driveUploadedMap.size > 0) {
+          setAiDriveUploadCache({
+            filesKey: filesKeyForRun,
+            uploads: Array.from(driveUploadedMap.entries()),
+          });
+        }
       }
 
       const firstDriveFile = driveUploadedMap.get(0);
@@ -711,6 +799,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         driveFileId: firstDriveFile?.driveFileId,
         temporaryTestApiKey: aiTempKey.trim() || undefined,
         accessCodeOverride,
+        cachedTranscript: activeCheckpointTranscript,
+        onTranscriptReady: (transcript) => {
+          setAiTranscriptCheckpoint({ filesKey: filesKeyForRun, transcript });
+        },
         onStageChange: setAiStage,
         onProgressDetail: setAiProgressDetail,
       });
@@ -777,6 +869,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       setFAiModelUsed(draft.modelUsed);
 
       setNeedsAccessCodePrompt(false);
+      setAiTranscriptCheckpoint(null);
+      setAiDriveUploadCache(null);
       setAiModalOpen(false);
       setEditorOpen(true);
       onToast(
@@ -1561,7 +1655,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>AI 초안 생성</span>
+                    <span>
+                      {activeCheckpointTranscript
+                        ? '녹취록으로 회의록 생성'
+                        : 'AI 초안 생성'}
+                    </span>
                   </>
                 )}
               </button>
@@ -1868,12 +1966,27 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           )}
 
           {aiError && (
-            <p
+            <div
               role="alert"
-              className="text-ko-wrap rounded-xl bg-[#FFF0F1] px-3 py-2 text-[0.75rem] font-semibold text-[#C81E2B]"
+              className="space-y-2 rounded-xl bg-[#FFF0F1] px-3 py-2.5 text-[0.75rem] font-semibold text-[#C81E2B]"
             >
-              {aiError}
-            </p>
+              <p className="text-ko-wrap">{aiError}</p>
+              {activeCheckpointTranscript && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#FECDD3] pt-2">
+                  <span className="text-[0.6875rem] font-bold text-[#007A52] tabular-nums">
+                    원문 녹취록 확보됨 ({activeCheckpointTranscript.length.toLocaleString()}자)
+                  </span>
+                  <button
+                    type="button"
+                    disabled={aiRunning}
+                    onClick={handleOpenDraftWithTranscriptOnly}
+                    className="rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[0.71875rem] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                  >
+                    녹취록만 먼저 열기
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </form>
       </TdsModal>

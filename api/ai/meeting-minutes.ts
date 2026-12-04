@@ -229,6 +229,8 @@ interface MeetingMinutesRequestBody {
   audioBase64?: unknown;
   blobPathname?: unknown;
   audioItems?: unknown;
+  transcript?: unknown;
+  audioCount?: unknown;
   scope?: unknown;
   termName?: unknown;
   eventTitle?: unknown;
@@ -841,6 +843,173 @@ function normalizeAudioItemsFromBody(
   return [{ fileName, mimeType, audioBase64, blobPathname }];
 }
 
+const MEETING_CASCADE_MAX_ROUNDS = 2;
+const MEETING_CASCADE_ROUND_BACKOFF_MS = 3000;
+
+function buildMetadataPromptLines(params: {
+  scope: 'EVENT_TF' | 'MONTHLY';
+  termName: string;
+  eventTitle: string;
+  meetingDate: string;
+  rosterNames: string[];
+  eventTitles: string[];
+  audioCount: number;
+}): string[] {
+  const scopeLabel =
+    params.scope === 'EVENT_TF'
+      ? `행사 TF 내부 회의 (${params.eventTitle})`
+      : '청년부 전체 월례회';
+
+  const multiFileGuidance =
+    params.audioCount > 1
+      ? `- 첨부 녹음 구성: 총 ${params.audioCount}개의 분할 녹음이 시간 순서대로 결합되어 있습니다. 모든 파트의 내용을 빠짐없이 종합해 하나의 연속된 상세 회의록으로 통합 정리하세요.`
+      : '';
+
+  return [
+    '[회의 메타 정보]',
+    `- 회의 구분: ${scopeLabel}`,
+    `- 회기: ${params.termName}`,
+    `- 회의 일자: ${params.meetingDate}`,
+    `- 청년부 리더 명단: ${params.rosterNames.join(', ') || '미지정'}`,
+    `- 주요 행사 목록: ${params.eventTitles.join(', ') || '미지정'}`,
+    multiFileGuidance,
+  ].filter(Boolean);
+}
+
+async function runDeepMinutesSynthesis(params: {
+  corsOrigin: string | null;
+  apiKey: string;
+  meetingModel: string;
+  metadataPromptLines: string[];
+  transcriptText: string | null;
+  fallbackAudioParts?: PreparedAudioPart[];
+  startedAt: number;
+}): Promise<Response> {
+  const synthesisInput: string | InteractionInputPart[] = params.transcriptText
+    ? [
+        ...params.metadataPromptLines,
+        '',
+        '아래 [회의 녹취 원문]의 모든 논의 흐름, 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 결론 및 보류 사항을 누락 없이 반영하여 상세 회의록 JSON을 작성하세요.',
+        '',
+        '[회의 녹취 원문]',
+        params.transcriptText,
+      ].join('\n')
+    : buildMultimodalFallbackInput(
+        [
+          ...params.metadataPromptLines,
+          '',
+          '첨부된 회의 녹음의 모든 논의 흐름, 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 결론 및 보류 사항을 누락 없이 반영하여 상세 회의록 JSON을 작성하세요.',
+        ].join('\n'),
+        params.fallbackAudioParts || []
+      );
+
+  const {
+    response: upstreamRes,
+    usedModel,
+    attemptedModels,
+  } = await executeGeminiWithModelCascade({
+    preferredModel: params.meetingModel,
+    feature: 'meeting',
+    failoverChain: MEETING_GEMINI_FAILOVER_CHAIN,
+    maxRounds: MEETING_CASCADE_MAX_ROUNDS,
+    roundBackoffMs: MEETING_CASCADE_ROUND_BACKOFF_MS,
+    invokeModel: (candidateModel) =>
+      callGeminiDeepMeetingMinutes({
+        apiKey: params.apiKey,
+        model: candidateModel,
+        input: synthesisInput,
+      }),
+  });
+
+  if (!upstreamRes.ok) {
+    const errJson = (await upstreamRes.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    const isTransient =
+      upstreamRes.status === 429 ||
+      upstreamRes.status === 502 ||
+      upstreamRes.status === 503 ||
+      upstreamRes.status === 504;
+    console.error(
+      `[meeting-minutes] Gemini HTTP ${upstreamRes.status} after [${attemptedModels.join(' -> ')}]:`,
+      errJson?.error?.message || 'unknown'
+    );
+    recordAiMetric('meeting', `upstream_${upstreamRes.status}`, params.startedAt);
+    return aiJsonResponse(
+      params.corsOrigin,
+      {
+        ok: false,
+        code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
+        retryable: isTransient,
+        message: isTransient
+          ? params.transcriptText
+            ? 'Google AI 서버 요청이 일시적으로 몰리고 있습니다. 원문 녹취록은 확보되었으니 잠시 후 다시 눌러 이어서 생성해 주세요.'
+            : 'Google AI 서버 요청이 일시적으로 몰리고 있습니다. 약 10초 후 다시 시도해 주세요.'
+          : '녹음 회의록 AI 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+      },
+      502
+    );
+  }
+
+  const data = await upstreamRes.json();
+  const cleanedJson = extractInteractionOutputText(data);
+  if (!cleanedJson) {
+    recordAiMetric('meeting', 'empty_output', params.startedAt);
+    return aiJsonResponse(
+      params.corsOrigin,
+      {
+        ok: false,
+        code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
+        message: '녹음 파일에서 회의 내용을 추출하지 못했습니다.',
+      },
+      502
+    );
+  }
+
+  const parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
+  const discussionSections = parseDiscussionSections(parsed.discussionSections);
+  const unresolvedIssues = sanitizeOutputStringList(parsed.unresolvedIssues);
+  const parsedAgendaItems = sanitizeOutputStringList(parsed.agendaItems);
+  const agendaItems =
+    parsedAgendaItems.length > 0
+      ? parsedAgendaItems
+      : discussionSections.map((sec) => sec.topic).filter(Boolean);
+
+  const formattedBody = formatDetailedMeetingBody({
+    sections: discussionSections,
+    unresolvedIssues,
+    fallbackBody: typeof parsed.body === 'string' ? parsed.body : '',
+  });
+
+  const draft = {
+    title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
+    summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
+    agendaItems,
+    decisions: sanitizeOutputStringList(parsed.decisions),
+    body: formattedBody,
+    transcript: params.transcriptText || undefined,
+    attendeeNames: sanitizeOutputStringList(parsed.attendeeNames),
+    actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems : [],
+  };
+
+  const reportedModel = params.transcriptText
+    ? `${GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
+    : usedModel;
+
+  recordAiMetric(
+    'meeting',
+    params.transcriptText ? 'ok_two_stage' : 'ok_direct_fallback',
+    params.startedAt
+  );
+  return aiJsonResponse(params.corsOrigin, {
+    ok: true,
+    stage: 'synthesized',
+    usedModel: reportedModel,
+    transcriptionUsed: Boolean(params.transcriptText),
+    draft,
+  });
+}
+
 export async function OPTIONS(request: Request): Promise<Response> {
   return aiOptionsResponse(request);
 }
@@ -848,10 +1017,10 @@ export async function OPTIONS(request: Request): Promise<Response> {
 /**
  * POST /api/ai/meeting-minutes
  * 1) action === 'init_upload': 대용량 오디오용 비공개 Vercel Blob 단기 업로드 토큰 발급
- * 2) action === 'generate':
- *    - Stage 1: `gemini-3.5-transcribe`로 단일/다중 오디오 병렬 정밀 전사 (청년부 맞춤 어휘 적용)
- *    - Stage 2: `gemini-4-hydrogen` (`thinking_level: medium`, 32K 출력 한도)로 안건별 상세 회의록 구조화
- *    - Stage 1 미지원 포맷/일시 장애 시 Stage 2 직접 멀티모달 분석으로 무중단 자동 폴백
+ * 2) action === 'transcribe': Stage 1 체크포인트 — 단일/다중 오디오 병렬 전사 후 원문 녹취록 확정 반환
+ *    (미지원 코덱·전사 불가 시 기 업로드 리소스로 Stage 2 직접 멀티모달 자동 폴백)
+ * 3) action === 'synthesize': Stage 2 체크포인트 — 확보된 원문 녹취록만으로 5종 독립 모델 풀 + 2라운드 백오프 심층 회의록 작성
+ * 4) action === 'generate': 하위 호환 일괄 실행 (Stage 1 + Stage 2)
  */
 export async function POST(request: Request): Promise<Response> {
   const startedAt = performance.now();
@@ -937,7 +1106,75 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  // Step B: 단일 또는 다중(최대 10개) 오디오를 순서대로 결합해 2단계 상세 회의록 생성
+  const scope = body.scope === 'EVENT_TF' ? 'EVENT_TF' : 'MONTHLY';
+  const termName = sanitizeShortText(body.termName, '청년부');
+  const eventTitle = sanitizeShortText(body.eventTitle, '청년부 행사');
+  const meetingDate = sanitizeShortText(
+    body.meetingDate,
+    new Date().toISOString().slice(0, 10)
+  );
+  const rosterNames = sanitizeStringArray(body.rosterNames, MAX_ROSTER_COUNT);
+  const eventTitles = sanitizeStringArray(body.eventTitles, MAX_EVENT_COUNT);
+
+  // Step B-2 (체크포인트 분리): 이미 확보된 원문 녹취록만으로 심층 회의록 구조화 (재업로드·재전사 0%)
+  if (action === 'synthesize') {
+    const transcriptText =
+      typeof body.transcript === 'string'
+        ? body.transcript.trim().slice(0, MAX_STORED_TRANSCRIPT_CHARS)
+        : '';
+    if (!transcriptText) {
+      return aiJsonResponse(
+        corsOrigin,
+        {
+          ok: false,
+          code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+          message: '회의록으로 정리할 원문 녹취록이 없습니다.',
+        },
+        400
+      );
+    }
+
+    const audioCount = Math.max(
+      1,
+      Math.min(MAX_AUDIO_FILE_COUNT, Math.round(Number(body.audioCount) || 1))
+    );
+    const metadataPromptLines = buildMetadataPromptLines({
+      scope,
+      termName,
+      eventTitle,
+      meetingDate,
+      rosterNames,
+      eventTitles,
+      audioCount,
+    });
+
+    try {
+      return await runDeepMinutesSynthesis({
+        corsOrigin,
+        apiKey,
+        meetingModel,
+        metadataPromptLines,
+        transcriptText,
+        startedAt,
+      });
+    } catch (err) {
+      console.error('[meeting-minutes] Synthesize unexpected error:', err);
+      recordAiMetric('meeting', 'synthesize_exception', startedAt);
+      return aiJsonResponse(
+        corsOrigin,
+        {
+          ok: false,
+          code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
+          retryable: true,
+          message:
+            '회의록 구조화 중 오류가 발생했습니다. 원문 녹취록은 확보되었으니 잠시 후 다시 시도해 주세요.',
+        },
+        500
+      );
+    }
+  }
+
+  // Step B-1 / Legacy Generate: 단일 또는 다중(최대 10개) 오디오 처리
   const audioItems = normalizeAudioItemsFromBody(body);
 
   if (audioItems.length === 0) {
@@ -994,35 +1231,15 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const scope = body.scope === 'EVENT_TF' ? 'EVENT_TF' : 'MONTHLY';
-  const termName = sanitizeShortText(body.termName, '청년부');
-  const eventTitle = sanitizeShortText(body.eventTitle, '청년부 행사');
-  const meetingDate = sanitizeShortText(
-    body.meetingDate,
-    new Date().toISOString().slice(0, 10)
-  );
-  const rosterNames = sanitizeStringArray(body.rosterNames, MAX_ROSTER_COUNT);
-  const eventTitles = sanitizeStringArray(body.eventTitles, MAX_EVENT_COUNT);
-
-  const scopeLabel =
-    scope === 'EVENT_TF'
-      ? `행사 TF 내부 회의 (${eventTitle})`
-      : '청년부 전체 월례회';
-
-  const multiFileGuidance =
-    audioItems.length > 1
-      ? `- 첨부 녹음 구성: 총 ${audioItems.length}개의 분할 녹음이 시간 순서대로 결합되어 있습니다. 모든 파트의 내용을 빠짐없이 종합해 하나의 연속된 상세 회의록으로 통합 정리하세요.`
-      : '';
-
-  const metadataPromptLines = [
-    '[회의 메타 정보]',
-    `- 회의 구분: ${scopeLabel}`,
-    `- 회기: ${termName}`,
-    `- 회의 일자: ${meetingDate}`,
-    `- 청년부 리더 명단: ${rosterNames.join(', ') || '미지정'}`,
-    `- 주요 행사 목록: ${eventTitles.join(', ') || '미지정'}`,
-    multiFileGuidance,
-  ].filter(Boolean);
+  const metadataPromptLines = buildMetadataPromptLines({
+    scope,
+    termName,
+    eventTitle,
+    meetingDate,
+    rosterNames,
+    eventTitles,
+    audioCount: audioItems.length,
+  });
 
   const pendingBlobPaths = new Set(
     audioItems.map((item) => item.blobPathname).filter(Boolean)
@@ -1136,119 +1353,27 @@ export async function POST(request: Request): Promise<Response> {
       customVocabulary,
     });
 
-    // Stage 2: 확보된 원문 녹취록(또는 미지원 포맷 시 원본 오디오)을 기반으로 심층 회의록 구조화
-    const synthesisInput: string | InteractionInputPart[] = transcriptText
-      ? [
-          ...metadataPromptLines,
-          '',
-          '아래 [회의 녹취 원문]의 모든 논의 흐름, 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 결론 및 보류 사항을 누락 없이 반영하여 상세 회의록 JSON을 작성하세요.',
-          '',
-          '[회의 녹취 원문]',
-          transcriptText,
-        ].join('\n')
-      : buildMultimodalFallbackInput(
-          [
-            ...metadataPromptLines,
-            '',
-            '첨부된 회의 녹음의 모든 논의 흐름, 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 결론 및 보류 사항을 누락 없이 반영하여 상세 회의록 JSON을 작성하세요.',
-          ].join('\n'),
-          preparedParts
-        );
-
-    const {
-      response: upstreamRes,
-      usedModel,
-      attemptedModels,
-    } = await executeGeminiWithModelCascade({
-      preferredModel: meetingModel,
-      feature: 'meeting',
-      failoverChain: MEETING_GEMINI_FAILOVER_CHAIN,
-      invokeModel: (candidateModel) =>
-        callGeminiDeepMeetingMinutes({
-          apiKey,
-          model: candidateModel,
-          input: synthesisInput,
-        }),
-    });
-
-    if (!upstreamRes.ok) {
-      const errJson = (await upstreamRes.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      console.error(
-        `[meeting-minutes] Gemini HTTP ${upstreamRes.status} after [${attemptedModels.join(' -> ')}]:`,
-        errJson?.error?.message || 'unknown'
-      );
-      recordAiMetric('meeting', `upstream_${upstreamRes.status}`, startedAt);
-      return aiJsonResponse(
-        corsOrigin,
-        {
-          ok: false,
-          code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
-          message:
-            upstreamRes.status === 429 || upstreamRes.status === 503
-              ? 'Google AI 서버 요청이 일시적으로 몰리고 있습니다. 약 10초 후 다시 시도해 주세요.'
-              : '녹음 회의록 AI 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.',
-        },
-        502
-      );
+    // 체크포인트 모드(`action: 'transcribe'`): 원문 녹취록 확보 즉시 확정 반환 (Stage 2 장애 시에도 전사 보존)
+    if (action === 'transcribe' && transcriptText) {
+      recordAiMetric('meeting', 'transcribe_ok', startedAt);
+      return aiJsonResponse(corsOrigin, {
+        ok: true,
+        stage: 'transcribed',
+        transcript: transcriptText,
+        partCount: preparedParts.length,
+        transcribeModel: GEMINI_TRANSCRIBE_MODEL,
+      });
     }
 
-    const data = await upstreamRes.json();
-    const cleanedJson = extractInteractionOutputText(data);
-    if (!cleanedJson) {
-      recordAiMetric('meeting', 'empty_output', startedAt);
-      return aiJsonResponse(
-        corsOrigin,
-        {
-          ok: false,
-          code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
-          message: '녹음 파일에서 회의 내용을 추출하지 못했습니다.',
-        },
-        502
-      );
-    }
-
-    const parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
-    const discussionSections = parseDiscussionSections(parsed.discussionSections);
-    const unresolvedIssues = sanitizeOutputStringList(parsed.unresolvedIssues);
-    const parsedAgendaItems = sanitizeOutputStringList(parsed.agendaItems);
-    const agendaItems =
-      parsedAgendaItems.length > 0
-        ? parsedAgendaItems
-        : discussionSections.map((sec) => sec.topic).filter(Boolean);
-
-    const formattedBody = formatDetailedMeetingBody({
-      sections: discussionSections,
-      unresolvedIssues,
-      fallbackBody: typeof parsed.body === 'string' ? parsed.body : '',
-    });
-
-    const draft = {
-      title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
-      summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
-      agendaItems,
-      decisions: sanitizeOutputStringList(parsed.decisions),
-      body: formattedBody,
-      transcript: transcriptText || undefined,
-      attendeeNames: sanitizeOutputStringList(parsed.attendeeNames),
-      actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems : [],
-    };
-
-    const reportedModel = transcriptText
-      ? `${GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
-      : usedModel;
-
-    recordAiMetric(
-      'meeting',
-      transcriptText ? 'ok_two_stage' : 'ok_direct_fallback',
-      startedAt
-    );
-    return aiJsonResponse(corsOrigin, {
-      ok: true,
-      usedModel: reportedModel,
-      transcriptionUsed: Boolean(transcriptText),
-      draft,
+    // Stage 2: 확보된 원문 녹취록(또는 미지원 포맷 시 기 업로드 오디오)으로 심층 회의록 구조화
+    return await runDeepMinutesSynthesis({
+      corsOrigin,
+      apiKey,
+      meetingModel,
+      metadataPromptLines,
+      transcriptText,
+      fallbackAudioParts: preparedParts,
+      startedAt,
     });
   } catch (err) {
     console.error('[meeting-minutes] Unexpected error:', err);

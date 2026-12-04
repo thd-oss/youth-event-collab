@@ -30,6 +30,8 @@ const BLOB_MULTIPART_THRESHOLD_BYTES = 4_500_000; // 4.5MB 초과 시 자동 멀
 const GEMINI_INLINE_AUDIO_LIMIT_BYTES = 18 * 1024 * 1024; // 18 MB (로컬 키 직접 폴백용)
 const GEMINI_FILE_POLL_INTERVAL_MS = 1500;
 const GEMINI_FILE_POLL_MAX_ATTEMPTS = 20;
+const CLIENT_SYNTHESIZE_AUTO_RETRY_DELAY_MS = 4500;
+const CLIENT_SYNTHESIZE_MAX_ATTEMPTS = 2;
 const ACCESS_CODE_HEADER = 'x-app-access-code';
 
 export function normalizeMeetingAudioMimeType(
@@ -155,6 +157,10 @@ export interface GenerateMeetingMinutesParams {
   /** 인라인 입력 시 즉시 검증할 부서 접근 코드 오버라이드 */
   accessCodeOverride?: string;
   temporaryTestApiKey?: string;
+  /** 이전 시도에서 이미 확보된 1단계 전사 체크포인트 (설정 시 업로드·전사 생략) */
+  cachedTranscript?: string;
+  /** 1단계 전사가 완료되는 즉시 체크포인트 저장용 콜백 */
+  onTranscriptReady?: (transcript: string) => void;
   onStageChange?: (stage: MeetingAiStage) => void;
   /** 다중 파일 업로드/분석 중 상세 진행 문구 콜백 */
   onProgressDetail?: (detail: string | null) => void;
@@ -559,7 +565,7 @@ export async function generateMeetingMinutesFromAudio(
   const resolvedLocalKey =
     params.temporaryTestApiKey?.trim() || getEffectiveUnifiedGeminiKey();
 
-  // 2) Vercel 공용 AI 게이트웨이 우선 호출 (단일·다중 녹음 모두 지원)
+  // 2) Vercel 공용 AI 게이트웨이 우선 호출 (2단계 체크포인트 분리 · 무재업로드 복구 지원)
   try {
     const reqHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -568,214 +574,307 @@ export async function generateMeetingMinutesFromAudio(
       reqHeaders[ACCESS_CODE_HEADER] = cleanAccessCode;
     }
 
-    params.onStageChange?.('uploading');
     const endpointUrl = resolveAiEndpoint('/api/ai/meeting-minutes');
-    const useBlobRelay = totalBytes > SERVER_INLINE_AUDIO_LIMIT_BYTES;
+    const parseDraftResponse = (payload: {
+      usedModel?: string;
+      draft?: Record<string, unknown>;
+    }): MeetingAiDraft => {
+      const d = payload.draft || {};
+      const transcript =
+        typeof d.transcript === 'string' && d.transcript.trim()
+          ? d.transcript.trim()
+          : undefined;
+      return {
+        title: String(d.title || ''),
+        summary: String(d.summary || ''),
+        agendaItems: Array.isArray(d.agendaItems)
+          ? (d.agendaItems as string[])
+          : [],
+        decisions: Array.isArray(d.decisions)
+          ? (d.decisions as string[])
+          : [],
+        body: String(d.body || ''),
+        transcript,
+        attendeeNames: Array.isArray(d.attendeeNames)
+          ? (d.attendeeNames as string[])
+          : [],
+        actionItems: Array.isArray(d.actionItems)
+          ? (d.actionItems as MeetingAiDraftActionItem[])
+          : [],
+        modelUsed: payload.usedModel || GEMINI_MEETING_MODEL,
+        sourceMode: 'vercel_shared_gemini',
+      };
+    };
 
-    const preparedAudioItems: Array<{
-      fileName: string;
-      mimeType: string;
-      audioBase64?: string;
-      blobPathname?: string;
-    }> = [];
+    const throwIfUnauthorized = async (res: Response, isJson: boolean) => {
+      if (res.status === 401 && isJson) {
+        const errData = (await res.json()) as {
+          code?: string;
+          message?: string;
+        };
+        const reason: AccessCodeErrorReason =
+          errData.code === 'ACCESS_CODE_INVALID'
+            ? 'ACCESS_CODE_INVALID'
+            : 'ACCESS_CODE_REQUIRED';
+        throw new ReceiptAccessCodeError(
+          reason,
+          errData.message || '부서 접근 코드를 입력해 주세요.'
+        );
+      }
+    };
 
-    for (let idx = 0; idx < files.length; idx++) {
-      const file = files[idx];
-      const mimeType = normalizeMeetingAudioMimeType(file.name, file.type);
+    let confirmedTranscript = params.cachedTranscript?.trim() || '';
 
-      if (useBlobRelay) {
-        if (files.length > 1) {
-          params.onProgressDetail?.(
-            `녹음 업로드 준비 중 (${idx + 1}/${files.length})`
-          );
-        }
+    // Stage 1: 체크포인트 녹취록이 없을 때만 업로드 및 전사 실행
+    if (!confirmedTranscript) {
+      params.onStageChange?.('uploading');
+      const useBlobRelay = totalBytes > SERVER_INLINE_AUDIO_LIMIT_BYTES;
 
-        const initRes = await fetch(endpointUrl, {
-          method: 'POST',
-          headers: reqHeaders,
-          body: JSON.stringify({
-            action: 'init_upload',
-            fileName: file.name,
-            mimeType,
-            fileSize: file.size,
-          }),
-        });
+      const preparedAudioItems: Array<{
+        fileName: string;
+        mimeType: string;
+        audioBase64?: string;
+        blobPathname?: string;
+      }> = [];
 
-        const initCt = initRes.headers.get('content-type') || '';
-        const initIsJson = initCt.includes('application/json');
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        const mimeType = normalizeMeetingAudioMimeType(file.name, file.type);
 
-        if (initRes.status === 401 && initIsJson) {
-          const errData = (await initRes.json()) as {
-            code?: string;
+        if (useBlobRelay) {
+          if (files.length > 1) {
+            params.onProgressDetail?.(
+              `녹음 업로드 준비 중 (${idx + 1}/${files.length})`
+            );
+          }
+
+          const initRes = await fetch(endpointUrl, {
+            method: 'POST',
+            headers: reqHeaders,
+            body: JSON.stringify({
+              action: 'init_upload',
+              fileName: file.name,
+              mimeType,
+              fileSize: file.size,
+            }),
+          });
+
+          const initCt = initRes.headers.get('content-type') || '';
+          const initIsJson = initCt.includes('application/json');
+          await throwIfUnauthorized(initRes, initIsJson);
+
+          if (!initRes.ok || !initIsJson) {
+            if (initRes.status === 404 || !initIsJson) {
+              throw new Error('LOCAL_PROXY_UNAVAILABLE');
+            }
+            const errData = (await initRes.json().catch(() => ({}))) as {
+              message?: string;
+            };
+            throw new Error(
+              errData.message || '대용량 녹음 파일 업로드 준비에 실패했습니다.'
+            );
+          }
+
+          const initPayload = (await initRes.json()) as {
+            ok?: boolean;
+            blobPathname?: string;
+            clientToken?: string;
             message?: string;
           };
-          const reason: AccessCodeErrorReason =
-            errData.code === 'ACCESS_CODE_INVALID'
-              ? 'ACCESS_CODE_INVALID'
-              : 'ACCESS_CODE_REQUIRED';
-          throw new ReceiptAccessCodeError(
-            reason,
-            errData.message || '부서 접근 코드를 입력해 주세요.'
+          if (
+            !initPayload.ok ||
+            !initPayload.blobPathname ||
+            !initPayload.clientToken
+          ) {
+            throw new Error(initPayload.message || '업로드 토큰 발급에 실패했습니다.');
+          }
+
+          const uploadedBlob = await putClientBlob(
+            initPayload.blobPathname,
+            file,
+            {
+              access: 'private',
+              token: initPayload.clientToken,
+              contentType: mimeType,
+              multipart: file.size > BLOB_MULTIPART_THRESHOLD_BYTES,
+              onUploadProgress: (evt) => {
+                const pct = Math.min(100, Math.max(0, Math.round(evt.percentage)));
+                params.onProgressDetail?.(
+                  files.length > 1
+                    ? `녹음 전송 중 (${idx + 1}/${files.length}) · ${pct}%`
+                    : `녹음 전송 중 · ${pct}%`
+                );
+              },
+            }
           );
+
+          preparedAudioItems.push({
+            fileName: file.name,
+            mimeType,
+            blobPathname: uploadedBlob.pathname,
+          });
+        } else {
+          if (files.length > 1) {
+            params.onProgressDetail?.(
+              `녹음 준비 중 (${idx + 1}/${files.length})`
+            );
+          }
+          preparedAudioItems.push({
+            fileName: file.name,
+            mimeType,
+            audioBase64: await fileToBase64(file),
+          });
+        }
+      }
+
+      params.onStageChange?.('analyzing');
+      params.onProgressDetail?.(
+        files.length > 1
+          ? `${files.length}개 녹음 정밀 전사 중...`
+          : '녹음 정밀 전사 중...'
+      );
+
+      const transcribeRes = await fetch(endpointUrl, {
+        method: 'POST',
+        headers: reqHeaders,
+        body: JSON.stringify({
+          action: 'transcribe',
+          audioItems: preparedAudioItems,
+          scope: params.scope,
+          termName: params.activeTerm.name,
+          eventTitle: params.event?.title,
+          meetingDate: params.meetingDate,
+          rosterNames,
+          eventTitles,
+        }),
+      });
+
+      const trCt = transcribeRes.headers.get('content-type') || '';
+      const trIsJson = trCt.includes('application/json');
+      await throwIfUnauthorized(transcribeRes, trIsJson);
+
+      if (transcribeRes.ok && trIsJson) {
+        const trPayload = (await transcribeRes.json()) as {
+          ok?: boolean;
+          stage?: 'transcribed' | 'synthesized';
+          transcript?: string;
+          usedModel?: string;
+          draft?: Record<string, unknown>;
+        };
+
+        // 미지원 코덱 등으로 서버가 즉시 직접 멀티모달 생성을 완료한 경우
+        if (trPayload.ok && trPayload.draft) {
+          params.onStageChange?.('structuring');
+          params.onProgressDetail?.(null);
+          await new Promise((r) => window.setTimeout(r, 150));
+          params.onStageChange?.('done');
+          return parseDraftResponse(trPayload);
         }
 
-        if (!initRes.ok || !initIsJson) {
-          if (initRes.status === 404 || !initIsJson) {
-            throw new Error('LOCAL_PROXY_UNAVAILABLE');
-          }
-          const errData = (await initRes.json().catch(() => ({}))) as {
+        if (trPayload.ok && trPayload.transcript?.trim()) {
+          confirmedTranscript = trPayload.transcript.trim();
+          params.onTranscriptReady?.(confirmedTranscript);
+        }
+      } else {
+        const canFallback =
+          resolvedLocalKey &&
+          (transcribeRes.status === 404 ||
+            transcribeRes.status === 503 ||
+            !trIsJson);
+        if (canFallback) {
+          throw new Error('LOCAL_PROXY_UNAVAILABLE');
+        }
+        if (trIsJson) {
+          const errData = (await transcribeRes.json().catch(() => ({}))) as {
             message?: string;
           };
           throw new Error(
-            errData.message || '대용량 녹음 파일 업로드 준비에 실패했습니다.'
+            errData.message || '녹음 전사에 실패했습니다. 잠시 후 다시 시도해 주세요.'
           );
         }
+        throw new Error('회의록 AI 서버에 연결할 수 없습니다.');
+      }
+    }
 
-        const initPayload = (await initRes.json()) as {
-          ok?: boolean;
-          blobPathname?: string;
-          clientToken?: string;
-          message?: string;
-        };
-        if (
-          !initPayload.ok ||
-          !initPayload.blobPathname ||
-          !initPayload.clientToken
-        ) {
-          throw new Error(initPayload.message || '업로드 토큰 발급에 실패했습니다.');
-        }
+    // Stage 2: 확보된 원문 녹취록만으로 심층 회의록 구조화 (일시 혼잡 시 자동 1회 백오프 재시도)
+    if (confirmedTranscript) {
+      params.onStageChange?.('structuring');
 
-        const uploadedBlob = await putClientBlob(
-          initPayload.blobPathname,
-          file,
-          {
-            access: 'private',
-            token: initPayload.clientToken,
-            contentType: mimeType,
-            multipart: file.size > BLOB_MULTIPART_THRESHOLD_BYTES,
-            onUploadProgress: (evt) => {
-              const pct = Math.min(100, Math.max(0, Math.round(evt.percentage)));
-              params.onProgressDetail?.(
-                files.length > 1
-                  ? `녹음 전송 중 (${idx + 1}/${files.length}) · ${pct}%`
-                  : `녹음 전송 중 · ${pct}%`
-              );
-            },
+      let lastErrorMessage =
+        '회의록 AI 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+
+      for (let attempt = 1; attempt <= CLIENT_SYNTHESIZE_MAX_ATTEMPTS; attempt++) {
+        params.onProgressDetail?.(
+          attempt === 1
+            ? '전사 완료 · 상세 회의록 작성 중...'
+            : 'AI 서버 혼잡 · 확보된 녹취록으로 자동 재시도 중...'
+        );
+
+        const synRes = await fetch(endpointUrl, {
+          method: 'POST',
+          headers: reqHeaders,
+          body: JSON.stringify({
+            action: 'synthesize',
+            transcript: confirmedTranscript,
+            audioCount: files.length,
+            scope: params.scope,
+            termName: params.activeTerm.name,
+            eventTitle: params.event?.title,
+            meetingDate: params.meetingDate,
+            rosterNames,
+            eventTitles,
+          }),
+        });
+
+        const synCt = synRes.headers.get('content-type') || '';
+        const synIsJson = synCt.includes('application/json');
+        await throwIfUnauthorized(synRes, synIsJson);
+
+        if (synRes.ok && synIsJson) {
+          const synPayload = (await synRes.json()) as {
+            ok?: boolean;
+            usedModel?: string;
+            draft?: Record<string, unknown>;
+          };
+          if (synPayload.ok && synPayload.draft) {
+            params.onProgressDetail?.(null);
+            params.onStageChange?.('done');
+            return parseDraftResponse(synPayload);
           }
-        );
-
-        preparedAudioItems.push({
-          fileName: file.name,
-          mimeType,
-          blobPathname: uploadedBlob.pathname,
-        });
-      } else {
-        if (files.length > 1) {
-          params.onProgressDetail?.(
-            `녹음 준비 중 (${idx + 1}/${files.length})`
-          );
         }
-        preparedAudioItems.push({
-          fileName: file.name,
-          mimeType,
-          audioBase64: await fileToBase64(file),
-        });
+
+        const errData = synIsJson
+          ? ((await synRes.json().catch(() => ({}))) as {
+              message?: string;
+              retryable?: boolean;
+            })
+          : {};
+        lastErrorMessage =
+          errData.message ||
+          'Google AI 서버 요청이 일시적으로 몰리고 있습니다. 원문 녹취록은 확보되었으니 잠시 후 다시 눌러 이어서 생성해 주세요.';
+
+        const shouldAutoRetry =
+          attempt < CLIENT_SYNTHESIZE_MAX_ATTEMPTS &&
+          (errData.retryable ||
+            synRes.status === 429 ||
+            synRes.status === 502 ||
+            synRes.status === 503 ||
+            synRes.status === 504);
+
+        if (shouldAutoRetry) {
+          params.onProgressDetail?.(
+            'AI 서버 일시 혼잡 · 4초 후 전사본으로 재시도합니다...'
+          );
+          await new Promise((r) =>
+            window.setTimeout(r, CLIENT_SYNTHESIZE_AUTO_RETRY_DELAY_MS)
+          );
+          continue;
+        }
+
+        throw new Error(lastErrorMessage);
       }
-    }
 
-    params.onStageChange?.('analyzing');
-    params.onProgressDetail?.(
-      files.length > 1
-        ? `${files.length}개 녹음 정밀 전사 및 심층 회의록 작성 중...`
-        : '녹음 정밀 전사 및 심층 회의록 작성 중...'
-    );
-
-    const genRes = await fetch(endpointUrl, {
-      method: 'POST',
-      headers: reqHeaders,
-      body: JSON.stringify({
-        action: 'generate',
-        audioItems: preparedAudioItems,
-        scope: params.scope,
-        termName: params.activeTerm.name,
-        eventTitle: params.event?.title,
-        meetingDate: params.meetingDate,
-        rosterNames,
-        eventTitles,
-      }),
-    });
-
-    const genCt = genRes.headers.get('content-type') || '';
-    const genIsJson = genCt.includes('application/json');
-
-    if (genRes.ok && genIsJson) {
-      const payload = (await genRes.json()) as {
-        ok?: boolean;
-        usedModel?: string;
-        draft?: Record<string, unknown>;
-      };
-      if (payload.ok && payload.draft) {
-        params.onStageChange?.('structuring');
-        params.onProgressDetail?.(null);
-        await new Promise((r) => window.setTimeout(r, 150));
-        params.onStageChange?.('done');
-        const transcript =
-          typeof payload.draft.transcript === 'string' &&
-          payload.draft.transcript.trim()
-            ? payload.draft.transcript.trim()
-            : undefined;
-        return {
-          title: String(payload.draft.title || ''),
-          summary: String(payload.draft.summary || ''),
-          agendaItems: Array.isArray(payload.draft.agendaItems)
-            ? (payload.draft.agendaItems as string[])
-            : [],
-          decisions: Array.isArray(payload.draft.decisions)
-            ? (payload.draft.decisions as string[])
-            : [],
-          body: String(payload.draft.body || ''),
-          transcript,
-          attendeeNames: Array.isArray(payload.draft.attendeeNames)
-            ? (payload.draft.attendeeNames as string[])
-            : [],
-          actionItems: Array.isArray(payload.draft.actionItems)
-            ? (payload.draft.actionItems as MeetingAiDraftActionItem[])
-            : [],
-          modelUsed: payload.usedModel || GEMINI_MEETING_MODEL,
-          sourceMode: 'vercel_shared_gemini',
-        };
-      }
-    }
-
-    if (genRes.status === 401 && genIsJson) {
-      const errData = (await genRes.json()) as {
-        code?: string;
-        message?: string;
-      };
-      const reason: AccessCodeErrorReason =
-        errData.code === 'ACCESS_CODE_INVALID'
-          ? 'ACCESS_CODE_INVALID'
-          : 'ACCESS_CODE_REQUIRED';
-      throw new ReceiptAccessCodeError(
-        reason,
-        errData.message || '부서 접근 코드를 입력해 주세요.'
-      );
-    }
-
-    const canFallback =
-      resolvedLocalKey &&
-      (genRes.status === 404 || genRes.status === 503 || !genIsJson);
-
-    if (!canFallback) {
-      if (genIsJson) {
-        const errData = (await genRes.json().catch(() => ({}))) as {
-          message?: string;
-        };
-        throw new Error(
-          errData.message || '회의록 AI 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.'
-        );
-      }
-      throw new Error('회의록 AI 서버에 연결할 수 없습니다.');
+      throw new Error(lastErrorMessage);
     }
   } catch (err) {
     if (err instanceof ReceiptAccessCodeError) {

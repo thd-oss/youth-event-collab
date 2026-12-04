@@ -19,7 +19,15 @@ export const DEFAULT_MEETING_GEMINI_MODEL = 'gemini-4-hydrogen';
 export const MEETING_GEMINI_FAILOVER_CHAIN = [
   'gemini-4-hydrogen',
   'gemini-3.8-flash',
+  'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+] as const;
+
+const SECOND_ROUND_STABLE_POOL = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
 ] as const;
 
 const LEGACY_TO_CURRENT_MODEL_MAP: Record<string, string> = {
@@ -372,15 +380,20 @@ export function extractInteractionOutputText(data: unknown): string {
 const RETRYABLE_UPSTREAM_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
 const PRIMARY_TRANSIENT_RETRY_BASE_MS = 500;
 const PRIMARY_TRANSIENT_RETRY_JITTER_MS = 250;
+const DEFAULT_ROUND_BACKOFF_MS = 3000;
+const ROUND_BACKOFF_JITTER_MS = 500;
 
 /**
  * 주력 모델 호출 시 일시 과부하(503/429/502/504 등)가 발생하면
  * 기 업로드 리소스를 재사용한 채 독립 서빙 풀로 순차 자동 우회합니다.
+ * `maxRounds >= 2`인 경우 1라운드 전원 일시 과부하 시 백오프 대기 후 안정 풀로 2라운드를 수행합니다.
  */
 export async function executeGeminiWithModelCascade(params: {
   preferredModel: string;
   feature: 'receipt' | 'meeting';
   failoverChain?: readonly string[];
+  maxRounds?: number;
+  roundBackoffMs?: number;
   invokeModel: (model: string) => Promise<Response>;
 }): Promise<{
   response: Response;
@@ -389,36 +402,44 @@ export async function executeGeminiWithModelCascade(params: {
 }> {
   const normalizedPrimary = normalizeServerGeminiModel(params.preferredModel);
   const chain = params.failoverChain || SERVER_GEMINI_FAILOVER_CHAIN;
-  const candidates = Array.from(new Set([normalizedPrimary, ...chain]));
+  const primaryCandidates = Array.from(new Set([normalizedPrimary, ...chain]));
+  const totalRounds = Math.max(1, Math.min(2, params.maxRounds ?? 1));
+  const roundBackoffMs = params.roundBackoffMs ?? DEFAULT_ROUND_BACKOFF_MS;
 
   const attemptedModels: string[] = [];
   let lastResponse: Response | null = null;
   let lastModel = normalizedPrimary;
 
-  for (let idx = 0; idx < candidates.length; idx++) {
-    const candidateModel = candidates[idx];
-    attemptedModels.push(candidateModel);
-    lastModel = candidateModel;
+  for (let round = 0; round < totalRounds; round++) {
+    const candidates: string[] =
+      round === 0
+        ? primaryCandidates
+        : Array.from(
+            new Set<string>([
+              ...SECOND_ROUND_STABLE_POOL.filter((m) =>
+                primaryCandidates.includes(m)
+              ),
+              ...primaryCandidates.slice(0, 2),
+            ])
+          );
 
-    let res = await params.invokeModel(candidateModel);
-    if (res.ok) {
-      return {
-        response: res,
-        usedModel: candidateModel,
-        attemptedModels,
-      };
+    if (round > 0) {
+      const waitMs =
+        roundBackoffMs + Math.floor(Math.random() * ROUND_BACKOFF_JITTER_MS);
+      console.warn(
+        `[ai-gateway:${params.feature}] All round-1 pools saturated; backing off ${waitMs}ms before round ${round + 1}`
+      );
+      await new Promise((resolve) => globalThis.setTimeout(resolve, waitMs));
     }
 
-    // 1순위 모델에서 순간 502/503/504 스파이크 발생 시 짧은 지터 대기 후 1회 즉시 재확인
-    if (
-      idx === 0 &&
-      (res.status === 502 || res.status === 503 || res.status === 504)
-    ) {
-      const delayMs =
-        PRIMARY_TRANSIENT_RETRY_BASE_MS +
-        Math.floor(Math.random() * PRIMARY_TRANSIENT_RETRY_JITTER_MS);
-      await new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
-      res = await params.invokeModel(candidateModel);
+    let hitNonRetryable = false;
+
+    for (let idx = 0; idx < candidates.length; idx++) {
+      const candidateModel = candidates[idx];
+      attemptedModels.push(candidateModel);
+      lastModel = candidateModel;
+
+      let res = await params.invokeModel(candidateModel);
       if (res.ok) {
         return {
           response: res,
@@ -426,18 +447,44 @@ export async function executeGeminiWithModelCascade(params: {
           attemptedModels,
         };
       }
+
+      // 단일 라운드 모드에서는 1순위 순간 스파이크에 1회 짧은 지터 재확인
+      if (
+        totalRounds === 1 &&
+        round === 0 &&
+        idx === 0 &&
+        (res.status === 502 || res.status === 503 || res.status === 504)
+      ) {
+        const delayMs =
+          PRIMARY_TRANSIENT_RETRY_BASE_MS +
+          Math.floor(Math.random() * PRIMARY_TRANSIENT_RETRY_JITTER_MS);
+        await new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
+        res = await params.invokeModel(candidateModel);
+        if (res.ok) {
+          return {
+            response: res,
+            usedModel: candidateModel,
+            attemptedModels,
+          };
+        }
+      }
+
+      lastResponse = res;
+
+      if (!RETRYABLE_UPSTREAM_STATUSES.has(res.status)) {
+        hitNonRetryable = true;
+        break;
+      }
+
+      if (idx < candidates.length - 1) {
+        console.warn(
+          `[ai-gateway:${params.feature}] ${candidateModel} returned HTTP ${res.status}; failing over to ${candidates[idx + 1]}`
+        );
+      }
     }
 
-    lastResponse = res;
-
-    if (!RETRYABLE_UPSTREAM_STATUSES.has(res.status)) {
+    if (hitNonRetryable) {
       break;
-    }
-
-    if (idx < candidates.length - 1) {
-      console.warn(
-        `[ai-gateway:${params.feature}] ${candidateModel} returned HTTP ${res.status}; failing over to ${candidates[idx + 1]}`
-      );
     }
   }
 
