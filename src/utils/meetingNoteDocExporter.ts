@@ -326,6 +326,15 @@ export function buildMeetingNoteDocumentHtml(
     <h2>4. 후속 할 일 및 담당자</h2>
     ${actionRows}
 
+    ${
+      note.transcript && note.transcript.trim()
+        ? `<h2>5. 원문 녹취록 (부록)</h2>
+    <div class="body-area" style="white-space: pre-line; font-size: 9.5pt; color: #4E5968;">
+      ${escapeHtml(note.transcript.trim())}
+    </div>`
+        : ''
+    }
+
     <footer class="doc-footer">
       <span>${escapeHtml(snapshot.workspace.name)} (${escapeHtml(activeTerm.name)})</span>
       <span>문서 생성일: ${new Date().toLocaleDateString('ko-KR')}</span>
@@ -407,6 +416,10 @@ export function buildMeetingNoteMarkdown(
       }),
       ''
     );
+  }
+
+  if (note.transcript && note.transcript.trim()) {
+    lines.push('## 5. 원문 녹취록 (부록)', '', note.transcript.trim(), '');
   }
 
   return lines.join('\n').trim() + '\n';

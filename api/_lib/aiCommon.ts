@@ -11,6 +11,17 @@ export const SERVER_GEMINI_FAILOVER_CHAIN = [
   'gemini-4-hydrogen',
 ] as const;
 
+export const GEMINI_INTERACTIONS_API_URL =
+  'https://generativelanguage.googleapis.com/v1beta/interactions';
+export const GEMINI_INTERACTIONS_API_REVISION = '2026-05-20';
+export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
+export const DEFAULT_MEETING_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const MEETING_GEMINI_FAILOVER_CHAIN = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+] as const;
+
 const LEGACY_TO_CURRENT_MODEL_MAP: Record<string, string> = {
   'gemini-flash-latest': 'gemini-3.5-flash-lite',
   'gemini-flash-lite-latest': 'gemini-3.5-flash-lite',
@@ -158,12 +169,17 @@ export function getServerGeminiConfig(): {
   apiKey: string;
   expectedCode: string;
   model: string;
+  meetingModel: string;
 } {
   const apiKey = sanitizeSecret(process.env.GEMINI_API_KEY);
   const expectedCode = sanitizeAccessCode(process.env.APP_ACCESS_CODE);
   const model = normalizeServerGeminiModel(process.env.GEMINI_MODEL);
+  const rawMeetingModel = (process.env.GEMINI_MEETING_MODEL || '').trim();
+  const meetingModel = rawMeetingModel
+    ? normalizeServerGeminiModel(rawMeetingModel)
+    : DEFAULT_MEETING_GEMINI_MODEL;
 
-  return { apiKey, expectedCode, model };
+  return { apiKey, expectedCode, model, meetingModel };
 }
 
 export async function verifyAccessCodeConstantTime(
@@ -192,6 +208,7 @@ export async function guardAiPostRequest(request: Request): Promise<
       corsOrigin: string | null;
       apiKey: string;
       model: string;
+      meetingModel: string;
     }
   | {
       ok: false;
@@ -214,7 +231,7 @@ export async function guardAiPostRequest(request: Request): Promise<
     };
   }
 
-  const { apiKey, expectedCode, model } = getServerGeminiConfig();
+  const { apiKey, expectedCode, model, meetingModel } = getServerGeminiConfig();
 
   if (expectedCode) {
     const providedCode = sanitizeAccessCode(
@@ -272,7 +289,15 @@ export async function guardAiPostRequest(request: Request): Promise<
     };
   }
 
-  return { ok: true, corsOrigin, apiKey, model };
+  return { ok: true, corsOrigin, apiKey, model, meetingModel };
+}
+
+function stripMarkdownCodeFences(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
 }
 
 export function extractNonThoughtText(data: unknown): string {
@@ -286,10 +311,62 @@ export function extractNonThoughtText(data: unknown): string {
     .reverse()
     .find((p) => !p.thought && typeof p.text === 'string' && p.text.trim());
   const raw = (nonThoughtPart?.text || parts?.[0]?.text || '').trim();
-  return raw
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
+  return stripMarkdownCodeFences(raw);
+}
+
+/**
+ * Gemini Interactions API (`v1beta/interactions`) 응답에서 최종 `model_output` 텍스트를 추출합니다.
+ */
+export function extractInteractionOutputText(data: unknown): string {
+  const typed = data as {
+    output_text?: unknown;
+    steps?: Array<{
+      type?: unknown;
+      content?: Array<{ type?: unknown; text?: unknown }>;
+    }>;
+    outputs?: Array<{ type?: unknown; text?: unknown }>;
+  };
+
+  if (Array.isArray(typed?.steps) && typed.steps.length > 0) {
+    const outputChunks: string[] = [];
+    for (const step of typed.steps) {
+      if (step?.type !== 'model_output' || !Array.isArray(step.content)) {
+        continue;
+      }
+      for (const item of step.content) {
+        if (
+          (item?.type === 'text' || item?.type === undefined) &&
+          typeof item?.text === 'string' &&
+          item.text.trim()
+        ) {
+          outputChunks.push(item.text);
+        }
+      }
+    }
+    if (outputChunks.length > 0) {
+      return stripMarkdownCodeFences(outputChunks.join('\n').trim());
+    }
+  }
+
+  if (typeof typed?.output_text === 'string' && typed.output_text.trim()) {
+    return stripMarkdownCodeFences(typed.output_text);
+  }
+
+  if (Array.isArray(typed?.outputs) && typed.outputs.length > 0) {
+    const legacyChunks = typed.outputs
+      .filter(
+        (item) =>
+          (item?.type === 'text' || item?.type === undefined) &&
+          typeof item?.text === 'string' &&
+          item.text.trim()
+      )
+      .map((item) => String(item.text));
+    if (legacyChunks.length > 0) {
+      return stripMarkdownCodeFences(legacyChunks.join('\n').trim());
+    }
+  }
+
+  return '';
 }
 
 const RETRYABLE_UPSTREAM_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
@@ -298,11 +375,12 @@ const PRIMARY_TRANSIENT_RETRY_JITTER_MS = 250;
 
 /**
  * 주력 모델 호출 시 일시 과부하(503/429/502/504 등)가 발생하면
- * 기 업로드 리소스를 재사용한 채 독립 서빙 풀(`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-4-hydrogen`)로 순차 자동 우회합니다.
+ * 기 업로드 리소스를 재사용한 채 독립 서빙 풀로 순차 자동 우회합니다.
  */
 export async function executeGeminiWithModelCascade(params: {
   preferredModel: string;
   feature: 'receipt' | 'meeting';
+  failoverChain?: readonly string[];
   invokeModel: (model: string) => Promise<Response>;
 }): Promise<{
   response: Response;
@@ -310,9 +388,8 @@ export async function executeGeminiWithModelCascade(params: {
   attemptedModels: string[];
 }> {
   const normalizedPrimary = normalizeServerGeminiModel(params.preferredModel);
-  const candidates = Array.from(
-    new Set([normalizedPrimary, ...SERVER_GEMINI_FAILOVER_CHAIN])
-  );
+  const chain = params.failoverChain || SERVER_GEMINI_FAILOVER_CHAIN;
+  const candidates = Array.from(new Set([normalizedPrimary, ...chain]));
 
   const attemptedModels: string[] = [];
   let lastResponse: Response | null = null;

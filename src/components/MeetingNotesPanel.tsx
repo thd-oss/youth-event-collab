@@ -102,9 +102,90 @@ interface MeetingNotesPanelProps {
 
 const AI_STAGE_STEPS: Array<{ key: MeetingAiStage; label: string }> = [
   { key: 'uploading', label: '녹음 파일 준비' },
-  { key: 'analyzing', label: '음성 내용 분석' },
-  { key: 'structuring', label: '안건·결정사항·할 일 정리' },
+  { key: 'analyzing', label: '음성 정밀 전사 및 심층 분석' },
+  { key: 'structuring', label: '상세 회의록·할 일 구조화' },
 ];
+
+/** `### ` 소제목과 불릿 구조를 가독성 있게 렌더링 (일반 텍스트 회의록과 100% 호환) */
+const MeetingBodyView: React.FC<{ body: string }> = ({ body }) => {
+  const lines = body.split('\n');
+  return (
+    <div className="space-y-1.5 text-[0.8125rem] leading-relaxed text-[#333D4B]">
+      {lines.map((rawLine, idx) => {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+          return <div key={idx} className="h-1" aria-hidden="true" />;
+        }
+        if (trimmed.startsWith('### ')) {
+          return (
+            <h5
+              key={idx}
+              className="text-ko-wrap pt-2 text-[0.875rem] font-bold text-[#191F28] first:pt-0"
+            >
+              {trimmed.slice(4).trim()}
+            </h5>
+          );
+        }
+        if (trimmed.startsWith('## ')) {
+          return (
+            <h5
+              key={idx}
+              className="text-ko-wrap pt-2 text-[0.90625rem] font-bold text-[#191F28] first:pt-0"
+            >
+              {trimmed.slice(3).trim()}
+            </h5>
+          );
+        }
+        if (/^•\s*/.test(trimmed)) {
+          return (
+            <p
+              key={idx}
+              className="text-ko-wrap flex items-start gap-2 pl-3 text-[#333D4B]"
+            >
+              <span
+                aria-hidden="true"
+                className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#8B95A1]"
+              />
+              <span className="min-w-0 flex-1">
+                {trimmed.replace(/^•\s*/, '')}
+              </span>
+            </p>
+          );
+        }
+        if (/^-\s+/.test(trimmed)) {
+          const content = trimmed.replace(/^-\s+/, '');
+          const colonIdx = content.indexOf(':');
+          const hasLabel = colonIdx > 0 && colonIdx <= 18;
+          return (
+            <p key={idx} className="text-ko-wrap flex items-start gap-2">
+              <span
+                aria-hidden="true"
+                className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3182F6]/70"
+              />
+              <span className="min-w-0 flex-1">
+                {hasLabel ? (
+                  <>
+                    <strong className="font-semibold text-[#191F28]">
+                      {content.slice(0, colonIdx)}
+                    </strong>
+                    <span>{content.slice(colonIdx)}</span>
+                  </>
+                ) : (
+                  content
+                )}
+              </span>
+            </p>
+          );
+        }
+        return (
+          <p key={idx} className="text-ko-wrap">
+            {trimmed}
+          </p>
+        );
+      })}
+    </div>
+  );
+};
 
 /**
  * React 18 boolean hidden coercion을 우회하여 실제 DOM `hidden="until-found"`를 적용하고,
@@ -280,6 +361,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const fAgendaId = `${uid}-agenda`;
   const fDecisionsId = `${uid}-decisions`;
   const fBodyId = `${uid}-body`;
+  const fTranscriptId = `${uid}-transcript`;
 
   const today = todayPlainDateIso();
   const isSupabaseConfigured = getSupabaseEnvConfig().isConfigured;
@@ -317,6 +399,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [fAgendaText, setFAgendaText] = useState('');
   const [fDecisionsText, setFDecisionsText] = useState('');
   const [fBody, setFBody] = useState('');
+  const [fTranscript, setFTranscript] = useState('');
   const [fActions, setFActions] = useState<MeetingActionItem[]>([]);
   const [fNewActionText, setFNewActionText] = useState('');
   const [fNewActionOwnerId, setFNewActionOwnerId] = useState('');
@@ -386,6 +469,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         n.location || '',
         n.summary,
         n.body,
+        n.transcript || '',
         ...n.agendaItems,
         ...n.decisions,
         ...n.actionItems.map((a) => a.text),
@@ -445,6 +529,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setFAgendaText('');
     setFDecisionsText('');
     setFBody('');
+    setFTranscript('');
     setFActions([]);
     setFNewActionText('');
     setFNewActionOwnerId('');
@@ -468,6 +553,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setFAgendaText(note.agendaItems.join('\n'));
     setFDecisionsText(note.decisions.join('\n'));
     setFBody(note.body);
+    setFTranscript(note.transcript || '');
     setFActions(note.actionItems);
     setFNewActionText('');
     setFNewActionOwnerId('');
@@ -678,6 +764,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       setFAgendaText(draft.agendaItems.join('\n'));
       setFDecisionsText(draft.decisions.join('\n'));
       setFBody(draft.body);
+      setFTranscript(draft.transcript || '');
       setFActions(mappedActions);
       setFNewActionText('');
       setFNewActionOwnerId('');
@@ -774,6 +861,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         .filter(Boolean),
       summary: fSummary.trim(),
       body: fBody.trim(),
+      transcript: fTranscript.trim() || undefined,
       decisions: fDecisionsText
         .split('\n')
         .map((s) => s.trim())
@@ -1210,13 +1298,53 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     {/* 상세 회의 내용 */}
                     {note.body && (
                       <div className="rounded-2xl border border-[#F2F4F6] bg-white p-3.5">
-                        <p className="mb-1.5 text-[0.75rem] font-bold text-[#6B7684]">
+                        <p className="mb-2 text-[0.75rem] font-bold text-[#6B7684]">
                           상세 회의 기록
                         </p>
-                        <div className="text-ko-wrap whitespace-pre-line text-[0.8125rem] leading-relaxed text-[#333D4B]">
-                          {note.body}
-                        </div>
+                        <MeetingBodyView body={note.body} />
                       </div>
+                    )}
+
+                    {/* 원문 녹취록 (접힘 영역 · 필요 시 펼쳐서 발언 교차 확인) */}
+                    {note.transcript && note.transcript.trim() && (
+                      <details className="tds-details">
+                        <summary>
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <FileAudio
+                              className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
+                              aria-hidden="true"
+                            />
+                            <span className="text-ko-wrap">원문 녹취록</span>
+                            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684] tabular-nums">
+                              {note.transcript.trim().length.toLocaleString()}자
+                            </span>
+                          </span>
+                        </summary>
+                        <div className="space-y-2.5 border-t border-[#E5E8EB] bg-white p-3.5">
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(
+                                    note.transcript || ''
+                                  );
+                                  onToast('원문 녹취록을 복사했습니다.');
+                                } catch {
+                                  onToast('클립보드 복사에 실패했습니다.');
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1 text-[0.71875rem] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
+                            >
+                              <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>녹취 복사</span>
+                            </button>
+                          </div>
+                          <div className="text-ko-wrap max-h-72 overflow-y-auto whitespace-pre-line rounded-xl bg-[#FAFBFD] p-3 text-[0.78125rem] leading-relaxed text-[#4E5968]">
+                            {note.transcript}
+                          </div>
+                        </div>
+                      </details>
                     )}
 
                     {/* 후속 할 일 (Action Items) + TF 업무 스텝 1클릭 등록 */}
@@ -1978,13 +2106,41 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             </label>
             <textarea
               id={fBodyId}
-              rows={5}
+              rows={8}
               value={fBody}
               onChange={(e) => setFBody(e.target.value)}
-              placeholder="안건별 논의 배경, 의견, 참고 메모"
+              placeholder="안건별 논의 배경, 의견, 구체적 수치, 결론"
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] leading-relaxed focus:border-[#3182F6] focus:bg-white"
             />
           </div>
+
+          {fTranscript.trim() && (
+            <details className="tds-details">
+              <summary>
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <FileAudio
+                    className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
+                    aria-hidden="true"
+                  />
+                  <span className="text-ko-wrap">
+                    원문 녹취록 확인·수정 ({fTranscript.trim().length.toLocaleString()}자)
+                  </span>
+                </span>
+              </summary>
+              <div className="border-t border-[#E5E8EB] bg-white p-3">
+                <label htmlFor={fTranscriptId} className="sr-only">
+                  원문 녹취록
+                </label>
+                <textarea
+                  id={fTranscriptId}
+                  rows={6}
+                  value={fTranscript}
+                  onChange={(e) => setFTranscript(e.target.value)}
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.78125rem] leading-relaxed text-[#4E5968] focus:border-[#3182F6] focus:bg-white"
+                />
+              </div>
+            </details>
+          )}
 
           {/* 후속 할 일 (Action Items) 편집 */}
           <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">

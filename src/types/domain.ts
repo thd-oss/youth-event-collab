@@ -495,6 +495,8 @@ export interface MeetingNote {
   agendaItems: string[];
   summary: string;
   body: string;
+  /** AI 정밀 전사 원문 녹취록 (상세 보기 하단 접힘 영역 보관) */
+  transcript?: string;
   decisions: string[];
   actionItems: MeetingActionItem[];
   audioDriveFileId?: string;

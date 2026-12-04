@@ -21,7 +21,7 @@ import {
   ReceiptAccessCodeError,
 } from '../finance/utils/receiptAiAnalyzer';
 
-export const GEMINI_MEETING_MODEL = DEFAULT_UNIFIED_GEMINI_MODEL;
+export const GEMINI_MEETING_MODEL = 'gemini-4-hydrogen';
 export const MAX_MEETING_AUDIO_FILES = 10;
 export const MAX_TOTAL_MEETING_AUDIO_BYTES = 200 * 1024 * 1024;
 
@@ -129,6 +129,8 @@ export interface MeetingAiDraft {
   agendaItems: string[];
   decisions: string[];
   body: string;
+  /** 1단계 전용 STT 전사 원문 녹취록 */
+  transcript?: string;
   attendeeNames: string[];
   actionItems: MeetingAiDraftActionItem[];
   modelUsed: string;
@@ -355,15 +357,22 @@ function buildSimulatedDemoDraft(
       ],
       body: [
         '### 1. 프로그램 및 일정 점검',
-        `- 녹음 파일(${audioLabel}) 기준, 본 행사(${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ''}) 당일 동선과 진행 순서를 확정함.`,
-        '- 리허설 및 현장 세팅 시간을 행사 시작 1시간 전으로 앞당겨 여유를 확보하기로 함.',
+        `- 배경 및 현황: 녹음 파일(${audioLabel}) 기준으로 본 행사(${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ''}) 진행 흐름을 점검함.`,
+        '- 주요 논의 및 제시 의견',
+        '  • 당일 동선과 프로그램 진행 순서를 시간대별로 확정하고, 리허설·현장 세팅 시간을 행사 시작 1시간 전으로 앞당겨 여유를 확보하기로 제안됨.',
+        '- 결론 및 방향: 행사 시작 1시간 전 전원 집결 및 최종 리허설 진행 확정.',
         '',
         '### 2. 예산 및 임원 협업 사항',
-        '- 예상 예산 범위 내에서 필수 항목(장소·다과·인쇄물)을 우선 배정하고 영수증을 자료실 `예산·정산` 폴더에 취합하기로 함.',
+        '- 주요 논의 및 제시 의견',
+        '  • 예상 예산 범위 내에서 장소·다과·인쇄물 등 필수 항목을 우선 배정하고 영수증을 자료실 `예산·정산` 폴더에 취합하기로 논의함.',
+        '- 결론 및 방향: 회계 핸드오프 요청으로 사전 예산 승인을 일원화함.',
         '',
         '### 3. 홍보 및 참여 독려',
-        '- 목자 단톡방 공지 및 주일 예배 광고용 카드뉴스를 제작해 사전 신청률을 높이기로 논의함.',
+        '- 주요 논의 및 제시 의견',
+        '  • 목자 단톡방 공지 및 주일 예배 광고용 카드뉴스를 제작해 사전 신청률을 높이기로 의견이 모임.',
+        '- 결론 및 방향: 행사 2주 전까지 홍보물 초안 공유.',
       ].join('\n'),
+      transcript: `[샘플 전사 녹취 · ${audioLabel}]\n오늘은 ${event.title} 준비 일정과 예산, 홍보 역할을 정리하겠습니다. 당일 리허설은 행사 시작 1시간 전에 시작하고, 예산 산출표는 회계 쪽으로 먼저 공유해 승인받겠습니다. 홍보물 시안은 행사 2주 전까지 완성해서 목자 단톡방에 올리겠습니다.`,
       attendeeNames: attendees,
       actionItems: [
         {
@@ -423,6 +432,7 @@ function buildSimulatedDemoDraft(
       '### 3. 정기 순번 및 전달 사항',
       '- 월말 기도회 및 주일 간증 순서를 정기 순번표 탭에 최신화하고, 목원 담당 회차는 목자가 직접 사전 연락하기로 함.',
     ].join('\n'),
+    transcript: `[샘플 전사 녹취 · ${audioLabel}]\n${activeTerm.name} ${monthNum}월 월례회를 시작하겠습니다. 먼저 직전 행사 피드백과 결산 현황을 공유하고, 다가오는 행사 TF 준비 일정과 중첩 기간을 점검하겠습니다. 마지막으로 월말 기도회와 주일 대표기도·간증 순번을 확인하고 담당 목자님들께 사전 전달을 부탁드리겠습니다.`,
     attendeeNames: attendees,
     actionItems: [
       {
@@ -676,8 +686,8 @@ export async function generateMeetingMinutesFromAudio(
     params.onStageChange?.('analyzing');
     params.onProgressDetail?.(
       files.length > 1
-        ? `${files.length}개 녹음 통합 분석 중...`
-        : '녹음 내용 분석 중...'
+        ? `${files.length}개 녹음 정밀 전사 및 심층 회의록 작성 중...`
+        : '녹음 정밀 전사 및 심층 회의록 작성 중...'
     );
 
     const genRes = await fetch(endpointUrl, {
@@ -709,6 +719,11 @@ export async function generateMeetingMinutesFromAudio(
         params.onProgressDetail?.(null);
         await new Promise((r) => window.setTimeout(r, 150));
         params.onStageChange?.('done');
+        const transcript =
+          typeof payload.draft.transcript === 'string' &&
+          payload.draft.transcript.trim()
+            ? payload.draft.transcript.trim()
+            : undefined;
         return {
           title: String(payload.draft.title || ''),
           summary: String(payload.draft.summary || ''),
@@ -719,6 +734,7 @@ export async function generateMeetingMinutesFromAudio(
             ? (payload.draft.decisions as string[])
             : [],
           body: String(payload.draft.body || ''),
+          transcript,
           attendeeNames: Array.isArray(payload.draft.attendeeNames)
             ? (payload.draft.attendeeNames as string[])
             : [],
@@ -776,7 +792,10 @@ export async function generateMeetingMinutesFromAudio(
 
   // 3) 로컬 개발 환경용 개인 API 키 폴백 (다중 파일 지원)
   if (resolvedLocalKey) {
-    const selectedModel = unifiedCfg.geminiModel || GEMINI_MEETING_MODEL;
+    const selectedModel =
+      unifiedCfg.geminiModel && unifiedCfg.geminiModel !== DEFAULT_UNIFIED_GEMINI_MODEL
+        ? unifiedCfg.geminiModel
+        : GEMINI_MEETING_MODEL;
     params.onStageChange?.('uploading');
 
     const scopeLabel =
@@ -785,12 +804,12 @@ export async function generateMeetingMinutesFromAudio(
         : '청년부 전체 월례회';
 
     const promptText = [
-      '당신은 한국 교회 청년부 서기입니다. 첨부된 녹음 파일을 듣고 한국어 회의록을 JSON으로 구조화해 주세요.',
+      '당신은 한국 교회 청년부의 전문 서기입니다. 첨부된 녹음 파일을 듣고 과도하게 축약하지 말고 안건별 배경, 제시된 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 최종 결론 및 보류 사항까지 상세하게 한국어 회의록 JSON으로 작성해 주세요.',
       `- 회의 구분: ${scopeLabel} / 회기: ${params.activeTerm.name} / 일자: ${params.meetingDate}`,
       `- 청년부 리더 명단: ${rosterNames.join(', ')}`,
       `- 주요 행사 목록: ${eventTitles.join(', ')}`,
       files.length > 1
-        ? `- 총 ${files.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 모든 파트를 종합해 하나의 회의록으로 정리하세요.`
+        ? `- 총 ${files.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 모든 파트를 종합해 하나의 상세 회의록으로 정리하세요.`
         : '',
     ]
       .filter(Boolean)

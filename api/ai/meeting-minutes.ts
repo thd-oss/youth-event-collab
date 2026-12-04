@@ -5,8 +5,12 @@ import {
   aiJsonResponse,
   aiOptionsResponse,
   executeGeminiWithModelCascade,
-  extractNonThoughtText,
+  extractInteractionOutputText,
+  GEMINI_INTERACTIONS_API_REVISION,
+  GEMINI_INTERACTIONS_API_URL,
+  GEMINI_TRANSCRIBE_MODEL,
   guardAiPostRequest,
+  MEETING_GEMINI_FAILOVER_CHAIN,
   recordAiMetric,
 } from '../_lib/aiCommon.js';
 
@@ -26,24 +30,143 @@ const MAX_TEXT_LENGTH = 120;
 const MAX_BLOB_PATH_LENGTH = 260;
 const FILE_POLL_DELAY_MS = 1500;
 const FILE_POLL_MAX_ATTEMPTS = 24;
+const TRANSCRIBE_RETRY_DELAY_MS = 600;
+const MAX_CUSTOM_VOCAB_TERMS = 100;
+const MAX_CUSTOM_VOCAB_TERM_LENGTH = 60;
+/** Gemini 4 Hydrogen 권장 최소 출력 토큰 한도 (32K, 추론+출력 공유) */
+const MEETING_MAX_OUTPUT_TOKENS = 32_768;
+/** 원문 녹취록 최대 저장 길이 (스냅샷 폭증 방지용 상한, 약 3시간 이상 분량) */
+const MAX_STORED_TRANSCRIPT_CHARS = 120_000;
 
-const MEETING_MINUTES_JSON_SCHEMA = {
-  type: 'OBJECT',
+const CHURCH_MEETING_VOCABULARY = [
+  '청년부',
+  '월례회',
+  '임원단',
+  '목장',
+  '목자',
+  '부리더',
+  '심방비',
+  '수련회',
+  '기도회',
+  '대표기도',
+  '간증',
+  '예산',
+  '결산',
+  '영수증',
+  '정산',
+  'TF',
+  '사역비',
+  '청년부실',
+];
+
+const TRANSCRIBE_SUPPORTED_MIMES = new Set([
+  'audio/wav',
+  'audio/mp3',
+  'audio/mpeg',
+  'audio/aiff',
+  'audio/aac',
+  'audio/ogg',
+  'audio/flac',
+  'audio/m4a',
+  'audio/l16',
+  'audio/opus',
+  'audio/alaw',
+  'audio/mulaw',
+  'audio/webm',
+]);
+
+const DETAILED_MEETING_MINUTES_JSON_SCHEMA = {
+  type: 'object',
   properties: {
-    title: { type: 'STRING' },
-    summary: { type: 'STRING' },
-    agendaItems: { type: 'ARRAY', items: { type: 'STRING' } },
-    decisions: { type: 'ARRAY', items: { type: 'STRING' } },
-    body: { type: 'STRING' },
-    attendeeNames: { type: 'ARRAY', items: { type: 'STRING' } },
-    actionItems: {
-      type: 'ARRAY',
+    title: {
+      type: 'string',
+      description:
+        '회기·월 또는 행사명과 회의 성격이 드러나는 구체적인 한국어 회의록 제목',
+    },
+    summary: {
+      type: 'string',
+      description:
+        '회의 전체의 핵심 흐름, 가장 중요한 결정사항, 예산·일정 요점을 담은 3~5문장 분량의 종합 요약',
+    },
+    attendeeNames: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        '회의에서 참석·발언·호명된 참석자 실명 목록 (제공된 청년부 리더 명단과 최대한 정확히 매칭)',
+    },
+    agendaItems: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        '회의에서 논의된 모든 안건을 누락 없이 시간·주제 순으로 정리한 목록',
+    },
+    discussionSections: {
+      type: 'array',
+      description:
+        '회의에서 다뤄진 모든 안건별 상세 토의 기록. 절대 1~2줄로 축약하지 말고 발의된 의견, 대안, 우려/이견, 수치, 결론을 풍부하게 기록할 것.',
       items: {
-        type: 'OBJECT',
+        type: 'object',
         properties: {
-          text: { type: 'STRING' },
-          ownerNameHint: { type: 'STRING' },
-          dueDate: { type: 'STRING' },
+          topic: {
+            type: 'string',
+            description: '안건 소제목',
+          },
+          context: {
+            type: 'string',
+            description:
+              '해당 안건이 제기된 배경, 현황, 전제 조건 설명 (1~3문장)',
+          },
+          keyPoints: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              '회의 중 나온 구체적인 의견, 제안, 대안, 질의응답, 우려 및 이견을 맥락이 살아 있게 항목별로 상세 정리 (화자가 파악되면 발언자명 표기)',
+          },
+          specifics: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              '해당 안건에서 언급된 구체적 수치·일정·예산·금액·장소·인원·비율·기한·연락처 조건 (없으면 빈 배열)',
+          },
+          conclusion: {
+            type: 'string',
+            description:
+              '해당 안건의 최종 결론, 합의 내용, 또는 보류/추후 검토 방향',
+          },
+        },
+        required: ['topic', 'context', 'keyPoints', 'specifics', 'conclusion'],
+      },
+    },
+    decisions: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        '최종 확정·합의된 결정사항 목록 (날짜·금액·장소·기준 등 구체적 수치를 반드시 포함)',
+    },
+    unresolvedIssues: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        '이번 회의에서 결론이 나지 않았거나 보류, 추가 확인, 다음 회의 재논의가 필요한 사항 목록 (없으면 빈 배열)',
+    },
+    actionItems: {
+      type: 'array',
+      description: '회의 결과 실행해야 할 모든 후속 할 일 목록',
+      items: {
+        type: 'object',
+        properties: {
+          text: {
+            type: 'string',
+            description: '구체적인 실행 내용 (무엇을 어떻게 할지 명확히 작성)',
+          },
+          ownerNameHint: {
+            type: 'string',
+            description: '담당자 실명 또는 직책 (언급된 경우)',
+          },
+          dueDate: {
+            type: 'string',
+            description: '마감 기한 (YYYY-MM-DD 형식, 언급된 경우만)',
+          },
         },
         required: ['text'],
       },
@@ -52,13 +175,27 @@ const MEETING_MINUTES_JSON_SCHEMA = {
   required: [
     'title',
     'summary',
-    'agendaItems',
-    'decisions',
-    'body',
     'attendeeNames',
+    'agendaItems',
+    'discussionSections',
+    'decisions',
+    'unresolvedIssues',
     'actionItems',
   ],
 };
+
+const MEETING_MINUTES_SYSTEM_INSTRUCTION = [
+  '당신은 한국 교회 청년부의 전문 서기(Minute-taker)입니다.',
+  '목표는 참석하지 못한 리더나 후임자도 회의에서 오간 논의 맥락과 근거를 온전히 파악할 수 있도록 **매우 상세하고 정확한 공식 회의록**을 작성하는 것입니다.',
+  '',
+  '[핵심 작성 원칙]',
+  '1. 과도한 축약 금지: 대화 내용을 피상적인 한두 줄로 뭉뚱그리지 마세요. 안건별로 제기된 배경, 찬반/대안 의견, 우려사항, 질의응답, 최종 합의 과정을 빠짐없이 기록하세요.',
+  '2. 구체적 수치·조건 100% 보존: 금액(원/만원), 예산 한도, 인원수, 날짜, 요일, 시각, 장소명, 업체명, 비율, 준비 기한 등 숫자와 고유명사는 절대 생략하거나 둥글게 바꾸지 마세요.',
+  '3. 발언 맥락·근거 유지: 왜 그런 결정이 내려졌는지(예: 비용 절감, 일정 중첩, 인원 부족 등) 이유와 고려된 대안까지 `discussionSections`에 구체적으로 남기세요.',
+  '4. 미결·보류 분리: 확정된 결정(`decisions`)과 아직 결론 나지 않았거나 추가 확인이 필요한 사항(`unresolvedIssues`)을 명확히 구분하세요.',
+  '5. 사실 기반 작성(Hallucination 금지): 녹취/녹음에 없는 내용을 추측해 지어내지 마세요. 불명확한 항목은 "추후 확인 필요"로 명시하세요.',
+  '6. 명단·행사명 정합성: 제공된 청년부 리더 명단과 행사 목록을 참고해 오탈자 없이 정확한 실명·행사명으로 표기하세요.',
+].join('\n');
 
 interface RawAudioItemInput {
   fileName?: unknown;
@@ -72,6 +209,16 @@ interface NormalizedAudioItem {
   mimeType: string;
   audioBase64: string;
   blobPathname: string;
+}
+
+interface PreparedAudioPart {
+  index: number;
+  total: number;
+  fileName: string;
+  mimeType: string;
+  transcribeMimeType: string | null;
+  fileUri?: string;
+  audioBase64?: string;
 }
 
 interface MeetingMinutesRequestBody {
@@ -90,10 +237,18 @@ interface MeetingMinutesRequestBody {
   eventTitles?: unknown;
 }
 
-type GeminiContentPart =
-  | { text: string }
-  | { inlineData: { mimeType: string; data: string } }
-  | { fileData: { mimeType: string; fileUri: string } };
+interface DiscussionSectionItem {
+  topic: string;
+  context: string;
+  keyPoints: string[];
+  specifics: string[];
+  conclusion: string;
+}
+
+type InteractionInputPart =
+  | { type: 'text'; text: string }
+  | { type: 'audio'; uri: string; mime_type: string }
+  | { type: 'audio'; data: string; mime_type: string };
 
 function sanitizeStringArray(raw: unknown, limit: number): string[] {
   if (!Array.isArray(raw)) return [];
@@ -102,6 +257,14 @@ function sanitizeStringArray(raw: unknown, limit: number): string[] {
     .map((v) => v.trim().slice(0, MAX_TEXT_LENGTH))
     .filter(Boolean)
     .slice(0, limit);
+}
+
+function sanitizeOutputStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter(Boolean);
 }
 
 function sanitizeShortText(raw: unknown, fallback = ''): string {
@@ -188,6 +351,15 @@ function normalizeAudioMimeType(fileName: string, rawMime: string): string {
     default:
       return lowerMime.startsWith('audio/') ? lowerMime : 'audio/mp4';
   }
+}
+
+/**
+ * Gemini 3.5 Transcribe 및 Interactions Audio 입력용 공식 지원 MIME 타입으로 변환합니다.
+ * (`audio/mp4` → `audio/m4a`, 미지원 코덱은 null 반환)
+ */
+function resolveTranscribeAudioMimeType(normalizedMime: string): string | null {
+  const mapped = normalizedMime === 'audio/mp4' ? 'audio/m4a' : normalizedMime;
+  return TRANSCRIBE_SUPPORTED_MIMES.has(mapped) ? mapped : null;
 }
 
 function extractSafeAudioExtension(fileName: string, mimeType: string): string {
@@ -323,7 +495,9 @@ async function waitUntilGeminiFileActive(
     if (state === 'FAILED') {
       throw new Error('Gemini 서버에서 오디오 파일 처리에 실패했습니다.');
     }
-    await new Promise((resolve) => globalThis.setTimeout(resolve, FILE_POLL_DELAY_MS));
+    await new Promise((resolve) =>
+      globalThis.setTimeout(resolve, FILE_POLL_DELAY_MS)
+    );
   }
 }
 
@@ -333,45 +507,300 @@ async function deleteGeminiTempFile(
 ): Promise<void> {
   if (!fileName || !fileName.startsWith('files/')) return;
   try {
-    await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/${fileName}`,
-      {
-        method: 'DELETE',
-        headers: { 'x-goog-api-key': apiKey },
-      }
-    );
+    await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileName}`, {
+      method: 'DELETE',
+      headers: { 'x-goog-api-key': apiKey },
+    });
   } catch {
     // ignore cleanup failure
   }
 }
 
-async function callGeminiMeetingMinutes(params: {
+function buildCustomVocabulary(params: {
+  rosterNames: string[];
+  eventTitles: string[];
+  eventTitle: string;
+}): string[] {
+  const rawTerms = [
+    ...params.rosterNames,
+    params.eventTitle,
+    ...params.eventTitles,
+    ...CHURCH_MEETING_VOCABULARY,
+  ];
+  const deduped = new Set<string>();
+  for (const term of rawTerms) {
+    const cleaned = term
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_CUSTOM_VOCAB_TERM_LENGTH);
+    if (cleaned.length >= 2) {
+      deduped.add(cleaned);
+    }
+    if (deduped.size >= MAX_CUSTOM_VOCAB_TERMS) break;
+  }
+  return Array.from(deduped);
+}
+
+/**
+ * 1단계: 전용 음성인식 모델(`gemini-3.5-transcribe`, 스마트 모드 + 청년부 맞춤 어휘)로
+ * 단일 오디오 파트의 전체 원문 녹취록을 정밀 전사합니다.
+ */
+async function transcribeSingleAudioPart(params: {
+  apiKey: string;
+  part: PreparedAudioPart;
+  customVocabulary: string[];
+}): Promise<string | null> {
+  if (!params.part.transcribeMimeType) return null;
+
+  const audioInput: InteractionInputPart | null = params.part.fileUri
+    ? {
+        type: 'audio',
+        uri: params.part.fileUri,
+        mime_type: params.part.transcribeMimeType,
+      }
+    : params.part.audioBase64
+      ? {
+          type: 'audio',
+          data: params.part.audioBase64,
+          mime_type: params.part.transcribeMimeType,
+        }
+      : null;
+
+  if (!audioInput) return null;
+
+  const invokeTranscribe = (withVocabulary: boolean) => {
+    const transcriptionConfig: Record<string, unknown> = {
+      language_codes: ['ko-KR'],
+      mode: 'smart',
+    };
+    if (withVocabulary && params.customVocabulary.length > 0) {
+      transcriptionConfig.custom_vocabulary = params.customVocabulary;
+    }
+
+    return fetch(GEMINI_INTERACTIONS_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': params.apiKey,
+        'Api-Revision': GEMINI_INTERACTIONS_API_REVISION,
+      },
+      body: JSON.stringify({
+        model: GEMINI_TRANSCRIBE_MODEL,
+        store: false,
+        input: [audioInput],
+        generation_config: {
+          transcription_config: transcriptionConfig,
+        },
+      }),
+    });
+  };
+
+  let res = await invokeTranscribe(true);
+
+  if (res.status === 400 && params.customVocabulary.length > 0) {
+    console.warn(
+      `[meeting-minutes] Transcribe HTTP 400 with custom_vocabulary on part ${params.part.index + 1}; retrying without custom_vocabulary`
+    );
+    res = await invokeTranscribe(false);
+  } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+    await new Promise((resolve) =>
+      globalThis.setTimeout(resolve, TRANSCRIBE_RETRY_DELAY_MS)
+    );
+    res = await invokeTranscribe(true);
+  }
+
+  if (!res.ok) {
+    const errJson = (await res.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    console.warn(
+      `[meeting-minutes] Stage 1 transcribe failed (${res.status}) on part ${params.part.index + 1}:`,
+      errJson?.error?.message || 'unknown'
+    );
+    return null;
+  }
+
+  const data = await res.json();
+  const text = extractInteractionOutputText(data).trim();
+  return text || null;
+}
+
+async function transcribeAllAudioParts(params: {
+  apiKey: string;
+  parts: PreparedAudioPart[];
+  customVocabulary: string[];
+}): Promise<string | null> {
+  if (params.parts.some((p) => !p.transcribeMimeType)) {
+    return null;
+  }
+
+  const results = await Promise.all(
+    params.parts.map((part) =>
+      transcribeSingleAudioPart({
+        apiKey: params.apiKey,
+        part,
+        customVocabulary: params.customVocabulary,
+      }).catch((err) => {
+        console.warn(
+          `[meeting-minutes] Stage 1 transcribe exception on part ${part.index + 1}:`,
+          err
+        );
+        return null;
+      })
+    )
+  );
+
+  if (results.some((text) => !text)) {
+    return null;
+  }
+
+  const combined =
+    params.parts.length === 1
+      ? (results[0] as string)
+      : results
+          .map(
+            (text, idx) =>
+              `[녹음 파트 ${idx + 1}/${params.parts.length} · ${params.parts[idx].fileName}]\n${text}`
+          )
+          .join('\n\n');
+
+  return combined.slice(0, MAX_STORED_TRANSCRIPT_CHARS).trim();
+}
+
+/**
+ * 2단계: Interactions API (`gemini-4-hydrogen` 주력 + 자동 페일오버, `thinking_level: medium`, `max_output_tokens: 32768`)로
+ * 안건별 상세 논의 구조와 구체적 수치를 빠짐없이 보존한 공식 회의록 JSON을 생성합니다.
+ */
+async function callGeminiDeepMeetingMinutes(params: {
   apiKey: string;
   model: string;
-  parts: GeminiContentPart[];
+  input: string | InteractionInputPart[];
 }): Promise<Response> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    params.model
-  )}:generateContent`;
-
-  return fetch(endpoint, {
+  return fetch(GEMINI_INTERACTIONS_API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'x-goog-api-key': params.apiKey,
+      'Api-Revision': GEMINI_INTERACTIONS_API_REVISION,
     },
     body: JSON.stringify({
-      contents: [
-        {
-          parts: params.parts,
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: MEETING_MINUTES_JSON_SCHEMA,
+      model: params.model,
+      store: false,
+      system_instruction: MEETING_MINUTES_SYSTEM_INSTRUCTION,
+      input: params.input,
+      generation_config: {
+        thinking_level: 'medium',
+        max_output_tokens: MEETING_MAX_OUTPUT_TOKENS,
+      },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: DETAILED_MEETING_MINUTES_JSON_SCHEMA,
       },
     }),
   });
+}
+
+function buildMultimodalFallbackInput(
+  promptText: string,
+  parts: PreparedAudioPart[]
+): InteractionInputPart[] {
+  const input: InteractionInputPart[] = [{ type: 'text', text: promptText }];
+  for (const part of parts) {
+    if (parts.length > 1) {
+      input.push({
+        type: 'text',
+        text: `[녹음 파트 ${part.index + 1}/${part.total}] 파일명: ${part.fileName}`,
+      });
+    }
+    const audioMime = part.transcribeMimeType || part.mimeType;
+    if (part.fileUri) {
+      input.push({
+        type: 'audio',
+        uri: part.fileUri,
+        mime_type: audioMime,
+      });
+    } else if (part.audioBase64) {
+      input.push({
+        type: 'audio',
+        data: part.audioBase64,
+        mime_type: audioMime,
+      });
+    }
+  }
+  return input;
+}
+
+function parseDiscussionSections(raw: unknown): DiscussionSectionItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object')
+    )
+    .map((item) => ({
+      topic: typeof item.topic === 'string' ? item.topic.trim() : '',
+      context: typeof item.context === 'string' ? item.context.trim() : '',
+      keyPoints: sanitizeOutputStringList(item.keyPoints),
+      specifics: sanitizeOutputStringList(item.specifics),
+      conclusion:
+        typeof item.conclusion === 'string' ? item.conclusion.trim() : '',
+    }))
+    .filter(
+      (sec) =>
+        Boolean(sec.topic) ||
+        Boolean(sec.context) ||
+        sec.keyPoints.length > 0 ||
+        Boolean(sec.conclusion)
+    );
+}
+
+function formatDetailedMeetingBody(params: {
+  sections: DiscussionSectionItem[];
+  unresolvedIssues: string[];
+  fallbackBody?: string;
+}): string {
+  const blocks: string[] = [];
+
+  params.sections.forEach((sec, idx) => {
+    const heading = sec.topic || `안건 ${idx + 1}`;
+    const sectionLines: string[] = [`### ${idx + 1}. ${heading}`];
+
+    if (sec.context) {
+      sectionLines.push(`- 배경 및 현황: ${sec.context}`);
+    }
+    if (sec.keyPoints.length > 0) {
+      sectionLines.push('- 주요 논의 및 제시 의견');
+      sec.keyPoints.forEach((point) => {
+        sectionLines.push(`  • ${point}`);
+      });
+    }
+    if (sec.specifics.length > 0) {
+      sectionLines.push('- 구체적 수치·일정·조건');
+      sec.specifics.forEach((spec) => {
+        sectionLines.push(`  • ${spec}`);
+      });
+    }
+    if (sec.conclusion) {
+      sectionLines.push(`- 결론 및 방향: ${sec.conclusion}`);
+    }
+
+    blocks.push(sectionLines.join('\n'));
+  });
+
+  if (params.unresolvedIssues.length > 0) {
+    blocks.push(
+      [
+        '### 보류 및 추가 확인 사항',
+        ...params.unresolvedIssues.map((issue) => `- ${issue}`),
+      ].join('\n')
+    );
+  }
+
+  if (blocks.length > 0) {
+    return blocks.join('\n\n');
+  }
+  return (params.fallbackBody || '').trim();
 }
 
 function normalizeAudioItemsFromBody(
@@ -418,8 +847,11 @@ export async function OPTIONS(request: Request): Promise<Response> {
 
 /**
  * POST /api/ai/meeting-minutes
- * 1) action === 'init_upload': 대용량 오디오용 일회성 Resumable Upload 세션 URL 발급 (API 키 노출 없음)
- * 2) action === 'generate': 인라인 오디오 또는 업로드된 fileUri로 한국어 회의록 JSON 구조화 생성
+ * 1) action === 'init_upload': 대용량 오디오용 비공개 Vercel Blob 단기 업로드 토큰 발급
+ * 2) action === 'generate':
+ *    - Stage 1: `gemini-3.5-transcribe`로 단일/다중 오디오 병렬 정밀 전사 (청년부 맞춤 어휘 적용)
+ *    - Stage 2: `gemini-4-hydrogen` (`thinking_level: medium`, 32K 출력 한도)로 안건별 상세 회의록 구조화
+ *    - Stage 1 미지원 포맷/일시 장애 시 Stage 2 직접 멀티모달 분석으로 무중단 자동 폴백
  */
 export async function POST(request: Request): Promise<Response> {
   const startedAt = performance.now();
@@ -429,7 +861,7 @@ export async function POST(request: Request): Promise<Response> {
     return guard.response;
   }
 
-  const { corsOrigin, apiKey, model } = guard;
+  const { corsOrigin, apiKey, meetingModel } = guard;
 
   let body: MeetingMinutesRequestBody;
   try {
@@ -487,7 +919,10 @@ export async function POST(request: Request): Promise<Response> {
         normalizedMimeType,
       });
     } catch (err) {
-      console.error('[meeting-minutes] Blob client token generation failed:', err);
+      console.error(
+        '[meeting-minutes] Blob client token generation failed:',
+        err
+      );
       recordAiMetric('meeting', 'upload_init_failed', startedAt);
       return aiJsonResponse(
         corsOrigin,
@@ -502,7 +937,7 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  // Step B: 단일 또는 다중(최대 10개) 오디오를 순서대로 결합해 통합 회의록 생성
+  // Step B: 단일 또는 다중(최대 10개) 오디오를 순서대로 결합해 2단계 상세 회의록 생성
   const audioItems = normalizeAudioItemsFromBody(body);
 
   if (audioItems.length === 0) {
@@ -576,18 +1011,18 @@ export async function POST(request: Request): Promise<Response> {
 
   const multiFileGuidance =
     audioItems.length > 1
-      ? `- 첨부 녹음 구성: 총 ${audioItems.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 모든 파트의 내용을 빠짐없이 종합해 하나의 연속된 회의록으로 통합 정리하세요.`
+      ? `- 첨부 녹음 구성: 총 ${audioItems.length}개의 분할 녹음이 시간 순서대로 결합되어 있습니다. 모든 파트의 내용을 빠짐없이 종합해 하나의 연속된 상세 회의록으로 통합 정리하세요.`
       : '';
 
-  const promptText = [
-    '당신은 한국 교회 청년부 서기입니다. 첨부된 녹음 파일을 듣고 한국어 회의록을 JSON으로 구조화해 주세요.',
-    `- 회의 구분: ${scopeLabel} / 회기: ${termName} / 일자: ${meetingDate}`,
+  const metadataPromptLines = [
+    '[회의 메타 정보]',
+    `- 회의 구분: ${scopeLabel}`,
+    `- 회기: ${termName}`,
+    `- 회의 일자: ${meetingDate}`,
     `- 청년부 리더 명단: ${rosterNames.join(', ') || '미지정'}`,
     `- 주요 행사 목록: ${eventTitles.join(', ') || '미지정'}`,
     multiFileGuidance,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  ].filter(Boolean);
 
   const pendingBlobPaths = new Set(
     audioItems.map((item) => item.blobPathname).filter(Boolean)
@@ -595,16 +1030,12 @@ export async function POST(request: Request): Promise<Response> {
   const geminiTempFileNames: string[] = [];
 
   try {
-    const geminiParts: GeminiContentPart[] = [{ text: promptText }];
+    const preparedParts: PreparedAudioPart[] = [];
     let totalUploadedBytes = 0;
 
     for (let idx = 0; idx < audioItems.length; idx++) {
       const item = audioItems[idx];
-      if (audioItems.length > 1) {
-        geminiParts.push({
-          text: `[녹음 파트 ${idx + 1}/${audioItems.length}] 파일명: ${item.fileName}`,
-        });
-      }
+      const transcribeMimeType = resolveTranscribeAudioMimeType(item.mimeType);
 
       if (item.blobPathname) {
         let audioBuffer: ArrayBuffer;
@@ -660,24 +1091,29 @@ export async function POST(request: Request): Promise<Response> {
         const uploadedGemini = await uploadBufferToGeminiFilesApi({
           apiKey,
           audioBuffer,
-          mimeType: item.mimeType,
+          mimeType: transcribeMimeType || item.mimeType,
           displayName: item.fileName,
         });
         if (uploadedGemini.fileName) {
           geminiTempFileNames.push(uploadedGemini.fileName);
         }
-        geminiParts.push({
-          fileData: {
-            mimeType: item.mimeType,
-            fileUri: uploadedGemini.fileUri,
-          },
+
+        preparedParts.push({
+          index: idx,
+          total: audioItems.length,
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          transcribeMimeType,
+          fileUri: uploadedGemini.fileUri,
         });
       } else {
-        geminiParts.push({
-          inlineData: {
-            mimeType: item.mimeType,
-            data: item.audioBase64,
-          },
+        preparedParts.push({
+          index: idx,
+          total: audioItems.length,
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          transcribeMimeType,
+          audioBase64: item.audioBase64,
         });
       }
     }
@@ -688,18 +1124,50 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    // Stage 1: 전용 STT 모델(gemini-3.5-transcribe)로 전체 녹취 원문 확보
+    const customVocabulary = buildCustomVocabulary({
+      rosterNames,
+      eventTitles,
+      eventTitle,
+    });
+    const transcriptText = await transcribeAllAudioParts({
+      apiKey,
+      parts: preparedParts,
+      customVocabulary,
+    });
+
+    // Stage 2: 확보된 원문 녹취록(또는 미지원 포맷 시 원본 오디오)을 기반으로 심층 회의록 구조화
+    const synthesisInput: string | InteractionInputPart[] = transcriptText
+      ? [
+          ...metadataPromptLines,
+          '',
+          '아래 [회의 녹취 원문]의 모든 논의 흐름, 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 결론 및 보류 사항을 누락 없이 반영하여 상세 회의록 JSON을 작성하세요.',
+          '',
+          '[회의 녹취 원문]',
+          transcriptText,
+        ].join('\n')
+      : buildMultimodalFallbackInput(
+          [
+            ...metadataPromptLines,
+            '',
+            '첨부된 회의 녹음의 모든 논의 흐름, 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 결론 및 보류 사항을 누락 없이 반영하여 상세 회의록 JSON을 작성하세요.',
+          ].join('\n'),
+          preparedParts
+        );
+
     const {
       response: upstreamRes,
       usedModel,
       attemptedModels,
     } = await executeGeminiWithModelCascade({
-      preferredModel: model,
+      preferredModel: meetingModel,
       feature: 'meeting',
+      failoverChain: MEETING_GEMINI_FAILOVER_CHAIN,
       invokeModel: (candidateModel) =>
-        callGeminiMeetingMinutes({
+        callGeminiDeepMeetingMinutes({
           apiKey,
           model: candidateModel,
-          parts: geminiParts,
+          input: synthesisInput,
         }),
     });
 
@@ -727,7 +1195,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const data = await upstreamRes.json();
-    const cleanedJson = extractNonThoughtText(data);
+    const cleanedJson = extractInteractionOutputText(data);
     if (!cleanedJson) {
       recordAiMetric('meeting', 'empty_output', startedAt);
       return aiJsonResponse(
@@ -742,22 +1210,44 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
+    const discussionSections = parseDiscussionSections(parsed.discussionSections);
+    const unresolvedIssues = sanitizeOutputStringList(parsed.unresolvedIssues);
+    const parsedAgendaItems = sanitizeOutputStringList(parsed.agendaItems);
+    const agendaItems =
+      parsedAgendaItems.length > 0
+        ? parsedAgendaItems
+        : discussionSections.map((sec) => sec.topic).filter(Boolean);
+
+    const formattedBody = formatDetailedMeetingBody({
+      sections: discussionSections,
+      unresolvedIssues,
+      fallbackBody: typeof parsed.body === 'string' ? parsed.body : '',
+    });
+
     const draft = {
-      title: typeof parsed.title === 'string' ? parsed.title : '',
-      summary: typeof parsed.summary === 'string' ? parsed.summary : '',
-      agendaItems: Array.isArray(parsed.agendaItems) ? parsed.agendaItems : [],
-      decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
-      body: typeof parsed.body === 'string' ? parsed.body : '',
-      attendeeNames: Array.isArray(parsed.attendeeNames)
-        ? parsed.attendeeNames
-        : [],
+      title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
+      summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
+      agendaItems,
+      decisions: sanitizeOutputStringList(parsed.decisions),
+      body: formattedBody,
+      transcript: transcriptText || undefined,
+      attendeeNames: sanitizeOutputStringList(parsed.attendeeNames),
       actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems : [],
     };
 
-    recordAiMetric('meeting', 'ok', startedAt);
+    const reportedModel = transcriptText
+      ? `${GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
+      : usedModel;
+
+    recordAiMetric(
+      'meeting',
+      transcriptText ? 'ok_two_stage' : 'ok_direct_fallback',
+      startedAt
+    );
     return aiJsonResponse(corsOrigin, {
       ok: true,
-      usedModel,
+      usedModel: reportedModel,
+      transcriptionUsed: Boolean(transcriptText),
       draft,
     });
   } catch (err) {
