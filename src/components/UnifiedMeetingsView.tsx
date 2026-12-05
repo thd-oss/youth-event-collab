@@ -25,6 +25,11 @@ import { getMemberTermTfEvents } from '../utils/scheduleEngine';
 import { compareIsoDates, formatKoreanShortDate } from '../utils/temporalBridge';
 import { MeetingNotesPanel } from './MeetingNotesPanel';
 import { EmptyStateCard, ResponsiveTabStrip } from './UiPrimitives';
+import {
+  MEETING_RECORDING_READY_EVENT,
+  meetingRecorderController,
+  PendingRecordedDelivery,
+} from '../utils/meetingAudioRecorder';
 
 type UnifiedMeetingTab = 'monthly' | 'tf';
 type TfEventScopeFilter = 'mine' | 'all';
@@ -76,6 +81,28 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   // TF 회의록은 기본적으로 내가 참여한 TF만 먼저 필터링
   const [tfFilter, setTfFilter] = useState<TfEventScopeFilter>('mine');
   const [selectedTfEventId, setSelectedTfEventId] = useState<string | null>(null);
+
+  // 전역 미니 녹음 바에서 완료 시 해당 회의록 하위 탭(월례회 / TF 행사)으로 자동 전환
+  useEffect(() => {
+    const syncToDelivery = (delivery: PendingRecordedDelivery | null) => {
+      if (!delivery?.context) return;
+      if (delivery.context.scope === 'EVENT_TF' && delivery.context.eventId) {
+        setActiveMeetingTab('tf');
+        setTfFilter('all');
+        setSelectedTfEventId(delivery.context.eventId);
+      } else {
+        setActiveMeetingTab('monthly');
+      }
+    };
+    syncToDelivery(meetingRecorderController.peekPendingDelivery());
+    const handler = (evt: Event) => {
+      syncToDelivery((evt as CustomEvent<PendingRecordedDelivery>).detail);
+    };
+    window.addEventListener(MEETING_RECORDING_READY_EVENT, handler);
+    return () => {
+      window.removeEventListener(MEETING_RECORDING_READY_EVENT, handler);
+    };
+  }, []);
 
   const caps = useMemo(
     () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),

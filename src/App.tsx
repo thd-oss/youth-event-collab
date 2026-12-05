@@ -138,6 +138,7 @@ import { AppModeSwitch } from './components/AppModeSwitch';
 import { SimpleHomeView } from './components/SimpleHomeView';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { UnifiedMeetingsView } from './components/UnifiedMeetingsView';
+import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
@@ -4298,6 +4299,25 @@ export default function App() {
       )}
         </div>
       )}
+
+      {/* 전역 미니 회의 녹음 바 (협업/회계 모드·타 탭 이동·모달 닫기 중에도 녹음 유지) */}
+      <MeetingRecorderBar
+        onNavigateToMeetings={(context) => {
+          setAppMode('collab');
+          if (
+            context?.scope === 'EVENT_TF' &&
+            context.eventId &&
+            !isSimpleMode
+          ) {
+            setSelectedEventId(context.eventId);
+            setActiveTab('workspace');
+            return;
+          }
+          setAnnualPlanSectionReq({ section: 'meetings', nonce: Date.now() });
+          setActiveTab('annual_plan');
+        }}
+        onToast={showToast}
+      />
     </div>
   );
 }

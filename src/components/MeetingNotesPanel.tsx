@@ -24,7 +24,6 @@ import {
   Search,
   Sparkles,
   Trash2,
-  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -63,11 +62,19 @@ import {
 } from '../utils/unifiedApiConfig';
 import { ReceiptAccessCodeError } from '../finance/utils/receiptAiAnalyzer';
 import { ModalActionBar, TdsModal } from './TdsModal';
+import { MeetingModalRecorderCard } from './MeetingModalRecorderCard';
 import {
   EmptyStateCard,
   FilenameTruncate,
   MemberAvatar,
 } from './UiPrimitives';
+import {
+  downloadAudioFileLocally,
+  isInAppRecordingSupported,
+  MEETING_RECORDING_READY_EVENT,
+  meetingRecorderController,
+  PendingRecordedDelivery,
+} from '../utils/meetingAudioRecorder';
 
 interface MeetingNotesPanelProps {
   snapshot: AppSnapshot;
@@ -435,7 +442,91 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     filesKey: string;
     uploads: Array<[number, DriveFileItem]>;
   } | null>(null);
+  const [recorderBusyStatus, setRecorderBusyStatus] = useState(
+    () => meetingRecorderController.getState().status
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return meetingRecorderController.subscribe((st) => {
+      setRecorderBusyStatus(st.status);
+    });
+  }, []);
+
+  useEffect(() => {
+    meetingRecorderController.setModalRecorderVisible(aiModalOpen);
+    return () => {
+      meetingRecorderController.setModalRecorderVisible(false);
+    };
+  }, [aiModalOpen]);
+
+  const appendAudioFiles = (incomingFiles: File[]) => {
+    if (incomingFiles.length === 0) return;
+    setAiAudioFiles((prev) => {
+      const existingSigs = new Set(prev.map(getFileSignature));
+      const merged = [...prev];
+      for (const file of incomingFiles) {
+        const sig = getFileSignature(file);
+        if (!existingSigs.has(sig)) {
+          existingSigs.add(sig);
+          merged.push(file);
+        }
+      }
+      if (merged.length > MAX_MEETING_AUDIO_FILES) {
+        setAiError(
+          `녹음 파일은 한 번에 최대 ${MAX_MEETING_AUDIO_FILES}개까지 선택할 수 있습니다.`
+        );
+        return merged.slice(0, MAX_MEETING_AUDIO_FILES);
+      }
+      const totalBytes = merged.reduce((sum, f) => sum + f.size, 0);
+      if (totalBytes > MAX_TOTAL_MEETING_AUDIO_BYTES) {
+        setAiError('첨부된 녹음 파일의 합산 크기는 200MB 이하만 지원됩니다.');
+      } else {
+        setAiError(null);
+      }
+      return merged;
+    });
+  };
+
+  // 전역 미니 플로팅 녹음 바에서 완료 시 해당 회의록 패널의 AI 모달 자동 오픈 및 파일 수신
+  useEffect(() => {
+    const tryConsumeDelivery = (candidate: PendingRecordedDelivery | null) => {
+      if (!candidate || candidate.files.length === 0) return;
+      const ctx = candidate.context;
+      if (ctx) {
+        if (ctx.scope !== scope) return;
+        if (ctx.scope === 'EVENT_TF' && ctx.eventId && event?.id !== ctx.eventId) {
+          return;
+        }
+      }
+      const consumed = meetingRecorderController.consumePendingDelivery(
+        candidate.id
+      );
+      if (!consumed) return;
+      if (consumed.context?.meetingDate) {
+        setAiMeetingDate(consumed.context.meetingDate);
+      }
+      if (consumed.context?.location) {
+        setAiLocation(consumed.context.location);
+      }
+      appendAudioFiles(consumed.files);
+      setAiAccessCodeDraft(unifiedApi.aiAccessCode || '');
+      setNeedsAccessCodePrompt(false);
+      setAiError(null);
+      setAiModalOpen(true);
+    };
+
+    tryConsumeDelivery(meetingRecorderController.peekPendingDelivery());
+    const handler = (evt: Event) => {
+      tryConsumeDelivery(
+        (evt as CustomEvent<PendingRecordedDelivery>).detail
+      );
+    };
+    window.addEventListener(MEETING_RECORDING_READY_EVENT, handler);
+    return () => {
+      window.removeEventListener(MEETING_RECORDING_READY_EVENT, handler);
+    };
+  }, [scope, event?.id, unifiedApi.aiAccessCode]);
 
   // 회의록 문서화 · 파일 생성 모달 상태 (#1)
   const [docExportNote, setDocExportNote] = useState<MeetingNote | null>(null);
@@ -1644,7 +1735,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               <button
                 type="submit"
                 form={aiFormId}
-                disabled={aiRunning || aiAudioFiles.length === 0}
+                disabled={
+                  aiRunning ||
+                  aiAudioFiles.length === 0 ||
+                  recorderBusyStatus !== 'idle'
+                }
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
               >
                 {aiRunning ? (
@@ -1679,29 +1774,23 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               className="hidden"
             />
 
-            {aiAudioFiles.length === 0 ? (
-              <button
-                type="button"
-                disabled={aiRunning}
-                onClick={() => fileInputRef.current?.click()}
-                className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#D1D6DB] bg-[#FAFBFD] px-4 py-5 text-center transition hover:border-[#3182F6] hover:bg-[#F5F9FF]/50"
-              >
-                <div
-                  aria-hidden="true"
-                  className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#3182F6]"
-                >
-                  <Upload className="h-5 w-5" />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-[0.84375rem] font-bold text-[#191F28]">
-                    회의 녹음 파일 선택 (복수 선택 가능)
-                  </p>
-                  <p className="text-[0.71875rem] text-[#6B7684]">
-                    m4a · mp3 · wav · webm (최대 {MAX_MEETING_AUDIO_FILES}개)
-                  </p>
-                </div>
-              </button>
-            ) : (
+            <MeetingModalRecorderCard
+              context={{
+                scope,
+                eventId: scope === 'EVENT_TF' ? event?.id : undefined,
+                eventTitle: scope === 'EVENT_TF' ? event?.title : undefined,
+                meetingDate: aiMeetingDate,
+                location: aiLocation,
+              }}
+              hasExistingFiles={aiAudioFiles.length > 0}
+              disabled={aiRunning}
+              onPickFilesClick={() => fileInputRef.current?.click()}
+              onRecordedFilesReady={appendAudioFiles}
+              onMinimizeModal={() => setAiModalOpen(false)}
+              onToast={onToast}
+            />
+
+            {aiAudioFiles.length > 0 && (
               <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[0.75rem] font-bold text-[#1B64DA] tabular-nums">
@@ -1713,17 +1802,43 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       )}
                     </span>
                   </div>
-                  {aiAudioFiles.length < MAX_MEETING_AUDIO_FILES && (
-                    <button
-                      type="button"
-                      disabled={aiRunning}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[0.71875rem] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE] transition hover:bg-[#EEF5FF] disabled:opacity-50"
-                    >
-                      <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>녹음 추가</span>
-                    </button>
-                  )}
+                  {aiAudioFiles.length < MAX_MEETING_AUDIO_FILES &&
+                    recorderBusyStatus === 'idle' && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isInAppRecordingSupported() && (
+                          <button
+                            type="button"
+                            disabled={aiRunning}
+                            onClick={() =>
+                              void meetingRecorderController.start({
+                                scope,
+                                eventId:
+                                  scope === 'EVENT_TF' ? event?.id : undefined,
+                                eventTitle:
+                                  scope === 'EVENT_TF'
+                                    ? event?.title
+                                    : undefined,
+                                meetingDate: aiMeetingDate,
+                                location: aiLocation,
+                              })
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#FFF5F6] px-2.5 py-1 text-[0.71875rem] font-bold text-[#C81E2B] ring-1 ring-[#FECDD3] transition hover:bg-[#FFE4E6] disabled:opacity-50"
+                          >
+                            <Mic className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>추가 녹음</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={aiRunning}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[0.71875rem] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE] transition hover:bg-[#EEF5FF] disabled:opacity-50"
+                        >
+                          <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>파일 추가</span>
+                        </button>
+                      </div>
+                    )}
                 </div>
 
                 <ul className="space-y-1.5">
@@ -1743,6 +1858,15 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         />
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          disabled={aiRunning}
+                          aria-label={`${file.name} 기기에 저장`}
+                          onClick={() => downloadAudioFileLocally(file)}
+                          className="ui-target-btn inline-flex items-center justify-center rounded-lg p-1 text-[#6B7684] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA] disabled:opacity-30"
+                        >
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
                         {aiAudioFiles.length > 1 && (
                           <>
                             <button
