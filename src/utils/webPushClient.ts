@@ -79,6 +79,24 @@ export interface PushSupportStatus {
   hasVapidKey: boolean;
 }
 
+/**
+ * iOS(iPhone/iPad) Safari 일반 브라우저 탭 여부 판별.
+ * iOS는 홈 화면 추가(standalone PWA) 모드에서만 Web Push가 동작한다.
+ */
+export function isIosNonStandalone(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+  const ua = navigator.userAgent || '';
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return isIos && !standalone;
+}
+
 export function getWebPushStatus(): PushSupportStatus {
   const supported =
     typeof window !== 'undefined' &&

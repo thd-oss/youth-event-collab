@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Bell,
   BellRing,
@@ -18,23 +18,14 @@ import {
   Member,
   NotificationLog,
 } from '../types/domain';
-import { RepositoryMode } from '../repositories/DataRepository';
+import { PushDeviceState } from '../hooks/usePushDevice';
 import {
   buildSubscriptionFeedUrl,
   downloadIcsFile,
   generateIcsContent,
 } from '../utils/icalGenerator';
-import { loadStoredGoogleSession } from '../utils/googleAuthSession';
 import { resolveTaskOwnerMembers } from '../utils/scheduleEngine';
-import {
-  fetchPushDeviceStatusFromServer,
-  getCurrentPushEndpoint,
-  getWebPushStatus,
-  requestAndSubscribeWebPush,
-  resolveVapidPublicKey,
-  ServerPushDeviceStatus,
-  triggerLocalTestNotification,
-} from '../utils/webPushClient';
+import { triggerLocalTestNotification } from '../utils/webPushClient';
 import {
   ManualReminderModal,
   ManualReminderPayload,
@@ -51,14 +42,13 @@ interface NotificationsViewProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   currentMember: Member;
-  repositoryMode: RepositoryMode;
+  pushDevice: PushDeviceState;
   canSendCustomReminder: boolean;
   onSendCustomReminder: (params: ManualReminderPayload) => Promise<void>;
   onSendSelfTestPush?: () => Promise<boolean>;
   onMarkAllRead: () => void;
   onMarkOneRead: (logId: string) => void;
   onOpenFromLog: (eventId?: string, taskId?: string) => void;
-  onSavePushSubscription: (subscription?: PushSubscriptionJSON) => Promise<void>;
   onRegenerateIcalToken: () => void;
   onToast: (message: string) => void;
 }
@@ -80,42 +70,33 @@ type LogFilter =
   | 'AUTO_SCHEDULE'
   | 'MANUAL_REMINDER';
 
-function isIosNonStandalone(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return false;
-  }
-  const ua = navigator.userAgent || '';
-  const isIos = /iPad|iPhone|iPod/.test(ua);
-  const standalone =
-    window.matchMedia?.('(display-mode: standalone)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return isIos && !standalone;
-}
-
 export const NotificationsView: React.FC<NotificationsViewProps> = ({
   snapshot,
   activeTerm,
   currentMember,
-  repositoryMode,
+  pushDevice,
   canSendCustomReminder,
   onSendCustomReminder,
   onSendSelfTestPush,
   onMarkAllRead,
   onMarkOneRead,
   onOpenFromLog,
-  onSavePushSubscription,
   onRegenerateIcalToken,
   onToast,
 }) => {
-  const [pushStatus, setPushStatus] = useState(() => getWebPushStatus());
-  const [serverPushStatus, setServerPushStatus] =
-    useState<ServerPushDeviceStatus | null>(null);
-  const [pushBusy, setPushBusy] = useState(false);
+  const {
+    pushStatus,
+    serverPushStatus,
+    iosNonStandalone: showInlineIosBanner,
+    needsDeviceReregister,
+    isDevicePushConnected,
+    pushBusy,
+    enablePush,
+  } = pushDevice;
   const [testPushBusy, setTestPushBusy] = useState(false);
   const [logFilter, setLogFilter] = useState<LogFilter>('all');
   const [mobilePanel, setMobilePanel] = useState<'inbox' | 'settings'>('inbox');
   const [selectedIcsScope, setSelectedIcsScope] = useState<CalendarScope>('my_tasks');
-  const showInlineIosBanner = useMemo(() => isIosNonStandalone(), []);
   const hasLiveSubscription = useMemo(
     () => buildSubscriptionFeedUrl(currentMember.icalToken, 'my_tasks').isLiveSubscription,
     [currentMember.icalToken]
@@ -123,25 +104,6 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
   // 특정 회원 지정 알림 발송 모달 상태
   const [composeOpen, setComposeOpen] = useState(false);
-
-  const refreshPushServerState = useCallback(async () => {
-    await resolveVapidPublicKey();
-    setPushStatus(getWebPushStatus());
-    if (repositoryMode !== 'google_direct') return;
-    const token = loadStoredGoogleSession()?.accessToken;
-    if (!token) return;
-    const endpoint = await getCurrentPushEndpoint();
-    const status = await fetchPushDeviceStatusFromServer(
-      token,
-      currentMember.id,
-      endpoint
-    );
-    setServerPushStatus(status);
-  }, [repositoryMode, currentMember.id]);
-
-  useEffect(() => {
-    void refreshPushServerState();
-  }, [refreshPushServerState]);
 
   const myLogs = useMemo(
     () =>
@@ -214,33 +176,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     return groups.filter((g) => g.items.length > 0);
   }, [filteredLogs]);
 
-  const needsDeviceReregister =
-    pushStatus.permission === 'granted' &&
-    repositoryMode === 'google_direct' &&
-    Boolean(serverPushStatus?.available) &&
-    serverPushStatus?.configured &&
-    !serverPushStatus?.endpointRegistered;
-
-  const isDevicePushConnected =
-    pushStatus.permission === 'granted' && !needsDeviceReregister;
-
   const handleEnablePush = async () => {
-    setPushBusy(true);
-    try {
-      const result = await requestAndSubscribeWebPush();
-      setPushStatus(getWebPushStatus());
-      if (result.ok) {
-        await onSavePushSubscription(result.subscription);
-        await refreshPushServerState();
-      }
-      onToast(result.message);
-    } catch (err) {
-      onToast(
-        err instanceof Error ? err.message : '웹 푸시 기기 등록에 실패했습니다.'
-      );
-    } finally {
-      setPushBusy(false);
-    }
+    const result = await enablePush();
+    onToast(result.message);
   };
 
   const handleTestPush = async () => {

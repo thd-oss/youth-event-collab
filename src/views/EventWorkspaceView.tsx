@@ -3,16 +3,13 @@ import {
   Bell,
   Calendar,
   Check,
-  CheckCircle2,
   CheckSquare,
   ChevronDown,
   ChevronRight,
-  Circle,
   Cloud,
   Edit3,
   FileText,
   MapPin,
-  Paperclip,
   Plus,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -62,6 +59,7 @@ import {
   createId,
   getEventProgress,
   getTaskOwnerLabel,
+  getTasksProgress,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
@@ -84,9 +82,9 @@ import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
+import { WorkspaceTaskRow } from '../components/WorkspaceTaskRow';
 import {
   EmptyStateCard,
-  HandoffStatusBadge,
   MemberAvatar,
   ResponsiveTabStrip,
   RolePill,
@@ -136,6 +134,7 @@ interface EventWorkspaceViewProps {
   ) => void;
   onCreateTask: (task: TaskItem) => void;
   onToggleTaskDone: (taskId: string) => void;
+  onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
   onOpenTask: (taskId: string) => void;
   onSendManualReminder: (params: ManualReminderPayload) => Promise<void>;
   driveQuota: DriveQuotaInfo | null;
@@ -193,6 +192,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onConvertMeetingActionToTask,
   onCreateTask,
   onToggleTaskDone,
+  onToggleTaskChecklistItem,
   onOpenTask,
   onSendManualReminder,
   driveQuota,
@@ -279,6 +279,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  // 체크리스트가 있는 스텝은 기본 펼침(접힌 스텝 ID만 추적)
+  const [collapsedTaskIds, setCollapsedTaskIds] = useState<string[]>([]);
 
   // 단계 내 빠른 인라인 스텝 입력 상태
   const [quickAddPhaseId, setQuickAddPhaseId] = useState<string | null>(null);
@@ -299,6 +301,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setSelectedPhaseId(null);
     setSelectedExecRoleId(null);
     setScopeFilter('all');
+    setCollapsedTaskIds([]);
   }, [activeEvent?.id]);
 
   const [newEvtTitle, setNewEvtTitle] = useState('');
@@ -569,7 +572,42 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   const activeEventProgress = activeEvent
     ? getEventProgress(snapshot, activeEvent.id)
-    : { done: 0, total: 0, percent: 0 };
+    : {
+        done: 0,
+        total: 0,
+        percent: 0,
+        checklistDone: 0,
+        checklistTotal: 0,
+        checklistPercent: null,
+      };
+
+  const expandableChecklistTaskIds = useMemo(
+    () =>
+      filteredTasks
+        .filter((t) => t.checklist.some((c) => !c.done))
+        .map((t) => t.id),
+    [filteredTasks]
+  );
+
+  const hasAnyExpandedChecklist = expandableChecklistTaskIds.some(
+    (id) => !collapsedTaskIds.includes(id)
+  );
+
+  const handleToggleTaskChecklistExpand = (taskId: string) => {
+    setCollapsedTaskIds((prev) =>
+      prev.includes(taskId)
+        ? prev.filter((id) => id !== taskId)
+        : [...prev, taskId]
+    );
+  };
+
+  const handleToggleAllChecklists = () => {
+    if (hasAnyExpandedChecklist) {
+      setCollapsedTaskIds(expandableChecklistTaskIds);
+    } else {
+      setCollapsedTaskIds([]);
+    }
+  };
 
   const activeEventMode: EventOperationMode = activeEvent
     ? getEventOperationMode(activeEvent)
@@ -930,8 +968,25 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   <div className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[#F2F4F6] bg-[#F9FAFB] px-3 py-1.5 text-[12px]">
                     <span className="font-medium text-[#6B7684]">진척</span>
                     <span className="font-bold text-[#191F28] tabular-nums">
-                      {activeEventProgress.done}/{activeEventProgress.total} ·{' '}
                       {activeEventProgress.percent}%
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-14 overflow-hidden rounded-full bg-[#E5E8EB]"
+                    >
+                      <span
+                        className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
+                          activeEventProgress.percent === 100
+                            ? 'bg-[#00A870]'
+                            : 'bg-[#3182F6]'
+                        }`}
+                        style={{
+                          transform: `scaleX(${activeEventProgress.percent / 100})`,
+                        }}
+                      />
+                    </span>
+                    <span className="text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
+                      {activeEventProgress.done}/{activeEventProgress.total}
                     </span>
                   </div>
                   {onOpenAnnualPlan && (
@@ -1022,8 +1077,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
                   {phases.map((phase, idx) => {
                     const pTasks = allEventTasks.filter((t) => t.phaseId === phase.id);
-                    const pDone = pTasks.filter((t) => t.status === 'DONE').length;
-                    const isComplete = pTasks.length > 0 && pDone === pTasks.length;
+                    const pProgress = getTasksProgress(pTasks);
+                    const isComplete =
+                      pTasks.length > 0 && pProgress.percent === 100;
                     const isSelected = selectedPhaseId === phase.id;
                     const pColor = COLOR_PALETTE[phase.colorToken] || COLOR_PALETTE.blue;
 
@@ -1057,7 +1113,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                           </span>
                           <span>{phase.name}</span>
                           <span className="text-[11px] text-[#8B95A1] tabular-nums">
-                            {pDone}/{pTasks.length}
+                            {pTasks.length > 0 ? `${pProgress.percent}%` : '0건'}
                           </span>
                         </button>
                       </React.Fragment>
@@ -1152,9 +1208,76 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                         {label}
                       </button>
                     ))}
+                    {expandableChecklistTaskIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleToggleAllChecklists}
+                        className="ml-1 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5968] touch-manipulation select-none transition-colors duration-150 hover:bg-[#F9FAFB] hover:text-[#191F28]"
+                      >
+                        <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                        <span>
+                          {hasAnyExpandedChecklist ? '체크 접기' : '체크 펼치기'}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </section>
+
+              {/* 모바일 체크리스트 요약 · 일괄 접기/펼치기 바 */}
+              {(activeEventProgress.checklistTotal > 0 ||
+                expandableChecklistTaskIds.length > 0) && (
+                <div className="flex items-center justify-between gap-2 bg-white px-4 py-2.5 md:hidden">
+                  <div className="flex min-w-0 items-center gap-2 text-[12px] font-semibold tabular-nums">
+                    <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                    <span className="whitespace-nowrap text-[#4E5968]">
+                      체크 {activeEventProgress.checklistDone}/
+                      {activeEventProgress.checklistTotal}
+                    </span>
+                    {activeEventProgress.checklistPercent !== null && (
+                      <>
+                        <span
+                          className={
+                            activeEventProgress.checklistPercent === 100
+                              ? 'whitespace-nowrap text-[#007A52]'
+                              : 'whitespace-nowrap text-[#1B64DA]'
+                          }
+                        >
+                          {activeEventProgress.checklistPercent}%
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-14 overflow-hidden rounded-full bg-[#ECEFF2]"
+                        >
+                          <span
+                            className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
+                              activeEventProgress.checklistPercent === 100
+                                ? 'bg-[#00A870]'
+                                : 'bg-[#3182F6]'
+                            }`}
+                            style={{
+                              transform: `scaleX(${
+                                activeEventProgress.checklistPercent / 100
+                              })`,
+                            }}
+                          />
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {expandableChecklistTaskIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleAllChecklists}
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5968] touch-manipulation select-none active:bg-[#E5E8EB]"
+                    >
+                      <span>
+                        {hasAnyExpandedChecklist ? '체크 접기' : '체크 펼치기'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* 단계별 업무 리스트 */}
               <div className="space-y-2 md:space-y-3.5">
@@ -1172,6 +1295,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     }
                     const phasePal =
                       COLOR_PALETTE[phase.colorToken] || COLOR_PALETTE.blue;
+                    const phaseProgress = getTasksProgress(phaseTasks);
 
                     return (
                       <section
@@ -1179,7 +1303,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                         className="overflow-hidden bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs"
                       >
                         <div className="flex items-center justify-between gap-2 border-b border-[#F2F4F6] px-4 py-3 sm:px-5">
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                             <span
                               className="h-2 w-2 shrink-0 rounded-full"
                               style={{ backgroundColor: phasePal.bg }}
@@ -1190,6 +1314,36 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                             <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
                               {phaseTasks.length}건
                             </span>
+                            {phaseTasks.length > 0 && (
+                              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#F7F8FA] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums">
+                                <span
+                                  className={
+                                    phaseProgress.percent === 100
+                                      ? 'text-[#007A52]'
+                                      : 'text-[#1B64DA]'
+                                  }
+                                >
+                                  {phaseProgress.percent}%
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-10 overflow-hidden rounded-full bg-[#E5E8EB]"
+                                >
+                                  <span
+                                    className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
+                                      phaseProgress.percent === 100
+                                        ? 'bg-[#00A870]'
+                                        : 'bg-[#3182F6]'
+                                    }`}
+                                    style={{
+                                      transform: `scaleX(${
+                                        phaseProgress.percent / 100
+                                      })`,
+                                    }}
+                                  />
+                                </span>
+                              </span>
+                            )}
                           </div>
                           {canManage && (
                             <button
@@ -1244,139 +1398,22 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                               const ruleCount = snapshot.notificationRules.filter(
                                 (r) => r.taskId === task.id && r.isEnabled
                               ).length;
-                              const chkDone = task.checklist.filter((c) => c.done).length;
-                              const isOverdue =
-                                task.status !== 'DONE' &&
-                                diffCalendarDays(today, task.dueDate) < 0;
-                              const shortDate = formatKoreanShortDate(
-                                task.dueDate
-                              ).replace(/\s*\(.+\)/, '');
 
                               return (
-                                <div
+                                <WorkspaceTaskRow
                                   key={task.id}
-                                  className="flex items-start justify-between gap-2.5 px-4 py-3 transition hover:bg-[#F9FAFB]/80 sm:items-center sm:gap-4 sm:px-5 sm:py-3.5"
-                                >
-                                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => onToggleTaskDone(task.id)}
-                                      aria-label={`${task.title} 완료 전환`}
-                                      className="ui-target-btn mt-0.5 shrink-0 text-[#B0B8C1] transition hover:text-[#3182F6]"
-                                    >
-                                      {task.status === 'DONE' ? (
-                                        <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
-                                      ) : (
-                                        <Circle className="h-[19px] w-[19px]" />
-                                      )}
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      onClick={() => onOpenTask(task.id)}
-                                      className="min-w-0 flex-1 text-left"
-                                    >
-                                      <p
-                                        className={`text-ko-wrap line-clamp-2 text-[14.5px] font-semibold leading-snug sm:text-[14px] ${
-                                          task.status === 'DONE'
-                                            ? 'text-[#8B95A1] line-through'
-                                            : 'text-[#191F28] hover:text-[#1B64DA]'
-                                        }`}
-                                      >
-                                        {task.title}
-                                      </p>
-
-                                      {/* 모바일: 안전 래핑 메타데이터 */}
-                                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684] sm:hidden">
-                                        <span className="shrink-0 whitespace-nowrap font-medium text-[#4E5968]">
-                                          {owner.label}
-                                        </span>
-                                        {task.ownerKind !== 'INDIVIDUAL' && members.length > 0 && (
-                                          <>
-                                            <span aria-hidden="true" className="text-[#D1D6DB]">
-                                              ·
-                                            </span>
-                                            <span className="whitespace-nowrap">
-                                              {members[0].name}
-                                              {members.length > 1
-                                                ? ` 외 ${members.length - 1}`
-                                                : ''}
-                                            </span>
-                                          </>
-                                        )}
-                                        <span aria-hidden="true" className="text-[#D1D6DB]">
-                                          ·
-                                        </span>
-                                        <span
-                                          className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${
-                                            isOverdue ? 'text-[#C81E2B]' : 'text-[#6B7684]'
-                                          }`}
-                                        >
-                                          {shortDate} ({formatDDayLabel(task.dueDate, today)})
-                                        </span>
-                                      </div>
-
-                                      {/* 데스크톱: 부가 메타데이터 */}
-                                      {(members.length > 0 ||
-                                        task.checklist.length > 0 ||
-                                        task.attachments.length > 0 ||
-                                        ruleCount > 0) && (
-                                        <div className="mt-1 hidden flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-[#8B95A1] sm:flex">
-                                          {members.length > 0 && (
-                                            <span className="truncate">
-                                              {members.map((m) => m.name).join(', ')}
-                                            </span>
-                                          )}
-                                          {task.checklist.length > 0 && (
-                                            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap tabular-nums">
-                                              <CheckSquare className="h-3 w-3 shrink-0" />
-                                              {chkDone}/{task.checklist.length}
-                                            </span>
-                                          )}
-                                          {task.attachments.length > 0 && (
-                                            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[#3182F6] tabular-nums">
-                                              <Paperclip className="h-3 w-3 shrink-0" />
-                                              {task.attachments.length}
-                                            </span>
-                                          )}
-                                          {ruleCount > 0 && (
-                                            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[#D97706] tabular-nums">
-                                              <Bell className="h-3 w-3 shrink-0" />
-                                              {ruleCount}
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
-                                    </button>
-                                  </div>
-
-                                  {/* 우측 메타: 모바일 compact 배지 / 데스크톱 역할+상태+마감일 */}
-                                  <div className="flex shrink-0 items-center gap-2">
-                                    <div className="hidden items-center gap-1.5 sm:flex">
-                                      <RolePill
-                                        label={owner.label}
-                                        colorToken={owner.colorToken}
-                                        prefixDot={task.ownerKind === 'STANDING_ROLE'}
-                                      />
-                                    </div>
-                                    <span className="sm:hidden">
-                                      <HandoffStatusBadge
-                                        status={task.handoffStatus}
-                                        compact
-                                      />
-                                    </span>
-                                    <span className="hidden sm:inline-flex">
-                                      <HandoffStatusBadge status={task.handoffStatus} />
-                                    </span>
-                                    <span
-                                      className={`hidden min-w-[84px] shrink-0 whitespace-nowrap text-right text-[12px] font-semibold tabular-nums sm:inline ${
-                                        isOverdue ? 'text-[#C81E2B]' : 'text-[#6B7684]'
-                                      }`}
-                                    >
-                                      {shortDate} · {formatDDayLabel(task.dueDate, today)}
-                                    </span>
-                                  </div>
-                                </div>
+                                  task={task}
+                                  ownerLabel={owner.label}
+                                  ownerColorToken={owner.colorToken}
+                                  members={members}
+                                  ruleCount={ruleCount}
+                                  today={today}
+                                  isExpanded={!collapsedTaskIds.includes(task.id)}
+                                  onToggleExpand={handleToggleTaskChecklistExpand}
+                                  onToggleTaskDone={onToggleTaskDone}
+                                  onToggleChecklistItem={onToggleTaskChecklistItem}
+                                  onOpenTask={onOpenTask}
+                                />
                               );
                             })}
                           </div>

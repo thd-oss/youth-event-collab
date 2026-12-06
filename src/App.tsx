@@ -106,6 +106,7 @@ import {
   isAssignmentTfLead,
 } from './utils/permissions';
 import {
+  applyTaskChecklistUpdate,
   cascadeRecalculateTaskDates,
   createId,
   getEventProgress,
@@ -132,8 +133,9 @@ import { TfRosterView } from './views/TfRosterView';
 import { NotificationsView } from './views/NotificationsView';
 import { TermStudioView } from './views/TermStudioView';
 import { ManualReminderPayload } from './components/ManualReminderModal';
+import { PushOnboardingModal } from './components/PushOnboardingModal';
 import { TaskDetailModal } from './components/TaskDetailModal';
-import { syncExistingWebPushSubscription } from './utils/webPushClient';
+import { usePushDevice } from './hooks/usePushDevice';
 import { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
 import { AppModeSwitch } from './components/AppModeSwitch';
@@ -1724,6 +1726,19 @@ export default function App() {
     }));
   };
 
+  const handleToggleTaskChecklistItem = (taskId: string, itemId: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const nextChecklist = t.checklist.map((c) =>
+          c.id === itemId ? { ...c, done: !c.done } : c
+        );
+        return applyTaskChecklistUpdate(t, nextChecklist);
+      }),
+    }));
+  };
+
   const handleHandoffTransition = async (
     task: TaskItem,
     nextStatus: HandoffStatus
@@ -2532,44 +2547,65 @@ export default function App() {
     }
   }, [snapshot, activeTerm, currentMember, repo, enqueueRepoOperation, applySnapshotState]);
 
-  // 이미 알림 권한이 허용된 기기는 로그인 시 자동으로 서버 푸시 구독을 1회 동기화
-  const autoSyncedPushMemberRef = useRef<string | null>(null);
+  // 웹 푸시 기기 등록 단일 상태(SSOT) — 로그인 시 자동 동기화 + 알림 탭 + 접속 필수 모달 공용
   const currentMemberId = currentMember?.id ?? null;
-  useEffect(() => {
-    if (repo.mode !== 'google_direct' || !session?.memberId || !currentMemberId) {
-      autoSyncedPushMemberRef.current = null;
-      return;
-    }
-    if (autoSyncedPushMemberRef.current === currentMemberId) return;
-    autoSyncedPushMemberRef.current = currentMemberId;
-
-    let cancelled = false;
-    void (async () => {
-      const sub = await syncExistingWebPushSubscription();
-      if (cancelled || !sub) return;
-      try {
-        await enqueueRepoOperation(async () => {
-          await repo.savePushSubscription(currentMemberId, sub);
-          const refreshed = await repo.loadSnapshot();
-          if (!cancelled && !pendingCloudSnapshotRef.current) {
-            applySnapshotState(refreshed);
-          }
-        });
-      } catch {
-        // 백그라운드 자동 동기화 실패 시 알림 설정 탭에서 수동 재등록 가능
+  const handleSavePushSubscription = useCallback(
+    async (sub?: PushSubscriptionJSON) => {
+      if (!currentMemberId) return;
+      if (sub) {
+        await enqueueRepoOperation(() =>
+          repo.savePushSubscription(currentMemberId, sub)
+        );
       }
-    })();
+      await commitSnapshot((prev) => ({
+        ...prev,
+        members: prev.members.map((m) =>
+          m.id === currentMemberId ? { ...m, pushEnabled: true } : m
+        ),
+      }));
+    },
+    [currentMemberId, enqueueRepoOperation, repo, commitSnapshot]
+  );
 
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    repo,
-    session?.memberId,
-    currentMemberId,
-    enqueueRepoOperation,
-    applySnapshotState,
-  ]);
+  const handleSilentSyncPushSubscription = useCallback(
+    async (memberId: string, sub: PushSubscriptionJSON) => {
+      await enqueueRepoOperation(async () => {
+        await repo.savePushSubscription(memberId, sub);
+        const refreshed = await repo.loadSnapshot();
+        if (!pendingCloudSnapshotRef.current) {
+          applySnapshotState(refreshed);
+        }
+      });
+    },
+    [enqueueRepoOperation, repo, applySnapshotState]
+  );
+
+  const pushDevice = usePushDevice({
+    repositoryMode: repo.mode,
+    memberId: session?.memberId && currentMemberId ? currentMemberId : null,
+    onSaveSubscription: handleSavePushSubscription,
+    onSilentSyncSubscription: handleSilentSyncPushSubscription,
+  });
+
+  // 이번 접속 동안만 닫힘 유지(영구 저장 X) — 미등록 기기는 접속할 때마다 매번 안내
+  const [pushOnboardingDismissedThisVisit, setPushOnboardingDismissedThisVisit] =
+    useState(false);
+
+  useEffect(() => {
+    setPushOnboardingDismissedThisVisit(false);
+  }, [currentMemberId]);
+
+  const needsPushSetup =
+    pushDevice.iosNonStandalone ||
+    pushDevice.pushStatus.permission === 'denied' ||
+    (pushDevice.pushStatus.supported && !pushDevice.isDevicePushConnected);
+
+  const shouldOpenPushOnboarding =
+    repo.mode !== 'local_demo' &&
+    Boolean(session && currentMember) &&
+    pushDevice.hasChecked &&
+    needsPushSetup &&
+    !pushOnboardingDismissedThisVisit;
 
   // 푸시 배너 클릭 딥링크(?eventId=...&taskId=... 또는 ?tab=notifications) 처리
   const handledDeepLinkRef = useRef(false);
@@ -3678,6 +3714,7 @@ export default function App() {
                 showToast('새 업무 스텝을 등록했습니다.');
               }}
               onToggleTaskDone={handleToggleTaskDone}
+              onToggleTaskChecklistItem={handleToggleTaskChecklistItem}
               onOpenTask={(tId) => setOpenTaskId(tId)}
               onSendManualReminder={handleSendManualReminder}
               driveQuota={driveQuota}
@@ -3714,7 +3751,7 @@ export default function App() {
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
-              repositoryMode={repo.mode}
+              pushDevice={pushDevice}
               canSendCustomReminder={
                 capabilities.canSendReminders ||
                 capabilities.canManageAllEvents ||
@@ -3751,19 +3788,6 @@ export default function App() {
                 } else {
                   setActiveTab('annual_plan');
                 }
-              }}
-              onSavePushSubscription={async (sub) => {
-                if (sub) {
-                  await enqueueRepoOperation(() =>
-                    repo.savePushSubscription(currentMember.id, sub)
-                  );
-                }
-                await commitSnapshot((prev) => ({
-                  ...prev,
-                  members: prev.members.map((m) =>
-                    m.id === currentMember.id ? { ...m, pushEnabled: true } : m
-                  ),
-                }));
               }}
               onRegenerateIcalToken={() => {
                 commitSnapshot((prev) => ({
@@ -4442,6 +4466,14 @@ export default function App() {
       )}
         </div>
       )}
+
+      {/* 가입 직후 · 미등록 기기 접속 시 필수 웹 푸시 등록 안내 모달 */}
+      <PushOnboardingModal
+        open={shouldOpenPushOnboarding}
+        onDismissForThisVisit={() => setPushOnboardingDismissedThisVisit(true)}
+        pushDevice={pushDevice}
+        onToast={showToast}
+      />
 
       {/* 전역 미니 회의 녹음 바 (협업/회계 모드·타 탭 이동·모달 닫기 중에도 녹음 유지) */}
       <MeetingRecorderBar

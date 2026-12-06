@@ -41,6 +41,7 @@ import {
   getPrimaryTfContactStandingRole,
 } from '../utils/permissions';
 import {
+  applyTaskChecklistUpdate,
   createId,
   getTaskExplicitAssigneeIds,
   getTaskOwnerLabel,
@@ -284,14 +285,16 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     });
   };
 
+  const updateChecklist = (nextChecklist: TaskItem['checklist']) => {
+    onUpdateTask(applyTaskChecklistUpdate(task, nextChecklist));
+  };
+
   const handleAddChecklist = () => {
     if (!newCheckText.trim()) return;
-    patchTask({
-      checklist: [
-        ...task.checklist,
-        { id: createId('chk'), text: newCheckText.trim(), done: false },
-      ],
-    });
+    updateChecklist([
+      ...task.checklist,
+      { id: createId('chk'), text: newCheckText.trim(), done: false },
+    ]);
     setNewCheckText('');
   };
 
@@ -1142,16 +1145,50 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
             {/* 1. 세부 스텝 · 체크리스트 */}
             <section className="space-y-2.5 border-t border-[#F2F4F6] pt-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-[13.5px] font-bold text-[#191F28]">
-                  체크리스트
-                </h4>
-                {task.checklist.length > 0 && (
-                  <span className="shrink-0 whitespace-nowrap text-[12px] font-semibold text-[#8B95A1] tabular-nums">
-                    {task.checklist.filter((c) => c.done).length}/{task.checklist.length}
-                  </span>
-                )}
-              </div>
+              {(() => {
+                const chkTotal = task.checklist.length;
+                const chkDone = task.checklist.filter((c) => c.done).length;
+                const chkPct =
+                  chkTotal > 0 ? Math.round((chkDone / chkTotal) * 100) : 0;
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-[13.5px] font-bold text-[#191F28]">
+                        체크리스트
+                      </h4>
+                      {chkTotal > 0 && (
+                        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-semibold tabular-nums">
+                          <span className="text-[#8B95A1]">
+                            {chkDone}/{chkTotal}
+                          </span>
+                          <span
+                            className={
+                              chkPct === 100
+                                ? 'text-[#007A52]'
+                                : 'text-[#1B64DA]'
+                            }
+                          >
+                            {chkPct}%
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                    {chkTotal > 0 && (
+                      <div
+                        aria-hidden="true"
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEFF2]"
+                      >
+                        <div
+                          className={`h-full w-full origin-left rounded-full transition-transform duration-200 ${
+                            chkPct === 100 ? 'bg-[#00A870]' : 'bg-[#3182F6]'
+                          }`}
+                          style={{ transform: `scaleX(${chkPct / 100})` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {task.checklist.length > 0 && (
                 <div className="divide-y divide-[#F2F4F6]">
@@ -1163,11 +1200,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          patchTask({
-                            checklist: task.checklist.map((c) =>
+                          updateChecklist(
+                            task.checklist.map((c) =>
                               c.id === item.id ? { ...c, done: !c.done } : c
-                            ),
-                          })
+                            )
+                          )
                         }
                         className="flex min-w-0 flex-1 items-start gap-2.5 text-left text-[13.5px] text-[#333D4B]"
                       >
@@ -1188,9 +1225,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            patchTask({
-                              checklist: task.checklist.filter((c) => c.id !== item.id),
-                            })
+                            updateChecklist(
+                              task.checklist.filter((c) => c.id !== item.id)
+                            )
                           }
                           aria-label="체크 항목 삭제"
                           className="ui-target-btn mt-0.5 shrink-0 text-[#B0B8C1] hover:text-[#F04452]"

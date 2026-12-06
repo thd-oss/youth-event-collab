@@ -6,7 +6,9 @@ import {
   EventTemplate,
   Member,
   NotificationRule,
+  TaskChecklistItem,
   TaskItem,
+  TaskStatus,
 } from '../types/domain';
 import { addDaysIso, compareIsoDates, diffCalendarDays } from './temporalBridge';
 import {
@@ -324,20 +326,129 @@ export function getMemberTermTfEvents(
     .sort((a, b) => compareIsoDates(a.event.startDate, b.event.startDate));
 }
 
-/** 행사 진척률 계산 (0 ~ 100) */
-export function getEventProgress(snapshot: AppSnapshot, eventId: string): {
+export interface TaskProgress {
+  checklistTotal: number;
+  checklistDone: number;
+  checklistPending: number;
+  /** 0 ~ 1 */
+  ratio: number;
+  /** 0 ~ 100 */
+  percent: number;
+}
+
+export interface ProgressSummary {
   total: number;
   done: number;
   percent: number;
-} {
-  const eventTasks = snapshot.tasks.filter((t) => t.eventId === eventId);
-  const done = eventTasks.filter((t) => t.status === 'DONE').length;
-  const total = eventTasks.length;
+  checklistTotal: number;
+  checklistDone: number;
+  /** 체크리스트 항목이 1개 이상일 때 체크리스트 기준 0~100%, 없으면 null */
+  checklistPercent: number | null;
+}
+
+/**
+ * 단일 스텝(업무)의 진행률 계산.
+ * - 스텝이 DONE이면 100%
+ * - 미완료 상태에서 하위 체크리스트가 있으면 체크 완료 비율(0~100%) 반영
+ */
+export function getTaskProgress(
+  task: Pick<TaskItem, 'status' | 'checklist'>
+): TaskProgress {
+  const checklist = Array.isArray(task.checklist) ? task.checklist : [];
+  const checklistTotal = checklist.length;
+  const checklistDone = checklist.filter((c) => c.done).length;
+  const checklistPending = checklistTotal - checklistDone;
+
+  const ratio =
+    task.status === 'DONE'
+      ? 1
+      : checklistTotal > 0
+      ? checklistDone / checklistTotal
+      : 0;
+
+  return {
+    checklistTotal,
+    checklistDone,
+    checklistPending,
+    ratio,
+    percent: Math.round(ratio * 100),
+  };
+}
+
+/**
+ * 스텝 목록(단계 또는 행사 단위)의 통합 진행률 계산.
+ * - 각 스텝의 체크리스트 부분 진행률(0~1)을 평균해 0~100% 산출
+ */
+export function getTasksProgress(
+  tasks: Array<Pick<TaskItem, 'status' | 'checklist'>>
+): ProgressSummary {
+  const total = tasks.length;
+  let done = 0;
+  let ratioSum = 0;
+  let checklistTotal = 0;
+  let checklistDone = 0;
+
+  for (const task of tasks) {
+    if (task.status === 'DONE') done += 1;
+    const progress = getTaskProgress(task);
+    ratioSum += progress.ratio;
+    checklistTotal += progress.checklistTotal;
+    checklistDone += progress.checklistDone;
+  }
+
   return {
     total,
     done,
-    percent: total === 0 ? 0 : Math.round((done / total) * 100),
+    percent: total === 0 ? 0 : Math.round((ratioSum / total) * 100),
+    checklistTotal,
+    checklistDone,
+    checklistPercent:
+      checklistTotal === 0
+        ? null
+        : Math.round((checklistDone / checklistTotal) * 100),
   };
+}
+
+/**
+ * 체크리스트 변경 시 스텝 진행 상태를 일관되게 동기화하는 순수 도메인 함수.
+ * - 전부 체크: DONE / 일부 체크: IN_PROGRESS / 전부 해제: TODO(BLOCKED는 유지)
+ */
+export function applyTaskChecklistUpdate(
+  task: TaskItem,
+  nextChecklist: TaskChecklistItem[],
+  updatedAt: string = new Date().toISOString()
+): TaskItem {
+  let nextStatus: TaskStatus = task.status;
+  if (nextChecklist.length > 0) {
+    const doneCount = nextChecklist.filter((c) => c.done).length;
+    if (doneCount === nextChecklist.length) {
+      nextStatus = 'DONE';
+    } else if (doneCount > 0) {
+      nextStatus = 'IN_PROGRESS';
+    } else if (task.status === 'DONE' || task.status === 'IN_PROGRESS') {
+      nextStatus = 'TODO';
+    }
+  }
+
+  return {
+    ...task,
+    checklist: nextChecklist,
+    status: nextStatus,
+    handoffStatus:
+      task.requiresHandoff && nextStatus === 'DONE'
+        ? 'COMPLETED'
+        : task.handoffStatus,
+    updatedAt,
+  };
+}
+
+/** 행사 진척률 계산 (체크리스트 부분 진행률 가중 반영, 0 ~ 100) */
+export function getEventProgress(
+  snapshot: AppSnapshot,
+  eventId: string
+): ProgressSummary {
+  const eventTasks = snapshot.tasks.filter((t) => t.eventId === eventId);
+  return getTasksProgress(eventTasks);
 }
 
 /** 행사의 준비 타임라인 바 범위(가장 이른 업무일 ~ 행사 종료일/최종 정산일) 계산 */
