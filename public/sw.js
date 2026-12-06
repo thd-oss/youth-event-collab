@@ -11,9 +11,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let payload = {
     title: '청년부 행사 TF 알림',
-    body: '새로운 준비 알림이 도착했습니다.',
-    url: './',
+    body: '새로운 알림이 도착했습니다.',
+    url: './?tab=notifications',
     tag: 'youth-event-collab',
+    eventId: undefined,
+    taskId: undefined,
   };
 
   if (event.data) {
@@ -25,33 +27,51 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const iconUrl = new URL('./icon-192.png', self.registration.scope).href;
+
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: './icon.svg',
-      badge: './icon.svg',
-      tag: payload.tag,
-      data: { url: payload.url || './' },
+      icon: iconUrl,
+      badge: iconUrl,
+      tag: payload.tag || 'youth-event-collab',
+      renotify: true,
+      timestamp: Date.now(),
+      data: {
+        url: payload.url || './?tab=notifications',
+        eventId: payload.eventId,
+        taskId: payload.taskId,
+      },
     })
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  const data = event.notification.data || {};
+  const rawUrl = data.url || './?tab=notifications';
+  const targetUrl = new URL(rawUrl, self.location.origin).href;
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ('focus' in client) {
-          client.focus();
-          if ('navigate' in client && targetUrl !== './') {
-            client.navigate(targetUrl);
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clients) => {
+        for (const client of clients) {
+          if (
+            client.url &&
+            client.url.startsWith(self.location.origin) &&
+            'focus' in client
+          ) {
+            client.postMessage({
+              type: 'PUSH_NAVIGATE',
+              url: targetUrl,
+              eventId: data.eventId,
+              taskId: data.taskId,
+            });
+            return client.focus();
           }
-          return;
         }
-      }
-      return self.clients.openWindow(targetUrl);
-    })
+        return self.clients.openWindow(targetUrl);
+      })
   );
 });

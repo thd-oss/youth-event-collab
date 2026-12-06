@@ -2,13 +2,15 @@ import React, { useId, useMemo } from 'react';
 import { BellRing, Check, RotateCcw, Users } from 'lucide-react';
 import {
   AppSnapshot,
+  FiscalTerm,
   PushAudienceGroup,
 } from '../types/domain';
 import {
   PUSH_AUDIENCE_OPTIONS,
   resolvePushAudienceMembers,
 } from '../utils/audienceResolver';
-import { TdsSwitch } from './UiPrimitives';
+import { MemberMultiSelectPicker } from './MemberMultiSelectPicker';
+import { ResponsiveTabStrip, TdsSwitch } from './UiPrimitives';
 
 interface AudienceGroupSelectorProps {
   snapshot: AppSnapshot;
@@ -152,12 +154,17 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
 interface ChangePushComposerProps {
   snapshot: AppSnapshot;
   termId: string;
+  activeTerm?: FiscalTerm;
   eventId?: string;
   currentMemberId: string;
   enabled: boolean;
   onChangeEnabled: (next: boolean) => void;
+  targetMode?: 'GROUPS' | 'MEMBERS';
+  onChangeTargetMode?: (mode: 'GROUPS' | 'MEMBERS') => void;
   selectedGroups: PushAudienceGroup[];
   onChangeGroups: (groups: PushAudienceGroup[]) => void;
+  selectedMemberIds?: string[];
+  onChangeMemberIds?: (ids: string[]) => void;
   message: string;
   onChangeMessage: (text: string) => void;
   autoSummary: string;
@@ -169,12 +176,17 @@ interface ChangePushComposerProps {
 export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
   snapshot,
   termId,
+  activeTerm,
   eventId,
   currentMemberId,
   enabled,
   onChangeEnabled,
+  targetMode = 'GROUPS',
+  onChangeTargetMode,
   selectedGroups,
   onChangeGroups,
+  selectedMemberIds = [],
+  onChangeMemberIds,
   message,
   onChangeMessage,
   autoSummary,
@@ -182,6 +194,11 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
   const uid = useId().replace(/:/g, '');
   const switchId = `${uid}-push-enabled`;
   const messageId = `${uid}-push-message`;
+  const resolvedTerm =
+    activeTerm || snapshot.terms.find((t) => t.id === termId) || snapshot.terms[0];
+  const supportsMemberPicker = Boolean(
+    resolvedTerm && onChangeTargetMode && onChangeMemberIds
+  );
 
   return (
     <div
@@ -213,14 +230,40 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
 
       {enabled && (
         <div className="space-y-3 border-t border-[#DBEAFE] pt-3">
-          <AudienceGroupSelector
-            snapshot={snapshot}
-            termId={termId}
-            eventId={eventId}
-            excludeMemberId={currentMemberId}
-            selectedGroups={selectedGroups}
-            onChangeGroups={onChangeGroups}
-          />
+          {supportsMemberPicker && (
+            <ResponsiveTabStrip
+              variant="segment"
+              equalWidth
+              ariaLabel="변경 알림 수신 방식"
+              value={targetMode}
+              onChange={onChangeTargetMode!}
+              items={[
+                { id: 'GROUPS', label: '대상 그룹', shortLabel: '그룹' },
+                { id: 'MEMBERS', label: '회원 지정', shortLabel: '회원 지정' },
+              ]}
+            />
+          )}
+
+          {supportsMemberPicker && targetMode === 'MEMBERS' && resolvedTerm ? (
+            <MemberMultiSelectPicker
+              snapshot={snapshot}
+              activeTerm={resolvedTerm}
+              eventId={eventId}
+              compact
+              selectedMemberIds={selectedMemberIds}
+              onChangeSelectedIds={onChangeMemberIds!}
+              searchLabel="변경 알림 받을 회원 검색"
+            />
+          ) : (
+            <AudienceGroupSelector
+              snapshot={snapshot}
+              termId={termId}
+              eventId={eventId}
+              excludeMemberId={currentMemberId}
+              selectedGroups={selectedGroups}
+              onChangeGroups={onChangeGroups}
+            />
+          )}
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

@@ -31,6 +31,7 @@ import {
   OPERATION_MODE_META,
 } from './planTagEngine';
 import { getMemberStandingRoles } from './permissions';
+import { resolveTaskOwnerMembers } from './scheduleEngine';
 import { DRIVE_ACCESS_ROLE_LABELS } from '../constants/terminology';
 
 export const DRIVE_HIERARCHY_SECTIONS = [
@@ -170,19 +171,25 @@ export function buildMasterSheetTables(
 
   // Tab 4: 업무 스텝
   const taskRows: string[][] = [
-    ['업무ID', '행사명', '단계', '업무명', '마감일', '상태', '핸드오프', '담당구분'],
+    ['업무ID', '행사명', '단계', '업무명', '마감일', '상태', '핸드오프', '담당구분', '담당자'],
     ...snapshot.tasks
       .filter((t) => eventById.has(t.eventId))
-      .map((t) => [
-        t.id,
-        eventById.get(t.eventId)?.title || '',
-        phaseById.get(t.phaseId)?.name || '',
-        t.title,
-        t.dueDate,
-        t.status,
-        t.handoffStatus,
-        t.ownerKind,
-      ]),
+      .map((t) => {
+        const owners = resolveTaskOwnerMembers(snapshot, activeTerm.id, t)
+          .map((m) => m.name)
+          .join(', ');
+        return [
+          t.id,
+          eventById.get(t.eventId)?.title || '',
+          phaseById.get(t.phaseId)?.name || '',
+          t.title,
+          t.dueDate,
+          t.status,
+          t.handoffStatus,
+          t.ownerKind,
+          owners,
+        ];
+      }),
   ];
 
   // Tab 5: 정기순번표

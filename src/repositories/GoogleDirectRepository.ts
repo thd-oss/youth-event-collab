@@ -51,6 +51,12 @@ import { getEventModeColorToken } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import { mergeSnapshotsThreeWay } from '../utils/snapshotMergeEngine';
 import {
+  getCurrentPushEndpoint,
+  registerPushSubscriptionOnServer,
+  sendWebPushViaServer,
+  unregisterPushSubscriptionOnServer,
+} from '../utils/webPushClient';
+import {
   AccessRequestItem,
   ApproveAccessRequestInput,
   ApproveAccessRequestsResult,
@@ -60,6 +66,7 @@ import {
   ConnectWorkspaceFolderResult,
   DataRepository,
   DispatchReminderPayload,
+  DispatchReminderResult,
   DriveHierarchyLinks,
   EnsureFinanceVaultResult,
   PendingAccessState,
@@ -1392,6 +1399,16 @@ export class GoogleDirectRepository implements DataRepository {
   }
 
   async signOut(): Promise<void> {
+    const existingSession = loadStoredGoogleSession();
+    if (existingSession?.accessToken) {
+      const endpoint = await getCurrentPushEndpoint().catch(() => null);
+      if (endpoint) {
+        await unregisterPushSubscriptionOnServer(
+          existingSession.accessToken,
+          endpoint
+        );
+      }
+    }
     clearSharedGoogleSession({ revokeToken: true, clearLoginHint: true });
     setStoredFinanceVaultFolderId(null);
     this.writeMeta({
@@ -2238,24 +2255,89 @@ export class GoogleDirectRepository implements DataRepository {
 
   async savePushSubscription(
     memberId: string,
-    _subscription: PushSubscriptionJSON
+    subscription: PushSubscriptionJSON
   ): Promise<void> {
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (googleSession && subscription?.endpoint) {
+      const serverRes = await registerPushSubscriptionOnServer(
+        googleSession.accessToken,
+        { memberId, subscription }
+      );
+      if (serverRes.available && !serverRes.ok) {
+        throw new Error(
+          serverRes.error || '서버에 푸시 수신 기기를 등록하지 못했습니다.'
+        );
+      }
+    }
+
     const snapshot = this.readCachedSnapshot() || (await this.loadSnapshot());
-    const nextSnapshot: AppSnapshot = {
-      ...snapshot,
-      members: snapshot.members.map((m) =>
-        m.id === memberId ? { ...m, pushEnabled: true } : m
-      ),
-    };
-    await this.saveSnapshot(nextSnapshot);
+    const alreadyEnabled = snapshot.members.some(
+      (m) => m.id === memberId && m.pushEnabled
+    );
+    if (!alreadyEnabled) {
+      const nextSnapshot: AppSnapshot = {
+        ...snapshot,
+        members: snapshot.members.map((m) =>
+          m.id === memberId ? { ...m, pushEnabled: true } : m
+        ),
+      };
+      await this.saveSnapshot(nextSnapshot);
+    }
   }
 
   async dispatchReminder(
     payload: DispatchReminderPayload
-  ): Promise<{ sentCount: number }> {
+  ): Promise<DispatchReminderResult> {
     const snapshot = this.readCachedSnapshot() || (await this.loadSnapshot());
     const nowIso = new Date().toISOString();
     const uniqueRecipients = Array.from(new Set(payload.recipientMemberIds));
+
+    const recipientEmailSet = new Set<string>();
+    for (const member of snapshot.members) {
+      if (uniqueRecipients.includes(member.id) && member.email?.trim()) {
+        recipientEmailSet.add(member.email.trim().toLowerCase());
+      }
+    }
+
+    const deepLinkUrl =
+      payload.taskId && payload.eventId
+        ? `./?eventId=${encodeURIComponent(payload.eventId)}&taskId=${encodeURIComponent(
+            payload.taskId
+          )}`
+        : payload.eventId
+        ? `./?eventId=${encodeURIComponent(payload.eventId)}`
+        : './?tab=notifications';
+
+    const pushTag = payload.taskId
+      ? `task-${payload.taskId}`
+      : payload.eventId
+      ? `event-${payload.eventId}`
+      : `notice-${Date.now()}`;
+
+    let pushDeliveredDevices = 0;
+    let pushAttemptedDevices = 0;
+    let pushConfigured: boolean | undefined;
+    const deliveredMemberIdSet = new Set<string>();
+
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (googleSession && uniqueRecipients.length > 0) {
+      const pushRes = await sendWebPushViaServer(googleSession.accessToken, {
+        recipientMemberIds: uniqueRecipients,
+        recipientEmails: Array.from(recipientEmailSet),
+        title: payload.title,
+        body: payload.body,
+        url: deepLinkUrl,
+        tag: pushTag,
+        eventId: payload.eventId,
+        taskId: payload.taskId,
+      });
+      if (pushRes.available) {
+        pushConfigured = pushRes.configured;
+        pushAttemptedDevices = pushRes.attemptedDevices;
+        pushDeliveredDevices = pushRes.deliveredDevices;
+        pushRes.deliveredMemberIds.forEach((id) => deliveredMemberIdSet.add(id));
+      }
+    }
 
     const newLogs: NotificationLog[] = uniqueRecipients.map((recipientMemberId) => ({
       id: createId('nlog'),
@@ -2265,7 +2347,7 @@ export class GoogleDirectRepository implements DataRepository {
       taskId: payload.taskId,
       recipientMemberId,
       senderMemberId: payload.senderMemberId,
-      channel: 'IN_APP',
+      channel: deliveredMemberIdSet.has(recipientMemberId) ? 'WEB_PUSH' : 'IN_APP',
       kind: payload.kind,
       title: payload.title,
       body: payload.body,
@@ -2281,22 +2363,11 @@ export class GoogleDirectRepository implements DataRepository {
       ),
     });
 
-    // 브라우저 Notification 권한이 허용되어 있으면 즉시 네이티브 알림 표시
-    if (
-      typeof window !== 'undefined' &&
-      'Notification' in window &&
-      window.Notification.permission === 'granted'
-    ) {
-      try {
-        new window.Notification(payload.title, {
-          body: payload.body,
-          icon: './icon.svg',
-        });
-      } catch {
-        // 모바일 등 SW 전용 플랫폼 예외 무시
-      }
-    }
-
-    return { sentCount: uniqueRecipients.length };
+    return {
+      sentCount: uniqueRecipients.length,
+      pushDeliveredDevices,
+      pushAttemptedDevices,
+      pushConfigured,
+    };
   }
 }

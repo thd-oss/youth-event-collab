@@ -156,6 +156,13 @@ export interface DispatchReminderPayload {
   body: string;
 }
 
+export interface DispatchReminderResult {
+  sentCount: number;
+  pushDeliveredDevices?: number;
+  pushAttemptedDevices?: number;
+  pushConfigured?: boolean;
+}
+
 export interface DataRepository {
   readonly mode: RepositoryMode;
   getCurrentSession(): Promise<AuthSession | null>;
@@ -174,7 +181,9 @@ export interface DataRepository {
     memberId: string,
     subscription: PushSubscriptionJSON
   ): Promise<void>;
-  dispatchReminder(payload: DispatchReminderPayload): Promise<{ sentCount: number }>;
+  dispatchReminder(
+    payload: DispatchReminderPayload
+  ): Promise<DispatchReminderResult>;
   getCloudStatus?(): CloudWorkspaceStatus;
   getPendingGoogleProfile?(): PendingGoogleProfile | null;
   reconnectGoogle?(): Promise<AuthSession | null>;

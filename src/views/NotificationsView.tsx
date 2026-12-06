@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BellRing,
@@ -18,19 +18,27 @@ import {
   Member,
   NotificationLog,
 } from '../types/domain';
+import { RepositoryMode } from '../repositories/DataRepository';
 import {
   buildSubscriptionFeedUrl,
   downloadIcsFile,
   generateIcsContent,
 } from '../utils/icalGenerator';
+import { loadStoredGoogleSession } from '../utils/googleAuthSession';
 import { resolveTaskOwnerMembers } from '../utils/scheduleEngine';
 import {
+  fetchPushDeviceStatusFromServer,
+  getCurrentPushEndpoint,
   getWebPushStatus,
   requestAndSubscribeWebPush,
+  resolveVapidPublicKey,
+  ServerPushDeviceStatus,
   triggerLocalTestNotification,
 } from '../utils/webPushClient';
-import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
-import { ModalActionBar, TdsModal } from '../components/TdsModal';
+import {
+  ManualReminderModal,
+  ManualReminderPayload,
+} from '../components/ManualReminderModal';
 import {
   EmptyStateCard,
   KpiTile,
@@ -43,13 +51,10 @@ interface NotificationsViewProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   currentMember: Member;
+  repositoryMode: RepositoryMode;
   canSendCustomReminder: boolean;
-  onSendCustomReminder: (params: {
-    eventId?: string;
-    recipientMemberIds: string[];
-    title: string;
-    body: string;
-  }) => Promise<void>;
+  onSendCustomReminder: (params: ManualReminderPayload) => Promise<void>;
+  onSendSelfTestPush?: () => Promise<boolean>;
   onMarkAllRead: () => void;
   onMarkOneRead: (logId: string) => void;
   onOpenFromLog: (eventId?: string, taskId?: string) => void;
@@ -91,8 +96,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   snapshot,
   activeTerm,
   currentMember,
+  repositoryMode,
   canSendCustomReminder,
   onSendCustomReminder,
+  onSendSelfTestPush,
   onMarkAllRead,
   onMarkOneRead,
   onOpenFromLog,
@@ -100,10 +107,11 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   onRegenerateIcalToken,
   onToast,
 }) => {
-  const idPrefix = useId();
-  const composeFormId = `${idPrefix}-compose-form`;
   const [pushStatus, setPushStatus] = useState(() => getWebPushStatus());
+  const [serverPushStatus, setServerPushStatus] =
+    useState<ServerPushDeviceStatus | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
+  const [testPushBusy, setTestPushBusy] = useState(false);
   const [logFilter, setLogFilter] = useState<LogFilter>('all');
   const [mobilePanel, setMobilePanel] = useState<'inbox' | 'settings'>('inbox');
   const [selectedIcsScope, setSelectedIcsScope] = useState<CalendarScope>('my_tasks');
@@ -113,12 +121,27 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     [currentMember.icalToken]
   );
 
-  // 특정 인원 지정 푸시 발송 모달 상태
+  // 특정 회원 지정 알림 발송 모달 상태
   const [composeOpen, setComposeOpen] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [composeTitle, setComposeTitle] = useState('');
-  const [composeBody, setComposeBody] = useState('');
-  const [composeSending, setComposeSending] = useState(false);
+
+  const refreshPushServerState = useCallback(async () => {
+    await resolveVapidPublicKey();
+    setPushStatus(getWebPushStatus());
+    if (repositoryMode !== 'google_direct') return;
+    const token = loadStoredGoogleSession()?.accessToken;
+    if (!token) return;
+    const endpoint = await getCurrentPushEndpoint();
+    const status = await fetchPushDeviceStatusFromServer(
+      token,
+      currentMember.id,
+      endpoint
+    );
+    setServerPushStatus(status);
+  }, [repositoryMode, currentMember.id]);
+
+  useEffect(() => {
+    void refreshPushServerState();
+  }, [refreshPushServerState]);
 
   const myLogs = useMemo(
     () =>
@@ -191,6 +214,16 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     return groups.filter((g) => g.items.length > 0);
   }, [filteredLogs]);
 
+  const needsDeviceReregister =
+    pushStatus.permission === 'granted' &&
+    repositoryMode === 'google_direct' &&
+    Boolean(serverPushStatus?.available) &&
+    serverPushStatus?.configured &&
+    !serverPushStatus?.endpointRegistered;
+
+  const isDevicePushConnected =
+    pushStatus.permission === 'granted' && !needsDeviceReregister;
+
   const handleEnablePush = async () => {
     setPushBusy(true);
     try {
@@ -198,19 +231,40 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       setPushStatus(getWebPushStatus());
       if (result.ok) {
         await onSavePushSubscription(result.subscription);
+        await refreshPushServerState();
       }
       onToast(result.message);
+    } catch (err) {
+      onToast(
+        err instanceof Error ? err.message : '웹 푸시 기기 등록에 실패했습니다.'
+      );
     } finally {
       setPushBusy(false);
     }
   };
 
   const handleTestPush = async () => {
-    const ok = await triggerLocalTestNotification();
-    if (ok) {
-      onToast('테스트 푸시 알림을 발송했습니다.');
-    } else {
-      onToast('먼저 브라우저 알림 권한을 허용해 주세요.');
+    setTestPushBusy(true);
+    try {
+      if (onSendSelfTestPush && isDevicePushConnected) {
+        const sentViaServer = await onSendSelfTestPush();
+        if (sentViaServer) {
+          onToast('서버 웹 푸시 테스트 배너를 보냈습니다.');
+          return;
+        }
+      }
+      const ok = await triggerLocalTestNotification();
+      if (ok) {
+        onToast(
+          needsDeviceReregister
+            ? '로컬 알림만 표시되었습니다. "기기 재등록"을 눌러 서버 푸시를 연결해 주세요.'
+            : '테스트 푸시 알림을 발송했습니다.'
+        );
+      } else {
+        onToast('먼저 브라우저 알림 권한을 허용해 주세요.');
+      }
+    } finally {
+      setTestPushBusy(false);
     }
   };
 
@@ -227,29 +281,6 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     const ics = generateIcsContent(snapshot, activeTerm.id, currentMember.id, scope);
     downloadIcsFile(`youth-collab-${scope}.ics`, ics);
     onToast(`${title} (.ics) 파일을 다운로드했습니다.`);
-  };
-
-  const handleComposeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!composeTitle.trim() || !composeBody.trim()) return;
-    if (selectedIds.length === 0) {
-      onToast('알림을 받을 리더를 1명 이상 선택해 주세요.');
-      return;
-    }
-    setComposeSending(true);
-    try {
-      await onSendCustomReminder({
-        recipientMemberIds: selectedIds,
-        title: composeTitle.trim(),
-        body: composeBody.trim(),
-      });
-      setComposeTitle('');
-      setComposeBody('');
-      setSelectedIds([]);
-      setComposeOpen(false);
-    } finally {
-      setComposeSending(false);
-    }
   };
 
   return (
@@ -319,13 +350,20 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           <KpiTile
             label="웹 푸시"
             value={
-              pushStatus.permission === 'granted'
+              isDevicePushConnected
                 ? '연결됨'
+                : needsDeviceReregister
+                ? '재등록 필요'
                 : pushStatus.permission === 'denied'
                 ? '차단됨'
                 : '미설정'
             }
-            tone={pushStatus.permission === 'granted' ? 'emerald' : 'amber'}
+            sublabel={
+              serverPushStatus?.available && serverPushStatus.deviceCount > 0
+                ? `등록 기기 ${serverPushStatus.deviceCount}대`
+                : undefined
+            }
+            tone={isDevicePushConnected ? 'emerald' : 'amber'}
             onClick={() => setMobilePanel('settings')}
           />
         </div>
@@ -519,14 +557,18 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               </div>
               <RolePill
                 label={
-                  pushStatus.permission === 'granted'
-                    ? '허용됨'
+                  isDevicePushConnected
+                    ? serverPushStatus?.available && serverPushStatus.deviceCount > 0
+                      ? `연결됨 (${serverPushStatus.deviceCount}대)`
+                      : '허용됨'
+                    : needsDeviceReregister
+                    ? '재등록 필요'
                     : pushStatus.permission === 'denied'
                     ? '차단됨'
                     : '미설정'
                 }
                 colorToken={
-                  pushStatus.permission === 'granted'
+                  isDevicePushConnected
                     ? 'emerald'
                     : pushStatus.permission === 'denied'
                     ? 'rose'
@@ -566,11 +608,12 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               {pushStatus.permission === 'granted' && (
                 <button
                   type="button"
+                  disabled={testPushBusy}
                   onClick={() => void handleTestPush()}
-                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] @min-[260px]:flex-none"
+                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] disabled:opacity-60 @min-[260px]:flex-none"
                 >
                   <Bell className="h-3.5 w-3.5 shrink-0" />
-                  <span>테스트 알림</span>
+                  <span>{testPushBusy ? '발송 중...' : '테스트 알림'}</span>
                 </button>
               )}
             </div>
@@ -711,86 +754,18 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         </aside>
       </div>
 
-      {/* 특정 인원 N명 직접 지정 푸시·알림 발송 모달 */}
-      <TdsModal
+      {/* 공용 회원 지정 · 대상 그룹 알림 발송 모달 */}
+      <ManualReminderModal
         open={composeOpen}
         onClose={() => setComposeOpen(false)}
-        title="특정 인원 알림 보내기"
-        contextMeta={
-          <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
-            수신 {selectedIds.length}명
-          </span>
-        }
-        footer={
-          <ModalActionBar
-            primary={
-              <button
-                type="submit"
-                form={composeFormId}
-                disabled={composeSending || selectedIds.length === 0}
-                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1]"
-              >
-                <Send className="h-4 w-4 shrink-0" />
-                <span className="tabular-nums">
-                  {composeSending
-                    ? '발송 중...'
-                    : selectedIds.length > 0
-                    ? `${selectedIds.length}명에게 발송`
-                    : '수신 인원 선택'}
-                </span>
-              </button>
-            }
-          />
-        }
-      >
-        <form
-          id={composeFormId}
-          onSubmit={(e) => void handleComposeSubmit(e)}
-          className="space-y-3.5"
-        >
-          <MemberMultiSelectPicker
-            snapshot={snapshot}
-            activeTerm={activeTerm}
-            selectedMemberIds={selectedIds}
-            onChangeSelectedIds={setSelectedIds}
-          />
-
-          <div>
-            <label
-              htmlFor={`${idPrefix}-compose-title`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-            >
-              알림 제목
-            </label>
-            <input
-              id={`${idPrefix}-compose-title`}
-              type="text"
-              required
-              value={composeTitle}
-              onChange={(e) => setComposeTitle(e.target.value)}
-              placeholder="예: 리더 회의 안건 확인"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] outline-none focus:border-[#3182F6] focus:bg-white"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor={`${idPrefix}-compose-body`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-            >
-              상세 내용
-            </label>
-            <textarea
-              id={`${idPrefix}-compose-body`}
-              rows={3}
-              required
-              value={composeBody}
-              onChange={(e) => setComposeBody(e.target.value)}
-              placeholder="전달할 내용 입력"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
-            />
-          </div>
-        </form>
-      </TdsModal>
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        currentMember={currentMember}
+        initialTargetMode="MEMBERS"
+        allowGroups
+        onSend={onSendCustomReminder}
+        onToast={onToast}
+      />
     </div>
   );
 };

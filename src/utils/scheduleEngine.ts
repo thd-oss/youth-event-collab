@@ -22,7 +22,29 @@ export function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 11)}`;
 }
 
-/** 업무의 역할 슬롯(상시 직책/TF 역할/개인)을 현재 회기 기준 실제 멤버 목록으로 동적 해석 */
+/**
+ * 업무에 직접 지정된 담당 회원 ID 목록을 정규화 반환한다.
+ * - 신규 배열 필드(assigneeMemberIds)와 레거시 단수 필드(assigneeMemberId)를 무손실 통합한다.
+ */
+export function getTaskExplicitAssigneeIds(
+  task: Pick<TaskItem, 'assigneeMemberId' | 'assigneeMemberIds'>
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const push = (id?: string) => {
+    const clean = id?.trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    ids.push(clean);
+  };
+  if (Array.isArray(task.assigneeMemberIds)) {
+    task.assigneeMemberIds.forEach(push);
+  }
+  push(task.assigneeMemberId);
+  return ids;
+}
+
+/** 업무의 역할 슬롯(상시 직책/TF 역할/개인) 및 공동 담당 회원을 현재 회기 기준 실제 멤버 목록으로 동적 해석 */
 export function resolveTaskOwnerMembers(
   snapshot: AppSnapshot,
   termId: string,
@@ -30,9 +52,10 @@ export function resolveTaskOwnerMembers(
 ): Member[] {
   const memberMap = new Map(snapshot.members.map((m) => [m.id, m]));
   const ids = new Set<string>();
+  const explicitIds = getTaskExplicitAssigneeIds(task);
 
-  if (task.ownerKind === 'INDIVIDUAL' && task.assigneeMemberId) {
-    ids.add(task.assigneeMemberId);
+  if (task.ownerKind === 'INDIVIDUAL') {
+    explicitIds.forEach((id) => ids.add(id));
   } else if (task.ownerKind === 'STANDING_ROLE') {
     // 회장이 내부 실무 임원에게 배분한 경우 배분 대상 직책 우선, 미배분 핸드오프 요청은 대표 창구(회장)로 일원화
     const effectiveStandingRoleId =
@@ -50,12 +73,18 @@ export function resolveTaskOwnerMembers(
         )
         .forEach((msr) => ids.add(msr.memberId));
     }
-  } else if (task.ownerKind === 'TF_ROLE' && task.targetTfRoleId) {
-    snapshot.tfAssignments
-      .filter(
-        (a) => a.eventId === task.eventId && a.tfRoleId === task.targetTfRoleId
-      )
-      .forEach((a) => ids.add(a.memberId));
+    // 역할 외에 추가로 공동 지정된 회원이 있으면 합집합에 포함
+    explicitIds.forEach((id) => ids.add(id));
+  } else if (task.ownerKind === 'TF_ROLE') {
+    if (task.targetTfRoleId) {
+      snapshot.tfAssignments
+        .filter(
+          (a) => a.eventId === task.eventId && a.tfRoleId === task.targetTfRoleId
+        )
+        .forEach((a) => ids.add(a.memberId));
+    }
+    // TF 역할 외에 추가로 공동 지정된 회원이 있으면 합집합에 포함
+    explicitIds.forEach((id) => ids.add(id));
   }
 
   return Array.from(ids)
@@ -68,12 +97,22 @@ export function resolveRuleRecipients(
   snapshot: AppSnapshot,
   termId: string,
   task: TaskItem,
-  rule: Pick<NotificationRule, 'recipientMode' | 'customStandingRoleId'>
+  rule: Pick<
+    NotificationRule,
+    'recipientMode' | 'customStandingRoleId' | 'customMemberIds'
+  >
 ): Member[] {
   const memberMap = new Map(snapshot.members.map((m) => [m.id, m]));
 
   if (rule.recipientMode === 'TASK_OWNER') {
     return resolveTaskOwnerMembers(snapshot, termId, task);
+  }
+
+  if (rule.recipientMode === 'CUSTOM_MEMBERS') {
+    const ids = Array.isArray(rule.customMemberIds) ? rule.customMemberIds : [];
+    return Array.from(new Set(ids))
+      .map((id) => memberMap.get(id))
+      .filter((m): m is Member => Boolean(m));
   }
 
   if (rule.recipientMode === 'CUSTOM_STANDING_ROLE' && rule.customStandingRoleId) {
@@ -156,11 +195,26 @@ export function getTaskOwnerLabel(
       colorToken: role?.colorToken || 'blue',
     };
   }
-  const member = snapshot.members.find((m) => m.id === task.assigneeMemberId);
+  const memberMap = new Map(snapshot.members.map((m) => [m.id, m]));
+  const assignedMembers = getTaskExplicitAssigneeIds(task)
+    .map((id) => memberMap.get(id))
+    .filter((m): m is Member => Boolean(m));
+
+  if (assignedMembers.length === 0) {
+    return {
+      label: '담당자 미정',
+      badgeType: 'member',
+      colorToken: 'slate',
+    };
+  }
+  const primary = assignedMembers[0];
   return {
-    label: member ? member.name : '담당자 미정',
+    label:
+      assignedMembers.length === 1
+        ? primary.name
+        : `${primary.name} 외 ${assignedMembers.length - 1}명`,
     badgeType: 'member',
-    colorToken: member?.avatarColor || 'slate',
+    colorToken: primary.avatarColor || 'slate',
   };
 }
 

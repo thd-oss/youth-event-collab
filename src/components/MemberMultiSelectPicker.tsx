@@ -4,6 +4,11 @@ import { AppSnapshot, FiscalTerm } from '../types/domain';
 import { getMemberStandingRoles } from '../utils/permissions';
 import { MemberAvatar, MemberIdentityRow } from './UiPrimitives';
 
+export interface MemberMultiSelectPreset {
+  label: string;
+  memberIds: string[];
+}
+
 interface MemberMultiSelectPickerProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
@@ -11,6 +16,16 @@ interface MemberMultiSelectPickerProps {
   onChangeSelectedIds: (nextIds: string[]) => void;
   /** 행사 워크스페이스 내에서 열렸을 때 해당 행사 TF 멤버 빠른 선택 지원 */
   eventId?: string;
+  /** 모달 내 담당자 선택 등 좁은 영역용 컴팩트 모드 */
+  compact?: boolean;
+  /** 웹 푸시 수신 가능 배지 표시 여부 (기본 true) */
+  showPushBadge?: boolean;
+  /** 업무 담당자 등 문맥 기반 추가 빠른 선택 프리셋 */
+  extraPreset?: MemberMultiSelectPreset;
+  /** 읽기 전용 여부 */
+  disabled?: boolean;
+  /** 검색 입력 스크린리더 라벨 */
+  searchLabel?: string;
 }
 
 export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = ({
@@ -19,6 +34,11 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
   selectedMemberIds,
   onChangeSelectedIds,
   eventId,
+  compact = false,
+  showPushBadge = true,
+  extraPreset,
+  disabled = false,
+  searchLabel = '멤버 검색',
 }) => {
   const uid = useId().replace(/:/g, '');
   const searchInputId = `${uid}-member-search`;
@@ -87,6 +107,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
   }, [memberMetaList, query]);
 
   const toggleMember = (memberId: string) => {
+    if (disabled) return;
     const next = new Set(selectedMemberIds);
     if (next.has(memberId)) {
       next.delete(memberId);
@@ -95,6 +116,25 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     }
     onChangeSelectedIds(Array.from(next));
   };
+
+  const extraPresetIds = useMemo(
+    () =>
+      extraPreset
+        ? Array.from(
+            new Set(
+              extraPreset.memberIds.filter((id) =>
+                snapshot.members.some((m) => m.id === id)
+              )
+            )
+          )
+        : [],
+    [extraPreset, snapshot.members]
+  );
+
+  const isExtraPresetSelected =
+    extraPresetIds.length > 0 &&
+    selectedMemberIds.length === extraPresetIds.length &&
+    extraPresetIds.every((id) => selectedSet.has(id));
 
   const isEventTfSelected =
     eventTfMemberIds.length > 0 &&
@@ -111,11 +151,15 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     selectedMemberIds.length === snapshot.members.length;
 
   return (
-    <div className="@container space-y-2.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
+    <div
+      className={`@container space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] ${
+        compact ? 'p-2.5' : 'space-y-2.5 p-3'
+      } ${disabled ? 'opacity-70' : ''}`}
+    >
       {/* 검색 입력 */}
       <div className="relative">
         <label htmlFor={searchInputId} className="sr-only">
-          알림 받을 멤버 검색
+          {searchLabel}
         </label>
         <Search
           aria-hidden="true"
@@ -124,12 +168,13 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
         <input
           id={searchInputId}
           type="text"
+          disabled={disabled}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="이름, 이메일, 직책 검색"
-          className="w-full rounded-xl border border-[#E5E8EB] bg-white py-2 pr-9 pl-8 text-[0.8125rem] text-[#191F28] focus:border-[#3182F6]"
+          className="w-full rounded-xl border border-[#E5E8EB] bg-white py-2 pr-9 pl-8 text-[0.8125rem] text-[#191F28] focus:border-[#3182F6] disabled:cursor-not-allowed"
         />
-        {query && (
+        {query && !disabled && (
           <button
             type="button"
             onClick={() => setQuery('')}
@@ -144,12 +189,28 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
       {/* 빠른 선택 프리셋 + 선택 현황 통합 바 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
+          {extraPreset && extraPresetIds.length > 0 && (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={isExtraPresetSelected}
+              onClick={() => onChangeSelectedIds(extraPresetIds)}
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
+                isExtraPresetSelected
+                  ? 'border-[#3182F6] bg-[#3182F6] text-white'
+                  : 'border-[#BFDBFE] bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+              }`}
+            >
+              {extraPreset.label} ({extraPresetIds.length})
+            </button>
+          )}
           {eventTfMemberIds.length > 0 && (
             <button
               type="button"
+              disabled={disabled}
               aria-pressed={isEventTfSelected}
               onClick={() => onChangeSelectedIds(eventTfMemberIds)}
-              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition ${
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
                 isEventTfSelected
                   ? 'border-[#3182F6] bg-[#3182F6] text-white'
                   : 'border-[#BFDBFE] bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
@@ -161,9 +222,10 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
           {standingMemberIds.length > 0 && (
             <button
               type="button"
+              disabled={disabled}
               aria-pressed={isStandingSelected}
               onClick={() => onChangeSelectedIds(standingMemberIds)}
-              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition ${
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
                 isStandingSelected
                   ? 'border-[#191F28] bg-[#191F28] text-white'
                   : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
@@ -172,18 +234,21 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               임원단 ({standingMemberIds.length})
             </button>
           )}
-          <button
-            type="button"
-            aria-pressed={isAllSelected}
-            onClick={() => onChangeSelectedIds(snapshot.members.map((m) => m.id))}
-            className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition ${
-              isAllSelected
-                ? 'border-[#191F28] bg-[#191F28] text-white'
-                : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
-            }`}
-          >
-            전체 ({snapshot.members.length})
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={isAllSelected}
+              onClick={() => onChangeSelectedIds(snapshot.members.map((m) => m.id))}
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
+                isAllSelected
+                  ? 'border-[#191F28] bg-[#191F28] text-white'
+                  : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
+              }`}
+            >
+              전체 ({snapshot.members.length})
+            </button>
+          )}
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5 text-[0.71875rem]">
@@ -196,7 +261,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
           >
             {selectedMemberIds.length}명 선택
           </span>
-          {selectedMemberIds.length > 0 && (
+          {selectedMemberIds.length > 0 && !disabled && (
             <button
               type="button"
               onClick={() => onChangeSelectedIds([])}
@@ -209,7 +274,11 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
       </div>
 
       {/* 멤버 다중 체크 리스트 (네이티브 체크박스 + 이름 보호 MemberIdentityRow) */}
-      <div className="scrollable-panel max-h-[min(15rem,40dvh)] divide-y divide-[#F2F4F6] overflow-y-auto rounded-xl border border-[#E5E8EB] bg-white">
+      <div
+        className={`scrollable-panel divide-y divide-[#F2F4F6] overflow-y-auto rounded-xl border border-[#E5E8EB] bg-white ${
+          compact ? 'max-h-[min(11.5rem,30dvh)]' : 'max-h-[min(15rem,40dvh)]'
+        }`}
+      >
         {filteredList.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-5 text-center">
             <p className="text-[0.78125rem] font-medium text-[#8B95A1]">
@@ -233,7 +302,9 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               <label
                 key={member.id}
                 htmlFor={checkboxId}
-                className={`block w-full cursor-pointer px-3 py-2.5 transition ${
+                className={`block w-full px-3 transition ${
+                  compact ? 'py-2' : 'py-2.5'
+                } ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${
                   checked ? 'bg-[#F5F9FF]' : 'hover:bg-[#FAFBFD]'
                 }`}
               >
@@ -242,6 +313,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                     <input
                       id={checkboxId}
                       type="checkbox"
+                      disabled={disabled}
                       checked={checked}
                       onChange={() => toggleMember(member.id)}
                       className="peer sr-only"
@@ -270,7 +342,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                         />
                       }
                       trailing={
-                        member.pushEnabled ? (
+                        showPushBadge && member.pushEnabled ? (
                           <span
                             aria-label="웹 푸시 수신 가능"
                             className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#007A52]"
@@ -281,9 +353,11 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                         ) : undefined
                       }
                     />
-                    <p className="truncate pl-8 text-[0.6875rem] text-[#8B95A1]">
-                      {member.email}
-                    </p>
+                    {!compact && (
+                      <p className="truncate pl-8 text-[0.6875rem] text-[#8B95A1]">
+                        {member.email}
+                      </p>
+                    )}
                   </div>
                 </div>
               </label>

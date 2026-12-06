@@ -17,8 +17,14 @@ interface NotificationRule {
   triggerKind: string;
   offsetDays: number;
   sendTimeKst: string;
-  recipientMode: 'TASK_OWNER' | 'CUSTOM_STANDING_ROLE' | 'TF_LEADS' | 'ALL_TF';
+  recipientMode:
+    | 'TASK_OWNER'
+    | 'CUSTOM_STANDING_ROLE'
+    | 'CUSTOM_MEMBERS'
+    | 'TF_LEADS'
+    | 'ALL_TF';
   customStandingRoleId?: string;
+  customMemberIds?: string[];
   isEnabled: boolean;
 }
 
@@ -32,6 +38,7 @@ interface TaskItem {
   targetStandingRoleId?: string;
   targetTfRoleId?: string;
   assigneeMemberId?: string;
+  assigneeMemberIds?: string[];
 }
 
 function getKstNowParts(): { dateIso: string; hourPadded: string } {
@@ -64,18 +71,33 @@ function resolveRecipients(
   const tfList: any[] = snapshot.tfAssignments || [];
   const tfRoles: any[] = snapshot.tfRoles || [];
 
+  const explicitAssigneeIds = Array.from(
+    new Set([
+      ...(Array.isArray(task.assigneeMemberIds) ? task.assigneeMemberIds : []),
+      ...(task.assigneeMemberId ? [task.assigneeMemberId] : []),
+    ])
+  );
+
   if (rule.recipientMode === 'TASK_OWNER') {
-    if (task.ownerKind === 'INDIVIDUAL' && task.assigneeMemberId) {
-      ids.add(task.assigneeMemberId);
-    } else if (task.ownerKind === 'STANDING_ROLE' && task.targetStandingRoleId) {
-      msrList
-        .filter((x) => x.termId === termId && x.standingRoleId === task.targetStandingRoleId)
-        .forEach((x) => ids.add(x.memberId));
-    } else if (task.ownerKind === 'TF_ROLE' && task.targetTfRoleId) {
-      tfList
-        .filter((x) => x.eventId === task.eventId && x.tfRoleId === task.targetTfRoleId)
-        .forEach((x) => ids.add(x.memberId));
+    if (task.ownerKind === 'INDIVIDUAL') {
+      explicitAssigneeIds.forEach((id) => ids.add(id));
+    } else if (task.ownerKind === 'STANDING_ROLE') {
+      if (task.targetStandingRoleId) {
+        msrList
+          .filter((x) => x.termId === termId && x.standingRoleId === task.targetStandingRoleId)
+          .forEach((x) => ids.add(x.memberId));
+      }
+      explicitAssigneeIds.forEach((id) => ids.add(id));
+    } else if (task.ownerKind === 'TF_ROLE') {
+      if (task.targetTfRoleId) {
+        tfList
+          .filter((x) => x.eventId === task.eventId && x.tfRoleId === task.targetTfRoleId)
+          .forEach((x) => ids.add(x.memberId));
+      }
+      explicitAssigneeIds.forEach((id) => ids.add(id));
     }
+  } else if (rule.recipientMode === 'CUSTOM_MEMBERS') {
+    (rule.customMemberIds || []).forEach((id) => ids.add(id));
   } else if (rule.recipientMode === 'CUSTOM_STANDING_ROLE' && rule.customStandingRoleId) {
     msrList
       .filter((x) => x.termId === termId && x.standingRoleId === rule.customStandingRoleId)

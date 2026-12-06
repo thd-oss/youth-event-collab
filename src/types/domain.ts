@@ -311,7 +311,10 @@ export interface TaskItem {
   ownerKind: TaskOwnerKind;
   targetStandingRoleId?: string;
   targetTfRoleId?: string;
+  /** 레거시 단일 담당자 ID (하위 호환용, 신규 저장 시 assigneeMemberIds[0]과 동기화) */
   assigneeMemberId?: string;
+  /** 복수 담당 회원 ID 목록 (직접 지정 시 주 담당자 목록, 역할 지정 시 추가 공동 담당자) */
+  assigneeMemberIds?: string[];
   /** 행사 시작일 기준 상대 일수 (예: -21, -7, 0, +7). null이면 수동 날짜 */
   offsetDaysFromEvent: number | null;
   dueDate: string; // YYYY-MM-DD
@@ -341,6 +344,7 @@ export type NotificationTriggerKind =
 export type NotificationRecipientMode =
   | 'TASK_OWNER'
   | 'CUSTOM_STANDING_ROLE'
+  | 'CUSTOM_MEMBERS'
   | 'TF_LEADS'
   | 'ALL_TF';
 
@@ -354,6 +358,8 @@ export interface NotificationRule {
   sendTimeKst: string;
   recipientMode: NotificationRecipientMode;
   customStandingRoleId?: string;
+  /** recipientMode === 'CUSTOM_MEMBERS'일 때 지정 수신 회원 ID 목록 */
+  customMemberIds?: string[];
   customMessage?: string;
   isEnabled: boolean;
 }

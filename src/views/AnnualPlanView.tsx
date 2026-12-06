@@ -334,10 +334,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [fTemplateId, setFTemplateId] = useState<string>('');
   const [fCascadeDates, setFCascadeDates] = useState(true);
   const [fPushEnabled, setFPushEnabled] = useState(false);
+  const [fPushTargetMode, setFPushTargetMode] = useState<'GROUPS' | 'MEMBERS'>(
+    'GROUPS'
+  );
   const [fPushGroups, setFPushGroups] = useState<PushAudienceGroup[]>([
     'EVENT_TF',
     'EXECUTIVES',
   ]);
+  const [fPushMemberIds, setFPushMemberIds] = useState<string[]>([]);
   const [fPushMessage, setFPushMessage] = useState('');
 
   const allEventTagsMap = useMemo(() => {
@@ -619,8 +623,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setFTemplateId('');
     setFCascadeDates(true);
     setFPushEnabled(false);
+    setFPushTargetMode('GROUPS');
     const hasTfMembers = snapshot.tfAssignments.some((a) => a.eventId === evt.id);
     setFPushGroups(hasTfMembers ? ['EVENT_TF', 'PRESIDENT'] : ['PRESIDENT']);
+    setFPushMemberIds([]);
     setFPushMessage('');
     setEventModalOpen(true);
   };
@@ -745,20 +751,25 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
       let pushPayload: PlanUpdatePushPayload | undefined;
       if (fPushEnabled) {
-        const resolved = resolvePushAudienceMembers(
-          snapshot,
-          activeTerm.id,
-          fPushGroups,
-          { eventId: editingEvent.id, excludeMemberId: currentMember.id }
-        );
-        if (resolved.memberIds.length === 0) {
-          onToast('변경 내용 푸시를 받을 대상을 1개 이상 선택해 주세요.');
+        const recipientMemberIds =
+          fPushTargetMode === 'MEMBERS'
+            ? Array.from(new Set(fPushMemberIds))
+            : resolvePushAudienceMembers(snapshot, activeTerm.id, fPushGroups, {
+                eventId: editingEvent.id,
+                excludeMemberId: currentMember.id,
+              }).memberIds;
+        if (recipientMemberIds.length === 0) {
+          onToast(
+            fPushTargetMode === 'MEMBERS'
+              ? '변경 내용 푸시를 받을 회원을 1명 이상 선택해 주세요.'
+              : '변경 내용 푸시를 받을 대상을 1개 이상 선택해 주세요.'
+          );
           return;
         }
         const autoSummary = summarizeEventChanges(editingEvent, updatedEvent);
         pushPayload = {
-          audienceGroups: fPushGroups,
-          recipientMemberIds: resolved.memberIds,
+          audienceGroups: fPushTargetMode === 'MEMBERS' ? [] : fPushGroups,
+          recipientMemberIds,
           title: `[계획 변경] ${updatedEvent.title}`,
           body: fPushMessage.trim() || autoSummary,
         };
@@ -3012,12 +3023,17 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               <ChangePushComposer
                 snapshot={snapshot}
                 termId={activeTerm.id}
+                activeTerm={activeTerm}
                 eventId={editingEvent.id}
                 currentMemberId={currentMember.id}
                 enabled={fPushEnabled}
                 onChangeEnabled={setFPushEnabled}
+                targetMode={fPushTargetMode}
+                onChangeTargetMode={setFPushTargetMode}
                 selectedGroups={fPushGroups}
                 onChangeGroups={setFPushGroups}
+                selectedMemberIds={fPushMemberIds}
+                onChangeMemberIds={setFPushMemberIds}
                 message={fPushMessage}
                 onChangeMessage={setFPushMessage}
                 autoSummary={summarizeEventChanges(editingEvent, {

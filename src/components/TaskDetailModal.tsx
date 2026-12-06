@@ -42,6 +42,7 @@ import {
 } from '../utils/permissions';
 import {
   createId,
+  getTaskExplicitAssigneeIds,
   getTaskOwnerLabel,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
@@ -53,6 +54,8 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { buildGoogleCalendarUrl } from '../utils/icalGenerator';
+import { ManualReminderModal, ManualReminderPayload } from './ManualReminderModal';
+import { MemberMultiSelectPicker } from './MemberMultiSelectPicker';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import {
   FilenameTruncate,
@@ -81,7 +84,7 @@ interface TaskDetailModalProps {
   /** 회장(대표 창구)이 TF 요청을 내부 실무 임원에게 배분하거나 직접 처리로 되돌림 */
   onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onSaveTaskRules: (taskId: string, rules: NotificationRule[]) => void;
-  onSendQuickReminder: (task: TaskItem) => void;
+  onSendTaskReminder: (payload: ManualReminderPayload) => Promise<void>;
   onUploadTaskFile: (params: {
     eventId: string;
     taskId: string;
@@ -115,7 +118,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onHandoffTransition,
   onDelegateHandoff,
   onSaveTaskRules,
-  onSendQuickReminder,
+  onSendTaskReminder,
   onUploadTaskFile,
   onDownloadDriveFile,
   onPreviewDriveFile,
@@ -125,6 +128,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const idPrefix = useId();
   const [modalMode, setModalMode] = useState<'run' | 'settings'>('run');
+  const [reminderComposerOpen, setReminderComposerOpen] = useState(false);
   const [showLinkForm, setShowLinkForm] = useState(false);
   const [newCheckText, setNewCheckText] = useState('');
   const [newLinkLabel, setNewLinkLabel] = useState('');
@@ -136,6 +140,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   // 업무를 열 때마다 깔끔한 실행 뷰부터 시작
   useEffect(() => {
     setModalMode('run');
+    setReminderComposerOpen(false);
     setShowLinkForm(false);
   }, [open, task?.id]);
 
@@ -218,7 +223,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       .join('·');
 
   const isEditingSettings = canEdit && modalMode === 'settings';
+  const explicitAssigneeIds = getTaskExplicitAssigneeIds(task);
   const resolvedOwners = resolveTaskOwnerMembers(snapshot, activeTerm.id, task);
+  const resolvedOwnerIds = resolvedOwners.map((m) => m.id);
   const comments = snapshot.taskComments.filter((c) => c.taskId === task.id);
   const taskRules = snapshot.notificationRules.filter((r) => r.taskId === task.id);
   const activeRuleCount = taskRules.filter((r) => r.isEnabled).length;
@@ -231,6 +238,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     });
   };
 
+  const handleExplicitAssigneesChange = (nextIds: string[]) => {
+    const unique = Array.from(new Set(nextIds));
+    patchTask({
+      assigneeMemberIds: unique.length > 0 ? unique : undefined,
+      assigneeMemberId: unique[0] || undefined,
+    });
+  };
+
   const handleDueDateChange = (nextDate: string) => {
     const newOffset = diffCalendarDays(event.startDate, nextDate);
     patchTask({
@@ -240,15 +255,25 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   };
 
   const handleOwnerKindChange = (nextKind: TaskOwnerKind) => {
+    const nextIndividualIds =
+      nextKind === 'INDIVIDUAL'
+        ? explicitAssigneeIds.length > 0
+          ? explicitAssigneeIds
+          : [currentMember.id]
+        : explicitAssigneeIds;
     patchTask({
       ownerKind: nextKind,
       targetStandingRoleId:
         nextKind === 'STANDING_ROLE'
-          ? primaryContactRole?.id || standingRoles[0]?.id
+          ? task.targetStandingRoleId || primaryContactRole?.id || standingRoles[0]?.id
           : undefined,
-      targetTfRoleId: nextKind === 'TF_ROLE' ? tfRoles[0]?.id : undefined,
-      assigneeMemberId:
-        nextKind === 'INDIVIDUAL' ? currentMember.id : undefined,
+      targetTfRoleId:
+        nextKind === 'TF_ROLE'
+          ? task.targetTfRoleId || tfRoles[0]?.id
+          : undefined,
+      assigneeMemberIds:
+        nextIndividualIds.length > 0 ? nextIndividualIds : undefined,
+      assigneeMemberId: nextIndividualIds[0] || undefined,
       requiresHandoff: nextKind === 'STANDING_ROLE' ? task.requiresHandoff : false,
       handoffStatus:
         nextKind === 'STANDING_ROLE' && task.requiresHandoff
@@ -310,6 +335,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     task.status !== 'DONE' && diffCalendarDays(today, task.dueDate) < 0;
 
   return (
+    <>
     <TdsModal
       open={open}
       onClose={onClose}
@@ -383,11 +409,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 {canRemind && (
                   <button
                     type="button"
-                    onClick={() => onSendQuickReminder(task)}
+                    onClick={() => setReminderComposerOpen(true)}
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-semibold text-[#1B64DA] transition hover:bg-[#D4E8FF]"
                   >
                     <Bell className="h-3.5 w-3.5 shrink-0" />
-                    <span>담당자 알림</span>
+                    <span>알림 보내기</span>
                   </button>
                 )}
               </>
@@ -516,10 +542,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </div>
             </div>
 
-            {/* 담당 역할 지정 */}
+            {/* 담당 역할 · 복수 담당자 지정 */}
             <section className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] font-bold text-[#191F28]">담당 주체</span>
+                <span className="text-[13px] font-bold text-[#191F28]">
+                  담당자 ({resolvedOwners.length}명)
+                </span>
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   {resolvedOwners.length === 0 ? (
                     <span className="whitespace-nowrap text-[11.5px] font-semibold text-[#F04452]">
@@ -541,11 +569,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   onChange={(e) =>
                     handleOwnerKindChange(e.target.value as TaskOwnerKind)
                   }
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold text-[#191F28]"
+                  className={`w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold text-[#191F28] ${
+                    task.ownerKind === 'INDIVIDUAL' ? '@min-[420px]:col-span-2' : ''
+                  }`}
                 >
                   <option value="TF_ROLE">{TASK_OWNER_KIND_LABELS.TF_ROLE}</option>
                   <option value="STANDING_ROLE">{TASK_OWNER_KIND_LABELS.STANDING_ROLE}</option>
-                  <option value="INDIVIDUAL">{TASK_OWNER_KIND_LABELS.INDIVIDUAL}</option>
+                  <option value="INDIVIDUAL">{TASK_OWNER_KIND_LABELS.INDIVIDUAL} (복수 선택)</option>
                 </select>
 
                 {task.ownerKind === 'STANDING_ROLE' && (
@@ -579,23 +609,46 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     ))}
                   </select>
                 )}
-
-                {task.ownerKind === 'INDIVIDUAL' && (
-                  <select
-                    aria-label="담당 멤버"
-                    disabled={!canEdit}
-                    value={task.assigneeMemberId || ''}
-                    onChange={(e) => patchTask({ assigneeMemberId: e.target.value })}
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold text-[#191F28]"
-                  >
-                    {snapshot.members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
               </div>
+
+              {task.ownerKind === 'INDIVIDUAL' ? (
+                <MemberMultiSelectPicker
+                  snapshot={snapshot}
+                  activeTerm={activeTerm}
+                  eventId={event.id}
+                  compact
+                  showPushBadge={false}
+                  disabled={!canEdit}
+                  selectedMemberIds={explicitAssigneeIds}
+                  onChangeSelectedIds={handleExplicitAssigneesChange}
+                  searchLabel="담당 회원 검색"
+                />
+              ) : (
+                <details
+                  open={explicitAssigneeIds.length > 0}
+                  className="tds-details rounded-xl border border-[#E5E8EB] bg-white px-3 py-2"
+                >
+                  <summary className="cursor-pointer text-[12px] font-semibold text-[#4E5968]">
+                    공동 담당 회원 추가 지정
+                    {explicitAssigneeIds.length > 0
+                      ? ` (${explicitAssigneeIds.length}명)`
+                      : ''}
+                  </summary>
+                  <div className="mt-2.5">
+                    <MemberMultiSelectPicker
+                      snapshot={snapshot}
+                      activeTerm={activeTerm}
+                      eventId={event.id}
+                      compact
+                      showPushBadge={false}
+                      disabled={!canEdit}
+                      selectedMemberIds={explicitAssigneeIds}
+                      onChangeSelectedIds={handleExplicitAssigneesChange}
+                      searchLabel="공동 담당 회원 검색"
+                    />
+                  </div>
+                </details>
+              )}
 
               {task.ownerKind === 'STANDING_ROLE' && (
                 <TdsSwitch
@@ -751,28 +804,40 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           aria-label="알림 수신 대상"
                           disabled={!canEdit}
                           value={rule.recipientMode}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const nextMode = e.target
+                              .value as NotificationRule['recipientMode'];
                             onSaveTaskRules(
                               task.id,
                               taskRules.map((r) =>
                                 r.id === rule.id
                                   ? {
                                       ...r,
-                                      recipientMode: e.target
-                                        .value as NotificationRule['recipientMode'],
+                                      recipientMode: nextMode,
                                       customStandingRoleId:
-                                        e.target.value === 'CUSTOM_STANDING_ROLE'
+                                        nextMode === 'CUSTOM_STANDING_ROLE'
                                           ? standingRoles[0]?.id
+                                          : undefined,
+                                      customMemberIds:
+                                        nextMode === 'CUSTOM_MEMBERS'
+                                          ? r.customMemberIds && r.customMemberIds.length > 0
+                                            ? r.customMemberIds
+                                            : resolvedOwnerIds.length > 0
+                                            ? resolvedOwnerIds
+                                            : [currentMember.id]
                                           : undefined,
                                     }
                                   : r
                               )
-                            )
-                          }
+                            );
+                          }}
                           className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1.5 font-semibold @min-[520px]:w-auto @min-[520px]:py-1"
                         >
                           <option value="TASK_OWNER">
                             {REMINDER_RECIPIENT_MODE_LABELS.TASK_OWNER}
+                          </option>
+                          <option value="CUSTOM_MEMBERS">
+                            {REMINDER_RECIPIENT_MODE_LABELS.CUSTOM_MEMBERS}
                           </option>
                           <option value="TF_LEADS">
                             {REMINDER_RECIPIENT_MODE_LABELS.TF_LEADS}
@@ -850,6 +915,42 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           </div>
                         </div>
                       </div>
+                      {rule.recipientMode === 'CUSTOM_MEMBERS' && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#E5E8EB]/60 pt-2.5">
+                          {snapshot.members.map((m) => {
+                            const selectedIds = rule.customMemberIds || [];
+                            const active = selectedIds.includes(m.id);
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                disabled={!canEdit}
+                                aria-pressed={active}
+                                onClick={() => {
+                                  const nextIds = active
+                                    ? selectedIds.filter((id) => id !== m.id)
+                                    : [...selectedIds, m.id];
+                                  onSaveTaskRules(
+                                    task.id,
+                                    taskRules.map((r) =>
+                                      r.id === rule.id
+                                        ? { ...r, customMemberIds: nextIds }
+                                        : r
+                                    )
+                                  );
+                                }}
+                                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed ${
+                                  active
+                                    ? 'border-[#3182F6] bg-[#3182F6] text-white'
+                                    : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#B0B8C1]'
+                                }`}
+                              >
+                                {m.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   ))
                 )}
@@ -866,11 +967,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               {phase && (
                 <RolePill label={phase.name} colorToken={phase.colorToken} />
               )}
-              <RolePill
-                label={ownerInfo.label}
-                colorToken={ownerInfo.colorToken}
-                prefixDot={task.ownerKind === 'STANDING_ROLE'}
-              />
+              {(task.ownerKind !== 'INDIVIDUAL' || resolvedOwners.length === 0) && (
+                <RolePill
+                  label={ownerInfo.label}
+                  colorToken={ownerInfo.colorToken}
+                  prefixDot={task.ownerKind === 'STANDING_ROLE'}
+                />
+              )}
               {resolvedOwners.map((m) => (
                 <RolePill
                   key={m.id}
@@ -1407,5 +1510,28 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         )}
       </div>
     </TdsModal>
+    <ManualReminderModal
+      open={reminderComposerOpen}
+      onClose={() => setReminderComposerOpen(false)}
+      snapshot={snapshot}
+      activeTerm={activeTerm}
+      currentMember={currentMember}
+      eventId={event.id}
+      taskId={task.id}
+      contextLabel={`${event.title} · ${task.title}`}
+      titlePrefix={`[${event.title}]`}
+      initialTargetMode="MEMBERS"
+      initialMemberIds={resolvedOwnerIds}
+      initialTitle={task.title}
+      initialBody={`"${task.title}" 마감일(${task.dueDate})을 확인해 주세요.`}
+      extraPreset={
+        resolvedOwnerIds.length > 0
+          ? { label: '이 업무 담당자', memberIds: resolvedOwnerIds }
+          : undefined
+      }
+      onSend={onSendTaskReminder}
+      onToast={onToast}
+    />
+    </>
   );
 };

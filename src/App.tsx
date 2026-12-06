@@ -131,7 +131,9 @@ import { EventWorkspaceView } from './views/EventWorkspaceView';
 import { TfRosterView } from './views/TfRosterView';
 import { NotificationsView } from './views/NotificationsView';
 import { TermStudioView } from './views/TermStudioView';
+import { ManualReminderPayload } from './components/ManualReminderModal';
 import { TaskDetailModal } from './components/TaskDetailModal';
+import { syncExistingWebPushSubscription } from './utils/webPushClient';
 import { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
 import { AppModeSwitch } from './components/AppModeSwitch';
@@ -2056,8 +2058,13 @@ export default function App() {
         });
         const refreshed = await repo.loadSnapshot();
         applySnapshotState(refreshed);
+        const pushSuffix =
+          typeof res.pushDeliveredDevices === 'number' &&
+          res.pushDeliveredDevices > 0
+            ? ` (기기 푸시 ${res.pushDeliveredDevices}대 전송)`
+            : '';
         showToast(
-          `변경 내용을 저장하고 ${res.sentCount}명에게 푸시 알림을 발송했습니다.`
+          `변경 내용을 저장하고 ${res.sentCount}명에게 알림을 발송했습니다.${pushSuffix}`
         );
       });
       return;
@@ -2300,6 +2307,9 @@ export default function App() {
       description: `[TF 회의록 연동] ${note.title} (${note.meetingDate})`,
       ownerKind: actionItem.ownerMemberId ? 'INDIVIDUAL' : 'TF_ROLE',
       assigneeMemberId: actionItem.ownerMemberId,
+      assigneeMemberIds: actionItem.ownerMemberId
+        ? [actionItem.ownerMemberId]
+        : undefined,
       targetTfRoleId: actionItem.ownerMemberId ? undefined : firstTfRole?.id,
       offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
       dueDate,
@@ -2459,23 +2469,19 @@ export default function App() {
     showToast('TF 참여를 해제했습니다.');
   };
 
-  const handleSendManualReminder = async (params: {
-    eventId?: string;
-    recipientMemberIds: string[];
-    title: string;
-    body: string;
-  }) => {
+  const handleSendManualReminder = async (params: ManualReminderPayload) => {
     if (!snapshot || !activeTerm || !currentMember) return;
     if (params.recipientMemberIds.length === 0) {
-      showToast('알림을 받을 대상을 1명 이상 선택해 주세요.');
+      showToast('알림을 받을 회원을 1명 이상 선택해 주세요.');
       return;
     }
     await flushPendingCloudSave();
-    const sentCount = await enqueueRepoOperation(async () => {
-      const res = await repo.dispatchReminder({
+    const res = await enqueueRepoOperation(async () => {
+      const dispatchRes = await repo.dispatchReminder({
         workspaceId: snapshot.workspace.id,
         termId: activeTerm.id,
         eventId: params.eventId,
+        taskId: params.taskId,
         recipientMemberIds: params.recipientMemberIds,
         senderMemberId: currentMember.id,
         kind: 'MANUAL_REMINDER',
@@ -2484,10 +2490,154 @@ export default function App() {
       });
       const refreshed = await repo.loadSnapshot();
       applySnapshotState(refreshed);
-      return res.sentCount;
+      return dispatchRes;
     });
-    showToast(`${sentCount}명에게 알림 · 웹 푸시를 발송했습니다.`);
+    if (
+      typeof res.pushDeliveredDevices === 'number' &&
+      res.pushDeliveredDevices > 0
+    ) {
+      showToast(
+        `${res.sentCount}명에게 알림을 보냈습니다 (기기 푸시 ${res.pushDeliveredDevices}대 전송).`
+      );
+    } else if (repo.mode === 'google_direct' && res.pushConfigured === true) {
+      showToast(
+        `${res.sentCount}명에게 앱 내 알림을 보냈습니다 (수신자 푸시 기기 미등록).`
+      );
+    } else {
+      showToast(`${res.sentCount}명에게 알림을 보냈습니다.`);
+    }
   };
+
+  const handleSendSelfTestPush = useCallback(async (): Promise<boolean> => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return false;
+    if (repo.mode !== 'google_direct') return false;
+    try {
+      const res = await enqueueRepoOperation(() =>
+        repo.dispatchReminder({
+          workspaceId: latest.workspace.id,
+          termId: activeTerm.id,
+          recipientMemberIds: [currentMember.id],
+          senderMemberId: currentMember.id,
+          kind: 'MANUAL_REMINDER',
+          title: '청년부 협업 허브 푸시 테스트',
+          body: `${currentMember.name}님의 기기로 배너 푸시 알림이 정상 도착했습니다.`,
+        })
+      );
+      const refreshed = await enqueueRepoOperation(() => repo.loadSnapshot());
+      applySnapshotState(refreshed);
+      return Boolean(res.pushDeliveredDevices && res.pushDeliveredDevices > 0);
+    } catch {
+      return false;
+    }
+  }, [snapshot, activeTerm, currentMember, repo, enqueueRepoOperation, applySnapshotState]);
+
+  // 이미 알림 권한이 허용된 기기는 로그인 시 자동으로 서버 푸시 구독을 1회 동기화
+  const autoSyncedPushMemberRef = useRef<string | null>(null);
+  const currentMemberId = currentMember?.id ?? null;
+  useEffect(() => {
+    if (repo.mode !== 'google_direct' || !session?.memberId || !currentMemberId) {
+      autoSyncedPushMemberRef.current = null;
+      return;
+    }
+    if (autoSyncedPushMemberRef.current === currentMemberId) return;
+    autoSyncedPushMemberRef.current = currentMemberId;
+
+    let cancelled = false;
+    void (async () => {
+      const sub = await syncExistingWebPushSubscription();
+      if (cancelled || !sub) return;
+      try {
+        await enqueueRepoOperation(async () => {
+          await repo.savePushSubscription(currentMemberId, sub);
+          const refreshed = await repo.loadSnapshot();
+          if (!cancelled && !pendingCloudSnapshotRef.current) {
+            applySnapshotState(refreshed);
+          }
+        });
+      } catch {
+        // 백그라운드 자동 동기화 실패 시 알림 설정 탭에서 수동 재등록 가능
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    repo,
+    session?.memberId,
+    currentMemberId,
+    enqueueRepoOperation,
+    applySnapshotState,
+  ]);
+
+  // 푸시 배너 클릭 딥링크(?eventId=...&taskId=... 또는 ?tab=notifications) 처리
+  const handledDeepLinkRef = useRef(false);
+  useEffect(() => {
+    if (handledDeepLinkRef.current || !session || !snapshot) return;
+    handledDeepLinkRef.current = true;
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const deepEventId = url.searchParams.get('eventId');
+      const deepTaskId = url.searchParams.get('taskId');
+      const deepTab = url.searchParams.get('tab');
+
+      if (!deepEventId && !deepTaskId && !deepTab) return;
+
+      if (deepTaskId && snapshot.tasks.some((t) => t.id === deepTaskId)) {
+        openTaskInWorkspace(deepTaskId, deepEventId || undefined);
+      } else if (deepEventId && snapshot.events.some((e) => e.id === deepEventId)) {
+        setSelectedEventId(deepEventId);
+        setActiveTab('workspace');
+      } else if (deepTab === 'notifications') {
+        setActiveTab('notifications');
+      }
+
+      url.searchParams.delete('eventId');
+      url.searchParams.delete('taskId');
+      url.searchParams.delete('tab');
+      const cleanedSearch = url.searchParams.toString();
+      const nextUrl = `${url.pathname}${cleanedSearch ? `?${cleanedSearch}` : ''}${url.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    } catch {
+      // URL 파싱 실패 무시
+    }
+  }, [session, snapshot, openTaskInWorkspace]);
+
+  // 이미 열린 앱 창에서 푸시 배너 클릭 시(SW postMessage) SPA 재로딩 없이 즉시 이동
+  useEffect(() => {
+    if (
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !session?.memberId
+    ) {
+      return;
+    }
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: string; eventId?: string; taskId?: string; url?: string }
+        | undefined;
+      if (!data || data.type !== 'PUSH_NAVIGATE') return;
+      const latest = snapshotRef.current;
+      if (!latest) return;
+      setAppMode('collab');
+      if (data.taskId && latest.tasks.some((t) => t.id === data.taskId)) {
+        openTaskInWorkspace(data.taskId, data.eventId);
+        return;
+      }
+      if (data.eventId && latest.events.some((e) => e.id === data.eventId)) {
+        setSelectedEventId(data.eventId);
+        setActiveTab('workspace');
+        return;
+      }
+      setActiveTab('notifications');
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [session?.memberId, openTaskInWorkspace]);
 
   const handleSendRotationReminders = async (
     schedule: RotationSchedule,
@@ -3564,12 +3714,16 @@ export default function App() {
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
+              repositoryMode={repo.mode}
               canSendCustomReminder={
                 capabilities.canSendReminders ||
                 capabilities.canManageAllEvents ||
                 capabilities.canManageTerm
               }
               onSendCustomReminder={handleSendManualReminder}
+              onSendSelfTestPush={
+                repo.mode === 'google_direct' ? handleSendSelfTestPush : undefined
+              }
               onMarkAllRead={() =>
                 commitSnapshot((prev) => ({
                   ...prev,
@@ -4268,18 +4422,7 @@ export default function App() {
             ],
           }))
         }
-        onSendQuickReminder={(task) => {
-          const recipients = resolveTaskOwnerMembers(snapshot, activeTerm.id, task).map(
-            (m) => m.id
-          );
-          const evt = snapshot.events.find((e) => e.id === task.eventId);
-          void handleSendManualReminder({
-            eventId: task.eventId,
-            recipientMemberIds: recipients,
-            title: `[${evt?.title || '행사'}] 준비 리마인더`,
-            body: `"${task.title}" 마감일(${task.dueDate})을 확인해 주세요.`,
-          });
-        }}
+        onSendTaskReminder={handleSendManualReminder}
         onUploadTaskFile={handleUploadDriveFile}
         onDownloadDriveFile={handleDownloadDriveFile}
         onPreviewDriveFile={handlePreviewDriveFile}

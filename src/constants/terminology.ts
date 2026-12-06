@@ -57,6 +57,7 @@ export const REMINDER_RECIPIENT_MODE_LABELS: Record<
   TF_LEADS: '행사 TF장',
   ALL_TF: '행사 TF 전원',
   CUSTOM_STANDING_ROLE: `${ROLE_TERMS.standing}별`,
+  CUSTOM_MEMBERS: '특정 회원',
 };
 
 export const MANUAL_REMINDER_TARGET_LABELS = {
