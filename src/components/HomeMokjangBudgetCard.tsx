@@ -1,12 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Calculator, Wallet } from 'lucide-react';
+import { ArrowRight, ChevronDown, Wallet } from 'lucide-react';
 import { AppSnapshot, FiscalTerm, Member } from '../types/domain';
 import { useFinanceBridge } from '../finance/useFinanceBridge';
 import { formatWon, formatYearMonthKorean } from '../finance/utils/koreanCurrency';
-import {
-  getMemberEffectiveCapabilities,
-  getMemberMokjangAccess,
-} from '../utils/permissions';
+import { getMemberMokjangAccess } from '../utils/permissions';
 import { getYearMonthOf, todayPlainDateIso } from '../utils/temporalBridge';
 import { BudgetGaugePair } from './UiPrimitives';
 
@@ -15,6 +12,7 @@ interface HomeMokjangBudgetCardProps {
   activeTerm: FiscalTerm;
   currentMember: Member;
   onOpenBudgetStatusTab: () => void;
+  /** 하위 호환용(글로벌 상단 스위처로 단일화되어 카드 내 중복 버튼은 노출하지 않음) */
   onOpenFinanceMode?: () => void;
 }
 
@@ -32,7 +30,6 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
   activeTerm,
   currentMember,
   onOpenBudgetStatusTab,
-  onOpenFinanceMode,
 }) => {
   const today = todayPlainDateIso();
   const todayYm = getYearMonthOf(today);
@@ -43,10 +40,6 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
       : `${termYear}-11`;
 
   const finance = useFinanceBridge(termYear, targetYearMonth);
-  const caps = useMemo(
-    () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
-    [snapshot, activeTerm.id, currentMember.id]
-  );
   const access = useMemo(
     () =>
       getMemberMokjangAccess(
@@ -117,10 +110,10 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
   const totalRate = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
 
   return (
-    <section className="@container space-y-3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+    <section className="@container space-y-3 bg-white px-4 py-4 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-5">
       {/* 상단 헤더 */}
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="min-w-[min(100%,11rem)] flex-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
               aria-hidden="true"
@@ -128,78 +121,55 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
             >
               <Wallet className="h-3.5 w-3.5" />
             </span>
-            <h3 className="text-ko-wrap text-[0.96875rem] font-bold tracking-tight text-[#191F28] @min-[480px]:text-[1rem]">
-              {access.canViewAll ? '목장 사역비 현황' : '우리 목장 사역비'}
+            <h3 className="text-ko-wrap text-[15px] font-bold tracking-tight text-[#191F28]">
+              {access.canViewAll ? '목장 사역비' : '우리 목장 사역비'}
             </h3>
-            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[0.6875rem] font-bold text-[#4E5968] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
               {formatYearMonthKorean(targetYearMonth)}
             </span>
           </div>
           {subtitleLine && (
-            <p className="text-ko-wrap mt-1 text-[0.75rem] font-semibold text-[#6B7684] tabular-nums">
+            <p className="text-ko-wrap mt-1 text-[12px] font-semibold text-[#6B7684] tabular-nums">
               {subtitleLine}
             </p>
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {caps.canManageFinance && onOpenFinanceMode && (
-            <button
-              type="button"
-              onClick={onOpenFinanceMode}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
-            >
-              <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>회계 모드</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenBudgetStatusTab}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-          >
-            <span>규정·내역</span>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenBudgetStatusTab}
+          className="inline-flex min-h-[32px] shrink-0 items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
+        >
+          <span>규정·내역</span>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </button>
       </div>
 
-      {/* 다중 목장 접근 권한자용 빠른 전환 칩 (JS 문자열 절단 없이 전체 이름 CSS 보존) */}
+      {/* 다중 목장 접근 권한자용 단일 드롭다운 선택기 */}
       {hasMultiChips && (
-        <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 @min-[520px]:mx-0 @min-[520px]:flex-wrap @min-[520px]:overflow-visible @min-[520px]:px-0">
-          {access.canViewAll && (
-            <button
-              type="button"
-              aria-pressed={effectiveId === 'all'}
-              onClick={() => setSelectedId('all')}
-              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.71875rem] font-bold tabular-nums transition focus-visible:outline-offset-[-2px] ${
-                effectiveId === 'all'
-                  ? 'bg-[#191F28] text-white'
-                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-              }`}
-            >
-              전체 ({access.accessibleMokjangs.length})
-            </button>
-          )}
-          {access.accessibleMokjangs.map((mj) => {
-            const active = effectiveId === mj.id;
-            return (
-              <button
-                key={mj.id}
-                type="button"
-                aria-pressed={active}
-                title={mj.name}
-                onClick={() => setSelectedId(mj.id)}
-                className={`max-w-[9.5rem] shrink-0 truncate whitespace-nowrap rounded-full px-2.5 py-1 text-[0.71875rem] font-semibold transition focus-visible:outline-offset-[-2px] ${
-                  active
-                    ? 'bg-[#3182F6] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-                }`}
-              >
+        <div className="relative">
+          <select
+            aria-label="조회할 목장 선택"
+            value={effectiveId}
+            onChange={(e) => setSelectedId(e.target.value)}
+            className="min-h-[40px] w-full appearance-none rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pl-3 pr-9 text-[13px] font-semibold text-[#191F28] outline-none transition-colors duration-150 focus:border-[#3182F6] focus:bg-white"
+          >
+            {access.canViewAll && (
+              <option value="all">
+                전체 목장 ({access.accessibleMokjangs.length}개)
+              </option>
+            )}
+            {access.accessibleMokjangs.map((mj) => (
+              <option key={mj.id} value={mj.id}>
                 {mj.name}
-              </button>
-            );
-          })}
+                {mj.leaderName ? ` (${mj.leaderName})` : ''}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#6B7684]"
+          />
         </div>
       )}
 

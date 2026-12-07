@@ -111,6 +111,7 @@ import {
   createId,
   getEventProgress,
   instantiateFromTemplate,
+  pickDefaultWorkspaceEvent,
   resolveTaskOwnerMembers,
 } from './utils/scheduleEngine';
 import {
@@ -608,8 +609,14 @@ export default function App() {
   }, [snapshot, activeTerm]);
 
   const activeWorkspaceEvent = useMemo(
-    () => termEvents.find((e) => e.id === selectedEventId) || termEvents[0] || null,
-    [termEvents, selectedEventId]
+    () =>
+      termEvents.find((e) => e.id === selectedEventId) ||
+      pickDefaultWorkspaceEvent(
+        termEvents,
+        snapshot?.tasks || [],
+        todayPlainDateIso()
+      ),
+    [termEvents, selectedEventId, snapshot?.tasks]
   );
 
   const refreshDriveQuota = useCallback(
@@ -3892,7 +3899,7 @@ export default function App() {
               type="button"
               onClick={() => setActiveTab('hub')}
               aria-current={activeTab === 'hub' ? 'page' : undefined}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
                 activeTab === 'hub'
                   ? 'font-bold text-[#191F28]'
                   : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
@@ -3907,7 +3914,7 @@ export default function App() {
               type="button"
               onClick={() => setActiveTab('timeline')}
               aria-current={activeTab === 'timeline' ? 'page' : undefined}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
                 activeTab === 'timeline'
                   ? 'font-bold text-[#191F28]'
                   : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
@@ -3922,7 +3929,7 @@ export default function App() {
               type="button"
               onClick={handleOpenMeetingsTab}
               aria-current={isSimpleMeetingsActive ? 'page' : undefined}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
                 isSimpleMeetingsActive
                   ? 'font-bold text-[#191F28]'
                   : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
@@ -3945,7 +3952,7 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight transition ${
+                  className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
                     active
                       ? 'font-bold text-[#191F28]'
                       : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
@@ -4286,7 +4293,7 @@ export default function App() {
         </div>
       </TdsModal>
 
-      {/* 모바일 행사 전환 바텀시트 */}
+      {/* 공용 행사 전환 시트 (데스크톱 모달 / 모바일 바텀시트) */}
       <TdsModal
         open={eventSwitcherOpen}
         onClose={() => setEventSwitcherOpen(false)}

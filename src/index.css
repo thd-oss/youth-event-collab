@@ -32,6 +32,9 @@
   }
 
   html {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    overflow-x: clip;
     scroll-padding-top: calc(var(--app-sticky-top) + var(--sub-sticky-h));
     scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
   }
@@ -42,7 +45,24 @@
     color: #191F28;
     letter-spacing: -0.015em;
     overflow-wrap: break-word;
+    overscroll-behavior: none;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* 모바일·태블릿 터치 포커스 시 iOS Safari 자동 화면 확대 원천 차단 */
+  @media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 
   :where(h1, h2, h3, h4, p, li, label, button, summary, td, th) {

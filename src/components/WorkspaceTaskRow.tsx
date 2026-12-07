@@ -59,8 +59,13 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   const checklistPercent = hasChecklist
     ? Math.round((progress.checklistDone / progress.checklistTotal) * 100)
     : 0;
-  const allChecklistDone = hasChecklist && pendingItems.length === 0;
-  const showInlineChecklist = hasChecklist && pendingItems.length > 0 && isExpanded;
+  const allChecklistDone =
+    hasChecklist && (pendingItems.length === 0 || task.status === 'DONE');
+  const showInlineChecklist =
+    task.status !== 'DONE' &&
+    hasChecklist &&
+    pendingItems.length > 0 &&
+    isExpanded;
 
   const isOverdue =
     task.status !== 'DONE' && diffCalendarDays(today, task.dueDate) < 0;
@@ -163,11 +168,13 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     type="button"
                     onClick={() => onOpenTask(task.id)}
                     aria-label={`${task.title} 완료된 체크리스트 상세 보기`}
-                    className="inline-flex min-h-[28px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2 py-0.5 text-[11.5px] font-semibold text-[#007A52] touch-manipulation select-none transition-colors duration-150 hover:bg-[#D1F4E5] tabular-nums"
+                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#007A52] touch-manipulation select-none transition-colors duration-150 hover:bg-[#D1F4E5] tabular-nums sm:min-h-[28px] sm:px-2"
                   >
                     <CheckSquare className="h-3.5 w-3.5 shrink-0" />
                     <span>
-                      {progress.checklistDone}/{progress.checklistTotal} · 100%
+                      {pendingItems.length === 0
+                        ? `${progress.checklistDone}/${progress.checklistTotal} · 100%`
+                        : `완료 · 체크리스트 ${progress.checklistTotal}건`}
                     </span>
                   </button>
                 ) : (
@@ -178,7 +185,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     aria-label={`${task.title} 하위 체크리스트 ${
                       showInlineChecklist ? '접기' : '펼치기'
                     }`}
-                    className="inline-flex min-h-[28px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#333D4B] touch-manipulation select-none transition-colors duration-150 hover:bg-[#E5E8EB] tabular-nums"
+                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#333D4B] touch-manipulation select-none transition-colors duration-150 hover:bg-[#E5E8EB] tabular-nums sm:min-h-[28px] sm:px-2"
                   >
                     <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
                     <span>
@@ -245,7 +252,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleChecklistItem(task.id, item.id)}
-                  className="flex min-h-[36px] w-full min-w-0 items-start gap-2 py-1.5 text-left text-[13px] font-medium leading-snug text-[#333D4B] touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] hover:text-[#191F28]"
+                  className="flex min-h-[42px] w-full min-w-0 items-start gap-2.5 py-2 text-left text-[13.5px] font-medium leading-snug text-[#333D4B] touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] hover:text-[#191F28] sm:min-h-[36px] sm:gap-2 sm:py-1.5 sm:text-[13px]"
                 >
                   <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-[#3182F6]" />
                   <span className="text-ko-wrap min-w-0 flex-1">{item.text}</span>

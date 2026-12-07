@@ -442,6 +442,37 @@ export function applyTaskChecklistUpdate(
   };
 }
 
+/**
+ * 작업실 기본 진입 행사 결정(SSOT).
+ * 1) 오늘 기준 다가오는/진행 중인 행사 중 스텝이 등록된 가장 가까운 행사
+ * 2) 다가오는/진행 중인 가장 가까운 행사
+ * 3) 스텝이 등록된 가장 최근 행사
+ * 4) 가장 최근 행사
+ */
+export function pickDefaultWorkspaceEvent(
+  sortedTermEvents: EventItem[],
+  tasks: Array<Pick<TaskItem, 'eventId'>>,
+  todayIso: string
+): EventItem | null {
+  if (sortedTermEvents.length === 0) return null;
+
+  const eventIdsWithTasks = new Set(tasks.map((t) => t.eventId));
+  const upcoming = sortedTermEvents.filter(
+    (e) => compareIsoDates(e.endDate || e.startDate, todayIso) >= 0
+  );
+
+  const upcomingWithTasks = upcoming.find((e) => eventIdsWithTasks.has(e.id));
+  if (upcomingWithTasks) return upcomingWithTasks;
+  if (upcoming.length > 0) return upcoming[0];
+
+  for (let i = sortedTermEvents.length - 1; i >= 0; i -= 1) {
+    if (eventIdsWithTasks.has(sortedTermEvents[i].id)) {
+      return sortedTermEvents[i];
+    }
+  }
+  return sortedTermEvents[sortedTermEvents.length - 1];
+}
+
 /** 행사 진척률 계산 (체크리스트 부분 진행률 가중 반영, 0 ~ 100) */
 export function getEventProgress(
   snapshot: AppSnapshot,

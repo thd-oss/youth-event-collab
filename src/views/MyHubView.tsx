@@ -4,6 +4,7 @@ import {
   CalendarPlus,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronRight,
   Circle,
   Copy,
@@ -27,6 +28,7 @@ import {
   getEventProgress,
   getMemberTermTfEvents,
   getTaskOwnerLabel,
+  getTaskProgress,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
@@ -43,7 +45,6 @@ import {
 import {
   EmptyStateCard,
   HandoffStatusBadge,
-  KpiTile,
   RolePill,
   SectionHeader,
 } from '../components/UiPrimitives';
@@ -218,14 +219,6 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     };
   }, [snapshot, activeTerm.id, currentMember.id, eventMap, today]);
 
-  const unreadCount = useMemo(
-    () =>
-      snapshot.notificationLogs.filter(
-        (n) => n.recipientMemberId === currentMember.id && !n.isRead
-      ).length,
-    [snapshot.notificationLogs, currentMember.id]
-  );
-
   const myTasksFeed = buildSubscriptionFeedUrl(currentMember.icalToken, 'my_tasks');
 
   const renderTaskRow = (task: TaskItem) => {
@@ -234,6 +227,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
       ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
       : COLOR_PALETTE.slate;
     const owner = getTaskOwnerLabel(snapshot, task);
+    const progress = getTaskProgress(task);
+    const hasChecklist = progress.checklistTotal > 0;
+    const checklistPercent = hasChecklist
+      ? Math.round((progress.checklistDone / progress.checklistTotal) * 100)
+      : 0;
     const diff = diffCalendarDays(today, task.dueDate);
     const isOverdue = diff < 0;
     const gcalUrl = buildGoogleCalendarUrl({
@@ -245,14 +243,14 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     return (
       <div
         key={task.id}
-        className="@container flex items-center justify-between gap-2.5 py-3 transition first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:px-3.5 @min-[620px]/main:py-3 @min-[620px]/main:first:pt-3 @min-[620px]/main:last:pb-3 @min-[620px]/main:hover:border-[#C9CFD6]"
+        className="@container flex items-center justify-between gap-2.5 py-3 transition-colors duration-150 first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:px-3.5 @min-[620px]/main:py-3 @min-[620px]/main:first:pt-3 @min-[620px]/main:last:pb-3 @min-[620px]/main:hover:border-[#C9CFD6]"
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <button
             type="button"
             onClick={() => onToggleTaskDone(task.id)}
             aria-label={`${task.title} 완료 전환`}
-            className="ui-target-btn mt-0.5 flex shrink-0 items-center justify-center text-[#B0B8C1] transition hover:text-[#3182F6]"
+            className="ui-target-btn mt-0.5 flex shrink-0 items-center justify-center text-[#B0B8C1] touch-manipulation select-none transition-colors duration-150 hover:text-[#3182F6]"
           >
             {task.status === 'DONE' ? (
               <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
@@ -264,12 +262,12 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenTask(task.id)}
-            className="group min-w-0 flex-1 text-left"
+            className="group min-w-0 flex-1 text-left touch-manipulation"
           >
             <p className="text-ko-wrap line-clamp-2 text-[14.5px] font-semibold leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
               {task.title}
             </p>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] font-medium text-[#6B7684]">
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-medium text-[#6B7684]">
               <span className="inline-flex min-w-0 max-w-[11rem] items-center gap-1.5">
                 <span
                   aria-hidden="true"
@@ -294,6 +292,20 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               >
                 {formatDDayLabel(task.dueDate, today)}
               </span>
+              {hasChecklist && (
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                    checklistPercent === 100
+                      ? 'bg-[#E6F9F1] text-[#007A52]'
+                      : 'bg-[#F2F4F6] text-[#4E5968]'
+                  }`}
+                >
+                  <CheckSquare className="h-3 w-3 shrink-0" />
+                  <span>
+                    {progress.checklistDone}/{progress.checklistTotal} · {checklistPercent}%
+                  </span>
+                </span>
+              )}
               {task.attachments.length > 0 && (
                 <span className="hidden shrink-0 items-center gap-0.5 text-[#6B7684] tabular-nums @min-[360px]:inline-flex">
                   <Paperclip className="h-3 w-3 shrink-0" />
@@ -317,7 +329,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
             rel="noreferrer"
             title="구글 캘린더에 추가"
             aria-label={`${task.title} 구글 캘린더에 추가`}
-            className="ui-target-btn hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F6] text-[#6B7684] transition hover:bg-[#E8F3FF] hover:text-[#1B64DA] @min-[420px]:flex"
+            className="ui-target-btn hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F6] text-[#6B7684] transition-colors duration-150 hover:bg-[#E8F3FF] hover:text-[#1B64DA] @min-[420px]:flex"
           >
             <CalendarPlus className="h-3.5 w-3.5" />
           </a>
@@ -327,183 +339,36 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   };
 
   return (
-    <div className="space-y-2 @min-[620px]/main:space-y-5">
-      {/* 컴팩트 단일 요약 스트립 (<620px 메인 컨테이너) */}
-      <section className="bg-white px-4 pt-3.5 pb-4 @min-[620px]/main:hidden">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-            <h2 className="shrink-0 whitespace-nowrap text-[17px] font-bold tracking-tight text-[#191F28]">
-              {currentMember.name}님
-            </h2>
-            <span className="min-w-0 truncate text-[12.5px] font-medium text-[#6B7684]">
-              {capabilities.standingRoles.length > 0
-                ? capabilities.standingRoles.map((r) => r.name).join(' · ')
-                : '청년부 리더십'}
-            </span>
-          </div>
-          <span className="shrink-0 whitespace-nowrap text-[11.5px] font-medium text-[#8B95A1]">
+    <div className="space-y-2 @min-[620px]/main:space-y-4">
+      {/* 단일 초컴팩트 페이지 타이틀 행 (중복 상단 KPI·모바일 요약 위젯 제거) */}
+      <header className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3 @min-[620px]/main:bg-transparent @min-[620px]/main:px-0 @min-[620px]/main:py-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className="text-ko-wrap text-[17px] font-bold tracking-tight text-[#191F28] @min-[620px]/main:text-[21px]">
+            {currentMember.name}님의 업무 허브
+          </h2>
+          <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#6B7684] @min-[620px]/main:bg-white @min-[620px]/main:text-[11.5px] @min-[620px]/main:ring-1 @min-[620px]/main:ring-[#E5E8EB]">
             {activeTerm.name}
           </span>
         </div>
-
-        <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-[#F7F8FA] p-1">
-          <button
-            type="button"
-            onClick={() => setBucketFilter('all')}
-            aria-pressed={bucketFilter === 'all'}
-            className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-2 text-center transition ${
-              bucketFilter === 'all'
-                ? 'bg-white shadow-2xs ring-1 ring-[#E5E8EB]'
-                : 'hover:bg-white/60'
-            }`}
-          >
-            <span className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
-              직책 요청
-            </span>
-            <span
-              className={`mt-0.5 whitespace-nowrap text-[16px] font-bold tabular-nums ${
-                actionableInbox.length > 0 ? 'text-[#1B64DA]' : 'text-[#191F28]'
-              }`}
-            >
-              {actionableInbox.length}건
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setBucketFilter((prev) => (prev === 'week' ? 'all' : 'week'))
-            }
-            aria-pressed={bucketFilter === 'week'}
-            className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-2 text-center transition ${
-              bucketFilter === 'week'
-                ? 'bg-[#EEF5FF] ring-1 ring-[#3182F6]/45'
-                : 'hover:bg-white/60'
-            }`}
-          >
-            <span
-              className={`whitespace-nowrap text-[11px] font-semibold ${
-                bucketFilter === 'week' ? 'text-[#1B64DA]' : 'text-[#6B7684]'
-              }`}
-            >
-              7일 마감
-            </span>
-            <span
-              className={`mt-0.5 whitespace-nowrap text-[16px] font-bold tabular-nums ${
-                taskBuckets.overdueOrToday.length > 0
-                  ? 'text-[#C81E2B]'
-                  : 'text-[#B45309]'
-              }`}
-            >
-              {taskBuckets.urgentCount}건
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('roster')}
-            className="flex flex-col items-center justify-center rounded-xl px-1.5 py-2 text-center transition hover:bg-white/60"
-          >
-            <span className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
-              참여 TF
-            </span>
-            <span
-              className={`mt-0.5 whitespace-nowrap text-[16px] font-bold tabular-nums ${
-                myTfEvents.length >= activeTerm.advisoryTfCount
-                  ? 'text-[#007A52]'
-                  : 'text-[#191F28]'
-              }`}
-            >
-              {myTfEvents.length}/{activeTerm.advisoryTfCount}
-            </span>
-          </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {capabilities.standingRoles.length > 0 ? (
+            capabilities.standingRoles.map((role) => (
+              <RolePill
+                key={role.id}
+                label={role.name}
+                colorToken={role.colorToken}
+                size="sm"
+                prefixDot
+              />
+            ))
+          ) : (
+            <RolePill label="청년부 리더십" colorToken="slate" size="sm" />
+          )}
         </div>
-      </section>
+      </header>
 
-      {/* 풀 요약 헤더 (>=620px 메인 컨테이너) */}
-      <section className="hidden space-y-3.5 @min-[620px]/main:block">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 className="text-ko-wrap text-[21px] font-bold tracking-tight text-[#191F28]">
-              {currentMember.name}님의 업무 허브
-            </h2>
-            <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E5E8EB]">
-              {activeTerm.name}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {capabilities.standingRoles.length > 0 ? (
-              capabilities.standingRoles.map((role) => (
-                <RolePill
-                  key={role.id}
-                  label={role.name}
-                  colorToken={role.colorToken}
-                  size="sm"
-                  prefixDot
-                />
-              ))
-            ) : (
-              <RolePill label="청년부 리더십" colorToken="slate" size="sm" />
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 @2xl/main:grid-cols-4">
-          <KpiTile
-            label="처리할 직책 요청"
-            value={`${actionableInbox.length}건`}
-            sublabel={
-              scheduledInbox.length > 0 ? `예정 ${scheduledInbox.length}건` : '대기 없음'
-            }
-            tone={actionableInbox.length > 0 ? 'blue' : 'default'}
-            onClick={() => setBucketFilter('all')}
-          />
-          <KpiTile
-            label="7일 이내 마감"
-            value={`${taskBuckets.urgentCount}건`}
-            sublabel={`미완료 ${taskBuckets.total}건`}
-            tone={taskBuckets.overdueOrToday.length > 0 ? 'rose' : 'amber'}
-            active={bucketFilter === 'week'}
-            onClick={() =>
-              setBucketFilter((prev) => (prev === 'week' ? 'all' : 'week'))
-            }
-          />
-          <KpiTile
-            label="참여 중인 TF"
-            value={`${myTfEvents.length}개`}
-            sublabel={`권장 ${activeTerm.advisoryTfCount}개`}
-            tone={
-              myTfEvents.length >= activeTerm.advisoryTfCount ? 'emerald' : 'default'
-            }
-            onClick={() => onNavigateTab('roster')}
-          />
-          <KpiTile
-            label="안 읽은 알림"
-            value={
-              <span className="inline-flex items-center gap-1">
-                <span>{unreadCount}건</span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 text-[#B0B8C1]"
-                />
-              </span>
-            }
-            sublabel={unreadCount > 0 ? '확인 필요' : '모두 확인'}
-            tone={unreadCount > 0 ? 'rose' : 'default'}
-            onClick={() => onNavigateTab('notifications')}
-          />
-        </div>
-      </section>
-
-      {/* 권한별 목장 사역비(심방비·회식비) 현황 대시보드 카드 */}
-      <HomeMokjangBudgetCard
-        snapshot={snapshot}
-        activeTerm={activeTerm}
-        currentMember={currentMember}
-        onOpenBudgetStatusTab={onOpenBudgetStatusTab}
-        onOpenFinanceMode={onOpenFinanceMode}
-      />
-
-      {/* L2: 좁은 컨테이너 1컬럼 / 넓은 컨테이너(@3xl/main >= 768px) 2컬럼 대시보드 */}
-      <div className="grid grid-cols-1 gap-2 @min-[620px]/main:gap-5 @3xl/main:grid-cols-[minmax(0,1.45fr)_minmax(18.75rem,1fr)] @3xl/main:items-start">
+      {/* L2: 행동 우선 2컬럼 그리드 (좌측 65% 실행 레일 / 우측 35% 사역비·TF·캘린더 레일) */}
+      <div className="grid grid-cols-1 gap-2 @min-[620px]/main:gap-5 @3xl/main:grid-cols-[minmax(0,1.55fr)_minmax(19rem,1fr)] @3xl/main:items-start">
         {/* 좌측 주 실행 레일 */}
         <div className="min-w-0 space-y-2 @min-[620px]/main:space-y-5">
           {/* 상시 직책 인박스 */}
@@ -625,7 +490,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                               onClick={() =>
                                 onQuickHandoffAction(task.id, 'REVISION_NEEDED')
                               }
-                              className="min-h-[38px] whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                              className="min-h-[42px] whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#4E5968] touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                             >
                               보완 요청
                             </button>
@@ -634,7 +499,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                               onClick={() =>
                                 onQuickHandoffAction(task.id, 'COMPLETED')
                               }
-                              className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#1B64DA]"
+                              className="min-h-[42px] whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
                             >
                               지원 완료
                             </button>
@@ -828,8 +693,17 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           </section>
         </div>
 
-        {/* 우측 현황 요약 레일 */}
+        {/* 우측 현황 요약 레일 (사역비 · 참여 TF · 캘린더) */}
         <aside className="min-w-0 space-y-2 @min-[620px]/main:space-y-5">
+          {/* 권한별 목장 사역비(심방비·회식비) 컴팩트 현황 카드 */}
+          <HomeMokjangBudgetCard
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            currentMember={currentMember}
+            onOpenBudgetStatusTab={onOpenBudgetStatusTab}
+            onOpenFinanceMode={onOpenFinanceMode}
+          />
+
           {/* 참여 중인 행사 TF */}
           <section className="space-y-3 bg-white px-4 py-4 @min-[620px]/main:space-y-3.5 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-5">
             <SectionHeader
@@ -843,7 +717,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('roster')}
-                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-[#3182F6] hover:underline"
+                  className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
                 >
                   <span>TF 보드</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -860,7 +734,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('roster')}
-                    className="whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#1B64DA]"
+                    className="min-h-[38px] whitespace-nowrap rounded-xl border border-[#D1D6DB] bg-white px-3.5 py-2 text-[12.5px] font-semibold text-[#333D4B] touch-manipulation select-none transition-colors duration-150 hover:border-[#3182F6] hover:bg-[#F5F9FF] hover:text-[#1B64DA]"
                   >
                     TF 자원하기
                   </button>
@@ -881,7 +755,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                       key={event.id}
                       type="button"
                       onClick={() => onSelectEvent(event.id)}
-                      className="@container group block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:p-4 @min-[620px]/main:first:pt-4 @min-[620px]/main:last:pb-4 @min-[620px]/main:hover:border-[#3182F6] @min-[620px]/main:hover:bg-[#FAFBFD]"
+                      className="@container group block w-full py-3 text-left transition-colors duration-150 first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:p-4 @min-[620px]/main:first:pt-4 @min-[620px]/main:last:pb-4 @min-[620px]/main:hover:border-[#3182F6] @min-[620px]/main:hover:bg-[#FAFBFD]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="flex min-w-0 flex-1 items-start gap-2">
@@ -918,9 +792,9 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 
                       <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#F2F4F6]">
                         <div
-                          className="h-full rounded-full transition-all"
+                          className="h-full w-full origin-left rounded-full transition-transform duration-200"
                           style={{
-                            width: `${prog.percent}%`,
+                            transform: `scaleX(${prog.percent / 100})`,
                             backgroundColor: palette.bg,
                           }}
                         />

@@ -1,18 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import {
-  Bell,
-  Calendar,
-  Check,
-  CheckSquare,
-  ChevronDown,
-  ChevronRight,
-  Cloud,
-  Edit3,
-  FileText,
-  MapPin,
-  Plus,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { Calendar, Plus } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
@@ -40,7 +27,6 @@ import {
   summarizeEventChanges,
 } from '../utils/audienceResolver';
 import {
-  generateEventTags,
   getEventModeColorToken,
   getEventOperationMode,
   OPERATION_MODE_META,
@@ -60,14 +46,13 @@ import {
   getEventProgress,
   getTaskOwnerLabel,
   getTasksProgress,
+  pickDefaultWorkspaceEvent,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
   addDaysIso,
   compareIsoDates,
   diffCalendarDays,
-  formatDDayLabel,
-  formatKoreanShortDate,
   isValidIsoDate,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
@@ -82,14 +67,16 @@ import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
-import { WorkspaceTaskRow } from '../components/WorkspaceTaskRow';
 import {
-  EmptyStateCard,
-  MemberAvatar,
-  ResponsiveTabStrip,
-  RolePill,
-  TdsSwitch,
-} from '../components/UiPrimitives';
+  WorkspaceCompactHeader,
+  WorkspaceSubTab,
+} from '../components/WorkspaceCompactHeader';
+import {
+  WorkspaceFilterBar,
+  WorkspaceScopeFilter,
+} from '../components/WorkspaceFilterBar';
+import { WorkspaceTaskRow } from '../components/WorkspaceTaskRow';
+import { EmptyStateCard, TdsSwitch } from '../components/UiPrimitives';
 
 interface EventWorkspaceViewProps {
   snapshot: AppSnapshot;
@@ -222,8 +209,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   );
 
   const activeEvent = useMemo(
-    () => termEvents.find((e) => e.id === selectedEventId) || termEvents[0] || null,
-    [termEvents, selectedEventId]
+    () =>
+      termEvents.find((e) => e.id === selectedEventId) ||
+      pickDefaultWorkspaceEvent(termEvents, snapshot.tasks, today),
+    [termEvents, selectedEventId, snapshot.tasks, today]
   );
 
   const phases = useMemo(
@@ -273,8 +262,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     [snapshot, activeTerm.id, currentMember.id]
   );
 
-  const [subTab, setSubTab] = useState<'tasks' | 'meetings' | 'files'>('tasks');
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'tf' | 'standing' | 'handoff'>('all');
+  const [subTab, setSubTab] = useState<WorkspaceSubTab>('tasks');
+  const [scopeFilter, setScopeFilter] = useState<WorkspaceScopeFilter>('all');
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -584,7 +573,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const expandableChecklistTaskIds = useMemo(
     () =>
       filteredTasks
-        .filter((t) => t.checklist.some((c) => !c.done))
+        .filter((t) => t.status !== 'DONE' && t.checklist.some((c) => !c.done))
         .map((t) => t.id),
     [filteredTasks]
   );
@@ -613,10 +602,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     ? getEventOperationMode(activeEvent)
     : 'TF_LED';
 
-  const activeEventTags = useMemo(
+  const tfMembers = useMemo(
     () =>
-      activeEvent ? generateEventTags(snapshot, activeTerm.id, activeEvent) : [],
-    [snapshot, activeTerm.id, activeEvent]
+      eventAssignments
+        .map((a) => snapshot.members.find((m) => m.id === a.memberId))
+        .filter((m): m is Member => Boolean(m)),
+    [eventAssignments, snapshot.members]
   );
 
   const activeFilterCount =
@@ -624,93 +615,28 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     (selectedExecRoleId ? 1 : 0) +
     (scopeFilter !== 'all' ? 1 : 0);
 
-  const selectedPhaseObj = selectedPhaseId
-    ? phases.find((p) => p.id === selectedPhaseId)
-    : null;
   const selectedExecRoleObj = selectedExecRoleId
     ? standingRoles.find((r) => r.id === selectedExecRoleId)
     : null;
-  const scopeLabelMap: Record<'all' | 'tf' | 'standing' | 'handoff', string> = {
-    all: '전체',
-    tf: 'TF 내부',
-    standing: '임원 협업',
-    handoff: '핸드오프 대기',
-  };
+
+  const canCreateEvent = caps.canManageAllEvents || caps.canManageTerm;
 
   return (
-    <div className="@container space-y-2 md:space-y-4">
-      {/* 데스크톱 L1 탭 헤더(행사 작업실) + L2 행사 선택 바 */}
-      <section className="hidden space-y-3 rounded-3xl border border-[#E5E8EB] bg-white p-4 shadow-xs md:block md:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-2">
-            <h2 className="text-ko-wrap text-[20px] font-bold tracking-tight text-[#191F28]">
-              행사 작업실
-            </h2>
-            <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#8B95A1] tabular-nums">
-              {activeTerm.name} · {termEvents.length}개 행사
-            </span>
-          </div>
-
-          {(caps.canManageAllEvents || caps.canManageTerm) && (
-            <button
-              type="button"
-              onClick={() => {
-                setNewEvtTemplateId(templates[0]?.id || '');
-                setCreateEventOpen(true);
-              }}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-xs transition hover:bg-[#1B64DA]"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span>새 행사</span>
-            </button>
-          )}
-        </div>
-
-        {termEvents.length > 0 && (
-          <div className="border-t border-[#F2F4F6] pt-3">
-            <ResponsiveTabStrip
-              variant="pill"
-              ariaLabel="행사 선택"
-              value={activeEvent?.id || ''}
-              onChange={(eventId) => {
-                onSelectEvent(eventId);
-                setSelectedPhaseId(null);
-                setSelectedExecRoleId(null);
-              }}
-              items={termEvents.map((evt) => {
-                const selected = activeEvent?.id === evt.id;
-                const palette =
-                  COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
-                return {
-                  id: evt.id,
-                  label: `${evt.title} · ${formatDDayLabel(evt.startDate, today)}`,
-                  icon: (
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: selected ? '#FFFFFF' : palette.bg }}
-                    />
-                  ),
-                };
-              })}
-            />
-          </div>
-        )}
-      </section>
-
+    <div className="@container space-y-2 md:space-y-3.5">
       {!activeEvent ? (
-        <div className="bg-white p-4 md:bg-transparent md:p-0">
+        <div className="bg-white p-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6">
           <EmptyStateCard
             icon={<Calendar className="h-5 w-5" />}
             title="아직 등록된 행사가 없어요"
             action={
-              (caps.canManageAllEvents || caps.canManageTerm) && (
+              canCreateEvent && (
                 <button
                   type="button"
                   onClick={() => {
                     setNewEvtTemplateId(templates[0]?.id || '');
                     setCreateEventOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white transition hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
                 >
                   <Plus className="h-4 w-4 shrink-0" />
                   <span>새 행사 만들기</span>
@@ -721,563 +647,56 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </div>
       ) : (
         <>
-          {/* 모바일: L2 선택 행사 전환 바 + L3 밑줄 3탭 */}
-          <section className="bg-white md:hidden">
-            <div className="flex items-center justify-between gap-2 border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2.5">
-              <button
-                type="button"
-                onClick={onOpenEventSwitcher}
-                aria-label="조회 중인 행사 전환"
-                className="flex min-w-0 flex-1 items-center gap-2 text-left transition active:opacity-75"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: activeEventPalette.bg }}
-                />
-                <span className="truncate text-[15px] font-bold tracking-tight text-[#191F28]">
-                  {activeEvent.title}
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-[#6B7684]" />
-              </button>
-              <span
-                className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums"
-                style={{
-                  backgroundColor: activeEventPalette.softBg,
-                  color: activeEventPalette.text,
-                }}
-              >
-                {formatDDayLabel(activeEvent.startDate, today)}
-              </span>
-            </div>
-
-            <ResponsiveTabStrip
-              variant="underline"
-              equalWidth
-              ariaLabel="행사 작업실 메뉴"
-              value={subTab}
-              onChange={setSubTab}
-              items={[
-                { id: 'tasks', label: '업무 스텝', shortLabel: '스텝', count: allEventTasks.length },
-                { id: 'meetings', label: '회의록', count: eventMeetingNotesCount },
-                { id: 'files', label: '자료실', count: eventFilesCount },
-              ]}
-            />
-
-            {subTab === 'tasks' && (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-                  {canManage ? (
-                    <button
-                      type="button"
-                      onClick={openEditEventModal}
-                      className="flex min-w-0 items-center gap-1.5 text-left text-[12.5px] font-semibold text-[#4E5968]"
-                    >
-                      <span className="shrink-0 whitespace-nowrap font-bold text-[#191F28] tabular-nums">
-                        진척 {activeEventProgress.percent}%
-                      </span>
-                      <span aria-hidden="true" className="text-[#D1D6DB]">
-                        ·
-                      </span>
-                      <span className="whitespace-nowrap text-[#6B7684] tabular-nums">
-                        {activeEventMode === 'EXEC_ONLY'
-                          ? '임원 주관'
-                          : `TF ${eventAssignments.length}명`}
-                      </span>
-                      <Edit3 className="h-3 w-3 shrink-0 text-[#8B95A1]" />
-                    </button>
-                  ) : (
-                    <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-[#4E5968]">
-                      <span className="shrink-0 whitespace-nowrap font-bold text-[#191F28] tabular-nums">
-                        진척 {activeEventProgress.percent}%
-                      </span>
-                      <span aria-hidden="true" className="text-[#D1D6DB]">
-                        ·
-                      </span>
-                      <span className="whitespace-nowrap text-[#6B7684] tabular-nums">
-                        {activeEventMode === 'EXEC_ONLY'
-                          ? '임원 주관'
-                          : `TF ${eventAssignments.length}명`}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {canRemind && (
-                      <button
-                        type="button"
-                        onClick={() => setReminderModalOpen(true)}
-                        aria-label="알림 보내기"
-                        className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] transition active:bg-[#F2F4F6]"
-                      >
-                        <Bell className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
-                        <span>알림</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setFilterSheetOpen(true)}
-                      className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-semibold transition ${
-                        activeFilterCount > 0
-                          ? 'border-[#191F28] bg-[#191F28] text-white'
-                          : 'border-[#E5E8EB] bg-white text-[#333D4B]'
-                      }`}
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-                      <span>필터</span>
-                      {activeFilterCount > 0 && (
-                        <span className="tabular-nums">{activeFilterCount}</span>
-                      )}
-                    </button>
-                    {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => openCreateTaskModal()}
-                        aria-label="업무 추가"
-                        className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#3182F6] px-3 py-1 text-[12px] font-semibold text-white"
-                      >
-                        <Plus className="h-3.5 w-3.5 shrink-0" />
-                        <span>스텝</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {activeFilterCount > 0 && (
-                  <div className="flex items-center justify-between gap-2 border-t border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2 text-[12px]">
-                    <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
-                      {selectedPhaseObj && (
-                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 font-semibold text-[#1B64DA]">
-                          {selectedPhaseObj.name}
-                        </span>
-                      )}
-                      {selectedExecRoleObj && (
-                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 font-semibold text-[#1B64DA]">
-                          {selectedExecRoleObj.name}
-                        </span>
-                      )}
-                      {scopeFilter !== 'all' && (
-                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 font-semibold text-[#1B64DA]">
-                          {scopeLabelMap[scopeFilter]}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPhaseId(null);
-                        setSelectedExecRoleId(null);
-                        setScopeFilter('all');
-                      }}
-                      className="shrink-0 whitespace-nowrap font-semibold text-[#6B7684] underline"
-                    >
-                      초기화
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-
-          {/* 데스크톱: 통합 행사 헤더 (@container 기반 자동 줄바꿈) + 워크스페이스 탭 */}
-          <section className="@container hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white shadow-xs md:block">
-            <div className="px-5 pt-4 pb-3.5">
-              <div className="flex flex-col gap-3 @min-[720px]:flex-row @min-[720px]:items-start @min-[720px]:justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: activeEventPalette.bg }}
-                    />
-                    <h3 className="text-ko-wrap text-[18px] font-bold tracking-tight text-[#191F28]">
-                      {activeEvent.title}
-                    </h3>
-                    <RolePill
-                      label={formatDDayLabel(activeEvent.startDate, today)}
-                      colorToken={activeEventColorToken}
-                    />
-                    <RolePill
-                      label={OPERATION_MODE_META[activeEventMode].shortLabel}
-                      colorToken={OPERATION_MODE_META[activeEventMode].colorToken}
-                    />
-                    {activeEventMode === 'TF_LED' && activeEvent.isRecruitingTf && (
-                      <RolePill label="TF 모집중" colorToken="slate" />
-                    )}
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12px] text-[#6B7684]">
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums">
-                      <Calendar className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
-                      {formatKoreanShortDate(activeEvent.startDate)}
-                      {activeEvent.endDate !== activeEvent.startDate
-                        ? ` ~ ${formatKoreanShortDate(activeEvent.endDate)}`
-                        : ''}
-                    </span>
-                    {activeEvent.location && (
-                      <span className="inline-flex min-w-0 items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
-                        <span className="truncate">{activeEvent.location}</span>
-                      </span>
-                    )}
-                    {activeEventMode === 'TF_LED' && (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                        <span className="flex -space-x-1.5">
-                          {eventAssignments.slice(0, 5).map((a) => {
-                            const mem = snapshot.members.find((m) => m.id === a.memberId);
-                            return mem ? (
-                              <MemberAvatar
-                                key={a.id}
-                                name={mem.name}
-                                colorToken={mem.avatarColor}
-                                size="xs"
-                              />
-                            ) : null;
-                          })}
-                        </span>
-                        <span className="font-semibold text-[#4E5968] tabular-nums">
-                          TF {eventAssignments.length}명
-                        </span>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* TF · 임원 연동 자동 태그 스트립 */}
-                  {activeEventTags.length > 0 && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1">
-                      {activeEventTags.map((tag) => {
-                        const pal =
-                          COLOR_PALETTE[tag.colorToken] || COLOR_PALETTE.slate;
-                        return (
-                          <span
-                            key={tag.id}
-                            className="inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap"
-                            style={{
-                              backgroundColor: pal.softBg,
-                              color: pal.text,
-                            }}
-                          >
-                            {tag.label}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* 우측: 진척률 + 편집/업무추가 (충돌 없이 안전 래핑) */}
-                <div className="flex flex-wrap items-center gap-1.5 @min-[720px]:shrink-0 @min-[720px]:justify-end">
-                  <div className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[#F2F4F6] bg-[#F9FAFB] px-3 py-1.5 text-[12px]">
-                    <span className="font-medium text-[#6B7684]">진척</span>
-                    <span className="font-bold text-[#191F28] tabular-nums">
-                      {activeEventProgress.percent}%
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-14 overflow-hidden rounded-full bg-[#E5E8EB]"
-                    >
-                      <span
-                        className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
-                          activeEventProgress.percent === 100
-                            ? 'bg-[#00A870]'
-                            : 'bg-[#3182F6]'
-                        }`}
-                        style={{
-                          transform: `scaleX(${activeEventProgress.percent / 100})`,
-                        }}
-                      />
-                    </span>
-                    <span className="text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
-                      {activeEventProgress.done}/{activeEventProgress.total}
-                    </span>
-                  </div>
-                  {onOpenAnnualPlan && (
-                    <button
-                      type="button"
-                      onClick={onOpenAnnualPlan}
-                      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB] hover:text-[#191F28]"
-                    >
-                      연간 계획
-                    </button>
-                  )}
-                  {canRemind && (
-                    <button
-                      type="button"
-                      onClick={() => setReminderModalOpen(true)}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-                    >
-                      <Bell className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
-                      <span>알림 보내기</span>
-                    </button>
-                  )}
-                  {canManage && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={openEditEventModal}
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-                      >
-                        <Edit3 className="h-3.5 w-3.5 shrink-0" />
-                        <span>일정 수정</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openCreateTaskModal()}
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#333D4B]"
-                      >
-                        <Plus className="h-3.5 w-3.5 shrink-0" />
-                        <span>스텝 추가</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* 작업실 3개 핵심 탭 바 */}
-            <div className="border-t border-[#F2F4F6] bg-[#F9FAFB]/70 px-5 py-2">
-              <ResponsiveTabStrip
-                variant="pill"
-                ariaLabel="작업실 섹션"
-                value={subTab}
-                onChange={setSubTab}
-                items={[
-                  { id: 'tasks', label: '업무 스텝', count: allEventTasks.length },
-                  {
-                    id: 'meetings',
-                    label: 'TF 회의록',
-                    count: eventMeetingNotesCount,
-                    icon: <FileText className="h-3.5 w-3.5 text-[#7C3AED]" />,
-                  },
-                  {
-                    id: 'files',
-                    label: '자료실',
-                    count: eventFilesCount,
-                    icon: <Cloud className="h-3.5 w-3.5 text-[#3182F6]" />,
-                  },
-                ]}
-              />
-            </div>
-          </section>
+          <WorkspaceCompactHeader
+            activeEvent={activeEvent}
+            activeEventColorToken={activeEventColorToken}
+            activeEventMode={activeEventMode}
+            activeEventProgress={activeEventProgress}
+            tfMembers={tfMembers}
+            today={today}
+            subTab={subTab}
+            onChangeSubTab={setSubTab}
+            allEventTasksCount={allEventTasks.length}
+            eventMeetingNotesCount={eventMeetingNotesCount}
+            eventFilesCount={eventFilesCount}
+            activeFilterCount={activeFilterCount}
+            canManage={canManage}
+            canCreateEvent={canCreateEvent}
+            canRemind={canRemind}
+            onOpenEventSwitcher={onOpenEventSwitcher}
+            onOpenCreateEvent={() => {
+              setNewEvtTemplateId(templates[0]?.id || '');
+              setCreateEventOpen(true);
+            }}
+            onOpenCreateTask={() => openCreateTaskModal()}
+            onOpenEditEvent={openEditEventModal}
+            onOpenReminder={() => setReminderModalOpen(true)}
+            onOpenAnnualPlan={onOpenAnnualPlan}
+            onOpenFilterSheet={() => setFilterSheetOpen(true)}
+          />
 
           {subTab === 'tasks' ? (
-            <div className="space-y-2 md:space-y-4">
-              {/* 데스크톱 전용: 단계 파이프라인 스테퍼 + 임원 지원 현황 & 계열 필터 */}
-              <section className="hidden space-y-3 rounded-3xl border border-[#E5E8EB] bg-white p-4 shadow-xs md:block">
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPhaseId(null)}
-                    className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[12px] font-semibold tabular-nums transition ${
-                      selectedPhaseId === null
-                        ? 'border-[#191F28] bg-[#191F28] text-white'
-                        : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#B0B8C1]'
-                    }`}
-                  >
-                    전체 {allEventTasks.length}
-                  </button>
-
-                  {phases.map((phase, idx) => {
-                    const pTasks = allEventTasks.filter((t) => t.phaseId === phase.id);
-                    const pProgress = getTasksProgress(pTasks);
-                    const isComplete =
-                      pTasks.length > 0 && pProgress.percent === 100;
-                    const isSelected = selectedPhaseId === phase.id;
-                    const pColor = COLOR_PALETTE[phase.colorToken] || COLOR_PALETTE.blue;
-
-                    return (
-                      <React.Fragment key={phase.id}>
-                        {idx > 0 && (
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#D1D6DB]" />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedPhaseId((prev) =>
-                              prev === phase.id ? null : phase.id
-                            )
-                          }
-                          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition ${
-                            isSelected
-                              ? 'border-[#3182F6] bg-[#E8F3FF]/60 text-[#1B64DA]'
-                              : isComplete
-                              ? 'border-[#E5E8EB] bg-[#F9FAFB] text-[#007A52]'
-                              : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#B0B8C1]'
-                          }`}
-                        >
-                          <span
-                            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white tabular-nums"
-                            style={{
-                              backgroundColor: isComplete ? '#00A870' : pColor.bg,
-                            }}
-                          >
-                            {isComplete ? <Check className="h-2.5 w-2.5" /> : idx + 1}
-                          </span>
-                          <span>{phase.name}</span>
-                          <span className="text-[11px] text-[#8B95A1] tabular-nums">
-                            {pTasks.length > 0 ? `${pProgress.percent}%` : '0건'}
-                          </span>
-                        </button>
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-
-                {/* 임원(상시 직책) 지원 요약 + 계열 필터 */}
-                <div className="flex flex-col gap-2.5 border-t border-[#F2F4F6] pt-3 @min-[760px]:flex-row @min-[760px]:items-center @min-[760px]:justify-between">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span className="shrink-0 whitespace-nowrap text-[11.5px] font-semibold text-[#8B95A1]">
-                      임원 지원
-                    </span>
-                    {execSupportSummary.length === 0 ? (
-                      <span className="whitespace-nowrap text-[11.5px] text-[#8B95A1]">
-                        없음
-                      </span>
-                    ) : (
-                      execSupportSummary.map(({ role, requested, done, total, allDone }) => {
-                        const active = selectedExecRoleId === role.id;
-                        const dotColor = allDone
-                          ? '#00A870'
-                          : requested > 0
-                          ? '#3182F6'
-                          : '#B0B8C1';
-                        return (
-                          <button
-                            key={role.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedExecRoleId((prev) =>
-                                prev === role.id ? null : role.id
-                              );
-                              setScopeFilter('all');
-                            }}
-                            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition ${
-                              active
-                                ? 'border-[#191F28] bg-[#191F28] text-white'
-                                : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#B0B8C1]'
-                            }`}
-                          >
-                            <span
-                              className="h-1.5 w-1.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: active ? '#FFFFFF' : dotColor }}
-                            />
-                            <span>{role.name}</span>
-                            <span
-                              className={`tabular-nums ${
-                                active
-                                  ? 'text-white/80'
-                                  : requested > 0
-                                  ? 'text-[#1B64DA]'
-                                  : allDone
-                                  ? 'text-[#007A52]'
-                                  : 'text-[#8B95A1]'
-                              }`}
-                            >
-                              {allDone
-                                ? '완료'
-                                : requested > 0
-                                ? `요청 ${requested}`
-                                : `${done}/${total}`}
-                            </span>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center gap-1">
-                    {(
-                      [
-                        ['all', '전체'],
-                        ['tf', 'TF 내부'],
-                        ['standing', '임원 협업'],
-                        ['handoff', '핸드오프 대기'],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          setScopeFilter(key);
-                          setSelectedExecRoleId(null);
-                        }}
-                        className={`shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1 text-[11.5px] font-semibold transition ${
-                          scopeFilter === key && !selectedExecRoleId
-                            ? 'bg-[#3182F6] text-white'
-                            : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                    {expandableChecklistTaskIds.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleToggleAllChecklists}
-                        className="ml-1 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5968] touch-manipulation select-none transition-colors duration-150 hover:bg-[#F9FAFB] hover:text-[#191F28]"
-                      >
-                        <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                        <span>
-                          {hasAnyExpandedChecklist ? '체크 접기' : '체크 펼치기'}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              {/* 모바일 체크리스트 요약 · 일괄 접기/펼치기 바 */}
-              {(activeEventProgress.checklistTotal > 0 ||
-                expandableChecklistTaskIds.length > 0) && (
-                <div className="flex items-center justify-between gap-2 bg-white px-4 py-2.5 md:hidden">
-                  <div className="flex min-w-0 items-center gap-2 text-[12px] font-semibold tabular-nums">
-                    <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                    <span className="whitespace-nowrap text-[#4E5968]">
-                      체크 {activeEventProgress.checklistDone}/
-                      {activeEventProgress.checklistTotal}
-                    </span>
-                    {activeEventProgress.checklistPercent !== null && (
-                      <>
-                        <span
-                          className={
-                            activeEventProgress.checklistPercent === 100
-                              ? 'whitespace-nowrap text-[#007A52]'
-                              : 'whitespace-nowrap text-[#1B64DA]'
-                          }
-                        >
-                          {activeEventProgress.checklistPercent}%
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-14 overflow-hidden rounded-full bg-[#ECEFF2]"
-                        >
-                          <span
-                            className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
-                              activeEventProgress.checklistPercent === 100
-                                ? 'bg-[#00A870]'
-                                : 'bg-[#3182F6]'
-                            }`}
-                            style={{
-                              transform: `scaleX(${
-                                activeEventProgress.checklistPercent / 100
-                              })`,
-                            }}
-                          />
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  {expandableChecklistTaskIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleToggleAllChecklists}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5968] touch-manipulation select-none active:bg-[#E5E8EB]"
-                    >
-                      <span>
-                        {hasAnyExpandedChecklist ? '체크 접기' : '체크 펼치기'}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )}
+            <div className="space-y-2 md:space-y-3.5">
+              <WorkspaceFilterBar
+                phases={phases}
+                allEventTasks={allEventTasks}
+                selectedPhaseId={selectedPhaseId}
+                selectedExecRoleName={selectedExecRoleObj?.name ?? null}
+                scopeFilter={scopeFilter}
+                activeFilterCount={activeFilterCount}
+                expandableChecklistCount={expandableChecklistTaskIds.length}
+                hasAnyExpandedChecklist={hasAnyExpandedChecklist}
+                onSelectPhase={setSelectedPhaseId}
+                onClearExecRole={() => setSelectedExecRoleId(null)}
+                onClearScope={() => setScopeFilter('all')}
+                onResetAllFilters={() => {
+                  setSelectedPhaseId(null);
+                  setSelectedExecRoleId(null);
+                  setScopeFilter('all');
+                }}
+                onOpenFilterSheet={() => setFilterSheetOpen(true)}
+                onToggleAllChecklists={handleToggleAllChecklists}
+              />
 
               {/* 단계별 업무 리스트 */}
               <div className="space-y-2 md:space-y-3.5">
@@ -1366,26 +785,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                         </div>
 
                         {phaseTasks.length === 0 ? (
-                          <div className="px-4 py-3.5 sm:px-5">
-                            {canManage ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setQuickAddPhaseId(phase.id);
-                                  setQuickAddTitle('');
-                                  setQuickAddDue(addDaysIso(activeEvent.startDate, -7));
-                                }}
-                                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#D1D6DB] bg-[#FAFBFD] py-2.5 text-[12.5px] font-semibold text-[#6B7684] transition hover:border-[#3182F6] hover:bg-[#F5F9FF] hover:text-[#1B64DA]"
-                              >
-                                <Plus className="h-3.5 w-3.5 shrink-0" />
-                                <span>스텝 추가</span>
-                              </button>
-                            ) : (
-                              <p className="py-1 text-center text-[12px] text-[#8B95A1]">
-                                업무 없음
-                              </p>
-                            )}
-                          </div>
+                          quickAddPhaseId !== phase.id && (
+                            <p className="px-4 py-3 text-[12px] font-medium text-[#8B95A1] sm:px-5">
+                              등록된 스텝이 없어요
+                            </p>
+                          )
                         ) : (
                           <div className="divide-y divide-[#F2F4F6]">
                             {phaseTasks.map((task) => {
@@ -2363,7 +1767,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </form>
       </TdsModal>
 
-      {/* 모바일 전용 업무 필터 바텀시트 */}
+      {/* 공용 업무 필터 시트 (데스크톱 모달 / 모바일 바텀시트) */}
       <TdsModal
         open={filterSheetOpen}
         onClose={() => setFilterSheetOpen(false)}
@@ -2420,7 +1824,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               </button>
               {phases.map((phase) => {
                 const pTasks = allEventTasks.filter((t) => t.phaseId === phase.id);
-                const pDone = pTasks.filter((t) => t.status === 'DONE').length;
+                const pProgress = getTasksProgress(pTasks);
                 const active = selectedPhaseId === phase.id;
                 return (
                   <button
@@ -2429,13 +1833,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     onClick={() =>
                       setSelectedPhaseId((prev) => (prev === phase.id ? null : phase.id))
                     }
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold tabular-nums transition ${
+                    className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
                       active
                         ? 'bg-[#3182F6] text-white'
                         : 'bg-[#F2F4F6] text-[#4E5968]'
                     }`}
                   >
-                    {phase.name} {pDone}/{pTasks.length}
+                    {phase.name}{' '}
+                    {pTasks.length > 0 ? `${pProgress.percent}%` : '0건'}
                   </button>
                 );
               })}
