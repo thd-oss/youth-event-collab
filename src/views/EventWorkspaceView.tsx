@@ -20,7 +20,6 @@ import {
   PlanUpdatePushPayload,
   PushAudienceGroup,
   TaskItem,
-  TaskOwnerKind,
 } from '../types/domain';
 import {
   resolvePushAudienceMembers,
@@ -31,15 +30,11 @@ import {
   getEventOperationMode,
   OPERATION_MODE_META,
 } from '../utils/planTagEngine';
-import {
-  ROLE_TERMS,
-  TASK_OWNER_KIND_SHORT_LABELS,
-} from '../constants/terminology';
+import { ROLE_TERMS } from '../constants/terminology';
 import {
   canManageEventTasks,
   canSendEventReminders,
   getMemberEffectiveCapabilities,
-  getPrimaryTfContactStandingRole,
 } from '../utils/permissions';
 import {
   createId,
@@ -65,7 +60,10 @@ import {
 } from '../components/ManualReminderModal';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
-import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
+import {
+  TaskAssigneeField,
+  TaskAssigneeValue,
+} from '../components/TaskAssigneeField';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import {
   WorkspaceCompactHeader,
@@ -229,22 +227,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [snapshot.standingRoles, activeTerm.id]
   );
-  const primaryTfContactRole = useMemo(
-    () => getPrimaryTfContactStandingRole(snapshot, activeTerm.id),
-    [snapshot, activeTerm.id]
-  );
-  const primaryTfContactHolderNames = useMemo(() => {
-    if (!primaryTfContactRole) return '';
-    return snapshot.memberStandingRoles
-      .filter(
-        (msr) =>
-          msr.termId === activeTerm.id &&
-          msr.standingRoleId === primaryTfContactRole.id
-      )
-      .map((msr) => snapshot.members.find((m) => m.id === msr.memberId)?.name)
-      .filter(Boolean)
-      .join('·');
-  }, [snapshot.memberStandingRoles, snapshot.members, activeTerm.id, primaryTfContactRole]);
   const tfRoles = useMemo(
     () =>
       snapshot.tfRoles
@@ -339,11 +321,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
   const [newTaskPhaseId, setNewTaskPhaseId] = useState('');
   const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskOwnerKind, setNewTaskOwnerKind] = useState<TaskOwnerKind>('TF_ROLE');
-  const [newTaskRoleId, setNewTaskRoleId] = useState('');
-  const [newTaskAssigneeIds, setNewTaskAssigneeIds] = useState<string[]>([]);
+  const [newTaskAssignee, setNewTaskAssignee] = useState<TaskAssigneeValue>({
+    ownerKind: 'INDIVIDUAL',
+    assigneeMemberIds: [],
+    requiresHandoff: false,
+  });
   const [newTaskDue, setNewTaskDue] = useState('');
-  const [newTaskHandoff, setNewTaskHandoff] = useState(false);
 
   const canManage = activeEvent
     ? canManageEventTasks(snapshot, activeTerm.id, activeEvent.id, currentMember.id)
@@ -448,11 +431,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     if (!activeEvent) return;
     setNewTaskPhaseId(phaseId || selectedPhaseId || phases[0]?.id || '');
     setNewTaskTitle('');
-    setNewTaskOwnerKind('TF_ROLE');
-    setNewTaskRoleId(tfRoles[0]?.id || '');
-    setNewTaskAssigneeIds([]);
+    setNewTaskAssignee({
+      ownerKind: 'INDIVIDUAL',
+      assigneeMemberIds: [],
+      requiresHandoff: false,
+    });
     setNewTaskDue(addDaysIso(activeEvent.startDate, -14));
-    setNewTaskHandoff(false);
     setCreateTaskOpen(true);
   };
 
@@ -461,38 +445,34 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     if (!activeEvent || !newTaskTitle.trim()) return;
     const nowIso = new Date().toISOString();
     const due = newTaskDue || activeEvent.startDate;
-    const uniqueAssignees = Array.from(new Set(newTaskAssigneeIds));
-    const effectiveAssignees =
-      newTaskOwnerKind === 'INDIVIDUAL'
-        ? uniqueAssignees.length > 0
-          ? uniqueAssignees
-          : [currentMember.id]
-        : uniqueAssignees;
+    const uniqueAssignees = Array.from(new Set(newTaskAssignee.assigneeMemberIds));
+    const requiresHandoff =
+      newTaskAssignee.ownerKind === 'STANDING_ROLE' &&
+      newTaskAssignee.requiresHandoff;
     const task: TaskItem = {
       id: createId('task'),
       eventId: activeEvent.id,
       phaseId: newTaskPhaseId || phases[0]?.id || '',
       title: newTaskTitle.trim(),
       description: '',
-      ownerKind: newTaskOwnerKind,
+      ownerKind: newTaskAssignee.ownerKind,
       targetStandingRoleId:
-        newTaskOwnerKind === 'STANDING_ROLE'
-          ? newTaskRoleId || standingRoles[0]?.id
+        newTaskAssignee.ownerKind === 'STANDING_ROLE'
+          ? newTaskAssignee.targetStandingRoleId
           : undefined,
       targetTfRoleId:
-        newTaskOwnerKind === 'TF_ROLE'
-          ? newTaskRoleId || tfRoles[0]?.id
+        newTaskAssignee.ownerKind === 'TF_ROLE'
+          ? newTaskAssignee.targetTfRoleId
           : undefined,
       assigneeMemberIds:
-        effectiveAssignees.length > 0 ? effectiveAssignees : undefined,
-      assigneeMemberId: effectiveAssignees[0] || undefined,
+        uniqueAssignees.length > 0 ? uniqueAssignees : undefined,
+      assigneeMemberId: uniqueAssignees[0] || undefined,
       offsetDaysFromEvent: diffCalendarDays(activeEvent.startDate, due),
       dueDate: due,
       isDatePinned: false,
       status: 'TODO',
-      requiresHandoff: newTaskOwnerKind === 'STANDING_ROLE' && newTaskHandoff,
-      handoffStatus:
-        newTaskOwnerKind === 'STANDING_ROLE' && newTaskHandoff ? 'DRAFT' : 'NONE',
+      requiresHandoff,
+      handoffStatus: requiresHandoff ? 'DRAFT' : 'NONE',
       checklist: [],
       attachments: [],
       sortOrder: allEventTasks.length + 1,
@@ -1612,158 +1592,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             </div>
           </div>
 
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
-              <div
-                className={`min-w-0 ${
-                  newTaskOwnerKind === 'INDIVIDUAL' ? '@min-[380px]:col-span-2' : ''
-                }`}
-              >
-                <label
-                  htmlFor={`${idPrefix}-nt-kind`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  담당 주체
-                </label>
-                <select
-                  id={`${idPrefix}-nt-kind`}
-                  value={newTaskOwnerKind}
-                  onChange={(e) => {
-                    const next = e.target.value as TaskOwnerKind;
-                    setNewTaskOwnerKind(next);
-                    if (next === 'STANDING_ROLE') {
-                      setNewTaskRoleId(
-                        primaryTfContactRole?.id || standingRoles[0]?.id || ''
-                      );
-                      setNewTaskHandoff(true);
-                    } else if (next === 'TF_ROLE') {
-                      setNewTaskRoleId(tfRoles[0]?.id || '');
-                    } else {
-                      setNewTaskRoleId('');
-                      setNewTaskAssigneeIds((prev) =>
-                        prev.length > 0 ? prev : [currentMember.id]
-                      );
-                    }
-                  }}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold"
-                >
-                  <option value="TF_ROLE">{TASK_OWNER_KIND_SHORT_LABELS.TF_ROLE}</option>
-                  <option value="STANDING_ROLE">
-                    {activeEventMode === 'TF_LED'
-                      ? `${primaryTfContactRole?.name || '회장'} (임원 대표 창구)`
-                      : TASK_OWNER_KIND_SHORT_LABELS.STANDING_ROLE}
-                  </option>
-                  <option value="INDIVIDUAL">
-                    {TASK_OWNER_KIND_SHORT_LABELS.INDIVIDUAL} (복수 선택)
-                  </option>
-                </select>
-              </div>
-
-              {newTaskOwnerKind !== 'INDIVIDUAL' && (
-                <div className="min-w-0">
-                  <label
-                    htmlFor={`${idPrefix}-nt-role`}
-                    className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-                  >
-                    {newTaskOwnerKind === 'STANDING_ROLE' && activeEventMode === 'TF_LED'
-                      ? '단일 접수 창구'
-                      : '세부 역할'}
-                  </label>
-                  {newTaskOwnerKind === 'STANDING_ROLE' && activeEventMode === 'TF_LED' ? (
-                    <div className="flex min-h-[38px] items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[12.5px] font-bold text-[#1B64DA]">
-                      <span className="truncate">
-                        {primaryTfContactRole?.name || '회장'}
-                        {primaryTfContactHolderNames ? ` (${primaryTfContactHolderNames})` : ''}
-                      </span>
-                      <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
-                        대표 창구
-                      </span>
-                    </div>
-                  ) : (
-                    <select
-                      id={`${idPrefix}-nt-role`}
-                      value={newTaskRoleId}
-                      onChange={(e) => setNewTaskRoleId(e.target.value)}
-                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold"
-                    >
-                      {newTaskOwnerKind === 'STANDING_ROLE' &&
-                        standingRoles.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                      {newTaskOwnerKind === 'TF_ROLE' &&
-                        tfRoles.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                    </select>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {newTaskOwnerKind === 'INDIVIDUAL' ? (
-              <MemberMultiSelectPicker
-                snapshot={snapshot}
-                activeTerm={activeTerm}
-                eventId={activeEvent?.id}
-                compact
-                showPushBadge={false}
-                selectedMemberIds={newTaskAssigneeIds}
-                onChangeSelectedIds={setNewTaskAssigneeIds}
-                searchLabel="담당 회원 검색"
-              />
-            ) : (
-              <details className="tds-details rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2">
-                <summary className="cursor-pointer text-[12px] font-semibold text-[#4E5968]">
-                  공동 담당 회원 추가 지정
-                  {newTaskAssigneeIds.length > 0
-                    ? ` (${newTaskAssigneeIds.length}명)`
-                    : ''}
-                </summary>
-                <div className="mt-2.5">
-                  <MemberMultiSelectPicker
-                    snapshot={snapshot}
-                    activeTerm={activeTerm}
-                    eventId={activeEvent?.id}
-                    compact
-                    showPushBadge={false}
-                    selectedMemberIds={newTaskAssigneeIds}
-                    onChangeSelectedIds={setNewTaskAssigneeIds}
-                    searchLabel="공동 담당 회원 검색"
-                  />
-                </div>
-              </details>
-            )}
-          </div>
-
-          {newTaskOwnerKind === 'STANDING_ROLE' && (
-            <div className="space-y-1.5">
-              <TdsSwitch
-                id={`${idPrefix}-nt-handoff`}
-                checked={newTaskHandoff}
-                onChange={setNewTaskHandoff}
-                label={
-                  activeEventMode === 'TF_LED'
-                    ? `${primaryTfContactRole?.name || '회장'} 대표 창구로 지원 요청 연동`
-                    : '임원 지원 요청 연동'
-                }
-                meta={
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#3182F6]" />
-                    <span>회장 접수 → 임원 배분/완료</span>
-                  </span>
-                }
-              />
-              {activeEventMode === 'TF_LED' && (
-                <p className="text-[11.5px] leading-relaxed text-[#6B7684]">
-                  TF에서 임원단으로 보내는 지원 요청은 모두 {primaryTfContactRole?.name || '회장'} 대표 창구로 일원화되어 접수되며, 접수 후 필요한 실무 임원에게 내부 배분됩니다.
-                </p>
-              )}
-            </div>
-          )}
+          <TaskAssigneeField
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            eventId={activeEvent?.id}
+            value={newTaskAssignee}
+            onChange={setNewTaskAssignee}
+          />
         </form>
       </TdsModal>
 

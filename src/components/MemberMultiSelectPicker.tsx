@@ -18,6 +18,8 @@ interface MemberMultiSelectPickerProps {
   eventId?: string;
   /** 모달 내 담당자 선택 등 좁은 영역용 컴팩트 모드 */
   compact?: boolean;
+  /** 상위 카드 내부에 삽입할 때 중복 외곽 테두리·배경 제거 */
+  frameless?: boolean;
   /** 웹 푸시 수신 가능 배지 표시 여부 (기본 true) */
   showPushBadge?: boolean;
   /** 업무 담당자 등 문맥 기반 추가 빠른 선택 프리셋 */
@@ -35,6 +37,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
   onChangeSelectedIds,
   eventId,
   compact = false,
+  frameless = false,
   showPushBadge = true,
   extraPreset,
   disabled = false,
@@ -152,8 +155,12 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
 
   return (
     <div
-      className={`@container space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] ${
-        compact ? 'p-2.5' : 'space-y-2.5 p-3'
+      className={`@container ${
+        frameless
+          ? 'space-y-2'
+          : `rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] ${
+              compact ? 'space-y-2 p-2.5' : 'space-y-2.5 p-3'
+            }`
       } ${disabled ? 'opacity-70' : ''}`}
     >
       {/* 검색 입력 */}

@@ -50,7 +50,17 @@ export function getTaskExplicitAssigneeIds(
 export function resolveTaskOwnerMembers(
   snapshot: AppSnapshot,
   termId: string,
-  task: TaskItem
+  task: Pick<
+    TaskItem,
+    | 'eventId'
+    | 'ownerKind'
+    | 'targetTfRoleId'
+    | 'targetStandingRoleId'
+    | 'delegatedStandingRoleId'
+    | 'requiresHandoff'
+    | 'assigneeMemberId'
+    | 'assigneeMemberIds'
+  >
 ): Member[] {
   const memberMap = new Map(snapshot.members.map((m) => [m.id, m]));
   const ids = new Set<string>();

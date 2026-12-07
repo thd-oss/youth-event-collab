@@ -25,14 +25,10 @@ import {
   Member,
   NotificationRule,
   TaskItem,
-  TaskOwnerKind,
   TaskStatus,
 } from '../types/domain';
 import { formatFileSize } from '../utils/fileFormatters';
-import {
-  REMINDER_RECIPIENT_MODE_LABELS,
-  TASK_OWNER_KIND_LABELS,
-} from '../constants/terminology';
+import { REMINDER_RECIPIENT_MODE_LABELS } from '../constants/terminology';
 import {
   canActOnTaskHandoff,
   canManageEventTasks,
@@ -56,7 +52,7 @@ import {
 } from '../utils/temporalBridge';
 import { buildGoogleCalendarUrl } from '../utils/icalGenerator';
 import { ManualReminderModal, ManualReminderPayload } from './ManualReminderModal';
-import { MemberMultiSelectPicker } from './MemberMultiSelectPicker';
+import { TaskAssigneeField, TaskAssigneeValue } from './TaskAssigneeField';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import {
   FilenameTruncate,
@@ -166,14 +162,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     [snapshot.standingRoles, activeTerm.id]
   );
 
-  const tfRoles = useMemo(
-    () =>
-      snapshot.tfRoles
-        .filter((r) => r.termId === activeTerm.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [snapshot.tfRoles, activeTerm.id]
-  );
-
   if (!task || !event) return null;
 
   const today = todayPlainDateIso();
@@ -239,14 +227,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     });
   };
 
-  const handleExplicitAssigneesChange = (nextIds: string[]) => {
-    const unique = Array.from(new Set(nextIds));
-    patchTask({
-      assigneeMemberIds: unique.length > 0 ? unique : undefined,
-      assigneeMemberId: unique[0] || undefined,
-    });
-  };
-
   const handleDueDateChange = (nextDate: string) => {
     const newOffset = diffCalendarDays(event.startDate, nextDate);
     patchTask({
@@ -255,33 +235,27 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     });
   };
 
-  const handleOwnerKindChange = (nextKind: TaskOwnerKind) => {
-    const nextIndividualIds =
-      nextKind === 'INDIVIDUAL'
-        ? explicitAssigneeIds.length > 0
-          ? explicitAssigneeIds
-          : [currentMember.id]
-        : explicitAssigneeIds;
+  const handleAssigneeFieldChange = (next: TaskAssigneeValue) => {
+    const unique = Array.from(new Set(next.assigneeMemberIds));
+    const requiresHandoff =
+      next.ownerKind === 'STANDING_ROLE' && next.requiresHandoff;
     patchTask({
-      ownerKind: nextKind,
+      ownerKind: next.ownerKind,
       targetStandingRoleId:
-        nextKind === 'STANDING_ROLE'
-          ? task.targetStandingRoleId || primaryContactRole?.id || standingRoles[0]?.id
-          : undefined,
+        next.ownerKind === 'STANDING_ROLE' ? next.targetStandingRoleId : undefined,
       targetTfRoleId:
-        nextKind === 'TF_ROLE'
-          ? task.targetTfRoleId || tfRoles[0]?.id
-          : undefined,
-      assigneeMemberIds:
-        nextIndividualIds.length > 0 ? nextIndividualIds : undefined,
-      assigneeMemberId: nextIndividualIds[0] || undefined,
-      requiresHandoff: nextKind === 'STANDING_ROLE' ? task.requiresHandoff : false,
-      handoffStatus:
-        nextKind === 'STANDING_ROLE' && task.requiresHandoff
-          ? task.handoffStatus === 'NONE'
-            ? 'DRAFT'
-            : task.handoffStatus
-          : 'NONE',
+        next.ownerKind === 'TF_ROLE' ? next.targetTfRoleId : undefined,
+      assigneeMemberIds: unique.length > 0 ? unique : undefined,
+      assigneeMemberId: unique[0] || undefined,
+      requiresHandoff,
+      handoffStatus: requiresHandoff
+        ? task.handoffStatus === 'NONE'
+          ? 'DRAFT'
+          : task.handoffStatus
+        : 'NONE',
+      delegatedStandingRoleId: requiresHandoff
+        ? task.delegatedStandingRoleId
+        : undefined,
     });
   };
 
@@ -545,139 +519,22 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </div>
             </div>
 
-            {/* 담당 역할 · 복수 담당자 지정 */}
-            <section className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 sm:p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] font-bold text-[#191F28]">
-                  담당자 ({resolvedOwners.length}명)
-                </span>
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  {resolvedOwners.length === 0 ? (
-                    <span className="whitespace-nowrap text-[11.5px] font-semibold text-[#F04452]">
-                      미배정
-                    </span>
-                  ) : (
-                    resolvedOwners.map((m) => (
-                      <RolePill key={m.id} label={m.name} colorToken={m.avatarColor} />
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 @min-[420px]:grid-cols-2">
-                <select
-                  aria-label="담당 주체 구분"
-                  disabled={!canEdit}
-                  value={task.ownerKind}
-                  onChange={(e) =>
-                    handleOwnerKindChange(e.target.value as TaskOwnerKind)
-                  }
-                  className={`w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold text-[#191F28] ${
-                    task.ownerKind === 'INDIVIDUAL' ? '@min-[420px]:col-span-2' : ''
-                  }`}
-                >
-                  <option value="TF_ROLE">{TASK_OWNER_KIND_LABELS.TF_ROLE}</option>
-                  <option value="STANDING_ROLE">{TASK_OWNER_KIND_LABELS.STANDING_ROLE}</option>
-                  <option value="INDIVIDUAL">{TASK_OWNER_KIND_LABELS.INDIVIDUAL} (복수 선택)</option>
-                </select>
-
-                {task.ownerKind === 'STANDING_ROLE' && (
-                  <select
-                    aria-label="담당 임원 직책"
-                    disabled={!canEdit}
-                    value={task.targetStandingRoleId || ''}
-                    onChange={(e) => patchTask({ targetStandingRoleId: e.target.value })}
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold text-[#191F28]"
-                  >
-                    {standingRoles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {task.ownerKind === 'TF_ROLE' && (
-                  <select
-                    aria-label="담당 TF 역할"
-                    disabled={!canEdit}
-                    value={task.targetTfRoleId || ''}
-                    onChange={(e) => patchTask({ targetTfRoleId: e.target.value })}
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold text-[#191F28]"
-                  >
-                    {tfRoles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              {task.ownerKind === 'INDIVIDUAL' ? (
-                <MemberMultiSelectPicker
-                  snapshot={snapshot}
-                  activeTerm={activeTerm}
-                  eventId={event.id}
-                  compact
-                  showPushBadge={false}
-                  disabled={!canEdit}
-                  selectedMemberIds={explicitAssigneeIds}
-                  onChangeSelectedIds={handleExplicitAssigneesChange}
-                  searchLabel="담당 회원 검색"
-                />
-              ) : (
-                <details
-                  open={explicitAssigneeIds.length > 0}
-                  className="tds-details rounded-xl border border-[#E5E8EB] bg-white px-3 py-2"
-                >
-                  <summary className="cursor-pointer text-[12px] font-semibold text-[#4E5968]">
-                    공동 담당 회원 추가 지정
-                    {explicitAssigneeIds.length > 0
-                      ? ` (${explicitAssigneeIds.length}명)`
-                      : ''}
-                  </summary>
-                  <div className="mt-2.5">
-                    <MemberMultiSelectPicker
-                      snapshot={snapshot}
-                      activeTerm={activeTerm}
-                      eventId={event.id}
-                      compact
-                      showPushBadge={false}
-                      disabled={!canEdit}
-                      selectedMemberIds={explicitAssigneeIds}
-                      onChangeSelectedIds={handleExplicitAssigneesChange}
-                      searchLabel="공동 담당 회원 검색"
-                    />
-                  </div>
-                </details>
-              )}
-
-              {task.ownerKind === 'STANDING_ROLE' && (
-                <TdsSwitch
-                  id={`${idPrefix}-handoff`}
-                  checked={task.requiresHandoff}
-                  disabled={!canEdit}
-                  onChange={(checked) =>
-                    patchTask({
-                      requiresHandoff: checked,
-                      handoffStatus: checked
-                        ? task.handoffStatus === 'NONE'
-                          ? 'DRAFT'
-                          : task.handoffStatus
-                        : 'NONE',
-                    })
-                  }
-                  label="임원 지원 요청 연동"
-                  meta={
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#3182F6]" />
-                      <span>요청 → 보완/완료</span>
-                    </span>
-                  }
-                />
-              )}
-            </section>
+            {/* 담당자 배정 (사람 직접 선택 우선 + 선택적 역할 연동) */}
+            <TaskAssigneeField
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              eventId={event.id}
+              delegatedStandingRoleId={task.delegatedStandingRoleId}
+              disabled={!canEdit}
+              value={{
+                ownerKind: task.ownerKind,
+                targetTfRoleId: task.targetTfRoleId,
+                targetStandingRoleId: task.targetStandingRoleId,
+                assigneeMemberIds: explicitAssigneeIds,
+                requiresHandoff: task.requiresHandoff,
+              }}
+              onChange={handleAssigneeFieldChange}
+            />
 
             {/* 상세 메모 */}
             <div>
