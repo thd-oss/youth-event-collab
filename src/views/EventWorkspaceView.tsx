@@ -697,7 +697,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           />
 
           {subTab === 'tasks' ? (
-            <div className="space-y-2 md:space-y-3.5">
+            <div className="space-y-2.5 md:space-y-4">
               <WorkspaceFilterBar
                 phases={phases}
                 allEventTasks={allEventTasks}
@@ -719,8 +719,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 onToggleAllChecklists={handleToggleAllChecklists}
               />
 
-              {/* 단계별 업무 리스트 */}
-              <div className="space-y-2 md:space-y-3.5">
+              {/* 단계별 업무 리스트 (단계 간 여백 20px 확보 + 헤더 틴트 분리) */}
+              <div className="space-y-2.5 md:space-y-5">
                 {phases
                   .filter((p) => !selectedPhaseId || p.id === selectedPhaseId)
                   .map((phase) => {
@@ -740,22 +740,22 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     return (
                       <section
                         key={phase.id}
-                        className="overflow-hidden bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs"
+                        className="overflow-hidden border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
                       >
-                        <div className="flex items-center justify-between gap-2 border-b border-[#F2F4F6] px-4 py-3 sm:px-5">
+                        <div className="flex items-center justify-between gap-2 border-b border-[#EAEFF4] bg-[#F7F9FC] px-4 py-2.5 sm:px-5">
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                             <span
                               className="h-2 w-2 shrink-0 rounded-full"
                               style={{ backgroundColor: phasePal.bg }}
                             />
-                            <h3 className="text-ko-wrap truncate text-[14px] font-bold text-[#191F28]">
+                            <h3 className="text-ko-wrap truncate text-[14.5px] font-bold tracking-tight text-[#191F28]">
                               {phase.name}
                             </h3>
-                            <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
+                            <span className="type-meta shrink-0 whitespace-nowrap">
                               {phaseTasks.length}건
                             </span>
                             {phaseTasks.length > 0 && (
-                              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#F7F8FA] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums">
+                              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold ring-1 ring-[#E6EAF0] tabular-nums">
                                 <span
                                   className={
                                     phaseProgress.percent === 100
@@ -767,7 +767,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                 </span>
                                 <span
                                   aria-hidden="true"
-                                  className="h-1.5 w-10 overflow-hidden rounded-full bg-[#E5E8EB]"
+                                  className="h-[3px] w-10 overflow-hidden rounded-full bg-[#E5E9F0]"
                                 >
                                   <span
                                     className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${

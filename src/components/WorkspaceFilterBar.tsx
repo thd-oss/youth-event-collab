@@ -61,16 +61,16 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
 
   return (
     <>
-      {/* 데스크톱 단일 행 단계 스테퍼 + 필터 바 */}
-      <section className="hidden items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-2.5 shadow-2xs md:flex">
+      {/* Zone 1 (Chrome): 데스크톱 캔버스 일체형 단계 스테퍼 + 필터 레일 */}
+      <section className="hidden items-center justify-between gap-3 px-0.5 py-0.5 md:flex">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto touch-pan-x">
           <button
             type="button"
             onClick={() => onSelectPhase(null)}
-            className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[12px] font-semibold tabular-nums transition-colors duration-150 ${
+            className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-[12px] font-semibold tabular-nums transition-colors duration-150 ${
               selectedPhaseId === null
-                ? 'border-[#191F28] bg-[#191F28] text-white'
-                : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#B0B8C1]'
+                ? 'bg-[#191F28] text-white shadow-2xs'
+                : 'bg-white/80 text-[#4E5968] ring-1 ring-[#E2E7EE] hover:bg-white'
             }`}
           >
             전체 {allEventTasks.length}
@@ -86,19 +86,19 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
             return (
               <React.Fragment key={phase.id}>
                 {idx > 0 && (
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#D1D6DB]" />
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#C4CCD4]" />
                 )}
                 <button
                   type="button"
                   onClick={() =>
                     onSelectPhase(selectedPhaseId === phase.id ? null : phase.id)
                   }
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-[12px] font-semibold transition-colors duration-150 ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[12px] font-semibold transition-colors duration-150 ${
                     isSelected
-                      ? 'border-[#3182F6] bg-[#E8F3FF]/70 text-[#1B64DA]'
+                      ? 'bg-[#EEF5FF] text-[#1B64DA] ring-1 ring-[#3182F6]'
                       : isComplete
-                      ? 'border-[#E5E8EB] bg-[#F9FAFB] text-[#007A52]'
-                      : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#B0B8C1]'
+                      ? 'bg-[#F7F9FC] text-[#007A52] ring-1 ring-[#DDE5EE]'
+                      : 'bg-white/80 text-[#333D4B] ring-1 ring-[#E2E7EE] hover:bg-white'
                   }`}
                 >
                   <span
@@ -119,7 +119,7 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 border-l border-[#F2F4F6] pl-3">
+        <div className="flex shrink-0 items-center gap-1.5 border-l border-[#DCE2EA] pl-3">
           {selectedExecRoleName && (
             <button
               type="button"
@@ -146,10 +146,10 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
           <button
             type="button"
             onClick={onOpenFilterSheet}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-[12px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[12px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
               activeNonPhaseCount > 0
-                ? 'border-[#191F28] bg-[#191F28] text-white'
-                : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F9FAFB] hover:text-[#191F28]'
+                ? 'bg-[#191F28] text-white'
+                : 'bg-white/85 text-[#4E5968] ring-1 ring-[#E2E7EE] hover:bg-white hover:text-[#191F28]'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
@@ -163,7 +163,7 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
             <button
               type="button"
               onClick={onToggleAllChecklists}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] touch-manipulation select-none transition-colors duration-150 hover:bg-[#F9FAFB] hover:text-[#191F28]"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-white/85 px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] ring-1 ring-[#E2E7EE] touch-manipulation select-none transition-colors duration-150 hover:bg-white hover:text-[#191F28]"
             >
               <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
               <span>{hasAnyExpandedChecklist ? '체크 접기' : '체크 펼치기'}</span>
@@ -172,9 +172,9 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
         </div>
       </section>
 
-      {/* 모바일: 풀블리드 가로 스크롤 1탭 단계 칩 + 체크 접기/펼치기 */}
+      {/* 모바일: 틴트 컨트롤 스트립 (하단 순백 업무 구획과 배경 대비) */}
       <div className="space-y-1.5 md:hidden">
-        <div className="flex items-center gap-2 bg-white py-2 pr-4">
+        <div className="flex items-center gap-2 border-b border-[#E2E7EE] bg-[#F7F9FC] py-2 pr-4">
           <div
             className="no-scrollbar flex min-w-0 flex-1 snap-x items-center gap-1.5 overflow-x-auto pl-4 pr-5 touch-pan-x [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]"
           >

@@ -72,7 +72,11 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   const shortDate = formatKoreanShortDate(task.dueDate).replace(/\s*\(.+\)/, '');
 
   return (
-    <div className="transition-colors duration-150 hover:bg-[#F9FAFB]/70">
+    <div
+      className={`transition-colors duration-150 hover:bg-[#F9FAFB]/80 ${
+        isOverdue ? 'zone-rail-rose bg-[#FFF8F8]/35' : ''
+      }`}
+    >
       {/* 메인 스텝 행 */}
       <div className="flex items-start justify-between gap-2.5 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5">
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -240,12 +244,12 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
         </div>
       </div>
 
-      {/* 펼쳐진 하위 체크리스트 (미완료 항목만 표시, 완료 항목은 상세 모달에서 확인) */}
+      {/* 펼쳐진 하위 체크리스트 (중첩 박스 없이 좌측 2px 가이드선으로 상위 업무와 계층 분리) */}
       {showInlineChecklist && (
-        <div className="pb-3 pl-9 pr-4 sm:pb-3.5 sm:pl-12 sm:pr-5">
+        <div className="pb-3.5 pl-10 pr-4 sm:pl-12 sm:pr-5">
           <ul
             aria-label={`${task.title} 미완료 체크리스트`}
-            className="divide-y divide-[#ECEFF2] rounded-xl bg-[#F7F8FA] px-3 py-1"
+            className="divide-y divide-[#F2F4F6] border-l-2 border-[#E5E9F0] pl-3.5"
           >
             {pendingItems.map((item) => (
               <li key={item.id}>

@@ -65,6 +65,7 @@ import {
   EmptyStateCard,
   FilenameTruncate,
   MemberAvatar,
+  SubGroupHeader,
 } from './UiPrimitives';
 import {
   MEETING_RECORDING_READY_EVENT,
@@ -744,56 +745,56 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   }
 
   return (
-    <div className="@container space-y-2 md:space-y-4">
-      {/* 상단 액션 & 검색 바 */}
+    <div className="@container space-y-2.5 md:space-y-4">
+      {/* Zone 1 (Chrome): 캔버스 일체형 회의록 타이틀 + 검색 컨트롤 레일 */}
       {notes.length > 0 && (
-        <section className="@container space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
-          <div className="flex flex-col gap-2.5 @min-[520px]:flex-row @min-[520px]:items-center @min-[520px]:justify-between">
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="text-ko-wrap text-[1rem] font-bold tracking-tight text-[#191F28] @min-[520px]:text-[1.0625rem]">
-                {scopeTitle}
-              </h3>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[0.6875rem] font-bold text-[#1B64DA] tabular-nums">
-                {notes.length}건
-              </span>
+        <section className="@container flex flex-col gap-2.5 px-4 py-0.5 @min-[540px]:flex-row @min-[540px]:items-center @min-[540px]:justify-between md:px-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="type-zone-title text-ko-wrap">
+              {scopeTitle}
+            </h3>
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-bold text-[#4E5968] ring-1 ring-[#E2E7EE] tabular-nums">
+              {notes.length}건
+            </span>
+          </div>
+
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2 @min-[540px]:max-w-md">
+            <div className="relative min-w-0 flex-1">
+              <label htmlFor={searchInputId} className="sr-only">
+                회의록 검색
+              </label>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+              />
+              <input
+                id={searchInputId}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="회의 제목 · 행사 의견 · 역할 메모 검색"
+                className="w-full rounded-xl border border-[#DCE2EA] bg-white py-2 pr-9 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="검색어 지우기"
+                  className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:text-[#191F28]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
             </div>
 
             {canEdit && !hideHeaderCreateActions && (
               <button
                 type="button"
                 onClick={() => openCreateEditor()}
-                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[0.8125rem] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
               >
                 <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>회의록 작성</span>
-              </button>
-            )}
-          </div>
-
-          <div className="relative">
-            <label htmlFor={searchInputId} className="sr-only">
-              회의록 검색
-            </label>
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
-            />
-            <input
-              id={searchInputId}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="회의 제목 · 행사 의견 · 역할 메모 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[0.78125rem] text-[#191F28] focus:border-[#3182F6] focus:bg-white"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="검색어 지우기"
-                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:text-[#191F28]"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -953,15 +954,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                   open={expanded}
                   onReveal={() => revealNoteById(note.id)}
                 >
-                  <div className="space-y-4 border-t border-[#F2F4F6] px-4 py-4 md:px-5">
-                    {/* 참석자 & 녹음 파일 */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAFBFD] px-3.5 py-2.5">
+                  {/* 공식 회의록 에디토리얼 본문 (카드 중첩 제거 · 정보 유형별 타이포/레일 분리) */}
+                  <div className="space-y-6 border-t border-[#EFF2F5] px-4 py-5 md:px-6">
+                    {/* 1. 메타데이터 스트립 (참석자 & 녹음 파일) */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFF2F5] pb-3.5">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-bold text-[#6B7684]">
+                        <span className="type-meta mr-1 shrink-0 whitespace-nowrap font-bold text-[#6B7684]">
                           참석자
                         </span>
                         {note.attendeeMemberIds.length === 0 ? (
-                          <span className="text-[0.71875rem] text-[#8B95A1]">미지정</span>
+                          <span className="type-meta text-[#8B95A1]">미지정</span>
                         ) : (
                           note.attendeeMemberIds.map((id) => {
                             const m = memberById.get(id);
@@ -969,7 +971,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             return (
                               <span
                                 key={id}
-                                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[0.71875rem] font-semibold text-[#333D4B] ring-1 ring-[#E5E8EB]"
+                                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#F4F6F9] px-2 py-0.5 text-[11.5px] font-medium text-[#333D4B]"
                               >
                                 <MemberAvatar
                                   name={m.name}
@@ -987,7 +989,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         const attachments = getNoteAudioAttachments(note);
                         if (attachments.length === 0) return null;
                         return (
-                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[0.71875rem]">
+                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[11.5px]">
                             {attachments.map((att, idx) =>
                               att.fileUrl ? (
                                 <a
@@ -1022,16 +1024,22 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       })()}
                     </div>
 
-                    {/* TF 역할별 체크리스트 & 메모 */}
+                    {/* 2. TF 역할별 체크리스트 & 메모 */}
                     {note.roleNotes &&
                       note.roleNotes.some(
                         (r) => r.memo.trim() || r.checklist.length > 0
                       ) && (
-                        <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-                          <p className="text-[0.75rem] font-bold text-[#191F28]">
-                            역할별 체크리스트 · 메모
-                          </p>
-                          <div className="grid grid-cols-1 gap-2.5 @min-[580px]:grid-cols-2">
+                        <div className="space-y-2.5">
+                          <SubGroupHeader
+                            label="역할별 체크리스트 · 메모"
+                            count={
+                              note.roleNotes.filter(
+                                (r) => r.memo.trim() || r.checklist.length > 0
+                              ).length
+                            }
+                            tone="blue"
+                          />
+                          <div className="grid grid-cols-1 gap-3 @min-[580px]:grid-cols-2">
                             {note.roleNotes
                               .filter(
                                 (r) => r.memo.trim() || r.checklist.length > 0
@@ -1039,21 +1047,21 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                               .map((rn) => (
                                 <div
                                   key={rn.roleKey}
-                                  className="space-y-2 rounded-xl border border-[#ECEFF2] bg-white p-3"
+                                  className="space-y-2 rounded-2xl bg-[#F8FAFC] p-3.5"
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-[13px] font-bold text-[#191F28]">
                                       {rn.roleLabel}
                                     </span>
                                     {rn.checklist.length > 0 && (
-                                      <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[10.5px] font-bold text-[#4E5968] tabular-nums">
+                                      <span className="type-meta font-bold text-[#4E5968]">
                                         {rn.checklist.filter((c) => c.done).length}/
                                         {rn.checklist.length}
                                       </span>
                                     )}
                                   </div>
                                   {rn.checklist.length > 0 && (
-                                    <ul className="space-y-1">
+                                    <ul className="space-y-1.5">
                                       {rn.checklist.map((item) => (
                                         <li
                                           key={item.id}
@@ -1102,7 +1110,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                     </ul>
                                   )}
                                   {rn.memo.trim() && (
-                                    <p className="text-ko-wrap whitespace-pre-line rounded-lg bg-[#FAFBFD] px-2.5 py-2 text-[12px] leading-relaxed text-[#333D4B]">
+                                    <p className="type-prose text-ko-wrap whitespace-pre-line border-t border-[#E8EDF3] pt-2 text-[12.5px]">
                                       {rn.memo.trim()}
                                     </p>
                                   )}
@@ -1112,22 +1120,21 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         </div>
                       )}
 
-                    {/* 월례회 행사별 의견 */}
+                    {/* 3. 월례회 행사별 의견 (중첩 박스 제거 → 헤어라인 분리 리스트) */}
                     {note.eventOpinions && note.eventOpinions.length > 0 && (
-                      <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-                        <p className="text-[0.75rem] font-bold text-[#191F28] tabular-nums">
-                          행사별 의견 ({note.eventOpinions.length})
-                        </p>
-                        <div className="space-y-2">
+                      <div className="space-y-2.5">
+                        <SubGroupHeader
+                          label="행사별 의견"
+                          count={`${note.eventOpinions.length}건`}
+                          tone="default"
+                        />
+                        <div className="divide-y divide-[#F0F2F5]">
                           {note.eventOpinions.map((op) => {
                             const meta =
                               OPINION_KIND_META[op.kind] ||
                               OPINION_KIND_META.GENERAL;
                             return (
-                              <div
-                                key={op.id}
-                                className="rounded-xl border border-[#ECEFF2] bg-white px-3 py-2.5"
-                              >
+                              <div key={op.id} className="py-2.5 first:pt-0.5 last:pb-0">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span
                                     className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
@@ -1138,11 +1145,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                   >
                                     {meta.label}
                                   </span>
-                                  <span className="text-[13px] font-bold text-[#191F28]">
+                                  <span className="text-[13.5px] font-bold text-[#191F28]">
                                     {op.eventTitle}
                                   </span>
                                 </div>
-                                <p className="text-ko-wrap mt-1 whitespace-pre-line text-[12.5px] leading-relaxed text-[#333D4B]">
+                                <p className="type-prose text-ko-wrap mt-1 whitespace-pre-line text-[13px]">
                                   {op.opinion.trim() || '기록된 의견 없음'}
                                 </p>
                               </div>
@@ -1152,34 +1159,25 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </div>
                     )}
 
-                    {/* 기타 논의사항 */}
-                    {note.etcNotes && note.etcNotes.trim() && (
-                      <div className="rounded-2xl border border-[#F2F4F6] bg-white p-3.5">
-                        <p className="mb-1.5 text-[0.75rem] font-bold text-[#6B7684]">
-                          기타 논의사항
-                        </p>
-                        <p className="text-ko-wrap whitespace-pre-line text-[0.8125rem] leading-relaxed text-[#333D4B]">
-                          {note.etcNotes.trim()}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* 주요 안건 & 확정 결정사항 */}
+                    {/* 4. 주요 안건 (에디토리얼 인덱스) & 확정 결정사항 (Zone 4 에메랄드 레일 콜아웃) */}
                     {(note.agendaItems.length > 0 || note.decisions.length > 0) && (
-                      <div className="grid grid-cols-1 gap-3 @min-[540px]:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-5 @min-[560px]:grid-cols-2">
                         {note.agendaItems.length > 0 && (
-                          <div className="min-w-0 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3.5">
-                            <p className="mb-2 flex items-center gap-1.5 text-[0.75rem] font-bold text-[#4E5968] tabular-nums">
-                              <FileText className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
-                              <span>주요 안건 ({note.agendaItems.length})</span>
-                            </p>
-                            <ol className="space-y-1.5 text-[0.8125rem] leading-relaxed text-[#333D4B]">
+                          <div className="min-w-0 space-y-2.5">
+                            <SubGroupHeader
+                              label="주요 안건"
+                              count={note.agendaItems.length}
+                              tone="default"
+                            />
+                            <ol className="space-y-2 text-[13.5px] leading-relaxed text-[#333D4B]">
                               {note.agendaItems.map((item, idx) => (
-                                <li key={idx} className="flex items-start gap-2">
-                                  <span className="mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#E8F3FF] text-[0.6875rem] font-bold text-[#1B64DA] tabular-nums">
-                                    {idx + 1}
+                                <li key={idx} className="flex items-baseline gap-2.5">
+                                  <span className="w-5 shrink-0 text-[12px] font-bold text-[#8B95A1] tabular-nums">
+                                    {String(idx + 1).padStart(2, '0')}
                                   </span>
-                                  <span className="text-ko-wrap min-w-0 flex-1">{item}</span>
+                                  <span className="text-ko-wrap min-w-0 flex-1 font-medium text-[#191F28]">
+                                    {item}
+                                  </span>
                                 </li>
                               ))}
                             </ol>
@@ -1187,19 +1185,22 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         )}
 
                         {note.decisions.length > 0 && (
-                          <div className="min-w-0 rounded-2xl border border-[#D1FAE5] bg-[#F2FBF7] p-3.5">
-                            <p className="mb-2 flex items-center gap-1.5 text-[0.75rem] font-bold text-[#007A52] tabular-nums">
+                          <div className="zone-rail-emerald min-w-0 space-y-2.5 rounded-l-[6px] rounded-r-2xl bg-[#F3FAF7] px-4 py-3.5">
+                            <p className="flex items-center gap-1.5 text-[12px] font-bold text-[#007A52] tabular-nums">
                               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>확정 결정사항 ({note.decisions.length})</span>
+                              <span>확정 결정사항</span>
+                              <span className="text-[#00875A]/80">
+                                {note.decisions.length}
+                              </span>
                             </p>
-                            <ul className="space-y-1.5 text-[0.8125rem] leading-relaxed text-[#191F28]">
+                            <ul className="space-y-2 text-[13.5px] leading-relaxed text-[#191F28]">
                               {note.decisions.map((dec, idx) => (
                                 <li key={idx} className="flex items-start gap-2">
                                   <span
                                     aria-hidden="true"
-                                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]"
+                                    className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00875A]"
                                   />
-                                  <span className="text-ko-wrap min-w-0 flex-1 font-medium">
+                                  <span className="text-ko-wrap min-w-0 flex-1 font-semibold">
                                     {dec}
                                   </span>
                                 </li>
@@ -1210,13 +1211,23 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </div>
                     )}
 
-                    {/* 상세 회의 내용 */}
-                    {note.body && (
-                      <div className="rounded-2xl border border-[#F2F4F6] bg-white p-3.5">
-                        <p className="mb-2 text-[0.75rem] font-bold text-[#6B7684]">
-                          상세 회의 기록
+                    {/* 5. 기타 논의사항 (Read 프로즈) */}
+                    {note.etcNotes && note.etcNotes.trim() && (
+                      <div className="space-y-2">
+                        <SubGroupHeader label="기타 논의사항" tone="default" />
+                        <p className="type-prose text-ko-wrap whitespace-pre-line">
+                          {note.etcNotes.trim()}
                         </p>
-                        <MeetingBodyView body={note.body} />
+                      </div>
+                    )}
+
+                    {/* 6. 상세 회의 내용 (Read 프로즈 — 중첩 박스 없이 본문 직접 배치) */}
+                    {note.body && (
+                      <div className="space-y-2.5">
+                        <SubGroupHeader label="상세 회의 기록" tone="default" />
+                        <div className="max-w-[66ch]">
+                          <MeetingBodyView body={note.body} />
+                        </div>
                       </div>
                     )}
 
@@ -1262,13 +1273,15 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </details>
                     )}
 
-                    {/* 후속 할 일 */}
+                    {/* 7. 후속 할 일 (Action 체크리스트 — 중첩 회색 박스 제거) */}
                     {note.actionItems.length > 0 && (
-                      <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-                        <p className="text-[0.78125rem] font-bold text-[#191F28] tabular-nums">
-                          후속 할 일 ({doneActions}/{note.actionItems.length})
-                        </p>
-                        <div className="divide-y divide-[#F2F4F6] rounded-xl border border-[#F2F4F6] bg-white">
+                      <div className="space-y-2">
+                        <SubGroupHeader
+                          label="후속 할 일"
+                          count={`${doneActions}/${note.actionItems.length}`}
+                          tone="blue"
+                        />
+                        <div className="divide-y divide-[#F0F2F5]">
                           {note.actionItems.map((action) => {
                             const owner = action.ownerMemberId
                               ? memberById.get(action.ownerMemberId)
@@ -1282,7 +1295,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             return (
                               <div
                                 key={action.id}
-                                className="flex flex-col gap-2 px-3 py-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between"
+                                className="flex flex-col gap-2 py-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between"
                               >
                                 <div className="flex min-w-0 flex-1 items-start gap-2.5">
                                   <button
@@ -1302,7 +1315,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                   </button>
                                   <div className="min-w-0 flex-1">
                                     <p
-                                      className={`text-ko-wrap text-[0.8125rem] font-semibold ${
+                                      className={`text-ko-wrap text-[13.5px] font-semibold ${
                                         action.done
                                           ? 'text-[#8B95A1] line-through'
                                           : 'text-[#191F28]'
@@ -1311,7 +1324,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                       {action.text}
                                     </p>
                                     {(ownerLabel || action.dueDate) && (
-                                      <p className="mt-0.5 text-[0.71875rem] text-[#6B7684] tabular-nums">
+                                      <p className="type-meta mt-0.5 text-[11.5px]">
                                         {[
                                           ownerLabel ? `담당 ${ownerLabel}` : '',
                                           action.dueDate
@@ -1331,7 +1344,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => onOpenTask?.(linkedTask.id)}
-                                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
+                                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-1.5 text-[11.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
                                       >
                                         <Check className="h-3 w-3 shrink-0" />
                                         <span>업무 연결됨</span>
@@ -1344,7 +1357,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                           onClick={() =>
                                             onConvertActionToTask(note.id, action)
                                           }
-                                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
                                         >
                                           <Plus className="h-3 w-3 shrink-0" />
                                           <span>업무 스텝 등록</span>

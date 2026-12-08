@@ -417,7 +417,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             <div
               className={`${
                 mobileTrack === 'shepherding' ? 'hidden @3xl/main:flex' : 'flex'
-              } min-w-0 flex-col justify-center gap-1.5 rounded-2xl border border-[#BFDBFE] bg-[#F8FBFF] px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4`}
+              } zone-rail-blue min-w-0 flex-col justify-center gap-1.5 rounded-l-[6px] rounded-r-2xl border border-[#DCE6F5] bg-[#F7FAFF] px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4`}
             >
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-ko-wrap text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
@@ -429,13 +429,13 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   tone="blue"
                 />
               </div>
-              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]">
+              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]">
                 행정 총괄
               </span>
             </div>
 
             {/* 우측: 담당 교역자 */}
-            <div className="flex min-w-0 flex-col justify-center gap-1.5 rounded-2xl border-2 border-[#3182F6] bg-[#EEF5FF]/70 px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4">
+            <div className="zone-rail-blue flex min-w-0 flex-col justify-center gap-1.5 rounded-l-[6px] rounded-r-2xl border border-[#BFD6FA] bg-[#F1F6FF] px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-ko-wrap text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
                   {orgChart.pastor.roleTitle || '담당 교역자'}
@@ -446,7 +446,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   tone="blue"
                 />
               </div>
-              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-[#3182F6] px-2 py-0.5 text-[10.5px] font-bold text-white">
                 행정·목양 총괄
               </span>
             </div>
@@ -531,14 +531,14 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             <div
               className={`min-w-0 ${showAdmin ? 'block' : 'hidden @3xl/main:block'}`}
             >
-              <div className="flex h-full min-w-0 flex-col gap-2 rounded-2xl border border-[#DBEAFE] bg-[#FAFBFD] p-3">
+              <div className="flex h-full min-w-0 flex-col gap-2.5 rounded-2xl border border-[#E2E7EE] bg-[#F7F9FC] p-3.5">
                 {/* 행정팀 헤더 */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E8EB] pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E9F0] pb-2">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E8F3FF] text-[#1B64DA]">
                       <Building2 className="h-3.5 w-3.5" />
                     </span>
-                    <h4 className="whitespace-nowrap text-[13.5px] font-extrabold text-[#191F28]">
+                    <h4 className="whitespace-nowrap text-[14px] font-bold tracking-tight text-[#191F28]">
                       행정팀
                     </h4>
                   </div>
@@ -620,7 +620,6 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   </div>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-1.5">
                     {orgChart.functionalTeams.map((team) => {
-                      const pal = COLOR_PALETTE[team.colorToken] || COLOR_PALETTE.blue;
                       const lead = team.leadMemberId
                         ? memberById.get(team.leadMemberId)
                         : undefined;
@@ -632,14 +631,10 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         <div
                           key={team.id}
                           title={team.description || undefined}
-                          className="min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2"
+                          className="min-w-0 rounded-xl bg-white px-3 py-2.5 ring-1 ring-[#E7ECF2]"
                         >
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: pal.bg }}
-                            />
-                            <span className="truncate text-[12.5px] font-extrabold text-[#191F28]">
+                            <span className="truncate text-[13px] font-bold text-[#191F28]">
                               {team.name}
                             </span>
                           </div>
@@ -720,19 +715,19 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
               )}
 
-              <div className="flex h-full min-w-0 flex-col gap-2 rounded-2xl border border-[#A7F3D0] bg-[#F7FDF9] p-3">
+              <div className="flex h-full min-w-0 flex-col gap-2.5 rounded-2xl border border-[#D8EFE4] bg-[#F5FBF8] p-3.5">
                 {/* 목양팀 헤더 */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D1FAE5] pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCEEE5] pb-2">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E6F9F1] text-[#007A52]">
                       <HeartHandshake className="h-3.5 w-3.5" />
                     </span>
-                    <h4 className="whitespace-nowrap text-[13.5px] font-extrabold text-[#191F28]">
+                    <h4 className="whitespace-nowrap text-[14px] font-bold tracking-tight text-[#191F28]">
                       목양팀
                     </h4>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="whitespace-nowrap rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] tabular-nums">
+                    <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] ring-1 ring-[#C6EBD8] tabular-nums">
                       {orgChart.mokjangUnits.length}개 목장
                     </span>
                     {canEdit && (
@@ -748,7 +743,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
 
                 {/* 목장 컨테이너 안전 auto-fit 그리드 (14rem 최소폭 보장) */}
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-1.5">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2">
                   {orgChart.mokjangUnits.map((unit) => {
                     const leader = unit.leaderMemberId
                       ? memberById.get(unit.leaderMemberId)
@@ -763,10 +758,10 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     return (
                       <div
                         key={unit.id}
-                        className={`min-w-0 rounded-xl border bg-white px-2.5 py-2 transition ${
+                        className={`min-w-0 px-3 py-2.5 transition ${
                           isMyMokjang
-                            ? 'border-[#00A870] bg-[#FAFFFC] ring-1 ring-[#00A870]/25'
-                            : 'border-[#E5E8EB]'
+                            ? 'zone-rail-emerald rounded-l-[5px] rounded-r-xl bg-white ring-1 ring-[#86E0B8]'
+                            : 'rounded-xl bg-white/95 ring-1 ring-[#E4ECE8]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1">

@@ -832,11 +832,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       return (
         <span
           key={tag.id}
-          className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap"
-          style={{
-            backgroundColor: pal.softBg,
-            color: pal.text,
-          }}
+          className="inline-flex items-center rounded-md bg-[#EEF1F5] px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#4E5968]"
         >
           {tag.label}
         </span>
@@ -851,14 +847,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           e.stopPropagation();
           setSelectedTag((prev) => (prev === tag.plainText ? null : tag.plainText));
         }}
-        className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap transition ${
-          isSelected ? 'ring-1 ring-[#191F28]' : 'hover:opacity-85'
-        }`}
-        style={
+        className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition ${
           isSelected
-            ? { backgroundColor: '#191F28', color: '#FFFFFF' }
-            : { backgroundColor: pal.softBg, color: pal.text }
-        }
+            ? 'bg-[#191F28] font-semibold text-white'
+            : 'bg-[#EEF1F5] text-[#4E5968] hover:bg-[#E2E7EE]'
+        }`}
       >
         {tag.label}
       </button>
@@ -1227,147 +1220,146 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           </div>
 
           {/* ========================================================== */}
-          {/* 분기 미니맵 + 1줄 슬림 컨트롤 바 (@container 반응형)       */}
+          {/* Zone 1 (Chrome): 캔버스 일체형 1줄 필터 컨트롤 레일         */}
           {/* ========================================================== */}
-          <section className="@container/ctrl space-y-3 bg-white px-4 py-3 @min-[680px]/main:rounded-3xl @min-[680px]/main:border @min-[680px]/main:border-[#E5E8EB] @min-[680px]/main:p-4">
-            {/* 분기별 흐름 미니맵 (680~859px 2열 / >=860px 4열 + 카드 @container) */}
-            <div className="hidden @min-[680px]/main:block">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-[12px] font-bold text-[#4E5968]">
-                  분기별 흐름
-                </span>
-                {quarterFilter !== 'all' && (
-                  <button
-                    type="button"
-                    onClick={() => setQuarterFilter('all')}
-                    className="whitespace-nowrap text-[11.5px] font-semibold text-[#3182F6] hover:underline"
-                  >
-                    전체 분기 보기
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2 @min-[860px]/main:grid-cols-4">
-                {quarterlyBuckets.map((bucket, idx) => {
-                  const selected = quarterFilter === bucket.key;
-                  const total = bucket.items.length;
-                  const tfPct = total > 0 ? Math.round((bucket.tfCount / total) * 100) : 0;
-                  const execPct = total > 0 ? 100 - tfPct : 0;
+          <section className="@container/ctrl space-y-2.5 px-4 py-1 @min-[680px]/main:px-0.5 @min-[680px]/main:py-0">
+            {/* 분기 미니맵은 풀 연간계획안(비-onlyEventsMode)에서만 유지; 행사 목록 탭에서는 아래 4분기 보드와 중복 제거 */}
+            {!onlyEventsMode && (
+              <div className="hidden rounded-3xl border border-[#E2E7EE] bg-[#F7F9FC] p-4 @min-[680px]/main:block">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="type-zone-kicker">분기별 흐름</span>
+                  {quarterFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setQuarterFilter('all')}
+                      className="whitespace-nowrap text-[11.5px] font-semibold text-[#3182F6] hover:underline"
+                    >
+                      전체 분기 보기
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 @min-[860px]/main:grid-cols-4">
+                  {quarterlyBuckets.map((bucket, idx) => {
+                    const selected = quarterFilter === bucket.key;
+                    const total = bucket.items.length;
+                    const tfPct = total > 0 ? Math.round((bucket.tfCount / total) * 100) : 0;
+                    const execPct = total > 0 ? 100 - tfPct : 0;
 
-                  return (
-                    <div key={bucket.key} className="relative flex min-w-0 items-stretch">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuarterFilter((prev) =>
-                            prev === bucket.key ? 'all' : bucket.key
-                          )
-                        }
-                        className={`@container/qcard flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition ${
-                          selected
-                            ? 'border-[#191F28] bg-[#191F28] text-white shadow-xs'
-                            : bucket.isCurrentQuarter
-                            ? 'border-[#BFDBFE] bg-[#F5F9FF] hover:border-[#3182F6]'
-                            : 'border-[#E5E8EB] bg-[#FAFBFD] hover:border-[#B0B8C1] hover:bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex min-w-0 items-baseline gap-1.5">
+                    return (
+                      <div key={bucket.key} className="relative flex min-w-0 items-stretch">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuarterFilter((prev) =>
+                              prev === bucket.key ? 'all' : bucket.key
+                            )
+                          }
+                          className={`@container/qcard flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition ${
+                            selected
+                              ? 'border-[#191F28] bg-[#191F28] text-white shadow-xs'
+                              : bucket.isCurrentQuarter
+                              ? 'border-[#BFDBFE] bg-white hover:border-[#3182F6]'
+                              : 'border-[#E5E8EB] bg-white/80 hover:border-[#B0B8C1] hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex min-w-0 items-baseline gap-1.5">
+                              <span
+                                className={`shrink-0 whitespace-nowrap text-[13px] font-extrabold ${
+                                  selected ? 'text-white' : 'text-[#191F28]'
+                                }`}
+                              >
+                                {bucket.fullLabel}
+                              </span>
+                              <span
+                                className={`shrink-0 whitespace-nowrap text-[11px] font-medium ${
+                                  selected ? 'text-white/70' : 'text-[#8B95A1]'
+                                }`}
+                              >
+                                {bucket.monthsRange}
+                              </span>
+                            </div>
+                            {bucket.isCurrentQuarter && (
+                              <span
+                                className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                  selected
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-[#E6F9F1] text-[#007A52]'
+                                }`}
+                              >
+                                진행중
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E8EB]/70">
+                            {total > 0 && (
+                              <>
+                                {bucket.tfCount > 0 && (
+                                  <div
+                                    className="h-full bg-[#3182F6]"
+                                    style={{ width: `${tfPct}%` }}
+                                  />
+                                )}
+                                {bucket.execCount > 0 && (
+                                  <div
+                                    className="h-full bg-[#7C3AED]"
+                                    style={{ width: `${execPct}%` }}
+                                  />
+                                )}
+                              </>
+                            )}
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between gap-1 text-[11.5px] tabular-nums">
                             <span
-                              className={`shrink-0 whitespace-nowrap text-[13px] font-extrabold ${
-                                selected ? 'text-white' : 'text-[#191F28]'
+                              className={`min-w-0 truncate whitespace-nowrap font-bold ${
+                                selected ? 'text-white' : 'text-[#333D4B]'
                               }`}
                             >
-                              {bucket.fullLabel}
+                              {total}건
+                              <span
+                                className={`hidden font-medium @min-[190px]/qcard:inline ${
+                                  selected ? 'text-white/75' : 'text-[#8B95A1]'
+                                }`}
+                              >
+                                {' '}
+                                (TF {bucket.tfCount}·임원 {bucket.execCount})
+                              </span>
                             </span>
                             <span
-                              className={`shrink-0 whitespace-nowrap text-[11px] font-medium ${
-                                selected ? 'text-white/70' : 'text-[#8B95A1]'
+                              className={`shrink-0 whitespace-nowrap font-semibold ${
+                                selected ? 'text-white/90' : 'text-[#6B7684]'
                               }`}
                             >
-                              {bucket.monthsRange}
+                              {formatBudgetCompact(bucket.budgetKrw)}
                             </span>
                           </div>
-                          {bucket.isCurrentQuarter && (
-                            <span
-                              className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                selected
-                                  ? 'bg-white/20 text-white'
-                                  : 'bg-[#E6F9F1] text-[#007A52]'
-                              }`}
-                            >
-                              진행중
-                            </span>
-                          )}
-                        </div>
+                        </button>
 
-                        {/* 2색 비율 바 (블루 TF / 바이올렛 임원) */}
-                        <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E8EB]/70">
-                          {total > 0 && (
-                            <>
-                              {bucket.tfCount > 0 && (
-                                <div
-                                  className="h-full bg-[#3182F6]"
-                                  style={{ width: `${tfPct}%` }}
-                                />
-                              )}
-                              {bucket.execCount > 0 && (
-                                <div
-                                  className="h-full bg-[#7C3AED]"
-                                  style={{ width: `${execPct}%` }}
-                                />
-                              )}
-                            </>
-                          )}
-                        </div>
-
-                        <div className="mt-2 flex items-center justify-between gap-1 text-[11.5px] tabular-nums">
-                          <span
-                            className={`min-w-0 truncate whitespace-nowrap font-bold ${
-                              selected ? 'text-white' : 'text-[#333D4B]'
-                            }`}
-                          >
-                            {total}건
-                            <span
-                              className={`hidden font-medium @min-[190px]/qcard:inline ${
-                                selected ? 'text-white/75' : 'text-[#8B95A1]'
-                              }`}
-                            >
-                              {' '}
-                              (TF {bucket.tfCount}·임원 {bucket.execCount})
-                            </span>
-                          </span>
-                          <span
-                            className={`shrink-0 whitespace-nowrap font-semibold ${
-                              selected ? 'text-white/90' : 'text-[#6B7684]'
-                            }`}
-                          >
-                            {formatBudgetCompact(bucket.budgetKrw)}
-                          </span>
-                        </div>
-                      </button>
-
-                      {idx < quarterlyBuckets.length - 1 && (
-                        <ArrowRight
-                          aria-hidden="true"
-                          className="pointer-events-none absolute top-1/2 -right-2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-[#C9CFD6] @min-[860px]/main:block"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+                        {idx < quarterlyBuckets.length - 1 && (
+                          <ArrowRight
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-1/2 -right-2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-[#C9CFD6] @min-[860px]/main:block"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* 공용 1줄 슬림 컨트롤 바 (@container/ctrl 기준 반응형) */}
-            <div className="flex flex-col gap-2 @min-[680px]/ctrl:flex-row @min-[680px]/ctrl:items-center @min-[680px]/ctrl:justify-between @min-[680px]/main:border-t @min-[680px]/main:border-[#F2F4F6] @min-[680px]/main:pt-3">
+            {/* 공용 1줄 슬림 컨트롤 바 (@container/ctrl 기준 반응형, 캔버스 직접 배치) */}
+            <div className="flex flex-col gap-2 @min-[680px]/ctrl:flex-row @min-[680px]/ctrl:items-center @min-[680px]/ctrl:justify-between">
               <div className="no-scrollbar -mx-4 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-4 @min-[680px]/ctrl:mx-0 @min-[680px]/ctrl:flex-wrap @min-[680px]/ctrl:overflow-visible @min-[680px]/ctrl:px-0">
                 <button
                   type="button"
                   onClick={() => setModeFilter('all')}
                   className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold tabular-nums transition ${
                     modeFilter === 'all'
-                      ? 'bg-[#191F28] text-white'
-                      : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                      ? 'bg-[#191F28] text-white shadow-2xs'
+                      : 'bg-white/80 text-[#4E5968] ring-1 ring-[#E2E7EE] hover:bg-white'
                   }`}
                 >
                   전체 {termEvents.length}
@@ -1379,12 +1371,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   }
                   className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold tabular-nums transition ${
                     modeFilter === 'TF_LED'
-                      ? 'bg-[#3182F6] text-white'
-                      : 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                      ? 'bg-[#3182F6] text-white shadow-2xs'
+                      : 'bg-white/80 text-[#1B64DA] ring-1 ring-[#D6E4FF] hover:bg-[#F3F7FF]'
                   }`}
                 >
                   <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                       modeFilter === 'TF_LED' ? 'bg-white' : 'bg-[#3182F6]'
                     }`}
                   />
@@ -1397,26 +1389,40 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   }
                   className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold tabular-nums transition ${
                     modeFilter === 'EXEC_ONLY'
-                      ? 'bg-[#7C3AED] text-white'
-                      : 'bg-[#F3E8FF] text-[#6D28D9] hover:bg-[#E9D5FF]'
+                      ? 'bg-[#6D28D9] text-white shadow-2xs'
+                      : 'bg-white/80 text-[#6D28D9] ring-1 ring-[#E9D5FF] hover:bg-[#FAF5FF]'
                   }`}
                 >
                   <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                       modeFilter === 'EXEC_ONLY' ? 'bg-white' : 'bg-[#7C3AED]'
                     }`}
                   />
                   <span>임원 주관 {fullStats.execOnlyCount}</span>
                 </button>
 
+                {quarterFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setQuarterFilter('all')}
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#191F28] px-2.5 py-1.5 text-[12px] font-semibold text-white"
+                  >
+                    <span>
+                      {quarterlyBuckets.find((b) => b.key === quarterFilter)?.fullLabel ||
+                        '분기 필터'}
+                    </span>
+                    <X className="h-3 w-3 shrink-0" />
+                  </button>
+                )}
+
                 {tagCloud.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setTagDrawerOpen((v) => !v)}
-                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[12px] font-semibold transition ${
+                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-semibold transition ${
                       selectedTag || tagDrawerOpen
-                        ? 'border-[#191F28] bg-[#191F28] text-white'
-                        : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F9FAFB]'
+                        ? 'bg-[#191F28] text-white'
+                        : 'bg-white/80 text-[#4E5968] ring-1 ring-[#E2E7EE] hover:bg-white'
                     }`}
                   >
                     <Hash className="h-3 w-3 shrink-0" />
@@ -1435,7 +1441,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               </div>
 
               <div className="flex min-w-0 shrink-0 items-center gap-2">
-                <div className="relative min-w-0 flex-1 @min-[680px]/ctrl:w-48 @min-[680px]/ctrl:flex-none">
+                <div className="relative min-w-0 flex-1 @min-[680px]/ctrl:w-52 @min-[680px]/ctrl:flex-none">
                   <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
                   <input
                     type="text"
@@ -1443,7 +1449,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="행사명 · 담당자 · #태그"
                     aria-label="연간 행사 검색"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-1.5 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                    className="w-full rounded-xl border border-[#DCE2EA] bg-white py-1.5 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
                   />
                   {searchQuery && (
                     <button
@@ -1461,7 +1467,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 <div
                   role="group"
                   aria-label="연간계획 보기 방식"
-                  className="hidden shrink-0 items-center rounded-xl bg-[#F2F4F6] p-0.5 @min-[680px]/main:inline-flex"
+                  className="hidden shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70 @min-[680px]/main:inline-flex"
                 >
                   <button
                     type="button"
@@ -1493,7 +1499,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
             {/* 접이식 연동 태그 필터 스트립 */}
             {tagDrawerOpen && tagCloud.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#F2F4F6] pt-2.5">
+              <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#E2E7EE] bg-[#F7F9FC] px-3 py-2.5">
                 {selectedTag && (
                   <button
                     type="button"
@@ -1507,26 +1513,19 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 {tagCloud
                   .filter((t) => t.plainText !== selectedTag)
                   .slice(0, 18)
-                  .map((tag) => {
-                    const pal = COLOR_PALETTE[tag.colorToken] || COLOR_PALETTE.slate;
-                    return (
-                      <button
-                        key={tag.plainText}
-                        type="button"
-                        onClick={() => setSelectedTag(tag.plainText)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition hover:opacity-85"
-                        style={{
-                          backgroundColor: pal.softBg,
-                          color: pal.text,
-                        }}
-                      >
-                        <span>{tag.label}</span>
-                        {tag.count > 1 && (
-                          <span className="opacity-70 tabular-nums">{tag.count}</span>
-                        )}
-                      </button>
-                    );
-                  })}
+                  .map((tag) => (
+                    <button
+                      key={tag.plainText}
+                      type="button"
+                      onClick={() => setSelectedTag(tag.plainText)}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-white px-2 py-1 text-[11px] font-medium text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:border-[#B0B8C1] hover:text-[#191F28]"
+                    >
+                      <span>{tag.label}</span>
+                      {tag.count > 1 && (
+                        <span className="text-[#8B95A1] tabular-nums">{tag.count}</span>
+                      )}
+                    </button>
+                  ))}
               </div>
             )}
           </section>
@@ -1790,29 +1789,42 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     return (
                       <div
                         key={bucket.key}
-                        className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white ${
+                        className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
                           bucket.isCurrentQuarter
-                            ? 'border-[#BFDBFE]'
+                            ? 'border-[#C8DCFA] border-t-2 border-t-[#3182F6]'
                             : 'border-[#E5E8EB]'
                         }`}
                       >
-                        {/* 분기 컬럼 헤더 */}
+                        {/* 분기 컬럼 헤더 (클릭으로 해당 분기 집중/해제) */}
                         <div
                           className={`border-b px-3.5 py-3 ${
                             bucket.isCurrentQuarter
-                              ? 'border-[#DBEAFE] bg-[#F5F9FF]'
-                              : 'border-[#F2F4F6] bg-[#FAFBFD]'
+                              ? 'border-[#E0ECFF] bg-[#F5F9FF]'
+                              : 'border-[#EEF1F5] bg-[#F7F9FC]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex min-w-0 items-baseline gap-1.5">
-                              <h3 className="shrink-0 whitespace-nowrap text-[14.5px] font-extrabold text-[#191F28]">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQuarterFilter((prev) =>
+                                  prev === bucket.key ? 'all' : bucket.key
+                                )
+                              }
+                              title={
+                                quarterFilter === bucket.key
+                                  ? '전체 분기 보기'
+                                  : `${bucket.fullLabel}만 집중 보기`
+                              }
+                              className="flex min-w-0 items-baseline gap-1.5 text-left transition hover:opacity-75"
+                            >
+                              <h3 className="shrink-0 whitespace-nowrap text-[14.5px] font-extrabold tracking-tight text-[#191F28]">
                                 {bucket.fullLabel}
                               </h3>
-                              <span className="shrink-0 whitespace-nowrap text-[11.5px] font-semibold text-[#8B95A1]">
+                              <span className="shrink-0 whitespace-nowrap text-[11.5px] font-medium text-[#8B95A1]">
                                 {bucket.monthsRange}
                               </span>
-                            </div>
+                            </button>
                             <div className="flex shrink-0 items-center gap-1.5">
                               {bucket.isCurrentQuarter && (
                                 <span className="whitespace-nowrap rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52]">
@@ -1904,12 +1916,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                     return (
                                       <article
                                         key={evt.id}
-                                        className={`@container/ecard rounded-2xl border p-3 transition ${
+                                        className={`@container/ecard rounded-2xl p-3 transition ${
                                           expanded && !isFocusedSingle
-                                            ? 'border-[#3182F6] bg-[#FAFBFD] shadow-2xs'
+                                            ? 'bg-white ring-1 ring-[#3182F6] shadow-2xs'
                                             : isDone
-                                            ? 'border-[#F2F4F6] bg-[#FAFBFD] hover:border-[#D1D6DB]'
-                                            : 'border-[#E5E8EB] bg-white hover:border-[#B0B8C1]'
+                                            ? 'bg-[#F7F9FC]/75 hover:bg-[#F2F5FA]'
+                                            : 'bg-[#F8FAFC] hover:bg-[#F0F5FC]'
                                         }`}
                                       >
                                         <button

@@ -396,6 +396,11 @@ export const KpiTile: React.FC<KpiTileProps> = ({
 
 export interface SectionHeaderProps {
   title: string;
+  /** 구획 성격 식별용 짧은 카테고리 키커 (예: "참고 · 정기 순번", "실시간 지표") */
+  kicker?: string;
+  kickerTone?: 'default' | 'blue' | 'emerald' | 'amber' | 'rose';
+  /** action(순백 주요 구획) vs reference(미세 틴트 참고 구획) 타이포 위계 차등 */
+  tone?: 'action' | 'reference';
   /** 카운트·상태 칩 등 구조화된 메타 전용 (서술형 부제 금지) */
   meta?: React.ReactNode;
   badge?: React.ReactNode;
@@ -403,9 +408,23 @@ export interface SectionHeaderProps {
   className?: string;
 }
 
+const KICKER_TONE_CLASS: Record<
+  NonNullable<SectionHeaderProps['kickerTone']>,
+  string
+> = {
+  default: 'text-[#6B7684]',
+  blue: 'text-[#1B64DA]',
+  emerald: 'text-[#007A52]',
+  amber: 'text-[#B45309]',
+  rose: 'text-[#C81E2B]',
+};
+
 /** L2 섹션 계열 헤더 (최소 11rem 확보로 우측 액션과 충돌 시 한글 세로 쪼개짐 원천 방지) */
 export const SectionHeader: React.FC<SectionHeaderProps> = ({
   title,
+  kicker,
+  kickerTone = 'default',
+  tone = 'action',
   meta,
   badge,
   action,
@@ -415,8 +434,17 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
     className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${className}`}
   >
     <div className="min-w-[min(100%,11rem)] flex-1">
+      {kicker && (
+        <p className={`type-zone-kicker mb-0.5 ${KICKER_TONE_CLASS[kickerTone]}`}>
+          {kicker}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-ko-wrap text-[16px] font-bold tracking-tight text-[#191F28]">
+        <h3
+          className={`text-ko-wrap ${
+            tone === 'reference' ? 'type-zone-title-ref' : 'type-zone-title'
+          }`}
+        >
           {title}
         </h3>
         {badge}
@@ -430,6 +458,145 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
     )}
   </div>
 );
+
+export interface PageHeaderChromeProps {
+  title: string;
+  badge?: React.ReactNode;
+  tabs?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * Zone 1 (Chrome · Control): 캔버스(#F2F4F6) 위에 직접 안착하는 탈박스 상단 헤더.
+ * - 탭 헤더가 흰색 카드 테두리로 본문 콘텐츠와 시각 경쟁하는 문제를 제거한다.
+ */
+export const PageHeaderChrome: React.FC<PageHeaderChromeProps> = ({
+  title,
+  badge,
+  tabs,
+  action,
+  className = '',
+}) => (
+  <header className={`px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-1 ${className}`}>
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="type-page-title truncate">{title}</h2>
+          {badge}
+        </div>
+        {action && <div className="shrink-0 sm:hidden">{action}</div>}
+      </div>
+
+      {(tabs || action) && (
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {tabs && <div className="w-full min-w-0 sm:w-auto">{tabs}</div>}
+          {action && <div className="hidden shrink-0 sm:block">{action}</div>}
+        </div>
+      )}
+    </div>
+  </header>
+);
+
+export type ContentZoneVariant = 'action' | 'reference' | 'metric';
+
+export interface ContentZoneProps {
+  variant?: ContentZoneVariant;
+  padding?: 'default' | 'compact' | 'none';
+  as?: 'section' | 'div' | 'article';
+  className?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Zone 2~4 (Action / Reference / Metric) 시맨틱 컨테이너:
+ * - action: 순백 #FFFFFF + 또렷한 보더 + 얕은 리프트 (처리할 업무·편집·공식 문서)
+ * - reference: 미세 쿨-슬레이트 틴트 #F7F9FC + 저대비 보더 + 무그림자 (순번·브리핑·규정)
+ * - metric: 순백 #FFFFFF + 상하 헤어라인 계층 (재정·집행률 KPI)
+ * - 모바일에서는 풀블리드 배경 대비 + 구획 간 10px 캔버스 밴드로 가시적 분리 보장.
+ */
+export const ContentZone: React.FC<ContentZoneProps> = ({
+  variant = 'action',
+  padding = 'default',
+  as = 'section',
+  className = '',
+  children,
+}) => {
+  const Tag = as;
+  const surfaceClass =
+    variant === 'reference'
+      ? 'border-y border-[#E2E7EE] bg-[#F7F9FC] md:rounded-3xl md:border md:border-[#E2E7EE]'
+      : 'border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]';
+
+  const paddingClass =
+    padding === 'none'
+      ? ''
+      : padding === 'compact'
+      ? 'px-4 py-3.5 md:p-4'
+      : 'px-4 py-4 md:p-5';
+
+  return (
+    <Tag className={`@container ${surfaceClass} ${paddingClass} ${className}`}>
+      {children}
+    </Tag>
+  );
+};
+
+export interface SubGroupHeaderProps {
+  label: string;
+  count?: number | string;
+  tone?: 'default' | 'blue' | 'emerald' | 'amber' | 'rose';
+  action?: React.ReactNode;
+  className?: string;
+}
+
+const SUBGROUP_TONE_MAP: Record<
+  NonNullable<SubGroupHeaderProps['tone']>,
+  { dot: string | null; text: string; count: string }
+> = {
+  default: { dot: null, text: 'text-[#4E5968]', count: 'text-[#8B95A1]' },
+  blue: { dot: '#3182F6', text: 'text-[#1B64DA]', count: 'text-[#3182F6]' },
+  emerald: { dot: '#00875A', text: 'text-[#007A52]', count: 'text-[#00875A]' },
+  amber: { dot: '#D97706', text: 'text-[#B45309]', count: 'text-[#B45309]' },
+  rose: { dot: '#E11D48', text: 'text-[#C81E2B]', count: 'text-[#C81E2B]' },
+};
+
+/** 카드 중첩 없이 구획 내부의 하위 정보군을 가르는 인라인 서브그룹 헤더 */
+export const SubGroupHeader: React.FC<SubGroupHeaderProps> = ({
+  label,
+  count,
+  tone = 'default',
+  action,
+  className = '',
+}) => {
+  const st = SUBGROUP_TONE_MAP[tone];
+  return (
+    <div
+      className={`flex items-center justify-between gap-2 border-b border-[#EFF2F5] pb-1.5 ${className}`}
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        {st.dot && (
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: st.dot }}
+          />
+        )}
+        <span className={`text-[12px] font-bold tracking-tight ${st.text}`}>
+          {label}
+        </span>
+        {count !== undefined && (
+          <span
+            className={`text-[11.5px] font-bold tabular-nums ${st.count}`}
+          >
+            {count}
+          </span>
+        )}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+};
 
 export interface ResponsiveTabItem<T extends string = string> {
   id: T;
@@ -503,11 +670,11 @@ export function ResponsiveTabStrip<T extends string>({
     variant === 'underline'
       ? 'border-b border-[#E5E8EB] bg-white'
       : variant === 'segment'
-      ? 'rounded-2xl bg-[#F2F4F6] p-1'
+      ? 'rounded-2xl bg-[#E6EAF0]/90 p-1 ring-1 ring-inset ring-[#DCE2EA]/70'
       : '';
 
   const fadeFromClass =
-    variant === 'segment' ? 'from-[#F2F4F6]' : 'from-white';
+    variant === 'segment' ? 'from-[#E6EAF0]' : 'from-white';
   const fadeRadiusLeft = variant === 'segment' ? 'rounded-l-2xl' : '';
   const fadeRadiusRight = variant === 'segment' ? 'rounded-r-2xl' : '';
 
@@ -551,8 +718,8 @@ export function ResponsiveTabStrip<T extends string>({
                 }`
               : `min-h-[34px] rounded-full px-3 py-1.5 text-[12.5px] font-bold ${
                   active
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                    ? 'bg-[#191F28] text-white shadow-2xs'
+                    : 'bg-white/90 text-[#4E5968] ring-1 ring-inset ring-[#DCE2EA] hover:bg-white hover:text-[#191F28]'
                 }`;
 
           const countClass =
@@ -761,8 +928,10 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
   return (
     <div className={`@container w-full min-w-0 ${className}`}>
       <div
-        className={`grid grid-cols-1 gap-2.5 ${
-          items.length > 1 ? '@min-[360px]:grid-cols-2' : ''
+        className={`grid grid-cols-1 divide-y divide-[#EFF2F5] ${
+          items.length > 1
+            ? '@min-[340px]:grid-cols-2 @min-[340px]:divide-x @min-[340px]:divide-y-0'
+            : ''
         }`}
       >
         {items.map((item, index) => {
@@ -776,7 +945,13 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
           return (
             <div
               key={`${item.label}-${index}`}
-              className="min-w-0 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3"
+              className={`min-w-0 py-2.5 first:pt-0 last:pb-0 @min-[340px]:py-0.5 ${
+                index === 0 && items.length > 1
+                  ? '@min-[340px]:pr-4'
+                  : index > 0
+                  ? '@min-[340px]:pl-4'
+                  : ''
+              }`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -790,7 +965,7 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
                   </span>
                 </span>
                 <span
-                  className={`shrink-0 whitespace-nowrap text-[13px] font-bold tabular-nums ${
+                  className={`shrink-0 whitespace-nowrap text-[14.5px] font-extrabold tracking-tight tabular-nums ${
                     isOver ? 'text-[#C81E2B]' : tone.text
                   }`}
                 >
@@ -811,7 +986,7 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
                 }
               />
 
-              <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums">
+              <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[12px] tabular-nums">
                 <span className="whitespace-nowrap font-bold text-[#191F28]">
                   {fmt(item.spent)}
                 </span>

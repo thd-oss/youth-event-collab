@@ -28,7 +28,12 @@ import { MeetingDraftPrefill, MeetingNotesPanel } from './MeetingNotesPanel';
 import { buildDefaultMonthlyEventOpinions } from './MeetingEventOpinionsEditor';
 import { MonthlyMeetingBriefingCard } from './MonthlyMeetingBriefingCard';
 import { TdsModal } from './TdsModal';
-import { EmptyStateCard, ResponsiveTabStrip } from './UiPrimitives';
+import {
+  ContentZone,
+  EmptyStateCard,
+  PageHeaderChrome,
+  ResponsiveTabStrip,
+} from './UiPrimitives';
 import {
   MEETING_RECORDING_READY_EVENT,
   meetingRecorderController,
@@ -206,72 +211,69 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
     setTfEventPickerOpen(true);
   };
 
+  const headerPrimaryAction =
+    activeMeetingTab === 'monthly' && canEditMonthly ? (
+      <button
+        type="button"
+        onClick={handleQuickCreateMonthly}
+        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+      >
+        <Plus className="h-3.5 w-3.5 shrink-0" />
+        <span>월례회 작성</span>
+      </button>
+    ) : activeMeetingTab === 'tf' && termEvents.length > 0 ? (
+      <button
+        type="button"
+        onClick={handleQuickCreateTfNote}
+        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+      >
+        <Plus className="h-3.5 w-3.5 shrink-0" />
+        <span>TF 회의록 작성</span>
+      </button>
+    ) : undefined;
+
   return (
-    <div className="space-y-2.5 md:space-y-4">
-      {/* 상단 헤더: 타이틀 + 명확한 단일 작성 CTA + 2탭 전환 */}
-      <section className="space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[18px] font-extrabold tracking-tight text-[#191F28] md:text-[20px]">
-              회의록
-            </h2>
-            <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684]">
-              {activeTerm.name}
-            </span>
+    <div className="space-y-2.5 md:space-y-5">
+      {/* Zone 1 (Chrome): 캔버스 일체형 상단 헤더 + 2탭 전환 + 단일 Primary CTA */}
+      <PageHeaderChrome
+        title="회의록"
+        badge={
+          <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE]">
+            {activeTerm.name}
+          </span>
+        }
+        tabs={
+          <div className="w-full sm:w-auto sm:min-w-[280px]">
+            <ResponsiveTabStrip
+              variant="segment"
+              equalWidth
+              ariaLabel="회의록 분류 전환"
+              value={activeMeetingTab}
+              onChange={setActiveMeetingTab}
+              items={[
+                {
+                  id: 'monthly',
+                  label: '월례회 · 브리핑',
+                  shortLabel: '월례회',
+                  icon: <FileText className="h-3.5 w-3.5" />,
+                  count: monthlyNoteCount,
+                },
+                {
+                  id: 'tf',
+                  label: 'TF 회의록 모아보기',
+                  shortLabel: 'TF 회의록',
+                  icon: <FolderKanban className="h-3.5 w-3.5" />,
+                  count: allTfNotes.length,
+                },
+              ]}
+            />
           </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {activeMeetingTab === 'monthly' && canEditMonthly && (
-              <button
-                type="button"
-                onClick={handleQuickCreateMonthly}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
-              >
-                <Plus className="h-3.5 w-3.5 shrink-0" />
-                <span>월례회 작성</span>
-              </button>
-            )}
-
-            {activeMeetingTab === 'tf' && termEvents.length > 0 && (
-              <button
-                type="button"
-                onClick={handleQuickCreateTfNote}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
-              >
-                <Plus className="h-3.5 w-3.5 shrink-0" />
-                <span>TF 회의록 작성</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <ResponsiveTabStrip
-          variant="segment"
-          equalWidth
-          ariaLabel="회의록 분류 전환"
-          value={activeMeetingTab}
-          onChange={setActiveMeetingTab}
-          items={[
-            {
-              id: 'monthly',
-              label: '월례회 · 브리핑',
-              shortLabel: '월례회',
-              icon: <FileText className="h-3.5 w-3.5" />,
-              count: monthlyNoteCount,
-            },
-            {
-              id: 'tf',
-              label: 'TF 회의록 모아보기',
-              shortLabel: 'TF 회의록',
-              icon: <FolderKanban className="h-3.5 w-3.5" />,
-              count: allTfNotes.length,
-            },
-          ]}
-        />
-      </section>
+        }
+        action={headerPrimaryAction}
+      />
 
       {activeMeetingTab === 'monthly' ? (
-        <div className="space-y-2.5 md:space-y-4">
+        <div className="space-y-3 md:space-y-6">
           {!isMonthlyEditing && (
             <MonthlyMeetingBriefingCard
               snapshot={snapshot}
@@ -300,13 +302,13 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           />
         </div>
       ) : (
-        /* TF 회의록 모아보기: 크로스 행사 열람·검색 전용 피드 */
-        <section className="space-y-3.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+        /* TF 회의록 모아보기: 캔버스 컨트롤 레일 + 순백 문서 피드 */
+        <div className="space-y-2.5 md:space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 md:px-0.5">
             <div
               role="tablist"
               aria-label="TF 회의록 범위"
-              className="inline-flex items-center gap-1 rounded-xl bg-[#F2F4F6] p-1 text-[12px] font-bold"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#E6EAF0]/90 p-1 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
             >
               <button
                 type="button"
@@ -319,7 +321,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     : 'text-[#6B7684] hover:text-[#191F28]'
                 }`}
               >
-                내 참여 TF ({myTfNotes.length})
+                내 참여 TF {myTfNotes.length}
               </button>
               <button
                 type="button"
@@ -332,7 +334,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     : 'text-[#6B7684] hover:text-[#191F28]'
                 }`}
               >
-                전체 TF ({allTfNotes.length})
+                전체 TF {allTfNotes.length}
               </button>
             </div>
 
@@ -347,102 +349,104 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 onChange={(e) => setTfQuery(e.target.value)}
                 aria-label="TF 회의록 검색"
                 placeholder="행사명·제목·안건 검색"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-3 pl-8 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                className="w-full rounded-xl border border-[#DCE2EA] bg-white py-2 pr-3 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
               />
             </div>
           </div>
 
-          {filteredTfNotes.length === 0 ? (
-            <EmptyStateCard
-              compact
-              icon={<Users className="h-5 w-5 text-[#3182F6]" />}
-              title={
-                tfQuery.trim()
-                  ? '일치하는 TF 회의록이 없어요'
-                  : tfFilter === 'mine'
-                  ? '내 참여 TF 회의록이 아직 없어요'
-                  : '등록된 TF 회의록이 없어요'
-              }
-              action={
-                tfFilter === 'mine' && allTfNotes.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setTfFilter('all')}
-                    className="whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
-                  >
-                    전체 TF 회의록 보기 ({allTfNotes.length})
-                  </button>
-                ) : myTfEntries.length === 0 ? (
-                  <button
-                    type="button"
-                    onClick={onOpenTfApply}
-                    className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-                  >
-                    TF 신청하기
-                  </button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <div className="divide-y divide-[#F2F4F6] md:space-y-2.5 md:divide-y-0">
-              {filteredTfNotes.map((note) => {
-                const evt = note.eventId ? eventMap.get(note.eventId) : undefined;
-                const palette = evt
-                  ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
-                  : COLOR_PALETTE.slate;
-                const authorName = memberNameById.get(note.authorMemberId);
+          <ContentZone variant="action">
+            {filteredTfNotes.length === 0 ? (
+              <EmptyStateCard
+                compact
+                icon={<Users className="h-5 w-5 text-[#3182F6]" />}
+                title={
+                  tfQuery.trim()
+                    ? '일치하는 TF 회의록이 없어요'
+                    : tfFilter === 'mine'
+                    ? '내 참여 TF 회의록이 아직 없어요'
+                    : '등록된 TF 회의록이 없어요'
+                }
+                action={
+                  tfFilter === 'mine' && allTfNotes.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setTfFilter('all')}
+                      className="whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                    >
+                      전체 TF 회의록 보기 ({allTfNotes.length})
+                    </button>
+                  ) : myTfEntries.length === 0 ? (
+                    <button
+                      type="button"
+                      onClick={onOpenTfApply}
+                      className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                    >
+                      TF 신청하기
+                    </button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <div className="divide-y divide-[#EFF2F5]">
+                {filteredTfNotes.map((note) => {
+                  const evt = note.eventId ? eventMap.get(note.eventId) : undefined;
+                  const palette = evt
+                    ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
+                    : COLOR_PALETTE.slate;
+                  const authorName = memberNameById.get(note.authorMemberId);
 
-                return (
-                  <button
-                    key={note.id}
-                    type="button"
-                    onClick={() =>
-                      note.eventId && onSelectEvent(note.eventId, 'meetings')
-                    }
-                    className="group block w-full py-3 text-left transition first:pt-1 last:pb-0 md:rounded-2xl md:border md:border-[#E5E8EB] md:bg-white md:p-4 md:first:pt-4 md:last:pb-4 md:hover:border-[#3182F6] md:hover:bg-[#FAFBFD]"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {evt && (
-                        <span
-                          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold"
-                          style={{
-                            backgroundColor: palette.softBg,
-                            color: palette.text,
-                          }}
-                        >
+                  return (
+                    <button
+                      key={note.id}
+                      type="button"
+                      onClick={() =>
+                        note.eventId && onSelectEvent(note.eventId, 'meetings')
+                      }
+                      className="group block w-full py-3.5 text-left transition first:pt-1 last:pb-1 hover:bg-[#F9FAFB] md:-mx-2 md:w-[calc(100%+1rem)] md:rounded-2xl md:px-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {evt && (
                           <span
-                            aria-hidden="true"
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: palette.dot }}
-                          />
-                          <span className="max-w-[12rem] truncate">{evt.title}</span>
+                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold"
+                            style={{
+                              backgroundColor: palette.softBg,
+                              color: palette.text,
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: palette.dot }}
+                            />
+                            <span className="max-w-[12rem] truncate">{evt.title}</span>
+                          </span>
+                        )}
+                        <span className="type-meta inline-flex shrink-0 items-center gap-1">
+                          <Calendar className="h-3 w-3 shrink-0" />
+                          <span>{formatKoreanShortDate(note.meetingDate)}</span>
+                          {authorName && <span>· {authorName}</span>}
                         </span>
+                      </div>
+
+                      <div className="mt-1.5 flex items-start justify-between gap-2">
+                        <p className="type-item-title text-ko-wrap min-w-0 flex-1 group-hover:text-[#1B64DA]">
+                          {note.title}
+                        </p>
+                        <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#8B95A1] group-hover:text-[#3182F6]" />
+                      </div>
+
+                      {note.summary.trim() && (
+                        <p className="type-prose text-ko-wrap mt-1 line-clamp-2 text-[12.5px] text-[#6B7684]">
+                          {note.summary}
+                        </p>
                       )}
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
-                        <Calendar className="h-3 w-3 shrink-0" />
-                        <span>{formatKoreanShortDate(note.meetingDate)}</span>
-                        {authorName && <span>· {authorName}</span>}
-                      </span>
-                    </div>
-
-                    <div className="mt-1.5 flex items-start justify-between gap-2">
-                      <p className="text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
-                        {note.title}
-                      </p>
-                      <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#8B95A1] group-hover:text-[#3182F6]" />
-                    </div>
-
-                    {note.summary.trim() && (
-                      <p className="text-ko-wrap mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-[#4E5968]">
-                        {note.summary}
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </ContentZone>
+        </div>
       )}
 
       {/* TF 회의록 작성할 행사 선택 모달 (작성 정본인 개별 행사 작업실 > TF 회의록으로 이동) */}

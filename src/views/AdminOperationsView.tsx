@@ -38,10 +38,14 @@ import {
   ManualReminderPayload,
 } from '../components/ManualReminderModal';
 import {
+  ContentZone,
   EmptyStateCard,
   HandoffStatusBadge,
+  PageHeaderChrome,
   ResponsiveTabStrip,
   RolePill,
+  SectionHeader,
+  SubGroupHeader,
 } from '../components/UiPrimitives';
 import { TermStudioView } from './TermStudioView';
 
@@ -323,19 +327,16 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
     : tabItems[0]?.id || 'requests';
 
   return (
-    <div className="space-y-2 md:space-y-4">
-      <section className="bg-white px-4 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:px-5 md:py-4">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[18px] font-extrabold tracking-tight text-[#191F28] md:text-[20px]">
-              운영
-            </h2>
-            <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
-              임원 전용
-            </span>
-          </div>
-
-          <div className="w-full sm:w-auto sm:min-w-[460px]">
+    <div className="space-y-2.5 md:space-y-4">
+      <PageHeaderChrome
+        title="운영"
+        badge={
+          <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
+            임원 전용
+          </span>
+        }
+        tabs={
+          <div className="w-full sm:w-auto sm:min-w-[440px]">
             <ResponsiveTabStrip
               variant="segment"
               equalWidth
@@ -345,17 +346,17 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
               items={tabItems}
             />
           </div>
-        </div>
-      </section>
+        }
+      />
 
-      {/* 1. 지원 요청 영구 정본 (대기 / 예정 / 완료) */}
+      {/* 1. 지원 요청 영구 정본 (대기=Action 순백 / 예정·완료=Reference 틴트) */}
       {effectiveSubTab === 'requests' && (
-        <section className="space-y-3.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-2.5 md:space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-0.5">
             <div
               role="tablist"
               aria-label="지원 요청 상태"
-              className="inline-flex items-center gap-1 rounded-xl bg-[#F2F4F6] p-1 text-[12px] font-bold"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#E6EAF0]/90 p-1 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
             >
               {(
                 [
@@ -376,7 +377,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                       : 'text-[#6B7684] hover:text-[#191F28]'
                   }`}
                 >
-                  {tab.label} ({tab.count})
+                  {tab.label} {tab.count}
                 </button>
               ))}
             </div>
@@ -396,172 +397,184 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
             )}
           </div>
 
-          {activeRequestItems.length === 0 ? (
-            <EmptyStateCard
-              compact
-              icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
-              title={
-                reqFilter === 'actionable'
-                  ? '대기 중인 TF 지원 요청이 없어요'
-                  : reqFilter === 'scheduled'
-                  ? '예정된 임원 지원 항목이 없어요'
-                  : '완료된 지원 요청 기록이 아직 없어요'
-              }
-            />
-          ) : (
-            <div className="divide-y divide-[#F2F4F6] md:space-y-2.5 md:divide-y-0">
-              {activeRequestItems.map((task) => {
-                const evt = eventMap.get(task.eventId);
-                const palette = evt
-                  ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
-                  : COLOR_PALETTE.blue;
-                const delegatedRole = task.delegatedStandingRoleId
-                  ? termStandingRoles.find(
-                      (r) => r.id === task.delegatedStandingRoleId
-                    )
-                  : undefined;
+          <ContentZone variant={reqFilter === 'actionable' ? 'action' : 'reference'}>
+            {activeRequestItems.length === 0 ? (
+              <EmptyStateCard
+                compact
+                icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
+                title={
+                  reqFilter === 'actionable'
+                    ? '대기 중인 TF 지원 요청이 없어요'
+                    : reqFilter === 'scheduled'
+                    ? '예정된 임원 지원 항목이 없어요'
+                    : '완료된 지원 요청 기록이 아직 없어요'
+                }
+              />
+            ) : (
+              <div className="divide-y divide-[#EFF2F5]">
+                {activeRequestItems.map((task) => {
+                  const evt = eventMap.get(task.eventId);
+                  const palette = evt
+                    ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
+                    : COLOR_PALETTE.blue;
+                  const delegatedRole = task.delegatedStandingRoleId
+                    ? termStandingRoles.find(
+                        (r) => r.id === task.delegatedStandingRoleId
+                      )
+                    : undefined;
 
-                return (
-                  <div
-                    key={task.id}
-                    className="@container space-y-2.5 py-3.5 first:pt-1 last:pb-0 md:rounded-2xl md:border md:border-[#E5E8EB] md:bg-white md:p-4 md:first:pt-4 md:last:pb-4"
-                  >
-                    <div className="flex flex-col gap-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
-                      <button
-                        type="button"
-                        onClick={() => onOpenTask(task.id)}
-                        className="group min-w-0 flex-1 text-left"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <p className="text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
-                            {task.title}
-                          </p>
-                          <div className="flex shrink-0 items-center gap-1">
-                            {delegatedRole && (
-                              <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
-                                배분 · {delegatedRole.name}
+                  return (
+                    <div
+                      key={task.id}
+                      className={`@container space-y-2.5 py-3.5 first:pt-1 last:pb-1 ${
+                        reqFilter === 'actionable'
+                          ? 'zone-rail-blue pl-3.5'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex flex-col gap-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
+                        <button
+                          type="button"
+                          onClick={() => onOpenTask(task.id)}
+                          className="group min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="type-item-title text-ko-wrap min-w-0 flex-1 group-hover:text-[#1B64DA]">
+                              {task.title}
+                            </p>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {delegatedRole && (
+                                <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                                  배분 · {delegatedRole.name}
+                                </span>
+                              )}
+                              <HandoffStatusBadge status={task.handoffStatus} />
+                            </div>
+                          </div>
+
+                          <div className="type-meta mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            {evt && (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-[#4E5968]">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: palette.dot }}
+                                />
+                                <span className="truncate">{evt.title}</span>
                               </span>
                             )}
-                            <HandoffStatusBadge status={task.handoffStatus} />
+                            <span aria-hidden="true" className="text-[#D1D6DB]">
+                              ·
+                            </span>
+                            <span className="whitespace-nowrap font-medium tabular-nums">
+                              {formatKoreanShortDate(task.dueDate)} ·{' '}
+                              {formatDDayLabel(task.dueDate, today)}
+                            </span>
+                            {task.attachments.length > 0 && (
+                              <span className="inline-flex items-center gap-0.5 tabular-nums">
+                                <Paperclip className="h-3 w-3 text-[#8B95A1]" />
+                                {task.attachments.length}
+                              </span>
+                            )}
                           </div>
-                        </div>
+                        </button>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684]">
-                          {evt && (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#4E5968]">
-                              <span
-                                aria-hidden="true"
-                                className="h-1.5 w-1.5 rounded-full"
-                                style={{ backgroundColor: palette.dot }}
-                              />
-                              <span className="truncate">{evt.title}</span>
-                            </span>
-                          )}
-                          <span aria-hidden="true" className="text-[#D1D6DB]">
-                            ·
-                          </span>
-                          <span className="whitespace-nowrap font-medium tabular-nums">
-                            {formatKoreanShortDate(task.dueDate)} ·{' '}
-                            {formatDDayLabel(task.dueDate, today)}
-                          </span>
-                          {task.attachments.length > 0 && (
-                            <span className="inline-flex items-center gap-0.5 tabular-nums">
-                              <Paperclip className="h-3 w-3 text-[#8B95A1]" />
-                              {task.attachments.length}
-                            </span>
-                          )}
-                        </div>
-                      </button>
+                        {reqFilter === 'actionable' && (
+                          <div className="grid shrink-0 grid-cols-2 gap-2 @min-[480px]:flex @min-[480px]:items-center">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onQuickHandoffAction(task.id, 'REVISION_NEEDED')
+                              }
+                              className="min-h-[38px] whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                            >
+                              보완 요청
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onQuickHandoffAction(task.id, 'COMPLETED')
+                              }
+                              className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-[#1B64DA]"
+                            >
+                              지원 완료
+                            </button>
+                          </div>
+                        )}
+                      </div>
 
-                      {reqFilter === 'actionable' && (
-                        <div className="grid shrink-0 grid-cols-2 gap-2 @min-[480px]:flex @min-[480px]:items-center">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onQuickHandoffAction(task.id, 'REVISION_NEEDED')
-                            }
-                            className="min-h-[40px] whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                          >
-                            보완 요청
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onQuickHandoffAction(task.id, 'COMPLETED')
-                            }
-                            className="min-h-[40px] whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#1B64DA]"
-                          >
-                            지원 완료
-                          </button>
-                        </div>
-                      )}
+                      {reqFilter !== 'completed' &&
+                        capabilities.isPrimaryTfContact &&
+                        onDelegateHandoff &&
+                        termStandingRoles.length > 1 && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F9FC] px-3 py-2">
+                            <span className="text-[11.5px] font-bold text-[#4E5968]">
+                              임원 내부 배분
+                            </span>
+                            <select
+                              aria-label={`${task.title} 내부 임원 배분`}
+                              value={task.delegatedStandingRoleId || ''}
+                              onChange={(e) =>
+                                onDelegateHandoff(
+                                  task.id,
+                                  e.target.value || undefined
+                                )
+                              }
+                              className="rounded-lg border border-[#E2E7EE] bg-white px-2.5 py-1 text-[12px] font-bold text-[#191F28] focus:border-[#3182F6] focus:outline-none"
+                            >
+                              <option value="">
+                                직접 처리 ({primaryContactRole?.name || '회장'})
+                              </option>
+                              {termStandingRoles
+                                .filter((r) => r.id !== primaryContactRole?.id)
+                                .map((r) => {
+                                  const holders = getRoleHolderNames(r.id);
+                                  return (
+                                    <option key={r.id} value={r.id}>
+                                      {r.name}
+                                      {holders ? ` (${holders})` : ''}에게 배분
+                                    </option>
+                                  );
+                                })}
+                            </select>
+                          </div>
+                        )}
                     </div>
-
-                    {reqFilter !== 'completed' &&
-                      capabilities.isPrimaryTfContact &&
-                      onDelegateHandoff &&
-                      termStandingRoles.length > 1 && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAFBFD] px-3 py-2 ring-1 ring-[#ECEFF2]">
-                          <span className="text-[11.5px] font-bold text-[#4E5968]">
-                            임원 내부 배분
-                          </span>
-                          <select
-                            aria-label={`${task.title} 내부 임원 배분`}
-                            value={task.delegatedStandingRoleId || ''}
-                            onChange={(e) =>
-                              onDelegateHandoff(
-                                task.id,
-                                e.target.value || undefined
-                              )
-                            }
-                            className="rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px] font-bold text-[#191F28] focus:border-[#3182F6] focus:outline-none"
-                          >
-                            <option value="">
-                              직접 처리 ({primaryContactRole?.name || '회장'})
-                            </option>
-                            {termStandingRoles
-                              .filter((r) => r.id !== primaryContactRole?.id)
-                              .map((r) => {
-                                const holders = getRoleHolderNames(r.id);
-                                return (
-                                  <option key={r.id} value={r.id}>
-                                    {r.name}
-                                    {holders ? ` (${holders})` : ''}에게 배분
-                                  </option>
-                                );
-                              })}
-                          </select>
-                        </div>
-                      )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                  );
+                })}
+              </div>
+            )}
+          </ContentZone>
+        </div>
       )}
 
-      {/* 2. 임원 수동 알림 발송 정본 */}
+      {/* 2. 임원 수동 알림 발송 정본 (발송 액션 존 vs 이력 참고 존 분리) */}
       {effectiveSubTab === 'notify' && (
-        <section className="space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-[16px] font-bold text-[#191F28]">
-              팀원 · 그룹 푸시 알림 발송
-            </h3>
-            <button
-              type="button"
-              onClick={() => setComposeOpen(true)}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white transition hover:bg-[#1B64DA]"
-            >
-              <Send className="h-3.5 w-3.5 shrink-0" />
-              <span>알림 작성 · 발송</span>
-            </button>
-          </div>
+        <div className="space-y-3 md:space-y-5">
+          <ContentZone variant="action">
+            <SectionHeader
+              kicker="수동 발송"
+              kickerTone="blue"
+              title="팀원 · 그룹 푸시 알림 발송"
+              action={
+                <button
+                  type="button"
+                  onClick={() => setComposeOpen(true)}
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                >
+                  <Send className="h-3.5 w-3.5 shrink-0" />
+                  <span>알림 작성 · 발송</span>
+                </button>
+              }
+            />
+          </ContentZone>
 
-          <div className="space-y-2 border-t border-[#F2F4F6] pt-3.5">
-            <p className="text-[12.5px] font-bold text-[#6B7684]">
-              최근 발송 이력 ({recentBroadcasts.length})
-            </p>
+          <ContentZone variant="reference" className="space-y-3">
+            <SubGroupHeader
+              label="최근 발송 이력"
+              count={`${recentBroadcasts.length}건`}
+              tone="default"
+            />
             {recentBroadcasts.length === 0 ? (
               <EmptyStateCard
                 compact
@@ -569,26 +582,26 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                 title="수동 발송한 알림 기록이 없어요"
               />
             ) : (
-              <div className="divide-y divide-[#F2F4F6] md:space-y-2 md:divide-y-0">
+              <div className="divide-y divide-[#E7ECF2]">
                 {recentBroadcasts.map((item, idx) => (
                   <div
                     key={`${item.createdAt}-${idx}`}
-                    className="py-3 first:pt-1 last:pb-0 md:rounded-2xl md:border md:border-[#ECEFF2] md:bg-[#FAFBFD] md:p-3.5 md:first:pt-3.5 md:last:pb-3.5"
+                    className="py-3 first:pt-1 last:pb-0.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-[13.5px] font-bold text-[#191F28]">
+                      <p className="truncate text-[13.5px] font-semibold text-[#191F28]">
                         {item.title}
                       </p>
-                      <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] tabular-nums">
                         {item.recipientCount}명 발송
                       </span>
                     </div>
                     {item.body && (
-                      <p className="mt-1 line-clamp-2 text-[12px] text-[#4E5968]">
+                      <p className="type-prose mt-1 line-clamp-2 text-[12.5px]">
                         {item.body}
                       </p>
                     )}
-                    <p className="mt-1 text-[11px] text-[#8B95A1] tabular-nums">
+                    <p className="type-meta mt-1 text-[11px]">
                       {new Date(item.createdAt).toLocaleString('ko-KR', {
                         month: 'numeric',
                         day: 'numeric',
@@ -600,8 +613,8 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                 ))}
               </div>
             )}
-          </div>
-        </section>
+          </ContentZone>
+        </div>
       )}
 
       {/* 3. 멤버 · 직책 · TF 역할 */}

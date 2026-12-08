@@ -16,7 +16,7 @@ import {
 import { OrgChartPanel, OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
 import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
-import { ResponsiveTabStrip } from '../components/UiPrimitives';
+import { PageHeaderChrome, ResponsiveTabStrip } from '../components/UiPrimitives';
 
 interface DepartmentViewProps {
   snapshot: AppSnapshot;
@@ -69,19 +69,16 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
     canEditMonthlyMeetings(snapshot, activeTerm.id, currentMember.id);
 
   return (
-    <div className="space-y-2 md:space-y-4">
-      <section className="bg-white px-4 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:px-5 md:py-4">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[18px] font-extrabold tracking-tight text-[#191F28] md:text-[20px]">
-              청년부
-            </h2>
-            <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684]">
-              {activeTerm.name}
-            </span>
-          </div>
-
-          <div className="w-full sm:w-auto sm:min-w-[420px]">
+    <div className="space-y-2.5 md:space-y-4">
+      <PageHeaderChrome
+        title="청년부"
+        badge={
+          <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE]">
+            {activeTerm.name}
+          </span>
+        }
+        tabs={
+          <div className="w-full sm:w-auto sm:min-w-[380px]">
             <ResponsiveTabStrip
               variant="segment"
               equalWidth
@@ -109,8 +106,8 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
               ]}
             />
           </div>
-        </div>
-      </section>
+        }
+      />
 
       {subTab === 'org' && (
         <OrgChartPanel

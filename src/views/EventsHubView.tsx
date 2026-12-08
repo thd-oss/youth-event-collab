@@ -28,7 +28,7 @@ import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { ManualReminderPayload } from '../components/ManualReminderModal';
 import { WorkspaceSubTab } from '../components/WorkspaceCompactHeader';
-import { ResponsiveTabStrip } from '../components/UiPrimitives';
+import { PageHeaderChrome, ResponsiveTabStrip } from '../components/UiPrimitives';
 import { AnnualPlanView } from './AnnualPlanView';
 import { TimelineView } from './TimelineView';
 import { TfRosterView } from './TfRosterView';
@@ -273,18 +273,15 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   ).length;
 
   return (
-    <div className="space-y-2 md:space-y-4">
-      <section className="bg-white px-4 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:px-5 md:py-4">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[18px] font-extrabold tracking-tight text-[#191F28] md:text-[20px]">
-              행사
-            </h2>
-            <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
-              {activeTerm.name} · {termEventsCount}건
-            </span>
-          </div>
-
+    <div className="space-y-2.5 md:space-y-4">
+      <PageHeaderChrome
+        title="행사"
+        badge={
+          <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE] tabular-nums">
+            {activeTerm.name} · {termEventsCount}건
+          </span>
+        }
+        tabs={
           <div className="w-full sm:w-auto sm:min-w-[300px]">
             <ResponsiveTabStrip
               variant="segment"
@@ -312,8 +309,8 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
               ]}
             />
           </div>
-        </div>
-      </section>
+        }
+      />
 
       {subTab === 'list' && (
         <AnnualPlanView

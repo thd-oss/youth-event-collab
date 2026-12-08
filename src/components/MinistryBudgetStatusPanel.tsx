@@ -7,10 +7,8 @@ import {
   Copy,
   Edit3,
   Plus,
-  Receipt,
   ShieldCheck,
   Trash2,
-  Wallet,
 } from 'lucide-react';
 import {
   AppSnapshot,
@@ -35,7 +33,13 @@ import {
 import { createId } from '../utils/scheduleEngine';
 import { getYearMonthOf, todayPlainDateIso } from '../utils/temporalBridge';
 import { ModalActionBar, TdsModal } from './TdsModal';
-import { BudgetGaugePair, EmptyStateCard } from './UiPrimitives';
+import {
+  BudgetGaugePair,
+  ContentZone,
+  EmptyStateCard,
+  SectionHeader,
+  SubGroupHeader,
+} from './UiPrimitives';
 
 interface MinistryBudgetStatusPanelProps {
   snapshot: AppSnapshot;
@@ -234,36 +238,36 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
   };
 
   return (
-    <div className="space-y-2 md:space-y-4">
+    <div className="space-y-3 md:space-y-5">
       {/* ============================================================ */}
-      {/* 1. 목장 사역비 집행규정 (기본 접힘 Progressive Disclosure)     */}
+      {/* Zone 3 (Reference): 목장 사역비 집행규정 (틴트 참고 아코디언) */}
       {/* ============================================================ */}
-      <section className="@container bg-white px-4 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:px-5 md:py-3.5 md:shadow-xs">
+      <ContentZone variant="reference" padding="none" className="px-4 py-2 md:px-5 md:py-2.5">
         <div className="flex items-start gap-2">
-          <details className="tds-details min-w-0 flex-1">
+          <details className="tds-details tds-details-flat min-w-0 flex-1">
             <summary>
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                 <BookOpenCheck
                   aria-hidden="true"
-                  className="h-4 w-4 shrink-0 text-[#3182F6]"
+                  className="h-4 w-4 shrink-0 text-[#4E5968]"
                 />
-                <span className="whitespace-nowrap font-bold text-[#191F28]">
+                <span className="whitespace-nowrap text-[13.5px] font-bold text-[#333D4B]">
                   집행규정
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[0.6875rem] font-bold text-[#B45309] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap rounded-md bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-[#FDE68A] tabular-nums">
                   증빙 {policy.settlementDeadlineDays}일 이내
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684] ring-1 ring-[#E5E8EB] tabular-nums">
+                <span className="type-meta shrink-0 whitespace-nowrap text-[11.5px]">
                   조항 {policy.clauses.length}건
                 </span>
               </span>
             </summary>
 
-            <div className="space-y-2.5 border-t border-[#E5E8EB] bg-white p-3.5 @min-[480px]:p-4">
+            <div className="space-y-3 border-t border-[#E2E7EE] pt-3 pb-2">
               {policy.summary &&
                 policy.summary !==
                   '목장 사역비는 목원 심방과 소그룹 교제를 위해 목장별로 배정되는 예산입니다.' && (
-                  <p className="text-ko-wrap text-[0.78125rem] leading-relaxed text-[#6B7684]">
+                  <p className="type-prose text-ko-wrap text-[12.5px] text-[#6B7684]">
                     {policy.summary}
                   </p>
                 )}
@@ -275,20 +279,20 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                   return (
                     <div
                       key={clause.id}
-                      className="min-w-0 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3"
+                      className="min-w-0 rounded-2xl bg-white p-3.5 ring-1 ring-[#E7ECF2]"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className="shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[0.6875rem] font-bold"
+                          className="shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold"
                           style={{ backgroundColor: tone.bg, color: tone.text }}
                         >
                           {clause.category}
                         </span>
-                        <h4 className="text-ko-wrap min-w-0 text-[0.84375rem] font-bold text-[#191F28]">
+                        <h4 className="text-ko-wrap min-w-0 text-[13.5px] font-bold text-[#191F28]">
                           {clause.title}
                         </h4>
                       </div>
-                      <p className="text-ko-wrap mt-1.5 text-[0.78125rem] leading-relaxed text-[#4E5968]">
+                      <p className="type-prose text-ko-wrap mt-1.5 text-[12.5px]">
                         {clause.detail}
                       </p>
                     </div>
@@ -303,45 +307,43 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               type="button"
               onClick={openPolicyModal}
               aria-label="집행규정 편집"
-              className="ui-target-btn mt-1.5 inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[0.75rem] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+              className="ui-target-btn mt-1 inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
             >
               <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden @min-[420px]:inline">편집</span>
             </button>
           )}
         </div>
-      </section>
+      </ContentZone>
 
       {/* ============================================================ */}
-      {/* 2. 사역비 현황 & 세부 집행내역                                */}
+      {/* Zone 4 (Metric): 사역비 현황 & 세부 집행내역                  */}
       {/* ============================================================ */}
-      <section className="@container space-y-3.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
+      <ContentZone variant="metric" className="space-y-5">
         <div className="flex flex-col gap-3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Wallet
-              aria-hidden="true"
-              className="h-4.5 w-4.5 shrink-0 text-[#00A870]"
-            />
-            <h3 className="text-ko-wrap text-[1rem] font-bold tracking-tight text-[#191F28] @min-[540px]:text-[1.0625rem]">
-              사역비 현황
-            </h3>
-            {!access.canViewAll && access.accessibleMokjangs.length > 0 && (
-              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#F2F4F6] px-2 py-0.5 text-[0.6875rem] font-bold text-[#4E5968]">
-                <ShieldCheck
-                  aria-hidden="true"
-                  className="h-3 w-3 shrink-0 text-[#3182F6]"
-                />
-                <span>담당</span>
-              </span>
-            )}
-          </div>
+          <SectionHeader
+            kicker="실시간 재정 지표"
+            kickerTone="emerald"
+            title="사역비 현황"
+            badge={
+              !access.canViewAll && access.accessibleMokjangs.length > 0 ? (
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+                  <ShieldCheck
+                    aria-hidden="true"
+                    className="h-3 w-3 shrink-0 text-[#3182F6]"
+                  />
+                  <span>담당</span>
+                </span>
+              ) : undefined
+            }
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             {/* 월별 / 연간 누적 토글 */}
             <div
               role="group"
               aria-label="집계 기간 전환"
-              className="inline-flex shrink-0 rounded-xl bg-[#F2F4F6] p-0.5 text-[0.75rem] font-bold"
+              className="inline-flex shrink-0 rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-bold"
             >
               <button
                 type="button"
@@ -370,7 +372,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             </div>
 
             {periodMode === 'monthly' && (
-              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-1 py-0.5">
+              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-[#E5E8EB] bg-[#F7F9FC] px-1 py-0.5">
                 <button
                   type="button"
                   onClick={() => setSelectedMonth((m) => (m <= 1 ? 12 : m - 1))}
@@ -379,7 +381,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                 >
                   <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <span className="whitespace-nowrap px-1.5 text-[0.75rem] font-bold text-[#191F28] tabular-nums">
+                <span className="whitespace-nowrap px-1.5 text-[12px] font-bold text-[#191F28] tabular-nums">
                   {formatYearMonthKorean(yearMonth)}
                 </span>
                 <button
@@ -397,7 +399,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               <button
                 type="button"
                 onClick={onOpenFinanceMode}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[0.75rem] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA]"
               >
                 <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>회계 모드</span>
@@ -452,89 +454,98 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
           />
         ) : (
           <>
-            {/* 목장별 예산 요약 카드 그리드 (@container 기준 분기) */}
+            {/* 목장별 예산 요약 (단일 목장은 중첩 박스 제거 + 대형 KPI 히어로 / 다중 목장은 평탄 2열 그리드) */}
             <div
-              className={`grid grid-cols-1 gap-3 ${
+              className={`grid grid-cols-1 gap-3.5 ${
                 visibleStats.length > 1 ? '@min-[640px]:grid-cols-2' : ''
               }`}
             >
-              {visibleStats.map((st) => (
-                <div
-                  key={st.mokjang.id}
-                  className="@container min-w-0 space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-[min(100%,10rem)] flex-1">
-                      <h4 className="text-ko-wrap text-[0.90625rem] font-bold text-[#191F28]">
-                        {st.mokjang.name}
-                      </h4>
-                      <p className="text-ko-wrap mt-0.5 text-[0.75rem] text-[#6B7684] tabular-nums">
-                        {st.mokjang.leaderName} · {st.mokjang.memberCount}명
-                        {st.mokjang.note ? ` · ${st.mokjang.note}` : ''}
-                      </p>
+              {visibleStats.map((st) => {
+                const isSingle = visibleStats.length === 1;
+                return (
+                  <div
+                    key={st.mokjang.id}
+                    className={`@container min-w-0 space-y-4 ${
+                      isSingle
+                        ? 'border-t border-[#EFF2F5] pt-4'
+                        : 'rounded-2xl bg-[#F8FAFC] p-4'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <div className="min-w-[min(100%,11rem)] flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-ko-wrap text-[15px] font-bold tracking-tight text-[#191F28]">
+                            {st.mokjang.name}
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyMokjangSummary(st.mokjang.id)}
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2 py-1 text-[11px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB]"
+                          >
+                            <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>요약 복사</span>
+                          </button>
+                        </div>
+                        <p className="type-meta text-ko-wrap mt-0.5">
+                          {st.mokjang.leaderName} · {st.mokjang.memberCount}명
+                          {st.mokjang.note ? ` · ${st.mokjang.note}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="text-left @min-[420px]:text-right">
+                        <p className="text-[11px] font-semibold text-[#6B7684]">
+                          총 잔액 · 사용률 {st.totalRate}%
+                        </p>
+                        <p
+                          className={`type-kpi-value mt-0.5 whitespace-nowrap ${
+                            st.totalRemaining < 0 ? 'text-[#C81E2B]' : 'text-[#191F28]'
+                          }`}
+                        >
+                          {formatWon(st.totalRemaining)}
+                        </p>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyMokjangSummary(st.mokjang.id)}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.71875rem] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
-                    >
-                      <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>요약 복사</span>
-                    </button>
-                  </div>
 
-                  {/* 공용 @container 기반 심방비 / 회식·모임비 게이지 */}
-                  <BudgetGaugePair
-                    items={[
-                      {
-                        label: '심방비',
-                        spent: st.visitationSpent,
-                        budget: st.mokjang.visitationBudget,
-                        tone: getBudgetTone(st.visitationRate, 'blue'),
-                        formatAmount: formatWon,
-                      },
-                      {
-                        label: '회식·모임비',
-                        spent: st.fellowshipSpent,
-                        budget: st.mokjang.fellowshipBudget,
-                        tone: getBudgetTone(st.fellowshipRate, 'emerald'),
-                        formatAmount: formatWon,
-                      },
-                    ]}
-                  />
-
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-[#E5E8EB] pt-2 text-[0.75rem] tabular-nums">
-                    <span className="whitespace-nowrap font-semibold text-[#6B7684]">
-                      집행 {st.transactions.length}건 · 사용률 {st.totalRate}%
-                    </span>
-                    <span
-                      className={`whitespace-nowrap font-extrabold ${
-                        st.totalRemaining < 0 ? 'text-[#C81E2B]' : 'text-[#191F28]'
-                      }`}
-                    >
-                      총 잔액 {formatWon(st.totalRemaining)}
-                    </span>
+                    {/* 공용 @container 기반 심방비 / 회식·모임비 헤어라인 분할 게이지 */}
+                    <div className="border-t border-[#EFF2F5] pt-3.5">
+                      <BudgetGaugePair
+                        items={[
+                          {
+                            label: '심방비',
+                            spent: st.visitationSpent,
+                            budget: st.mokjang.visitationBudget,
+                            tone: getBudgetTone(st.visitationRate, 'blue'),
+                            formatAmount: formatWon,
+                          },
+                          {
+                            label: '회식·모임비',
+                            spent: st.fellowshipSpent,
+                            budget: st.mokjang.fellowshipBudget,
+                            tone: getBudgetTone(st.fellowshipRate, 'emerald'),
+                            formatAmount: formatWon,
+                          },
+                        ]}
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* 세부 집행내역 */}
-            <div className="space-y-2 border-t border-[#F2F4F6] pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="flex min-w-0 items-center gap-1.5 text-[0.875rem] font-bold text-[#191F28] tabular-nums">
-                  <Receipt
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-[#3182F6]"
-                  />
-                  <span>집행내역 ({visibleTransactions.length}건)</span>
-                </h4>
-                <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-medium text-[#8B95A1] tabular-nums">
-                  {periodMode === 'monthly'
-                    ? formatYearMonthKorean(yearMonth)
-                    : `${termYear}년 전체`}
-                </span>
-              </div>
+            <div className="space-y-3 border-t border-[#EFF2F5] pt-5">
+              <SubGroupHeader
+                label="집행내역"
+                count={`${visibleTransactions.length}건`}
+                tone="default"
+                action={
+                  <span className="type-meta text-[11.5px]">
+                    {periodMode === 'monthly'
+                      ? formatYearMonthKorean(yearMonth)
+                      : `${termYear}년 전체`}
+                  </span>
+                }
+              />
 
               {visibleTransactions.length === 0 ? (
                 <EmptyStateCard
@@ -545,7 +556,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       <button
                         type="button"
                         onClick={() => setPeriodMode('annual')}
-                        className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[0.75rem] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
+                        className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[12px] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
                       >
                         연간 누적으로 보기
                       </button>
@@ -553,7 +564,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                   }
                 />
               ) : (
-                <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6]">
+                <div className="divide-y divide-[#EFF2F5]">
                   {visibleTransactions.map(({ tx, mokjangName }) => {
                     const isVisitation =
                       tx.mokjangSubType === 'visitation' ||
@@ -627,7 +638,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             </div>
           </>
         )}
-      </section>
+      </ContentZone>
 
       {/* 집행규정 편집 모달 */}
       <TdsModal

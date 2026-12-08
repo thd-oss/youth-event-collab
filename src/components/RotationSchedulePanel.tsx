@@ -636,9 +636,9 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
   }
 
   return (
-    <div className="@container space-y-2 md:space-y-4">
-      {/* 순번표 선택 스트립 */}
-      <section className="flex items-center justify-between gap-2 bg-white px-4 py-3 md:rounded-2xl md:border md:border-[#E5E8EB] md:px-4 md:py-3">
+    <div className="@container space-y-2.5 md:space-y-4">
+      {/* Zone 1 (Chrome): 캔버스 일체형 순번표 선택 스트립 */}
+      <section className="flex items-center justify-between gap-2 px-4 py-0.5 md:px-0.5">
         <div className="min-w-0 flex-1">
           <ResponsiveTabStrip
             variant="pill"
@@ -678,7 +678,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
               setNewColor('emerald');
               setCreateOpen(true);
             }}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" />
             <span>새 순번표</span>
@@ -688,30 +688,36 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
 
       {/* 선택된 순번표 본문 */}
       {activeSchedule && (
-        <section className="space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
+        <section className="space-y-4 border-y border-[#E8ECEF] bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
           {/* 상단 제목 + 알림/채우기 액션 */}
           <div className="flex flex-col gap-3 @min-[640px]:flex-row @min-[640px]:items-start @min-[640px]:justify-between">
             <div className="min-w-0 flex-1">
+              <p className="type-zone-kicker mb-0.5">
+                {ROTATION_CADENCE_LABEL[activeSchedule.cadence]} · {activeSchedule.slots.length}칸
+              </p>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-ko-wrap text-[17px] font-extrabold text-[#191F28]">
+                <h3 className="type-zone-title text-ko-wrap">
                   {activeSchedule.title}
                 </h3>
-                <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
-                  {ROTATION_CADENCE_LABEL[activeSchedule.cadence]} · {activeSchedule.slots.length}칸
-                </span>
               </div>
 
-              {/* 배정·알림 수신 요약 칩 */}
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
-                <span className="shrink-0 whitespace-nowrap rounded-lg bg-[#F7F8FA] px-2 py-1 text-[#333D4B] tabular-nums">
+              {/* 배정·알림 수신 요약 메타 (다색 칩 억제, 미지정 경고만 시맨틱 강조) */}
+              <div className="type-meta mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]">
+                <span className="whitespace-nowrap font-semibold text-[#333D4B]">
                   배정 {scheduleStats.assigned}/{activeSchedule.slots.length}
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 text-[#1B64DA] tabular-nums">
-                  <UserCheck className="h-3 w-3 shrink-0" />
+                <span aria-hidden="true" className="text-[#D1D6DB]">
+                  ·
+                </span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <UserCheck className="h-3 w-3 shrink-0 text-[#6B7684]" />
                   <span>리더 {scheduleStats.directLeader}</span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#FFF7ED] px-2 py-1 text-[#C2410C] tabular-nums">
-                  <Users className="h-3 w-3 shrink-0" />
+                <span aria-hidden="true" className="text-[#D1D6DB]">
+                  ·
+                </span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Users className="h-3 w-3 shrink-0 text-[#6B7684]" />
                   <span>목자 전달 {scheduleStats.externalRelayed}</span>
                 </span>
                 {scheduleStats.missingLeader > 0 && (
@@ -722,10 +728,10 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                         prev === 'missing_leader' ? 'all' : 'missing_leader'
                       )
                     }
-                    className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 font-bold tabular-nums transition ${
+                    className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11.5px] font-bold tabular-nums transition ${
                       quarterFilter === 'missing_leader'
                         ? 'bg-[#C81E2B] text-white'
-                        : 'bg-[#FFEBEE] text-[#C81E2B] hover:bg-[#FFD7DC]'
+                        : 'bg-[#FFF5F6] text-[#C81E2B] ring-1 ring-[#FECDD3] hover:bg-[#FFE4E8]'
                     }`}
                   >
                     목자 미지정 {scheduleStats.missingLeader}
