@@ -591,6 +591,69 @@ details.tds-details:not([open])::details-content {
   }
 }
 
+/* 참석자 네임칩 2+겹침 넛지 & 펼침 팬아웃 모션 (GPU transform/opacity 전용) */
+@keyframes attendee-chip-fan-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes attendee-stack-settle {
+  from {
+    opacity: 0;
+    transform: translate3d(6px, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.attendee-chip-enter {
+  animation: attendee-chip-fan-in 210ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.attendee-stack-enter {
+  animation: attendee-stack-settle 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.attendee-stack-trigger {
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.attendee-stack-trigger:active {
+  transform: scale(0.97);
+}
+
+.attendee-stack-peek {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .attendee-stack-trigger:hover .attendee-stack-peek-1 {
+    transform: translate3d(2px, 0, 0);
+  }
+  .attendee-stack-trigger:hover .attendee-stack-peek-2 {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attendee-chip-enter,
+  .attendee-stack-enter {
+    animation: none;
+  }
+  .attendee-stack-trigger,
+  .attendee-stack-peek {
+    transition: none;
+  }
+}
+
 /* ============================================================================
    통합 회계·결산 모듈 전용 스타일 (영수증 분할 · TDS 다이얼로그 · A4 이중결재 인쇄)
    ============================================================================ */

@@ -7,7 +7,6 @@ import {
   Circle,
   Inbox,
   Paperclip,
-  Users,
 } from 'lucide-react';
 import {
   AppSnapshot,
@@ -37,6 +36,7 @@ import {
 import {
   ContentZone,
   EmptyStateCard,
+  EventGroupHeader,
   HandoffStatusBadge,
   SectionHeader,
 } from '../components/UiPrimitives';
@@ -136,8 +136,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     myStandingRoleIds,
   ]);
 
-  // 나에게 연결된 미완료 업무를 행사(상위) → 세부 업무(하위)로 계열화
-  const { totalOpenCount, urgentOpenCount, eventTaskGroups } = useMemo(() => {
+  // 내 미완료 업무 ∪ 내 참여 TF 행사를 '행사(상위) → 세부 체크리스트(하위)'로 단일 계열화
+  const { totalOpenCount, urgentOpenCount, eventTodoGroups } = useMemo(() => {
     const myOpen = snapshot.tasks
       .filter((t) => eventMap.has(t.eventId) && t.status !== 'DONE')
       .filter((t) =>
@@ -152,10 +152,24 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     );
     const visible = bucketFilter === 'week' ? urgentOnly : myOpen;
 
+    const tfRoleByEventId = new Map<string, { roleLabel: string; isTfLead: boolean }>();
+    myTfEvents.forEach(({ event, roleLabel, isTfLead }) => {
+      tfRoleByEventId.set(event.id, { roleLabel, isTfLead });
+    });
+
     const groupMap = new Map<
       string,
-      { event: EventItem; tasks: TaskItem[]; earliestDueDate: string }
+      {
+        event: EventItem;
+        tasks: TaskItem[];
+        roleLabel?: string;
+        isTfLead: boolean;
+        progressPercent?: number;
+        earliestDueDate?: string;
+      }
     >();
+
+    // 1) 미완료 업무가 있는 행사 추가
     visible.forEach((task) => {
       const evt = eventMap.get(task.eventId);
       if (!evt) return;
@@ -163,24 +177,64 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
       if (existing) {
         existing.tasks.push(task);
       } else {
+        const tfMeta = tfRoleByEventId.get(evt.id);
+        const prog = tfMeta ? getEventProgress(snapshot, evt.id) : undefined;
         groupMap.set(evt.id, {
           event: evt,
           tasks: [task],
+          roleLabel: tfMeta?.roleLabel,
+          isTfLead: Boolean(tfMeta?.isTfLead),
+          progressPercent: prog?.percent,
           earliestDueDate: task.dueDate,
         });
       }
     });
 
-    const groups = Array.from(groupMap.values()).sort((a, b) =>
-      compareIsoDates(a.earliestDueDate, b.earliestDueDate)
-    );
+    // 2) '전체' 보기에서는 담당 미완료 업무가 없는 참여 TF 행사도 함께 통합
+    if (bucketFilter === 'all') {
+      myTfEvents.forEach(({ event, roleLabel, isTfLead }) => {
+        if (groupMap.has(event.id)) return;
+        const prog = getEventProgress(snapshot, event.id);
+        groupMap.set(event.id, {
+          event,
+          tasks: [],
+          roleLabel,
+          isTfLead,
+          progressPercent: prog.percent,
+        });
+      });
+    }
+
+    const groups = Array.from(groupMap.values()).sort((a, b) => {
+      const aHasTasks = a.tasks.length > 0 ? 0 : 1;
+      const bHasTasks = b.tasks.length > 0 ? 0 : 1;
+      if (aHasTasks !== bHasTasks) return aHasTasks - bHasTasks;
+
+      if (a.earliestDueDate && b.earliestDueDate) {
+        return compareIsoDates(a.earliestDueDate, b.earliestDueDate);
+      }
+
+      const aDone = (a.progressPercent ?? 0) >= 100 ? 1 : 0;
+      const bDone = (b.progressPercent ?? 0) >= 100 ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+
+      return compareIsoDates(a.event.startDate, b.event.startDate);
+    });
 
     return {
       totalOpenCount: myOpen.length,
       urgentOpenCount: urgentOnly.length,
-      eventTaskGroups: groups,
+      eventTodoGroups: groups,
     };
-  }, [snapshot, activeTerm.id, currentMember.id, eventMap, today, bucketFilter]);
+  }, [
+    snapshot,
+    activeTerm.id,
+    currentMember.id,
+    eventMap,
+    myTfEvents,
+    today,
+    bucketFilter,
+  ]);
 
   const renderSubTaskRow = (task: TaskItem) => {
     const progress = getTaskProgress(task);
@@ -313,205 +367,131 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
         </aside>
 
         {/* 주 실행 레일 (모바일 order-2 / 데스크톱 좌측 order-1) */}
-        <div className="order-2 min-w-0 space-y-2.5 md:space-y-6 @3xl/main:order-1">
-          {/* Zone 2 (Action): 내 담당 업무 — 행사(상위) → 세부 업무(하위) 계열화 */}
+        <div className="order-2 min-w-0 @3xl/main:order-1">
+          {/* Zone 2 (Action): 단일 통합 '할 일' — 행사(상위) → 세부 체크리스트(하위) */}
           <ContentZone variant="action" className="space-y-4">
             <SectionHeader
-              title="내 업무"
+              title="할 일"
               action={
-                totalOpenCount > 0 ? (
-                  <div className="inline-flex flex-wrap rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setBucketFilter('all')}
-                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
-                        bucketFilter === 'all'
-                          ? 'bg-white text-[#191F28] shadow-2xs'
-                          : 'text-[#6B7684] hover:text-[#333D4B]'
-                      }`}
-                    >
-                      전체 {totalOpenCount}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBucketFilter('week')}
-                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
-                        bucketFilter === 'week'
-                          ? 'bg-white text-[#191F28] shadow-2xs'
-                          : 'text-[#6B7684] hover:text-[#333D4B]'
-                      }`}
-                    >
-                      7일 이내 {urgentOpenCount}
-                    </button>
-                  </div>
-                ) : undefined
-              }
-            />
-
-            {totalOpenCount === 0 ? (
-              <EmptyStateCard
-                compact
-                icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
-                title="남은 업무 없음"
-              />
-            ) : eventTaskGroups.length === 0 ? (
-              <EmptyStateCard
-                compact
-                title="7일 이내 업무 없음"
-                action={
-                  <button
-                    type="button"
-                    onClick={() => setBucketFilter('all')}
-                    className="whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
-                  >
-                    전체 보기
-                  </button>
-                }
-              />
-            ) : (
-              <div className="space-y-4">
-                {eventTaskGroups.map(({ event, tasks }) => {
-                  const palette =
-                    COLOR_PALETTE[getEventModeColorToken(event)] || COLOR_PALETTE.blue;
-                  return (
-                    <div key={event.id} className="space-y-1">
-                      {/* 상위 정보: 행사 헤더 (클릭 시 작업실 직행) */}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {totalOpenCount > 0 && (
+                    <div className="inline-flex rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-semibold">
                       <button
                         type="button"
-                        onClick={() => onSelectEvent(event.id)}
-                        className="group flex w-full items-center justify-between gap-2 rounded-xl bg-[#F6F8FB] px-3 py-2 text-left transition hover:bg-[#ECF1F8]"
+                        onClick={() => setBucketFilter('all')}
+                        className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
+                          bucketFilter === 'all'
+                            ? 'bg-white text-[#191F28] shadow-2xs'
+                            : 'text-[#6B7684] hover:text-[#333D4B]'
+                        }`}
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: palette.dot }}
-                          />
-                          <span className="truncate text-[14px] font-bold tracking-tight text-[#191F28] group-hover:text-[#1B64DA]">
-                            {event.title}
-                          </span>
-                          <span className="shrink-0 text-[11.5px] font-bold text-[#8B95A1] tabular-nums">
-                            {tasks.length}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <span className="text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
-                            {formatDDayLabel(event.startDate, today)}
-                          </span>
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#8B95A1] group-hover:text-[#3182F6]" />
-                        </div>
+                        전체 {totalOpenCount}
                       </button>
-
-                      {/* 하위 정보: 해당 행사의 진행 중인 세부 업무 */}
-                      <div className="divide-y divide-[#F2F4F6] pl-2.5">
-                        {tasks.map(renderSubTaskRow)}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBucketFilter('week')}
+                        className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
+                          bucketFilter === 'week'
+                            ? 'bg-white text-[#191F28] shadow-2xs'
+                            : 'text-[#6B7684] hover:text-[#333D4B]'
+                        }`}
+                      >
+                        7일 이내 {urgentOpenCount}
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </ContentZone>
-
-          {/* Zone 2 (Action): 참여 중인 행사 TF */}
-          <ContentZone variant="action" className="space-y-3.5">
-            <SectionHeader
-              title="내 TF"
-              badge={
-                <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
-                  {myTfEvents.length}
-                </span>
-              }
-              action={
-                <button
-                  type="button"
-                  onClick={onOpenTfApply}
-                  className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
-                >
-                  <span>TF 신청</span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                </button>
-              }
-            />
-
-            {myTfEvents.length === 0 ? (
-              <EmptyStateCard
-                compact
-                icon={<Users className="h-5 w-5 text-[#3182F6]" />}
-                title="참여 TF 없음"
-                action={
+                  )}
                   <button
                     type="button"
                     onClick={onOpenTfApply}
-                    className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-colors duration-150 hover:bg-[#1B64DA]"
+                    className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
                   >
-                    TF 신청
+                    <span>TF 신청</span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                   </button>
-                }
-              />
-            ) : (
-              <div className="grid grid-cols-1 gap-2.5 @min-[540px]:grid-cols-2">
-                {myTfEvents.map(({ event, roleLabel, isTfLead }) => {
-                  const prog = getEventProgress(snapshot, event.id);
-                  const palette =
-                    COLOR_PALETTE[getEventModeColorToken(event)] || COLOR_PALETTE.blue;
-                  const nextTask = snapshot.tasks
-                    .filter((t) => t.eventId === event.id && t.status !== 'DONE')
-                    .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate))[0];
+                </div>
+              }
+            />
 
-                  return (
+            {eventTodoGroups.length === 0 ? (
+              bucketFilter === 'week' && totalOpenCount > 0 ? (
+                <EmptyStateCard
+                  compact
+                  title="7일 이내 할 일 없음"
+                  action={
                     <button
-                      key={event.id}
                       type="button"
-                      onClick={() => onSelectEvent(event.id)}
-                      className="@container group block w-full rounded-2xl bg-[#F8FAFC] p-3.5 text-left transition-colors duration-150 hover:bg-[#F1F5FB]"
+                      onClick={() => setBucketFilter('all')}
+                      className="whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-ko-wrap line-clamp-2 min-w-0 flex-1 text-[14.5px] font-bold leading-snug tracking-tight text-[#191F28] group-hover:text-[#1B64DA]">
-                          {event.title}
-                        </span>
-                        <span
-                          className="shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums"
-                          style={{ backgroundColor: palette.softBg, color: palette.text }}
-                        >
-                          {formatDDayLabel(event.startDate, today)}
-                        </span>
-                      </div>
-
-                      <div className="type-meta mt-1.5 flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate">
-                          {isTfLead && !roleLabel.includes('TF장')
-                            ? `TF장 · ${roleLabel}`
-                            : roleLabel}
-                        </span>
-                        <span className="shrink-0 whitespace-nowrap font-bold text-[#333D4B] tabular-nums">
-                          {prog.percent}%
-                        </span>
-                      </div>
-
-                      <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#E5E9F0]">
-                        <div
-                          className="h-full w-full origin-left rounded-full transition-transform duration-200"
-                          style={{
-                            transform: `scaleX(${prog.percent / 100})`,
-                            backgroundColor: palette.bg,
-                          }}
-                        />
-                      </div>
-
-                      {nextTask && (
-                        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#E8EDF3] pt-2 text-[11.5px] text-[#6B7684]">
-                          <p className="min-w-0 flex-1 truncate font-medium text-[#333D4B]">
-                            {nextTask.title}
-                          </p>
-                          <span className="shrink-0 whitespace-nowrap font-semibold text-[#4E5968] tabular-nums">
-                            {formatDDayLabel(nextTask.dueDate, today)}
-                          </span>
-                        </div>
-                      )}
+                      전체 보기
                     </button>
-                  );
-                })}
+                  }
+                />
+              ) : (
+                <EmptyStateCard
+                  compact
+                  icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
+                  title="남은 할 일 없음"
+                  action={
+                    <button
+                      type="button"
+                      onClick={onOpenTfApply}
+                      className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-colors duration-150 hover:bg-[#1B64DA]"
+                    >
+                      TF 신청
+                    </button>
+                  }
+                />
+              )
+            ) : (
+              <div className="space-y-3.5">
+                {eventTodoGroups.map(
+                  ({ event, tasks, roleLabel, isTfLead, progressPercent }) => {
+                    const palette =
+                      COLOR_PALETTE[getEventModeColorToken(event)] ||
+                      COLOR_PALETTE.blue;
+                    const displayRole = roleLabel
+                      ? isTfLead && !roleLabel.includes('TF장')
+                        ? `TF장 · ${roleLabel}`
+                        : roleLabel
+                      : undefined;
+
+                    return (
+                      <div key={event.id} className="space-y-1">
+                        {/* 상위 정보: 행사 헤더 (클릭 시 작업실 직행) */}
+                        <EventGroupHeader
+                          title={event.title}
+                          dotColor={palette.dot}
+                          meta={
+                            <>
+                              {displayRole && (
+                                <span className="max-w-[8rem] truncate rounded-md bg-white/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4E5968] ring-1 ring-[#E4E9F0]">
+                                  {displayRole}
+                                </span>
+                              )}
+                              {tasks.length > 0 && (
+                                <span className="text-[11.5px] font-bold text-[#8B95A1] tabular-nums">
+                                  {tasks.length}
+                                </span>
+                              )}
+                            </>
+                          }
+                          progressPercent={progressPercent}
+                          showProgressBar={Boolean(displayRole)}
+                          dDayLabel={formatDDayLabel(event.startDate, today)}
+                          onClick={() => onSelectEvent(event.id)}
+                        />
+
+                        {/* 하위 정보: 해당 행사의 진행 중 세부 체크리스트 */}
+                        {tasks.length > 0 && (
+                          <div className="divide-y divide-[#F2F4F6] pl-2.5">
+                            {tasks.map(renderSubTaskRow)}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+                )}
               </div>
             )}
           </ContentZone>

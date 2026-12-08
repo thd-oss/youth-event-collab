@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { COLOR_PALETTE, COLOR_TOKENS, ColorToken, HandoffStatus } from '../types/domain';
 
 export interface RolePillProps {
@@ -968,6 +969,224 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
           );
         })}
       </div>
+    </div>
+  );
+};
+
+export interface EventGroupHeaderProps {
+  title: string;
+  dotColor: string;
+  /** 제목 옆 짧은 보조 메타 (예: TF 역할 또는 항목 수) */
+  meta?: React.ReactNode;
+  /** 우측 D-Day 라벨 */
+  dDayLabel?: string;
+  /** 우측 진척률 % (선택) */
+  progressPercent?: number;
+  /** 하단 얇은 진척 바 표시 여부 */
+  showProgressBar?: boolean;
+  /** 클릭 시 행사 작업실 이동 */
+  onClick?: () => void;
+  className?: string;
+}
+
+/**
+ * 공용 행사(상위) → 세부 항목(하위) 계열화 헤더.
+ * 홈 '할 일'과 운영 '지원 요청'이 동일한 행사 단위 시각 위계를 공유한다.
+ */
+export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
+  title,
+  dotColor,
+  meta,
+  dDayLabel,
+  progressPercent,
+  showProgressBar = false,
+  onClick,
+  className = '',
+}) => {
+  const isDone = progressPercent !== undefined && progressPercent >= 100;
+  const content = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: dotColor }}
+          />
+          <span
+            className={`truncate text-[14px] font-bold tracking-tight transition-colors ${
+              isDone
+                ? 'text-[#6B7684] group-hover:text-[#1B64DA]'
+                : 'text-[#191F28] group-hover:text-[#1B64DA]'
+            }`}
+          >
+            {title}
+          </span>
+          {meta && (
+            <span className="inline-flex shrink-0 items-center gap-1">
+              {meta}
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {progressPercent !== undefined && (
+            <span
+              className={`text-[11.5px] font-bold tabular-nums ${
+                isDone ? 'text-[#007A52]' : 'text-[#6B7684]'
+              }`}
+            >
+              {isDone ? '완료' : `${progressPercent}%`}
+            </span>
+          )}
+          {dDayLabel && (
+            <span className="text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
+              {dDayLabel}
+            </span>
+          )}
+          {onClick && (
+            <ChevronRight
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 text-[#8B95A1] transition-colors group-hover:text-[#3182F6]"
+            />
+          )}
+        </div>
+      </div>
+
+      {showProgressBar && progressPercent !== undefined && (
+        <div className="mt-2 h-[2.5px] w-full overflow-hidden rounded-full bg-[#E5E9F0]">
+          <div
+            className="h-full w-full origin-left rounded-full transition-transform duration-200"
+            style={{
+              transform: `scaleX(${Math.max(0, Math.min(100, progressPercent)) / 100})`,
+              backgroundColor: isDone ? '#00A870' : dotColor,
+            }}
+          />
+        </div>
+      )}
+    </>
+  );
+
+  const baseClass = `group block w-full rounded-xl bg-[#F6F8FB] px-3 py-2 text-left transition-colors duration-150 ${
+    onClick ? 'hover:bg-[#ECF1F8] touch-manipulation' : ''
+  } ${className}`;
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={baseClass}>
+        {content}
+      </button>
+    );
+  }
+  return <div className={baseClass}>{content}</div>;
+};
+
+export interface ExpandableAttendeeChipsProps {
+  names: string[];
+  emptyText?: string;
+  className?: string;
+}
+
+/**
+ * 회의록 참석자 네임칩:
+ * - 최대 2개까지 표시하고 3명 이상일 때는 2번째 칩 뒤에 겹침 넛지 + 연한 회색 '외 n인'으로 축약.
+ * - 터치/클릭 시 숨겨진 네임칩이 2번째 칩 뒤에서 부드럽게 팬아웃되며 다시 탭해 접을 수 있다.
+ */
+export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = ({
+  names,
+  emptyText = '미지정',
+  className = '',
+}) => {
+  const [expanded, setExpanded] = useState(false);
+
+  if (names.length === 0) {
+    return <span className={`type-meta text-[#8B95A1] ${className}`}>{emptyText}</span>;
+  }
+
+  if (names.length <= 2) {
+    return (
+      <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
+        {names.map((name, idx) => (
+          <span
+            key={`${name}-${idx}`}
+            className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B]"
+          >
+            {name}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  const extraCount = names.length - 2;
+
+  if (!expanded) {
+    return (
+      <button
+        type="button"
+        aria-expanded={false}
+        aria-label={`참석자 ${names.length}명 전체 보기`}
+        onClick={() => setExpanded(true)}
+        className={`attendee-stack-trigger attendee-stack-enter inline-flex flex-wrap items-center gap-1.5 rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${className}`}
+      >
+        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B]">
+          {names[0]}
+        </span>
+
+        {/* 2번째 칩 + 3번째 이후 겹침 넛지 스택 */}
+        <span className="inline-flex items-center">
+          <span className="relative z-20 inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B] ring-[1.5px] ring-white">
+            {names[1]}
+          </span>
+          <span
+            aria-hidden="true"
+            className="attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block h-[22px] w-6 shrink-0 rounded-full bg-[#E3E8EF] ring-[1.5px] ring-white"
+          />
+          {extraCount >= 2 && (
+            <span
+              aria-hidden="true"
+              className="attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block h-[22px] w-6 shrink-0 rounded-full bg-[#ECEFF4] ring-[1.5px] ring-white"
+            />
+          )}
+        </span>
+
+        <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
+          외 {extraCount}인
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <div
+      role="region"
+      aria-label={`참석자 ${names.length}명`}
+      className={`flex flex-wrap items-center gap-1.5 ${className}`}
+    >
+      {names.map((name, idx) => {
+        const isRevealed = idx >= 2;
+        const delayMs = isRevealed ? Math.min(idx - 2, 5) * 28 : 0;
+        return (
+          <span
+            key={`${name}-${idx}`}
+            style={isRevealed ? { animationDelay: `${delayMs}ms` } : undefined}
+            className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B] ${
+              isRevealed ? 'attendee-chip-enter' : ''
+            }`}
+          >
+            {name}
+          </span>
+        );
+      })}
+      <button
+        type="button"
+        aria-expanded={true}
+        aria-label="참석자 목록 접기"
+        onClick={() => setExpanded(false)}
+        className="attendee-chip-enter inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium text-[#8B95A1] transition-colors hover:bg-[#F2F4F6] hover:text-[#4E5968] touch-manipulation select-none"
+        style={{ animationDelay: `${Math.min(extraCount, 5) * 28}ms` }}
+      >
+        접기
+      </button>
     </div>
   );
 };

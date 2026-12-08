@@ -4011,6 +4011,9 @@ export default function App() {
               currentMember={currentMember}
               subTab={adminSubTab}
               onChangeSubTab={setAdminSubTab}
+              onSelectEvent={(evtId) =>
+                openEventWorkspace(evtId, 'tasks', 'events')
+              }
               onOpenTask={(tId) => openTaskInWorkspace(tId)}
               onQuickHandoffAction={handleQuickHandoffFromHub}
               onDelegateHandoff={handleDelegateHandoffFromHub}
