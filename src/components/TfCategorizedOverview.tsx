@@ -39,6 +39,8 @@ import {
 } from '../utils/temporalBridge';
 import {
   EmptyStateCard,
+  ExpandableMemberChipItem,
+  ExpandableMemberChips,
   ResponsiveTabStrip,
   RolePill,
 } from './UiPrimitives';
@@ -472,53 +474,42 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                             )}
                           </div>
 
-                          {/* 참여자 칩 목록 */}
+                          {/* 참여자 칩 목록 (최대 2명 + 겹침 넛지 '외 n인' + 터치 팬아웃) */}
                           {mode === 'TF_LED' ? (
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                              {assigns.length === 0 ? (
-                                <span className="inline-flex items-center rounded-full border border-dashed border-[#D1D6DB] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#8B95A1]">
-                                  아직 배정된 TF 인원이 없습니다
-                                </span>
-                              ) : (
-                                assigns.map((a) => {
-                                  const m = memberById.get(a.memberId);
-                                  if (!m) return null;
-                                  const isLead = isAssignmentTfLead(snapshot, a);
-                                  const roleLabel = getAssignmentRoleLabel(snapshot, a);
-                                  const isMe = m.id === currentMember.id;
-                                  const canEditChip = canManageAllEvents || isMe;
-
-                                  return (
-                                    <button
-                                      key={a.id}
-                                      type="button"
-                                      disabled={!canEditChip}
-                                      onClick={() => onEditAssignment(evt.id, m.id)}
-                                      title={
-                                        canEditChip
-                                          ? '클릭하여 역할 수정 또는 배정 해제'
-                                          : undefined
-                                      }
-                                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition ${
-                                        isLead
-                                          ? 'bg-[#EEF5FF] text-[#1B64DA] ring-1 ring-[#BFDBFE] hover:bg-[#DCEBFF]'
-                                          : isMe
-                                          ? 'bg-[#E6F9F1] text-[#007A52] ring-1 ring-[#A7F3D0] hover:bg-[#D1FAE5]'
-                                          : 'bg-white text-[#333D4B] ring-1 ring-[#E5E8EB] hover:ring-[#3182F6]'
-                                      } disabled:cursor-default disabled:hover:ring-[#E5E8EB]`}
-                                    >
-                                      {isLead && (
+                            <div className="pt-0.5">
+                              <ExpandableMemberChips
+                                emptyText="배정 인원 없음"
+                                size="xs"
+                                items={assigns
+                                  .map((a): ExpandableMemberChipItem | null => {
+                                    const m = memberById.get(a.memberId);
+                                    if (!m) return null;
+                                    const isLead = isAssignmentTfLead(snapshot, a);
+                                    const roleLabel = getAssignmentRoleLabel(snapshot, a);
+                                    const isMe = m.id === currentMember.id;
+                                    const canEditChip = canManageAllEvents || isMe;
+                                    return {
+                                      id: a.id,
+                                      label: m.name,
+                                      sublabel: roleLabel,
+                                      tone: isLead ? 'lead' : isMe ? 'me' : 'default',
+                                      leadingIcon: isLead ? (
                                         <Crown
                                           className="h-3 w-3 shrink-0 text-[#1B64DA]"
                                           aria-hidden="true"
                                         />
-                                      )}
-                                      <span className="font-bold">{m.name}</span>
-                                      <span className="opacity-75">· {roleLabel}</span>
-                                    </button>
-                                  );
-                                })
-                              )}
+                                      ) : undefined,
+                                      title: canEditChip ? '역할 수정' : undefined,
+                                      onClick: canEditChip
+                                        ? () => onEditAssignment(evt.id, m.id)
+                                        : undefined,
+                                    };
+                                  })
+                                  .filter(
+                                    (item): item is ExpandableMemberChipItem =>
+                                      item !== null
+                                  )}
+                              />
                             </div>
                           ) : (
                             <div className="flex flex-wrap gap-1 pt-0.5">

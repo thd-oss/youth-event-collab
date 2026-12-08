@@ -990,8 +990,9 @@ export interface EventGroupHeaderProps {
 }
 
 /**
- * 공용 행사(상위) → 세부 항목(하위) 계열화 헤더.
- * 홈 '할 일'과 운영 '지원 요청'이 동일한 행사 단위 시각 위계를 공유한다.
+ * 공용 행사(상위) 헤더:
+ * - 회색 띠 배경 없이 순백 위 15.5px ExtraBold(#191F28) + 10px 색상 점으로 최상위 위계를 선명하게 확립한다.
+ * - 클릭 hover 시에만 연한 틴트로 반응한다.
  */
 export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
   title,
@@ -1006,15 +1007,15 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
   const isDone = progressPercent !== undefined && progressPercent >= 100;
   const content = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="h-2 w-2 shrink-0 rounded-full"
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: dotColor }}
           />
           <span
-            className={`truncate text-[14px] font-bold tracking-tight transition-colors ${
+            className={`truncate text-[15.5px] font-extrabold tracking-tight leading-snug transition-colors ${
               isDone
                 ? 'text-[#6B7684] group-hover:text-[#1B64DA]'
                 : 'text-[#191F28] group-hover:text-[#1B64DA]'
@@ -1023,7 +1024,7 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
             {title}
           </span>
           {meta && (
-            <span className="inline-flex shrink-0 items-center gap-1">
+            <span className="inline-flex shrink-0 items-center gap-1.5">
               {meta}
             </span>
           )}
@@ -1031,7 +1032,7 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
         <div className="flex shrink-0 items-center gap-1.5">
           {progressPercent !== undefined && (
             <span
-              className={`text-[11.5px] font-bold tabular-nums ${
+              className={`text-[12px] font-bold tabular-nums ${
                 isDone ? 'text-[#007A52]' : 'text-[#6B7684]'
               }`}
             >
@@ -1039,21 +1040,21 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
             </span>
           )}
           {dDayLabel && (
-            <span className="text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
+            <span className="text-[12px] font-semibold text-[#6B7684] tabular-nums">
               {dDayLabel}
             </span>
           )}
           {onClick && (
             <ChevronRight
               aria-hidden="true"
-              className="h-3.5 w-3.5 shrink-0 text-[#8B95A1] transition-colors group-hover:text-[#3182F6]"
+              className="h-4 w-4 shrink-0 text-[#9CA3AF] transition-colors group-hover:text-[#3182F6]"
             />
           )}
         </div>
       </div>
 
       {showProgressBar && progressPercent !== undefined && (
-        <div className="mt-2 h-[2.5px] w-full overflow-hidden rounded-full bg-[#E5E9F0]">
+        <div className="mt-2 ml-5 h-[2.5px] overflow-hidden rounded-full bg-[#E5E9F0]">
           <div
             className="h-full w-full origin-left rounded-full transition-transform duration-200"
             style={{
@@ -1066,8 +1067,8 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
     </>
   );
 
-  const baseClass = `group block w-full rounded-xl bg-[#F6F8FB] px-3 py-2 text-left transition-colors duration-150 ${
-    onClick ? 'hover:bg-[#ECF1F8] touch-manipulation' : ''
+  const baseClass = `group -mx-2 block w-[calc(100%+1rem)] rounded-xl px-2 py-1.5 text-left transition-colors duration-150 ${
+    onClick ? 'hover:bg-[#F6F8FB] touch-manipulation' : ''
   } ${className}`;
 
   if (onClick) {
@@ -1080,71 +1081,203 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
   return <div className={baseClass}>{content}</div>;
 };
 
-export interface ExpandableAttendeeChipsProps {
-  names: string[];
-  emptyText?: string;
-  className?: string;
+export interface EventGroupBlockProps extends EventGroupHeaderProps {
+  /** 하위 세부 체크리스트·지원 요청 목록 (상위 색상 점 아래 중립 트리 가이드라인으로 종속 표시) */
+  children?: React.ReactNode;
 }
 
 /**
- * 회의록 참석자 네임칩:
+ * 공용 행사(L1) → 세부 항목(L2) 트리 컨테이너.
+ * 상위 색상 점 중심선(x=5px) 아래로 1.5px 중립 수직 가이드라인 + 16px 들여쓰기를 배치해 종속 위계를 직관적으로 전달한다.
+ */
+export const EventGroupBlock: React.FC<EventGroupBlockProps> = ({
+  children,
+  className = '',
+  ...headerProps
+}) => (
+  <div className={`py-3.5 first:pt-0 last:pb-0 ${className}`}>
+    <EventGroupHeader {...headerProps} />
+    {children && (
+      <div className="mt-1 ml-[4.5px] border-l-[1.5px] border-[#E5E9F0] pl-4">
+        <div className="divide-y divide-[#F2F4F6]">{children}</div>
+      </div>
+    )}
+  </div>
+);
+
+export interface ExpandableMemberChipItem {
+  id: string;
+  label: string;
+  sublabel?: string;
+  tone?: 'default' | 'lead' | 'me';
+  leadingIcon?: React.ReactNode;
+  title?: string;
+  onClick?: () => void;
+}
+
+export interface ExpandableAttendeeChipsProps {
+  /** 단순 이름 목록 (회의록 참석자, 작업실 TF 멤버, 폴더 관리자, 권한자 등) */
+  names?: string[];
+  /** 역할 부가 라벨·클릭 액션이 필요한 확장 칩 목록 (TF 참여자 현황 등) */
+  items?: ExpandableMemberChipItem[];
+  emptyText?: string;
+  size?: 'xs' | 'sm';
+  className?: string;
+}
+
+const CHIP_TONE_CLASS: Record<
+  NonNullable<ExpandableMemberChipItem['tone']>,
+  string
+> = {
+  default: 'bg-[#F2F4F6] text-[#333D4B]',
+  lead: 'bg-[#EDF4FF] text-[#1B64DA]',
+  me: 'bg-[#E9F9F1] text-[#007A52]',
+};
+
+/**
+ * 전역 참여·참석 인원 네임칩:
  * - 최대 2개까지 표시하고 3명 이상일 때는 2번째 칩 뒤에 겹침 넛지 + 연한 회색 '외 n인'으로 축약.
- * - 터치/클릭 시 숨겨진 네임칩이 2번째 칩 뒤에서 부드럽게 팬아웃되며 다시 탭해 접을 수 있다.
+ * - 터치/클릭 시 숨겨진 네임칩이 2번째 칩 뒤에서 부드럽게 팬아웃되며 '접기'로 다시 접을 수 있다.
  */
 export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = ({
   names,
+  items,
   emptyText = '미지정',
+  size = 'sm',
   className = '',
 }) => {
   const [expanded, setExpanded] = useState(false);
 
-  if (names.length === 0) {
-    return <span className={`type-meta text-[#8B95A1] ${className}`}>{emptyText}</span>;
+  const resolvedItems: ExpandableMemberChipItem[] =
+    items ??
+    (names || []).map((name, idx) => ({
+      id: `${name}-${idx}`,
+      label: name,
+    }));
+
+  if (resolvedItems.length === 0) {
+    return (
+      <span className={`type-meta text-[#8B95A1] ${className}`}>{emptyText}</span>
+    );
   }
 
-  if (names.length <= 2) {
+  const sizeClass =
+    size === 'xs'
+      ? 'px-2 py-0.5 text-[11.5px] leading-[18px]'
+      : 'px-2.5 py-0.5 text-[12px] leading-[19px]';
+  const peekHeightClass = size === 'xs' ? 'h-[20px]' : 'h-[22px]';
+  const hasInteractiveItems = resolvedItems.some((it) => Boolean(it.onClick));
+
+  const renderChip = (
+    item: ExpandableMemberChipItem,
+    extraClass = '',
+    style?: React.CSSProperties,
+    allowClick = true
+  ) => {
+    const toneCls = CHIP_TONE_CLASS[item.tone || 'default'];
+    const baseChipCls = `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium ${sizeClass} ${toneCls} ${extraClass}`;
+    const inner = (
+      <>
+        {item.leadingIcon}
+        <span className={item.sublabel ? 'font-semibold' : ''}>{item.label}</span>
+        {item.sublabel && <span className="opacity-75">· {item.sublabel}</span>}
+      </>
+    );
+
+    if (allowClick && item.onClick) {
+      return (
+        <button
+          key={item.id}
+          type="button"
+          title={item.title}
+          onClick={item.onClick}
+          style={style}
+          className={`${baseChipCls} transition-colors hover:brightness-95 active:scale-[0.97] touch-manipulation`}
+        >
+          {inner}
+        </button>
+      );
+    }
+
     return (
-      <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
-        {names.map((name, idx) => (
-          <span
-            key={`${name}-${idx}`}
-            className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B]"
-          >
-            {name}
-          </span>
-        ))}
+      <span key={item.id} title={item.title} style={style} className={baseChipCls}>
+        {inner}
+      </span>
+    );
+  };
+
+  if (resolvedItems.length <= 2) {
+    return (
+      <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
+        {resolvedItems.map((item) => renderChip(item))}
       </div>
     );
   }
 
-  const extraCount = names.length - 2;
+  const extraCount = resolvedItems.length - 2;
 
   if (!expanded) {
+    // 클릭 액션이 있는 칩(예: TF 역할 수정)은 앞 2개 칩을 개별 클릭 가능하게 두고 겹침 넛지+'외 n인'을 펼침 트리거로 분리
+    if (hasInteractiveItems) {
+      return (
+        <div
+          className={`attendee-stack-enter inline-flex flex-wrap items-center gap-1.5 ${className}`}
+        >
+          {renderChip(resolvedItems[0])}
+          <span className="inline-flex items-center">
+            {renderChip(resolvedItems[1], 'relative z-20 ring-[1.5px] ring-white')}
+            <button
+              type="button"
+              aria-expanded={false}
+              aria-label={`참여 인원 ${resolvedItems.length}명 전체 보기`}
+              onClick={() => setExpanded(true)}
+              className="attendee-stack-trigger inline-flex items-center rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6]"
+            >
+              <span
+                aria-hidden="true"
+                className={`attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#E3E8EF] ring-[1.5px] ring-white`}
+              />
+              {extraCount >= 2 && (
+                <span
+                  aria-hidden="true"
+                  className={`attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#ECEFF4] ring-[1.5px] ring-white`}
+                />
+              )}
+              <span className="ml-1.5 shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
+                외 {extraCount}인
+              </span>
+            </button>
+          </span>
+        </div>
+      );
+    }
+
     return (
       <button
         type="button"
         aria-expanded={false}
-        aria-label={`참석자 ${names.length}명 전체 보기`}
+        aria-label={`인원 ${resolvedItems.length}명 전체 보기`}
         onClick={() => setExpanded(true)}
         className={`attendee-stack-trigger attendee-stack-enter inline-flex flex-wrap items-center gap-1.5 rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${className}`}
       >
-        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B]">
-          {names[0]}
-        </span>
+        {renderChip(resolvedItems[0], '', undefined, false)}
 
         {/* 2번째 칩 + 3번째 이후 겹침 넛지 스택 */}
         <span className="inline-flex items-center">
-          <span className="relative z-20 inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B] ring-[1.5px] ring-white">
-            {names[1]}
-          </span>
+          {renderChip(
+            resolvedItems[1],
+            'relative z-20 ring-[1.5px] ring-white',
+            undefined,
+            false
+          )}
           <span
             aria-hidden="true"
-            className="attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block h-[22px] w-6 shrink-0 rounded-full bg-[#E3E8EF] ring-[1.5px] ring-white"
+            className={`attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#E3E8EF] ring-[1.5px] ring-white`}
           />
           {extraCount >= 2 && (
             <span
               aria-hidden="true"
-              className="attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block h-[22px] w-6 shrink-0 rounded-full bg-[#ECEFF4] ring-[1.5px] ring-white"
+              className={`attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#ECEFF4] ring-[1.5px] ring-white`}
             />
           )}
         </span>
@@ -1159,28 +1292,22 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
   return (
     <div
       role="region"
-      aria-label={`참석자 ${names.length}명`}
-      className={`flex flex-wrap items-center gap-1.5 ${className}`}
+      aria-label={`인원 ${resolvedItems.length}명`}
+      className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}
     >
-      {names.map((name, idx) => {
+      {resolvedItems.map((item, idx) => {
         const isRevealed = idx >= 2;
         const delayMs = isRevealed ? Math.min(idx - 2, 5) * 28 : 0;
-        return (
-          <span
-            key={`${name}-${idx}`}
-            style={isRevealed ? { animationDelay: `${delayMs}ms` } : undefined}
-            className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[#F2F4F6] px-2.5 py-0.5 text-[12px] font-medium text-[#333D4B] ${
-              isRevealed ? 'attendee-chip-enter' : ''
-            }`}
-          >
-            {name}
-          </span>
+        return renderChip(
+          item,
+          isRevealed ? 'attendee-chip-enter' : '',
+          isRevealed ? { animationDelay: `${delayMs}ms` } : undefined
         );
       })}
       <button
         type="button"
         aria-expanded={true}
-        aria-label="참석자 목록 접기"
+        aria-label="인원 목록 접기"
         onClick={() => setExpanded(false)}
         className="attendee-chip-enter inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium text-[#8B95A1] transition-colors hover:bg-[#F2F4F6] hover:text-[#4E5968] touch-manipulation select-none"
         style={{ animationDelay: `${Math.min(extraCount, 5) * 28}ms` }}
@@ -1190,3 +1317,5 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
     </div>
   );
 };
+
+export const ExpandableMemberChips = ExpandableAttendeeChips;

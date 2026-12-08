@@ -36,7 +36,7 @@ import {
 import {
   ContentZone,
   EmptyStateCard,
-  EventGroupHeader,
+  EventGroupBlock,
   HandoffStatusBadge,
   SectionHeader,
 } from '../components/UiPrimitives';
@@ -274,7 +274,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
             onClick={() => onOpenTask(task.id)}
             className="group min-w-0 flex-1 text-left touch-manipulation"
           >
-            <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-medium leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
+            <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-medium leading-snug text-[#333D4B] group-hover:text-[#1B64DA]">
               {task.title}
             </p>
           </button>
@@ -444,7 +444,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                 />
               )
             ) : (
-              <div className="space-y-3.5">
+              <div className="divide-y divide-[#ECEFF3]">
                 {eventTodoGroups.map(
                   ({ event, tasks, roleLabel, isTfLead, progressPercent }) => {
                     const palette =
@@ -457,38 +457,31 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                       : undefined;
 
                     return (
-                      <div key={event.id} className="space-y-1">
-                        {/* 상위 정보: 행사 헤더 (클릭 시 작업실 직행) */}
-                        <EventGroupHeader
-                          title={event.title}
-                          dotColor={palette.dot}
-                          meta={
-                            <>
-                              {displayRole && (
-                                <span className="max-w-[8rem] truncate rounded-md bg-white/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4E5968] ring-1 ring-[#E4E9F0]">
-                                  {displayRole}
-                                </span>
-                              )}
-                              {tasks.length > 0 && (
-                                <span className="text-[11.5px] font-bold text-[#8B95A1] tabular-nums">
-                                  {tasks.length}
-                                </span>
-                              )}
-                            </>
-                          }
-                          progressPercent={progressPercent}
-                          showProgressBar={Boolean(displayRole)}
-                          dDayLabel={formatDDayLabel(event.startDate, today)}
-                          onClick={() => onSelectEvent(event.id)}
-                        />
-
-                        {/* 하위 정보: 해당 행사의 진행 중 세부 체크리스트 */}
-                        {tasks.length > 0 && (
-                          <div className="divide-y divide-[#F2F4F6] pl-2.5">
-                            {tasks.map(renderSubTaskRow)}
-                          </div>
-                        )}
-                      </div>
+                      <EventGroupBlock
+                        key={event.id}
+                        title={event.title}
+                        dotColor={palette.dot}
+                        meta={
+                          <>
+                            {displayRole && (
+                              <span className="max-w-[8rem] truncate rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+                                {displayRole}
+                              </span>
+                            )}
+                            {tasks.length > 0 && (
+                              <span className="text-[12px] font-bold text-[#8B95A1] tabular-nums">
+                                {tasks.length}
+                              </span>
+                            )}
+                          </>
+                        }
+                        progressPercent={progressPercent}
+                        showProgressBar={Boolean(displayRole)}
+                        dDayLabel={formatDDayLabel(event.startDate, today)}
+                        onClick={() => onSelectEvent(event.id)}
+                      >
+                        {tasks.length > 0 ? tasks.map(renderSubTaskRow) : undefined}
+                      </EventGroupBlock>
                     );
                   }
                 )}

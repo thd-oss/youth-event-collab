@@ -48,6 +48,7 @@ import {
 import { ModalActionBar, TdsModal } from './TdsModal';
 import {
   EmptyStateCard,
+  ExpandableMemberChips,
   FilenameTruncate,
   MemberAvatar,
   MemberIdentityRow,
@@ -497,20 +498,11 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               <p className="text-[0.71875rem] font-semibold text-[#8B95A1]">
                 폴더 관리자
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {eventManagers.map((m) => (
-                  <span
-                    key={m.id}
-                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[0.75rem] font-semibold text-[#191F28] ring-1 ring-[#E5E8EB]"
-                  >
-                    <MemberAvatar
-                      name={m.name}
-                      colorToken={m.avatarColor}
-                      size="xs"
-                    />
-                    <span>{m.name}</span>
-                  </span>
-                ))}
+              <div className="flex justify-center">
+                <ExpandableMemberChips
+                  names={eventManagers.map((m) => m.name)}
+                  className="justify-center"
+                />
               </div>
             </div>
           )}

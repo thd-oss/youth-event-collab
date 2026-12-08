@@ -25,7 +25,7 @@ import {
 import { OPERATION_MODE_META } from '../utils/planTagEngine';
 import { ProgressSummary } from '../utils/scheduleEngine';
 import { formatDDayLabel, formatKoreanShortDate } from '../utils/temporalBridge';
-import { MemberAvatar, ResponsiveTabStrip, RolePill } from './UiPrimitives';
+import { ExpandableMemberChips, ResponsiveTabStrip, RolePill } from './UiPrimitives';
 
 export type WorkspaceSubTab = 'tasks' | 'meetings' | 'files' | 'members';
 
@@ -463,25 +463,16 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               </span>
             )}
             {activeEventMode === 'TF_LED' && (
-              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                <span className="flex -space-x-1">
-                  {tfMembers.slice(0, 5).map((mem) => (
-                    <span
-                      key={mem.id}
-                      className="rounded-full ring-2 ring-white"
-                    >
-                      <MemberAvatar
-                        name={mem.name}
-                        colorToken={mem.avatarColor}
-                        size="xs"
-                      />
-                    </span>
-                  ))}
+              <div className="inline-flex min-w-0 items-center gap-1.5">
+                <span className="shrink-0 text-[11.5px] font-semibold text-[#8B95A1]">
+                  TF
                 </span>
-                <span className="font-semibold text-[#4E5968] tabular-nums">
-                  TF {tfMembers.length}명
-                </span>
-              </span>
+                <ExpandableMemberChips
+                  names={tfMembers.map((mem) => mem.name)}
+                  emptyText="미배정"
+                  size="xs"
+                />
+              </div>
             )}
           </div>
 

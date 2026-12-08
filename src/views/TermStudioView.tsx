@@ -75,6 +75,7 @@ import { useUnifiedApiConfig } from '../utils/unifiedApiConfig';
 import {
   ColorTokenPicker,
   EmptyStateCard,
+  ExpandableMemberChips,
   MemberAvatar,
   ResponsiveTabStrip,
   RolePill,
@@ -2568,9 +2569,6 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                     const financeVaultUrl =
                       cloudStatus?.financeRootFolderUrl ||
                       snapshot.workspace.financeDriveRootFolderUrl;
-                    const financeNamesPreview = financeAuthorizedMembers
-                      .map((m) => m.name)
-                      .join(', ');
 
                     return (
                       <div className="space-y-3 rounded-2xl border border-[#DCEBFF] bg-[#F8FBFF] p-3.5">
@@ -2596,12 +2594,16 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                                   prefixDot
                                 />
                               </div>
-                              <p className="mt-1 text-[11.5px] font-semibold text-[#1B64DA]">
-                                권한자 {validFinanceEmailCount}명 ·{' '}
-                                <span className="font-medium text-[#333D4B]">
-                                  {financeNamesPreview || '없음'}
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11.5px] font-semibold text-[#1B64DA] tabular-nums">
+                                  권한자 {validFinanceEmailCount}명
                                 </span>
-                              </p>
+                                <ExpandableMemberChips
+                                  names={financeAuthorizedMembers.map((m) => m.name)}
+                                  emptyText="없음"
+                                  size="xs"
+                                />
+                              </div>
                             </div>
                           </div>
                         </div>
