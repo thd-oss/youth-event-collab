@@ -322,7 +322,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
       <ContentZone variant="metric" className="space-y-5">
         <div className="flex flex-col gap-3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:justify-between">
           <SectionHeader
-            title="사역비 현황"
+            title="사역비"
             badge={
               !access.canViewAll && access.accessibleMokjangs.length > 0 ? (
                 <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
@@ -365,7 +365,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                     : 'text-[#6B7684] hover:text-[#191F28]'
                 }`}
               >
-                연간 누적
+                연간
               </button>
             </div>
 
@@ -447,8 +447,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
         {access.accessibleMokjangs.length === 0 ? (
           <EmptyStateCard
             icon={<ShieldCheck className="h-5 w-5" />}
-            title="조회 권한이 있는 목장이 없습니다"
-            description="조직도에 담당 목자·부목자로 등록되면 표시됩니다."
+            title="조회 가능한 목장이 없습니다"
           />
         ) : (
           <>
@@ -481,18 +480,33 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                             className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2 py-1 text-[11px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB]"
                           >
                             <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>요약 복사</span>
+                            <span>복사</span>
                           </button>
                         </div>
                         <p className="type-meta text-ko-wrap mt-0.5">
-                          {st.mokjang.leaderName} · {st.mokjang.memberCount}명
-                          {st.mokjang.note ? ` · ${st.mokjang.note}` : ''}
+                          {(() => {
+                            const leaderBase = st.mokjang.leaderName
+                              .replace(/\s*목자$/, '')
+                              .trim();
+                            const leaderAlreadyInName =
+                              Boolean(leaderBase) &&
+                              st.mokjang.name.includes(leaderBase);
+                            return [
+                              st.mokjang.leaderName && !leaderAlreadyInName
+                                ? st.mokjang.leaderName
+                                : null,
+                              `${st.mokjang.memberCount}명`,
+                              st.mokjang.note || null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ');
+                          })()}
                         </p>
                       </div>
 
                       <div className="text-left @min-[420px]:text-right">
                         <p className="text-[11px] font-semibold text-[#6B7684]">
-                          총 잔액 · 사용률 {st.totalRate}%
+                          잔액 · {st.totalRate}%
                         </p>
                         <p
                           className={`type-kpi-value mt-0.5 whitespace-nowrap ${
@@ -556,7 +570,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                         onClick={() => setPeriodMode('annual')}
                         className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[12px] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
                       >
-                        연간 누적으로 보기
+                        연간 보기
                       </button>
                     ) : undefined
                   }
@@ -605,11 +619,11 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                             </span>
                             {tx.receiptImage ? (
                               <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2FBF7] px-1.5 py-0.5 text-[0.6875rem] font-bold text-[#007A52]">
-                                영수증 완료
+                                영수증
                               </span>
                             ) : (
                               <span className="shrink-0 whitespace-nowrap rounded-md bg-[#FFF0F1] px-1.5 py-0.5 text-[0.6875rem] font-bold text-[#C81E2B]">
-                                영수증 미첨부
+                                미첨부
                               </span>
                             )}
                           </div>
@@ -642,7 +656,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
       <TdsModal
         open={policyModalOpen}
         onClose={() => setPolicyModalOpen(false)}
-        title="목장 사역비 집행규정 편집"
+        title="집행규정 편집"
         contextMeta={
           <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[0.6875rem] font-bold text-[#4E5968]">
             {activeTerm.name}

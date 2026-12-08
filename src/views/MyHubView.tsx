@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  CalendarPlus,
   CheckCircle2,
   CheckSquare,
   ChevronRight,
@@ -13,6 +12,7 @@ import {
 import {
   AppSnapshot,
   COLOR_PALETTE,
+  EventItem,
   FiscalTerm,
   Member,
   TaskItem,
@@ -25,7 +25,6 @@ import { getEventModeColorToken } from '../utils/planTagEngine';
 import {
   getEventProgress,
   getMemberTermTfEvents,
-  getTaskOwnerLabel,
   getTaskProgress,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
@@ -35,14 +34,11 @@ import {
   formatDDayLabel,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
-import { buildGoogleCalendarUrl } from '../utils/icalGenerator';
 import {
   ContentZone,
   EmptyStateCard,
   HandoffStatusBadge,
-  RolePill,
   SectionHeader,
-  SubGroupHeader,
 } from '../components/UiPrimitives';
 import { HomeMokjangBudgetCard } from '../components/HomeMokjangBudgetCard';
 import { HomeWeeklyRotationCard } from '../components/HomeWeeklyRotationCard';
@@ -140,8 +136,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     myStandingRoleIds,
   ]);
 
-  // 나에게 연결된 미완료 업무를 시간 버킷(지연·오늘 / 이번 주 7일 / 예정)으로 계열화
-  const taskBuckets = useMemo(() => {
+  // 나에게 연결된 미완료 업무를 행사(상위) → 세부 업무(하위)로 계열화
+  const { totalOpenCount, urgentOpenCount, eventTaskGroups } = useMemo(() => {
     const myOpen = snapshot.tasks
       .filter((t) => eventMap.has(t.eventId) && t.status !== 'DONE')
       .filter((t) =>
@@ -151,32 +147,42 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
       )
       .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate));
 
-    const overdueOrToday: TaskItem[] = [];
-    const thisWeek: TaskItem[] = [];
-    const later: TaskItem[] = [];
+    const urgentOnly = myOpen.filter(
+      (t) => diffCalendarDays(today, t.dueDate) <= 7
+    );
+    const visible = bucketFilter === 'week' ? urgentOnly : myOpen;
 
-    myOpen.forEach((t) => {
-      const diff = diffCalendarDays(today, t.dueDate);
-      if (diff <= 0) overdueOrToday.push(t);
-      else if (diff <= 7) thisWeek.push(t);
-      else later.push(t);
+    const groupMap = new Map<
+      string,
+      { event: EventItem; tasks: TaskItem[]; earliestDueDate: string }
+    >();
+    visible.forEach((task) => {
+      const evt = eventMap.get(task.eventId);
+      if (!evt) return;
+      const existing = groupMap.get(evt.id);
+      if (existing) {
+        existing.tasks.push(task);
+      } else {
+        groupMap.set(evt.id, {
+          event: evt,
+          tasks: [task],
+          earliestDueDate: task.dueDate,
+        });
+      }
     });
 
-    return {
-      total: myOpen.length,
-      urgentCount: overdueOrToday.length + thisWeek.length,
-      overdueOrToday,
-      thisWeek,
-      later,
-    };
-  }, [snapshot, activeTerm.id, currentMember.id, eventMap, today]);
+    const groups = Array.from(groupMap.values()).sort((a, b) =>
+      compareIsoDates(a.earliestDueDate, b.earliestDueDate)
+    );
 
-  const renderTaskRow = (task: TaskItem) => {
-    const evt = eventMap.get(task.eventId);
-    const evtPalette = evt
-      ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
-      : COLOR_PALETTE.slate;
-    const owner = getTaskOwnerLabel(snapshot, task);
+    return {
+      totalOpenCount: myOpen.length,
+      urgentOpenCount: urgentOnly.length,
+      eventTaskGroups: groups,
+    };
+  }, [snapshot, activeTerm.id, currentMember.id, eventMap, today, bucketFilter]);
+
+  const renderSubTaskRow = (task: TaskItem) => {
     const progress = getTaskProgress(task);
     const hasChecklist = progress.checklistTotal > 0;
     const checklistPercent = hasChecklist
@@ -184,16 +190,12 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
       : 0;
     const diff = diffCalendarDays(today, task.dueDate);
     const isOverdue = diff < 0;
-    const gcalUrl = buildGoogleCalendarUrl({
-      title: `[${evt?.title || '청년부'}] ${task.title}`,
-      startDate: task.dueDate,
-      details: `담당: ${owner.label}\n${task.description}`,
-    });
+    const isSoon = diff >= 0 && diff <= 7;
 
     return (
       <div
         key={task.id}
-        className="@container flex items-center justify-between gap-2.5 py-2.5 transition-colors duration-150 first:pt-1 last:pb-0.5 @min-[620px]/main:rounded-xl @min-[620px]/main:px-2.5 @min-[620px]/main:py-2.5 @min-[620px]/main:hover:bg-[#F8FAFC]"
+        className="@container flex items-center justify-between gap-2 py-2.5 transition-colors duration-150 first:pt-2 last:pb-1 hover:bg-[#F8FAFC] @min-[520px]:rounded-xl @min-[520px]:px-2"
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <button
@@ -207,9 +209,9 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
             }`}
           >
             {task.status === 'DONE' ? (
-              <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
+              <CheckCircle2 className="h-[18px] w-[18px] text-[#00A870]" />
             ) : (
-              <Circle className="h-[19px] w-[19px]" />
+              <Circle className="h-[18px] w-[18px]" />
             )}
           </button>
 
@@ -218,71 +220,45 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
             onClick={() => onOpenTask(task.id)}
             className="group min-w-0 flex-1 text-left touch-manipulation"
           >
-            <p className="type-item-title text-ko-wrap line-clamp-2 group-hover:text-[#1B64DA]">
+            <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-medium leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
               {task.title}
             </p>
-            <div className="type-meta mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span className="inline-flex min-w-0 max-w-[11rem] items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: evtPalette.dot }}
-                />
-                <span className="min-w-0 truncate">{evt?.title}</span>
-              </span>
-              <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
-                ·
-              </span>
-              <span
-                className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${
-                  isOverdue
-                    ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 text-[11px] text-[#D92D20]'
-                    : 'font-semibold text-[#4E5968]'
-                }`}
-              >
-                {formatDDayLabel(task.dueDate, today)}
-              </span>
-              {hasChecklist && (
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    checklistPercent === 100
-                      ? 'bg-[#ECFDF5] text-[#007A52]'
-                      : 'bg-[#F2F4F6] text-[#4E5968]'
-                  }`}
-                >
-                  <CheckSquare className="h-3 w-3 shrink-0" />
-                  <span>
-                    {progress.checklistDone}/{progress.checklistTotal}
-                  </span>
-                </span>
-              )}
-              {task.attachments.length > 0 && (
-                <span className="hidden shrink-0 items-center gap-0.5 text-[#8B95A1] tabular-nums @min-[360px]:inline-flex">
-                  <Paperclip className="h-3 w-3 shrink-0" />
-                  {task.attachments.length}
-                </span>
-              )}
-            </div>
           </button>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="@min-[400px]:hidden">
-            <HandoffStatusBadge status={task.handoffStatus} compact />
-          </span>
-          <span className="hidden @min-[400px]:inline-flex">
-            <HandoffStatusBadge status={task.handoffStatus} />
-          </span>
-          <a
-            href={gcalUrl}
-            target="_blank"
-            rel="noreferrer"
-            title="구글 캘린더에 추가"
-            aria-label={`${task.title} 구글 캘린더에 추가`}
-            className="ui-target-btn hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition-colors duration-150 hover:bg-[#E8F3FF] hover:text-[#1B64DA] @min-[420px]:flex"
+          {hasChecklist && (
+            <span
+              className={`hidden shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums @min-[380px]:inline-flex ${
+                checklistPercent === 100
+                  ? 'bg-[#ECFDF5] text-[#007A52]'
+                  : 'bg-[#F2F4F6] text-[#6B7684]'
+              }`}
+            >
+              <CheckSquare className="h-3 w-3 shrink-0" />
+              <span>
+                {progress.checklistDone}/{progress.checklistTotal}
+              </span>
+            </span>
+          )}
+          {task.attachments.length > 0 && (
+            <span className="hidden shrink-0 items-center gap-0.5 text-[11px] text-[#8B95A1] tabular-nums @min-[460px]:inline-flex">
+              <Paperclip className="h-3 w-3 shrink-0" />
+              {task.attachments.length}
+            </span>
+          )}
+          <HandoffStatusBadge status={task.handoffStatus} compact />
+          <span
+            className={`shrink-0 whitespace-nowrap text-[11.5px] tabular-nums ${
+              isOverdue
+                ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
+                : isSoon
+                ? 'font-bold text-[#B45309]'
+                : 'font-medium text-[#8B95A1]'
+            }`}
           >
-            <CalendarPlus className="h-3.5 w-3.5" />
-          </a>
+            {formatDDayLabel(task.dueDate, today)}
+          </span>
         </div>
       </div>
     );
@@ -290,34 +266,12 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 
   return (
     <div className="space-y-2.5 md:space-y-5">
-      {/* Zone 1 (Chrome): 캔버스 일체형 컴팩트 인사 헤더 */}
-      <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 className="type-page-title text-ko-wrap">
-            {currentMember.name}님의 홈
-          </h2>
-          <span className="shrink-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE]">
-            {activeTerm.name}
-          </span>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {capabilities.standingRoles.length > 0 ? (
-            capabilities.standingRoles.map((role) => (
-              <RolePill
-                key={role.id}
-                label={role.name}
-                colorToken={role.colorToken}
-                size="sm"
-                prefixDot
-              />
-            ))
-          ) : (
-            <RolePill label="청년부 리더" colorToken="slate" size="sm" />
-          )}
-        </div>
+      {/* Zone 1 (Chrome): 상단 회기·역할 중복 제거한 초간결 홈 헤더 */}
+      <header className="flex items-center justify-between gap-2 px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-0">
+        <h2 className="type-page-title text-ko-wrap">홈</h2>
       </header>
 
-      {/* 임원 대기 지원 요청 1줄 포털 배너 (미처리 > 0건 시에만 노출, 정본은 운영 > 지원 요청) */}
+      {/* 임원 대기 지원 요청 1줄 포털 배너 (미처리 > 0건 시에만 노출) */}
       {actionableHandoffCount > 0 && onOpenAdminRequests && (
         <div>
           <button
@@ -329,14 +283,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {capabilities.isPrimaryTfContact
-                  ? `${primaryContactRole?.name || '회장'} 지원 요청 ${actionableHandoffCount}건 대기`
-                  : `배분된 지원 요청 ${actionableHandoffCount}건 대기`}
+                  ? `${primaryContactRole?.name || '회장'} 지원 요청 ${actionableHandoffCount}건`
+                  : `지원 요청 ${actionableHandoffCount}건`}
               </span>
             </span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[12.5px] font-bold text-[#1B64DA]">
-              <span>처리하기</span>
-              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#1B64DA]" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -363,100 +314,101 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 
         {/* 주 실행 레일 (모바일 order-2 / 데스크톱 좌측 order-1) */}
         <div className="order-2 min-w-0 space-y-2.5 md:space-y-6 @3xl/main:order-1">
-          {/* Zone 2 (Action): 내 담당 업무 */}
+          {/* Zone 2 (Action): 내 담당 업무 — 행사(상위) → 세부 업무(하위) 계열화 */}
           <ContentZone variant="action" className="space-y-4">
             <SectionHeader
-              title="내 담당 업무"
+              title="내 업무"
               action={
-                <div className="inline-flex flex-wrap rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setBucketFilter('all')}
-                    className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
-                      bucketFilter === 'all'
-                        ? 'bg-white text-[#191F28] shadow-2xs'
-                        : 'text-[#6B7684] hover:text-[#333D4B]'
-                    }`}
-                  >
-                    전체 {taskBuckets.total}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBucketFilter('week')}
-                    className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
-                      bucketFilter === 'week'
-                        ? 'bg-white text-[#191F28] shadow-2xs'
-                        : 'text-[#6B7684] hover:text-[#333D4B]'
-                    }`}
-                  >
-                    7일 이내 {taskBuckets.urgentCount}
-                  </button>
-                </div>
+                totalOpenCount > 0 ? (
+                  <div className="inline-flex flex-wrap rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setBucketFilter('all')}
+                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
+                        bucketFilter === 'all'
+                          ? 'bg-white text-[#191F28] shadow-2xs'
+                          : 'text-[#6B7684] hover:text-[#333D4B]'
+                      }`}
+                    >
+                      전체 {totalOpenCount}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBucketFilter('week')}
+                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
+                        bucketFilter === 'week'
+                          ? 'bg-white text-[#191F28] shadow-2xs'
+                          : 'text-[#6B7684] hover:text-[#333D4B]'
+                      }`}
+                    >
+                      7일 이내 {urgentOpenCount}
+                    </button>
+                  </div>
+                ) : undefined
               }
             />
 
-            {taskBuckets.total === 0 ? (
+            {totalOpenCount === 0 ? (
               <EmptyStateCard
                 compact
                 icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
-                title="남은 담당 업무가 없어요"
+                title="남은 업무 없음"
+              />
+            ) : eventTaskGroups.length === 0 ? (
+              <EmptyStateCard
+                compact
+                title="7일 이내 업무 없음"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setBucketFilter('all')}
+                    className="whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
+                  >
+                    전체 보기
+                  </button>
+                }
               />
             ) : (
-              <div className="space-y-5">
-                {taskBuckets.overdueOrToday.length > 0 && (
-                  <div className="space-y-1.5">
-                    <SubGroupHeader
-                      label="지연 · 오늘 마감"
-                      count={taskBuckets.overdueOrToday.length}
-                      tone="rose"
-                    />
-                    <div className="divide-y divide-[#F0F2F5]">
-                      {taskBuckets.overdueOrToday.map(renderTaskRow)}
-                    </div>
-                  </div>
-                )}
-
-                {taskBuckets.thisWeek.length > 0 && (
-                  <div className="space-y-1.5">
-                    <SubGroupHeader
-                      label="이번 주 마감 · 7일 이내"
-                      count={taskBuckets.thisWeek.length}
-                      tone="amber"
-                    />
-                    <div className="divide-y divide-[#F0F2F5]">
-                      {taskBuckets.thisWeek.map(renderTaskRow)}
-                    </div>
-                  </div>
-                )}
-
-                {bucketFilter === 'all' && taskBuckets.later.length > 0 && (
-                  <div className="space-y-1.5">
-                    <SubGroupHeader
-                      label="예정된 업무"
-                      count={taskBuckets.later.length}
-                      tone="default"
-                    />
-                    <div className="divide-y divide-[#F0F2F5]">
-                      {taskBuckets.later.slice(0, 8).map(renderTaskRow)}
-                    </div>
-                  </div>
-                )}
-
-                {bucketFilter === 'week' && taskBuckets.urgentCount === 0 && (
-                  <EmptyStateCard
-                    compact
-                    title="7일 이내 마감 업무가 없어요"
-                    action={
+              <div className="space-y-4">
+                {eventTaskGroups.map(({ event, tasks }) => {
+                  const palette =
+                    COLOR_PALETTE[getEventModeColorToken(event)] || COLOR_PALETTE.blue;
+                  return (
+                    <div key={event.id} className="space-y-1">
+                      {/* 상위 정보: 행사 헤더 (클릭 시 작업실 직행) */}
                       <button
                         type="button"
-                        onClick={() => setBucketFilter('all')}
-                        className="whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
+                        onClick={() => onSelectEvent(event.id)}
+                        className="group flex w-full items-center justify-between gap-2 rounded-xl bg-[#F6F8FB] px-3 py-2 text-left transition hover:bg-[#ECF1F8]"
                       >
-                        전체 업무 보기
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: palette.dot }}
+                          />
+                          <span className="truncate text-[14px] font-bold tracking-tight text-[#191F28] group-hover:text-[#1B64DA]">
+                            {event.title}
+                          </span>
+                          <span className="shrink-0 text-[11.5px] font-bold text-[#8B95A1] tabular-nums">
+                            {tasks.length}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <span className="text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
+                            {formatDDayLabel(event.startDate, today)}
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#8B95A1] group-hover:text-[#3182F6]" />
+                        </div>
                       </button>
-                    }
-                  />
-                )}
+
+                      {/* 하위 정보: 해당 행사의 진행 중인 세부 업무 */}
+                      <div className="divide-y divide-[#F2F4F6] pl-2.5">
+                        {tasks.map(renderSubTaskRow)}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </ContentZone>
@@ -464,10 +416,10 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           {/* Zone 2 (Action): 참여 중인 행사 TF */}
           <ContentZone variant="action" className="space-y-3.5">
             <SectionHeader
-              title="내 참여 행사 TF"
+              title="내 TF"
               badge={
                 <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
-                  {myTfEvents.length}개
+                  {myTfEvents.length}
                 </span>
               }
               action={
@@ -486,14 +438,14 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               <EmptyStateCard
                 compact
                 icon={<Users className="h-5 w-5 text-[#3182F6]" />}
-                title="참여 중인 행사 TF가 없어요"
+                title="참여 TF 없음"
                 action={
                   <button
                     type="button"
                     onClick={onOpenTfApply}
                     className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-colors duration-150 hover:bg-[#1B64DA]"
                   >
-                    연간 행사 보고 TF 신청하기
+                    TF 신청
                   </button>
                 }
               />
@@ -549,11 +501,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 
                       {nextTask && (
                         <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#E8EDF3] pt-2 text-[11.5px] text-[#6B7684]">
-                          <p className="min-w-0 flex-1 truncate">
-                            <span className="text-[#8B95A1]">다음</span>{' '}
-                            <span className="font-semibold text-[#333D4B]">
-                              {nextTask.title}
-                            </span>
+                          <p className="min-w-0 flex-1 truncate font-medium text-[#333D4B]">
+                            {nextTask.title}
                           </p>
                           <span className="shrink-0 whitespace-nowrap font-semibold text-[#4E5968] tabular-nums">
                             {formatDDayLabel(nextTask.dueDate, today)}

@@ -90,11 +90,6 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
         onClose();
       }}
       title="회기 변경"
-      contextMeta={
-        <span className="truncate font-semibold text-[#4E5968]">
-          회기를 바꾸면 회계연도도 자동으로 연동됩니다
-        </span>
-      }
       footer={
         createExpanded ? (
           <ModalActionBar
@@ -113,7 +108,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                 form={formId}
                 className="rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA]"
               >
-                새 회기 생성 및 전환
+                회기 생성
               </button>
             }
           />
@@ -140,7 +135,6 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
             const eventCount = snapshot.events.filter(
               (e) => e.termId === term.id
             ).length;
-            const fy = extractYear(term);
 
             return (
               <button
@@ -167,9 +161,6 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                     </span>
                     <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
                       행사 {eventCount}건
-                    </span>
-                    <span className="rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
-                      회계 {fy}년 연동
                     </span>
                   </div>
                   <p className="mt-1 flex items-center gap-1 text-[12px] text-[#6B7684] tabular-nums">

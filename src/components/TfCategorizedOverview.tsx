@@ -267,11 +267,8 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
           <div className="min-w-0">
             <h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#191F28]">
               <FolderKanban className="h-4 w-4 shrink-0 text-[#3182F6]" aria-hidden="true" />
-              <span>TF별 참여자 한눈에 보기</span>
+              <span>TF 참여자</span>
             </h3>
-            <p className="mt-0.5 text-[12px] text-[#6B7684]">
-              원하는 기준으로 유목화해 TF 편성 현황을 점검하고, 참여자 칩을 눌러 역할을 바로 수정하세요.
-            </p>
           </div>
 
           <button
@@ -280,7 +277,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
             className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
           >
             <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>카톡 요약 복사</span>
+            <span>요약 복사</span>
           </button>
         </div>
 
@@ -293,9 +290,9 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
               value={groupBy}
               onChange={setGroupBy}
               items={[
-                { id: 'staffing', label: '충원 상태별' },
-                { id: 'quarter', label: '분기별' },
-                { id: 'category', label: '사역 분류별' },
+                { id: 'staffing', label: '충원 상태' },
+                { id: 'quarter', label: '분기' },
+                { id: 'category', label: '분류' },
               ]}
             />
           </div>
@@ -310,7 +307,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
               aria-label="행사명·참여자·역할 검색"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="행사명 · 이름 · 역할 검색"
+              placeholder="검색"
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-8 pl-8 text-[12.5px] text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
             />
             {searchQuery && (
@@ -332,8 +329,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
         <div className="bg-white p-4 md:bg-transparent md:p-0">
           <EmptyStateCard
             icon={<Layers className="h-5 w-5 text-[#3182F6]" />}
-            title="조건에 일치하는 TF 행사가 없습니다"
-            description="검색어를 지우거나 다른 유목화 기준을 선택해 보세요."
+            title="일치하는 행사가 없습니다"
             action={
               searchQuery ? (
                 <button

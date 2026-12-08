@@ -51,7 +51,6 @@ import {
   DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
   IS_PRODUCTION_EDITION,
 } from '../../utils/appEdition';
-import { FINANCE_SECTION_FOLDER_CODE } from '../../utils/driveHierarchyProvisioner';
 import { formatNumber } from '../utils/koreanCurrency';
 import {
   FALLBACK_GEMINI_MODELS,
@@ -753,14 +752,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               <div className="flex items-start justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-bold text-[#191F28]">
-                    구글 시트 원클릭 통합 백업
+                    구글 시트 백업
                   </div>
-                  <p className="text-[12px] text-[#4E5968] mt-0.5 break-words [word-break:keep-all]">
-                    회계연도(1월~12월)별 폴더(
-                    {DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME}/{activeFiscalYear}{' '}
-                    회기/{FINANCE_SECTION_FOLDER_CODE})로 시트와 비공개 영수증을
-                    자동 분리 관리합니다.
-                  </p>
                 </div>
                 {hasLinkedSheet && (
                   <span
@@ -1053,12 +1046,9 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       <Smartphone className="w-4 h-4" />
                     </div>
                     <div className="text-[13.5px] font-bold text-[#191F28]">
-                      다른 기기에서 바로 이어쓰기
+                      다른 기기 이어쓰기
                     </div>
                   </div>
-                  <p className="text-[12px] text-[#4E5968] leading-relaxed break-words [word-break:keep-all]">
-                    폰·태블릿·다른 PC에서 같은 구글 계정으로 로그인하면 장부·목장·3차 예산안·영수증을 바로 이어서 작업합니다.
-                  </p>
                   <button
                     type="button"
                     onClick={() =>

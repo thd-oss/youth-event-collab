@@ -66,10 +66,7 @@ import {
   DriveHierarchyFolderKey,
   RepositoryMode,
 } from '../repositories/DataRepository';
-import {
-  buildWorkspaceShareUrl,
-  DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
-} from '../utils/appEdition';
+import { buildWorkspaceShareUrl } from '../utils/appEdition';
 import { getMemberEffectiveCapabilities } from '../utils/permissions';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import { StandingRoleTagPicker } from '../components/StandingRoleTagPicker';
@@ -2571,9 +2568,6 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                     const financeVaultUrl =
                       cloudStatus?.financeRootFolderUrl ||
                       snapshot.workspace.financeDriveRootFolderUrl;
-                    const financeVaultName =
-                      snapshot.workspace.financeDriveRootFolderName ||
-                      DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
                     const financeNamesPreview = financeAuthorizedMembers
                       .map((m) => m.name)
                       .join(', ');
@@ -2593,7 +2587,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                                 <RolePill
                                   label={
                                     financeVaultId
-                                      ? '독립 볼트 연결됨'
+                                      ? '연결됨'
                                       : '미개설'
                                   }
                                   colorToken={
@@ -2602,17 +2596,10 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                                   prefixDot
                                 />
                               </div>
-                              <p className="text-ko-wrap mt-0.5 text-[11.5px] leading-snug text-[#4E5968]">
-                                공용 행사 허브와 분리된 독립 루트(
-                                <strong>{financeVaultName}</strong>)에 장부·비공개
-                                영수증을 보관하며, 재정 권한자(회장·회계)에게만
-                                편집 권한을 부여합니다.
-                              </p>
                               <p className="mt-1 text-[11.5px] font-semibold text-[#1B64DA]">
-                                현재 회기 재정 권한자 ({validFinanceEmailCount}
-                                명):{' '}
+                                권한자 {validFinanceEmailCount}명 ·{' '}
                                 <span className="font-medium text-[#333D4B]">
-                                  {financeNamesPreview || '지정된 멤버 없음'}
+                                  {financeNamesPreview || '없음'}
                                 </span>
                               </p>
                             </div>

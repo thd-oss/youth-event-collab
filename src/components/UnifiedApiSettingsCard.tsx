@@ -613,7 +613,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="inline-flex min-w-0 items-center gap-1.5 text-[0.71875rem] font-medium text-[#6B7684]">
             <Lock className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" aria-hidden="true" />
-            <span className="text-ko-wrap">이 기기 브라우저에만 보관</span>
+            <span className="text-ko-wrap">이 기기에만 저장</span>
             <button
               type="button"
               aria-label="보관 방식 자세히 보기"
@@ -632,7 +632,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               } as Record<string, unknown>)}
               className="tds-toggletip"
             >
-              접근 코드와 개인 API 키는 이 기기 브라우저에만 보관되며 외부 시트로 업로드되지 않습니다.
+              이 기기 브라우저에만 저장됩니다.
             </div>
           </div>
 
@@ -641,7 +641,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
             className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2.5 text-[0.8125rem] font-bold text-white transition hover:bg-[#1B64DA] @min-[420px]:w-auto"
           >
             <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>통합 설정 저장</span>
+            <span>저장</span>
           </button>
         </div>
       </form>

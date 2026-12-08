@@ -59,28 +59,28 @@ export const HandoffStatusBadge: React.FC<HandoffStatusBadgeProps> = ({
     { label: string; shortLabel: string; bg: string; text: string; dot: string }
   > = {
     DRAFT: {
-      label: '요청 준비중',
-      shortLabel: '준비중',
+      label: '대기',
+      shortLabel: '대기',
       bg: '#F2F4F6',
       text: '#4E5968',
       dot: '#8B95A1',
     },
     REQUESTED: {
-      label: '임원 요청됨',
+      label: '요청됨',
       shortLabel: '요청됨',
       bg: '#EDF4FF',
       text: '#1B64DA',
       dot: '#3182F6',
     },
     REVISION_NEEDED: {
-      label: '보완 필요',
+      label: '보완',
       shortLabel: '보완',
       bg: '#FFF0F1',
       text: '#C81E2B',
       dot: '#F04452',
     },
     COMPLETED: {
-      label: '지원 완료',
+      label: '완료',
       shortLabel: '완료',
       bg: '#EAF8F2',
       text: '#007A52',

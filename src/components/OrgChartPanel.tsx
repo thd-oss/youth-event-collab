@@ -4,7 +4,6 @@ import {
   Edit3,
   HeartHandshake,
   Plus,
-  ShieldCheck,
   Trash2,
   UserPlus,
   Users,
@@ -371,7 +370,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         {/* 상단 헤더 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-ko-wrap min-w-0 text-[15.5px] font-extrabold tracking-tight text-[#191F28] md:text-[17px]">
-            {activeTerm.name} 조직도
+            조직도
           </h3>
 
           {canEdit && (
@@ -381,7 +380,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
             >
               <Edit3 className="h-3.5 w-3.5 shrink-0" />
-              <span>조직도 편집</span>
+              <span>편집</span>
             </button>
           )}
         </div>
@@ -395,7 +394,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             value={mobileTrack}
             onChange={setMobileTrack}
             items={[
-              { id: 'all', label: '전체 보기', shortLabel: '전체' },
+              { id: 'all', label: '전체' },
               { id: 'admin', label: '행정팀' },
               { id: 'shepherding', label: '목양팀' },
             ]}
@@ -1315,15 +1314,9 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
           {editTab === 'mokjangs' && (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
-                    총 {dMokjangs.length}개 목장
-                  </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-semibold text-[#007A52]">
-                    <ShieldCheck className="h-3 w-3 shrink-0" />
-                    <span>사역비 열람 권한 자동 연동</span>
-                  </span>
-                </div>
+                <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
+                  총 {dMokjangs.length}개 목장
+                </span>
                 <button
                   type="button"
                   onClick={() =>

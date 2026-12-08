@@ -1380,7 +1380,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       modeFilter === 'TF_LED' ? 'bg-white' : 'bg-[#3182F6]'
                     }`}
                   />
-                  <span>TF 주관 {fullStats.tfLedCount}</span>
+                  <span>TF {fullStats.tfLedCount}</span>
                 </button>
                 <button
                   type="button"
@@ -1398,7 +1398,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       modeFilter === 'EXEC_ONLY' ? 'bg-white' : 'bg-[#7C3AED]'
                     }`}
                   />
-                  <span>임원 주관 {fullStats.execOnlyCount}</span>
+                  <span>임원 {fullStats.execOnlyCount}</span>
                 </button>
 
                 {quarterFilter !== 'all' && (
@@ -1447,7 +1447,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="행사명 · 담당자 · #태그"
+                    placeholder="검색"
                     aria-label="연간 행사 검색"
                     className="w-full rounded-xl border border-[#DCE2EA] bg-white py-1.5 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
                   />
@@ -1479,7 +1479,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     }`}
                   >
                     <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-                    <span>분기 보드</span>
+                    <span>보드</span>
                   </button>
                   <button
                     type="button"
@@ -1491,7 +1491,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     }`}
                   >
                     <Table2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>상세 표</span>
+                    <span>표</span>
                   </button>
                 </div>
               </div>

@@ -176,7 +176,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
       <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#D1FAE5] bg-[#ECFDF5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#065F46]">
         <span className="inline-flex items-center gap-1.5">
           <Check className="h-4 w-4 shrink-0" />
-          <span>녹음 대조 결과 추가로 보충할 누락 내용이 없습니다.</span>
+          <span>추가 보충 내용 없음</span>
         </span>
         <button
           type="button"

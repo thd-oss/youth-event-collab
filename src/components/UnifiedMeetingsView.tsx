@@ -219,7 +219,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
       >
         <Plus className="h-3.5 w-3.5 shrink-0" />
-        <span>월례회 작성</span>
+        <span>작성</span>
       </button>
     ) : activeMeetingTab === 'tf' && termEvents.length > 0 ? (
       <button
@@ -228,7 +228,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
       >
         <Plus className="h-3.5 w-3.5 shrink-0" />
-        <span>TF 회의록 작성</span>
+        <span>작성</span>
       </button>
     ) : undefined;
 
@@ -237,13 +237,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       {/* Zone 1 (Chrome): 캔버스 일체형 상단 헤더 + 2탭 전환 + 단일 Primary CTA */}
       <PageHeaderChrome
         title="회의록"
-        badge={
-          <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE]">
-            {activeTerm.name}
-          </span>
-        }
         tabs={
-          <div className="w-full sm:w-auto sm:min-w-[280px]">
+          <div className="w-full sm:w-auto sm:min-w-[240px]">
             <ResponsiveTabStrip
               variant="segment"
               equalWidth
@@ -253,15 +248,13 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
               items={[
                 {
                   id: 'monthly',
-                  label: '월례회 · 브리핑',
-                  shortLabel: '월례회',
+                  label: '월례회',
                   icon: <FileText className="h-3.5 w-3.5" />,
                   count: monthlyNoteCount,
                 },
                 {
                   id: 'tf',
-                  label: 'TF 회의록 모아보기',
-                  shortLabel: 'TF 회의록',
+                  label: 'TF',
                   icon: <FolderKanban className="h-3.5 w-3.5" />,
                   count: allTfNotes.length,
                 },
@@ -321,7 +314,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     : 'text-[#6B7684] hover:text-[#191F28]'
                 }`}
               >
-                내 참여 TF {myTfNotes.length}
+                내 TF {myTfNotes.length}
               </button>
               <button
                 type="button"
@@ -334,7 +327,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     : 'text-[#6B7684] hover:text-[#191F28]'
                 }`}
               >
-                전체 TF {allTfNotes.length}
+                전체 {allTfNotes.length}
               </button>
             </div>
 
@@ -348,7 +341,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 value={tfQuery}
                 onChange={(e) => setTfQuery(e.target.value)}
                 aria-label="TF 회의록 검색"
-                placeholder="행사명·제목·안건 검색"
+                placeholder="검색"
                 className="w-full rounded-xl border border-[#DCE2EA] bg-white py-2 pr-3 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
               />
             </div>

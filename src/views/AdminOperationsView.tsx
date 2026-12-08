@@ -330,11 +330,6 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
     <div className="space-y-2.5 md:space-y-4">
       <PageHeaderChrome
         title="운영"
-        badge={
-          <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
-            임원 전용
-          </span>
-        }
         tabs={
           <div className="w-full sm:w-auto sm:min-w-[440px]">
             <ResponsiveTabStrip
@@ -360,9 +355,9 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
             >
               {(
                 [
-                  { id: 'actionable', label: '대기 중', count: actionableList.length },
+                  { id: 'actionable', label: '대기', count: actionableList.length },
                   { id: 'scheduled', label: '예정', count: scheduledList.length },
-                  { id: 'completed', label: '완료됨', count: completedList.length },
+                  { id: 'completed', label: '완료', count: completedList.length },
                 ] as const
               ).map((tab) => (
                 <button
@@ -404,10 +399,10 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                 icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
                 title={
                   reqFilter === 'actionable'
-                    ? '대기 중인 TF 지원 요청이 없어요'
+                    ? '대기 중인 요청이 없어요'
                     : reqFilter === 'scheduled'
-                    ? '예정된 임원 지원 항목이 없어요'
-                    : '완료된 지원 요청 기록이 아직 없어요'
+                    ? '예정된 요청이 없어요'
+                    : '완료된 요청이 없어요'
                 }
               />
             ) : (
@@ -505,7 +500,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                         termStandingRoles.length > 1 && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F9FC] px-3 py-2">
                             <span className="text-[11.5px] font-bold text-[#4E5968]">
-                              임원 내부 배분
+                              담당 배분
                             </span>
                             <select
                               aria-label={`${task.title} 내부 임원 배분`}
@@ -549,7 +544,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
         <div className="space-y-3 md:space-y-5">
           <ContentZone variant="action">
             <SectionHeader
-              title="팀원 · 그룹 푸시 알림 발송"
+              title="알림 발송"
               action={
                 <button
                   type="button"
@@ -557,7 +552,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                   className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
                 >
                   <Send className="h-3.5 w-3.5 shrink-0" />
-                  <span>알림 작성 · 발송</span>
+                  <span>알림 작성</span>
                 </button>
               }
             />
@@ -565,7 +560,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
 
           <ContentZone variant="reference" className="space-y-3">
             <SubGroupHeader
-              label="최근 발송 이력"
+              label="발송 이력"
               count={`${recentBroadcasts.length}건`}
               tone="default"
             />
@@ -573,7 +568,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
               <EmptyStateCard
                 compact
                 icon={<Send className="h-5 w-5 text-[#8B95A1]" />}
-                title="수동 발송한 알림 기록이 없어요"
+                title="발송 이력이 없어요"
               />
             ) : (
               <div className="divide-y divide-[#E7ECF2]">

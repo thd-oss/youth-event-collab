@@ -772,7 +772,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="회의 제목 · 행사 의견 · 역할 메모 검색"
+                placeholder="검색"
                 className="w-full rounded-xl border border-[#DCE2EA] bg-white py-2 pr-9 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
               />
               {searchQuery && (
@@ -1031,7 +1031,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       ) && (
                         <div className="space-y-2.5">
                           <SubGroupHeader
-                            label="역할별 체크리스트 · 메모"
+                            label="역할별 메모"
                             count={
                               note.roleNotes.filter(
                                 (r) => r.memo.trim() || r.checklist.length > 0
@@ -1125,7 +1125,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       <div className="space-y-2.5">
                         <SubGroupHeader
                           label="행사별 의견"
-                          count={`${note.eventOpinions.length}건`}
+                          count={note.eventOpinions.length}
                           tone="default"
                         />
                         <div className="divide-y divide-[#F0F2F5]">
@@ -1165,7 +1165,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         {note.agendaItems.length > 0 && (
                           <div className="min-w-0 space-y-2.5">
                             <SubGroupHeader
-                              label="주요 안건"
+                              label="안건"
                               count={note.agendaItems.length}
                               tone="default"
                             />
@@ -1188,7 +1188,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                           <div className="min-w-0 space-y-2.5 rounded-2xl bg-[#F1FAF6] px-4 py-4">
                             <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#007A52] tabular-nums">
                               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>확정 결정사항</span>
+                              <span>결정</span>
                               <span className="rounded-md bg-white/85 px-1.5 py-0.5 text-[11px] leading-none text-[#007A52]">
                                 {note.decisions.length}
                               </span>
@@ -1214,7 +1214,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     {/* 5. 기타 논의사항 (Read 프로즈) */}
                     {note.etcNotes && note.etcNotes.trim() && (
                       <div className="space-y-2">
-                        <SubGroupHeader label="기타 논의사항" tone="default" />
+                        <SubGroupHeader label="기타" tone="default" />
                         <p className="type-prose text-ko-wrap whitespace-pre-line">
                           {note.etcNotes.trim()}
                         </p>
@@ -1224,7 +1224,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     {/* 6. 상세 회의 내용 (Read 프로즈 — 중첩 박스 없이 본문 직접 배치) */}
                     {note.body && (
                       <div className="space-y-2.5">
-                        <SubGroupHeader label="상세 회의 기록" tone="default" />
+                        <SubGroupHeader label="내용" tone="default" />
                         <div className="max-w-[66ch]">
                           <MeetingBodyView body={note.body} />
                         </div>
@@ -1277,7 +1277,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     {note.actionItems.length > 0 && (
                       <div className="space-y-2">
                         <SubGroupHeader
-                          label="후속 할 일"
+                          label="할 일"
                           count={`${doneActions}/${note.actionItems.length}`}
                           tone="blue"
                         />
@@ -1325,12 +1325,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                     </p>
                                     {(ownerLabel || action.dueDate) && (
                                       <p className="type-meta mt-0.5 text-[11.5px]">
-                                        {[
-                                          ownerLabel ? `담당 ${ownerLabel}` : '',
-                                          action.dueDate
-                                            ? `기한 ${action.dueDate}`
-                                            : '',
-                                        ]
+                                        {[ownerLabel || '', action.dueDate || '']
                                           .filter(Boolean)
                                           .join(' · ')}
                                       </p>

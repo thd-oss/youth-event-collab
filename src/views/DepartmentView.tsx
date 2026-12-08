@@ -72,13 +72,8 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
     <div className="space-y-2.5 md:space-y-4">
       <PageHeaderChrome
         title="청년부"
-        badge={
-          <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE]">
-            {activeTerm.name}
-          </span>
-        }
         tabs={
-          <div className="w-full sm:w-auto sm:min-w-[380px]">
+          <div className="w-full sm:w-auto sm:min-w-[360px]">
             <ResponsiveTabStrip
               variant="segment"
               equalWidth
@@ -93,14 +88,12 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
                 },
                 {
                   id: 'rotations',
-                  label: '정기 순번표',
-                  shortLabel: '순번표',
+                  label: '순번표',
                   icon: <CalendarCheck2 className="h-3.5 w-3.5" />,
                 },
                 {
                   id: 'budget',
-                  label: '목장 사역비',
-                  shortLabel: '사역비',
+                  label: '사역비',
                   icon: <Wallet className="h-3.5 w-3.5" />,
                 },
               ]}

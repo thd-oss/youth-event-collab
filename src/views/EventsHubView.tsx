@@ -278,7 +278,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         title="행사"
         badge={
           <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE] tabular-nums">
-            {activeTerm.name} · {termEventsCount}건
+            {termEventsCount}
           </span>
         }
         tabs={

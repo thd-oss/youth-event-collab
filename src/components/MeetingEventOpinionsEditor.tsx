@@ -205,14 +205,11 @@ export const MeetingEventOpinionsEditor: React.FC<
               행사별 의견 ({opinions.length})
             </span>
           </div>
-          <span className="text-[11px] font-medium text-[#6B7684]">
-            피드백 · 브리핑 의견 정리
-          </span>
         </div>
 
         {opinions.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[#D1D6DB] bg-white px-3 py-4 text-center text-[12px] text-[#8B95A1]">
-            아래에서 논의할 행사를 추가해 행사별 의견을 입력해 주세요.
+          <p className="rounded-xl border border-dashed border-[#D1D6DB] bg-white px-3 py-3 text-center text-[12px] text-[#8B95A1]">
+            행사 없음
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -269,8 +266,8 @@ export const MeetingEventOpinionsEditor: React.FC<
                     onChange={(e) => handleUpdateOpinion(item.id, e.target.value)}
                     placeholder={
                       item.kind === 'FEEDBACK'
-                        ? '잘된 점, 보완할 점, 차기 행사 반영 의견'
-                        : '준비 현황 브리핑, 나온 의견 및 요청 사항'
+                        ? '잘된 점 · 보완점'
+                        : '현황 · 의견 · 요청'
                     }
                     className="w-full rounded-xl border border-[#ECEFF2] bg-[#F9FAFB] px-3 py-2 text-[13px] leading-relaxed text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
                   />
@@ -289,7 +286,7 @@ export const MeetingEventOpinionsEditor: React.FC<
               onChange={(e) => setAddEventId(e.target.value)}
               className="min-h-[38px] flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
             >
-              <option value="">+ 다른 행사 추가 선택...</option>
+              <option value="">+ 행사 추가</option>
               {termEvents.map((evt) => (
                 <option key={evt.id} value={evt.id}>
                   {evt.startDate.slice(5, 7)}월 · {evt.title}
@@ -330,14 +327,14 @@ export const MeetingEventOpinionsEditor: React.FC<
           className="flex items-center gap-1.5 text-[13px] font-bold text-[#191F28]"
         >
           <MessageSquareText className="h-4 w-4 shrink-0 text-[#6B7684]" />
-          <span>기타 (행사 외 논의사항)</span>
+          <span>기타</span>
         </label>
         <textarea
           id={etcInputId}
           rows={3}
           value={etcNotes}
           onChange={(e) => onChangeEtcNotes(e.target.value)}
-          placeholder="행사 외 공동체 공지, 목장 건의사항, 기타 안건 기록"
+          placeholder="기타 안건"
           className="w-full rounded-xl border border-[#ECEFF2] bg-[#F9FAFB] px-3 py-2 text-[13px] leading-relaxed text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
         />
       </div>

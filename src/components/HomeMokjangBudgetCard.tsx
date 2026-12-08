@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { AppSnapshot, FiscalTerm, Member } from '../types/domain';
 import { useFinanceBridge } from '../finance/useFinanceBridge';
-import { formatWon, formatYearMonthKorean } from '../finance/utils/koreanCurrency';
+import { formatWon } from '../finance/utils/koreanCurrency';
 import { getMemberMokjangAccess } from '../utils/permissions';
 import { getYearMonthOf, todayPlainDateIso } from '../utils/temporalBridge';
 import { BudgetGaugePair, ContentZone, SectionHeader } from './UiPrimitives';
@@ -74,16 +74,10 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
   const hasMultiChips = access.accessibleMokjangs.length > 1;
   const subtitleLine = selectedStat
     ? hasMultiChips
-      ? selectedStat.mokjang.leaderName
-        ? `${selectedStat.mokjang.leaderName} · ${selectedStat.mokjang.memberCount}명`
-        : `${selectedStat.mokjang.memberCount}명`
-      : `${selectedStat.mokjang.name}${
-          selectedStat.mokjang.leaderName
-            ? ` · ${selectedStat.mokjang.leaderName}`
-            : ''
-        }`
+      ? `${selectedStat.mokjang.memberCount}명`
+      : `${selectedStat.mokjang.name.replace(/\s*\([^)]*\)\s*/g, '').trim()} · ${selectedStat.mokjang.memberCount}명`
     : !hasMultiChips
-    ? `전체 ${access.accessibleMokjangs.length}개 목장`
+    ? `${access.accessibleMokjangs.length}개 목장`
     : '';
 
   const visitationBudget = selectedStat
@@ -114,10 +108,10 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
       {/* 상단 헤더 */}
       <div className="space-y-1">
         <SectionHeader
-          title={access.canViewAll ? '목장 사역비' : '우리 목장 사역비'}
+          title="사역비"
           badge={
             <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#6B7684] tabular-nums">
-              {formatYearMonthKorean(targetYearMonth)}
+              {Number(targetYearMonth.slice(5, 7))}월
             </span>
           }
           action={
@@ -126,7 +120,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
               onClick={onOpenBudgetStatusTab}
               className="inline-flex min-h-[30px] shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
             >
-              <span>규정·내역</span>
+              <span>상세</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </button>
           }
@@ -167,9 +161,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
       {/* 중첩 박스 없는 KPI 히어로 (라벨 vs 대형 수치 2배 대비) */}
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-t border-[#EFF2F5] pt-3">
         <div className="min-w-0">
-          <p className="text-[11.5px] font-semibold text-[#6B7684]">
-            잔여 사역비
-          </p>
+          <p className="text-[11.5px] font-semibold text-[#6B7684]">잔액</p>
           <p
             className={`type-kpi-value mt-0.5 whitespace-nowrap ${
               totalRemaining < 0 ? 'text-[#C81E2B]' : 'text-[#191F28]'
@@ -178,15 +170,10 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
             {formatWon(totalRemaining)}
           </p>
         </div>
-        <div className="type-meta space-y-0.5 text-left text-[11.5px] @min-[280px]:text-right">
+        <div className="type-meta text-left text-[11.5px] @min-[280px]:text-right">
           <p className="whitespace-nowrap">
-            배정 <strong className="font-semibold text-[#333D4B]">{formatWon(totalBudget)}</strong>
-          </p>
-          <p className="whitespace-nowrap">
-            집행{' '}
-            <strong className="font-bold text-[#1B64DA]">
-              {formatWon(totalSpent)} ({totalRate}%)
-            </strong>
+            총 {formatWon(totalBudget)} ·{' '}
+            <strong className="font-bold text-[#1B64DA]">{totalRate}%</strong>
           </p>
         </div>
       </div>

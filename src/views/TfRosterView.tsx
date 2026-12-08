@@ -1277,26 +1277,23 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                 htmlFor={roleInputId}
                 className="mb-1.5 block text-[12px] font-bold text-[#4E5968]"
               >
-                담당 역할 (자유롭게 입력·수정)
+                담당 역할
               </label>
               <input
                 id={roleInputId}
                 type="text"
                 value={cellCustomLabel}
                 onChange={(e) => setCellCustomLabel(e.target.value)}
-                placeholder="예: 차량·음향 지원, 프로그램 기획, 숙소·식사 총괄"
+                placeholder="역할 입력"
                 className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13.5px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
               />
-              <p className="mt-1 text-[11.5px] text-[#6B7684]">
-                추천 역할을 클릭하거나 원하는 역할명을 직접 적어 수정할 수 있습니다.
-              </p>
             </div>
 
             {/* 추천 역할 칩 */}
             {modalSuggestedRoles.length > 0 && (
               <div className="space-y-1.5">
                 <span className="block text-[11.5px] font-bold text-[#6B7684]">
-                  빠른 추천 역할 선택
+                  추천 역할
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {modalSuggestedRoles.map((chip) => {
@@ -1341,10 +1338,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1 text-[13px] font-extrabold text-[#191F28]">
                   <Crown className="h-3.5 w-3.5 text-[#3182F6]" aria-hidden="true" />
-                  <span>TF장(행사 관리) 권한 부여</span>
-                </p>
-                <p className="text-ko-wrap mt-0.5 text-[11.5px] leading-relaxed text-[#6B7684]">
-                  역할명과 무관하게 체크 시 해당 행사의 업무 스텝 편집, 드라이브 권한 관리, TF 알림 발송 권한이 부여됩니다.
+                  <span>TF장 권한</span>
                 </p>
               </div>
             </label>

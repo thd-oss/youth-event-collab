@@ -15,10 +15,17 @@ import {
 } from './temporalBridge';
 
 export const ROTATION_CADENCE_LABEL: Record<RotationCadence, string> = {
-  MONTHLY: '월간 순번',
-  WEEKLY: '주간 순번',
-  CUSTOM: '자유 순번',
+  MONTHLY: '월간',
+  WEEKLY: '주간',
+  CUSTOM: '자유',
 };
+
+/** 순번표 탭 맥락에서 중복되는 "~~ 순서 / ~~ 순번 / ~~ 순번표" 접미어를 정리한 간결 표시명 */
+export function formatRotationDisplayTitle(rawTitle: string): string {
+  const trimmed = (rawTitle || '').trim();
+  const stripped = trimmed.replace(/\s*(정기\s*)?(순번표|순번|순서)$/u, '').trim();
+  return stripped || trimmed;
+}
 
 /**
  * 멤버 삭제 시 스냅샷 전체의 참조 무결성을 원자적으로 정리한다.

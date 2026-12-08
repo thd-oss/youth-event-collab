@@ -143,7 +143,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
               </span>
             )}
             <span className="font-semibold text-[#333D4B]">
-              진척 {prog.percent}%
+              {prog.percent}%
             </span>
           </div>
         </div>
@@ -178,7 +178,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             <ChevronLeft className="h-4 w-4" />
           </button>
           <h3 className="type-zone-title-ref px-1.5 tabular-nums">
-            {cursor.year}년 {cursor.month}월 월례회 브리핑
+            {cursor.month}월 브리핑
           </h3>
           <button
             type="button"
@@ -198,7 +198,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
               className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] transition hover:bg-[#EDF4FF]"
             >
               <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
-              <span>이 월로 초안 작성</span>
+              <span>초안 작성</span>
             </button>
           )}
           <button
@@ -227,14 +227,12 @@ export const MonthlyMeetingBriefingCard: React.FC<
       >
         <div className="space-y-2">
           <SubGroupHeader
-            label={`${prevYm.month}월 행사 피드백`}
-            count={`${prevMonthEvents.length}건`}
+            label={`${prevYm.month}월 피드백`}
+            count={prevMonthEvents.length}
             tone="emerald"
           />
           {prevMonthEvents.length === 0 ? (
-            <p className="py-2.5 text-[12px] font-medium text-[#8B95A1]">
-              {prevYm.month}월 진행 행사가 없어요
-            </p>
+            <p className="py-2.5 text-[12px] font-medium text-[#8B95A1]">없음</p>
           ) : (
             <div className="space-y-1.5">
               {prevMonthEvents.map((e) => renderEventRow(e, 'feedback'))}
@@ -244,14 +242,12 @@ export const MonthlyMeetingBriefingCard: React.FC<
 
         <div className="space-y-2">
           <SubGroupHeader
-            label={`${cursor.month}~${nextYm.month}월 예정 브리핑`}
-            count={`${upcomingTwoMonthsEvents.length}건`}
+            label={`${cursor.month}~${nextYm.month}월 예정`}
+            count={upcomingTwoMonthsEvents.length}
             tone="blue"
           />
           {upcomingTwoMonthsEvents.length === 0 ? (
-            <p className="py-2.5 text-[12px] font-medium text-[#6B7684]">
-              향후 2달 내 예정 행사가 없어요
-            </p>
+            <p className="py-2.5 text-[12px] font-medium text-[#6B7684]">없음</p>
           ) : (
             <div className="space-y-1.5">
               {upcomingTwoMonthsEvents.map((e) => renderEventRow(e, 'briefing'))}

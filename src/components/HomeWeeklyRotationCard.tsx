@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { AppSnapshot, FiscalTerm, Member } from '../types/domain';
 import {
   findUpcomingRotationSlots,
+  formatRotationDisplayTitle,
   getTermRotationSchedules,
   resolveRotationSlot,
 } from '../utils/rotationEngine';
@@ -57,14 +58,14 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
     <ContentZone variant="reference" padding="compact" className="space-y-3">
       <SectionHeader
         tone="reference"
-        title="이번 주 순번표"
+        title="다음 순번"
         action={
           <button
             type="button"
             onClick={onOpenRotations}
             className="inline-flex min-h-[30px] shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
           >
-            <span>전체 순번</span>
+            <span>전체</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </button>
         }
@@ -76,17 +77,17 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
           onClick={onOpenRotations}
           className="flex w-full items-center justify-between rounded-xl bg-white/75 px-3 py-2.5 text-left text-[12.5px] font-medium text-[#6B7684] transition hover:bg-white"
         >
-          <span>등록된 정기 순번표가 없어요</span>
-          <span className="shrink-0 font-semibold text-[#3182F6]">확인</span>
+          <span>순번표 없음</span>
+          <span className="shrink-0 font-semibold text-[#3182F6]">만들기</span>
         </button>
       ) : (
         <div className="space-y-1">
           {upcomingRows.slice(0, 4).map(({ schedule, slot, resolved, isMine }) => {
             const dateText = slot?.dateIso
-              ? `${formatKoreanShortDate(slot.dateIso)} (${formatDDayLabel(
+              ? `${formatKoreanShortDate(slot.dateIso)} · ${formatDDayLabel(
                   slot.dateIso,
                   today
-                )})`
+                )}`
               : slot?.label || '';
 
             return (
@@ -106,7 +107,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
                       isMine ? 'text-[#191F28]' : 'text-[#333D4B]'
                     }`}
                   >
-                    {schedule.title}
+                    {formatRotationDisplayTitle(schedule.title)}
                   </p>
                   {dateText && (
                     <p className="type-meta truncate text-[11.5px]">{dateText}</p>
@@ -114,9 +115,9 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {isMine && (
+                  {isMine && resolved?.viaLeaderRelay && (
                     <span className="whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
-                      {resolved?.viaLeaderRelay ? '목원 전달' : '내 차례'}
+                      전달
                     </span>
                   )}
                   <span
