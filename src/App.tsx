@@ -177,6 +177,9 @@ function hasMeetingNoteContentChanged(
     (prev.location || '') !== (next.location || '') ||
     prev.summary !== next.summary ||
     prev.body !== next.body ||
+    (prev.etcNotes || '') !== (next.etcNotes || '') ||
+    JSON.stringify(prev.eventOpinions || []) !==
+      JSON.stringify(next.eventOpinions || []) ||
     (prev.transcript || '') !== (next.transcript || '') ||
     JSON.stringify(prev.agendaItems) !== JSON.stringify(next.agendaItems) ||
     JSON.stringify(prev.decisions) !== JSON.stringify(next.decisions) ||

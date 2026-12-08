@@ -484,6 +484,18 @@ export interface MeetingAudioAttachment {
   sizeBytes?: number;
 }
 
+export type MeetingEventOpinionKind = 'FEEDBACK' | 'BRIEFING' | 'GENERAL';
+
+/** 월례회 회의록 내 개별 행사별 피드백·브리핑 의견 항목 */
+export interface MeetingEventOpinion {
+  id: string;
+  eventId: string;
+  /** 행사 삭제·변경 이후에도 회의록 표시명을 보존하기 위한 스냅샷 제목 */
+  eventTitle: string;
+  kind: MeetingEventOpinionKind;
+  opinion: string;
+}
+
 /** 월례회 전체 회의록 · TF 내부 회의록 통합 모델 */
 export interface MeetingNote {
   id: string;
@@ -501,6 +513,10 @@ export interface MeetingNote {
   agendaItems: string[];
   summary: string;
   body: string;
+  /** 월례회 각 행사별 의견(피드백·브리핑) 구조화 항목 */
+  eventOpinions?: MeetingEventOpinion[];
+  /** 행사 외 기타 논의사항 ('기타' 칸) */
+  etcNotes?: string;
   /** AI 정밀 전사 원문 녹취록 (상세 보기 하단 접힘 영역 보관) */
   transcript?: string;
   decisions: string[];

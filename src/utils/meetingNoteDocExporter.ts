@@ -318,10 +318,55 @@ export function buildMeetingNoteDocumentHtml(
     <h2>2. 확정 결정사항</h2>
     ${decisionRows}
 
-    <h2>3. 상세 회의 내용</h2>
+    ${
+      note.eventOpinions && note.eventOpinions.length > 0
+        ? `<h2>행사별 의견</h2>
+    <table class="action-table">
+      <thead>
+        <tr>
+          <th style="width:68px">구분</th>
+          <th style="width:180px">행사명</th>
+          <th>의견 및 논의 내용</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${note.eventOpinions
+          .map((op) => {
+            const label =
+              op.kind === 'FEEDBACK'
+                ? '피드백'
+                : op.kind === 'BRIEFING'
+                ? '브리핑'
+                : '안건';
+            return `<tr>
+              <td style="text-align:center;font-weight:700">${label}</td>
+              <td style="font-weight:700">${escapeHtml(op.eventTitle)}</td>
+              <td style="white-space:pre-line">${escapeHtml(op.opinion.trim() || '-')}</td>
+            </tr>`;
+          })
+          .join('')}
+      </tbody>
+    </table>`
+        : ''
+    }
+
+    ${
+      note.etcNotes && note.etcNotes.trim()
+        ? `<h2>기타 논의사항</h2>
+    <div class="body-area" style="white-space:pre-line">
+      ${escapeHtml(note.etcNotes.trim())}
+    </div>`
+        : ''
+    }
+
+    ${
+      note.body.trim()
+        ? `<h2>상세 회의 내용</h2>
     <div class="body-area">
       ${formatBodyToHtml(note.body)}
-    </div>
+    </div>`
+        : ''
+    }
 
     <h2>4. 후속 할 일 및 담당자</h2>
     ${actionRows}
@@ -400,8 +445,27 @@ export function buildMeetingNoteMarkdown(
       ''
     );
   }
+  if (note.eventOpinions && note.eventOpinions.length > 0) {
+    lines.push(
+      '## 행사별 의견',
+      '',
+      ...note.eventOpinions.map((op) => {
+        const label =
+          op.kind === 'FEEDBACK'
+            ? '피드백'
+            : op.kind === 'BRIEFING'
+            ? '브리핑'
+            : '안건';
+        return `- **[${label}] ${op.eventTitle}**: ${op.opinion.trim() || '-'}`;
+      }),
+      ''
+    );
+  }
+  if (note.etcNotes && note.etcNotes.trim()) {
+    lines.push('## 기타 논의사항', '', note.etcNotes.trim(), '');
+  }
   if (note.body.trim()) {
-    lines.push('## 3. 상세 회의 내용', '', note.body.trim(), '');
+    lines.push('## 상세 회의 내용', '', note.body.trim(), '');
   }
   if (note.actionItems.length > 0) {
     lines.push(

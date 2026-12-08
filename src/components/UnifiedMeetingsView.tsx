@@ -4,6 +4,8 @@ import {
   Calendar,
   FileText,
   FolderKanban,
+  Mic,
+  Plus,
   Search,
   Users,
 } from 'lucide-react';
@@ -15,12 +17,18 @@ import {
   Member,
 } from '../types/domain';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
-import { getMemberEffectiveCapabilities } from '../utils/permissions';
+import { canEditMonthlyMeetings } from '../utils/permissions';
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
-import { compareIsoDates, formatKoreanShortDate } from '../utils/temporalBridge';
+import {
+  compareIsoDates,
+  formatKoreanShortDate,
+  todayPlainDateIso,
+} from '../utils/temporalBridge';
 import { MeetingDraftPrefill, MeetingNotesPanel } from './MeetingNotesPanel';
+import { buildDefaultMonthlyEventOpinions } from './MeetingEventOpinionsEditor';
 import { MonthlyMeetingBriefingCard } from './MonthlyMeetingBriefingCard';
+import { TdsModal } from './TdsModal';
 import { EmptyStateCard, ResponsiveTabStrip } from './UiPrimitives';
 import {
   MEETING_RECORDING_READY_EVENT,
@@ -43,15 +51,20 @@ interface UnifiedMeetingsViewProps {
     fileName: string
   ) => Promise<CreateMeetingDocumentResult | null>;
   /** 행사 작업실의 특정 서브탭(기본 'tasks', TF 회의록 클릭 시 'meetings')으로 진입 */
-  onSelectEvent: (eventId: string, subTab?: 'tasks' | 'meetings' | 'files' | 'members') => void;
+  onSelectEvent: (
+    eventId: string,
+    subTab?: 'tasks' | 'meetings' | 'files' | 'members'
+  ) => void;
   onOpenTfApply: () => void;
   onToast: (message: string) => void;
 }
 
 /**
  * IA v2.1 1차 탭 '회의록'.
- * - [월례회 · 브리핑]: 직전 달 피드백 + 향후 2달 브리핑 자동 보드 + 서기·임원 원클릭 회의록 작성.
- * - [TF 회의록 모아보기]: 크로스 행사 열람·검색 전용 피드 (작성 정본은 개별 행사 작업실 > TF 회의록으로 단일화).
+ * - 상단 헤더에 단일 Primary CTA('+ 월례회 작성' / '+ TF 회의록 작성') 고정.
+ * - 월례회 작성 권한: 임원단 전체 + 교역자 + 부장집사 (canEditMonthlyMeetings 정본).
+ * - [월례회 · 브리핑]: 행사별 의견 + 기타 논의사항 구조화 작성 & 브리핑 보드.
+ * - [TF 회의록 모아보기]: 크로스 행사 열람·검색 피드 + 작성 시 행사 선택 → 작업실 정본 직행.
  */
 export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   snapshot,
@@ -64,6 +77,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   onOpenTfApply,
   onToast,
 }) => {
+  const today = todayPlainDateIso();
   const [activeMeetingTab, setActiveMeetingTab] =
     useState<UnifiedMeetingTab>('monthly');
   const [tfFilter, setTfFilter] = useState<TfEventScopeFilter>('mine');
@@ -71,6 +85,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   const [monthlyDraft, setMonthlyDraft] = useState<MeetingDraftPrefill | null>(
     null
   );
+  const [openMonthlyAiNonce, setOpenMonthlyAiNonce] = useState(0);
+  const [tfEventPickerOpen, setTfEventPickerOpen] = useState(false);
 
   // 전역 미니 녹음 바 완료 시 해당 맥락으로 자동 전환
   useEffect(() => {
@@ -92,21 +108,22 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
     };
   }, [onSelectEvent]);
 
-  const caps = useMemo(
-    () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
+  const canEditMonthly = useMemo(
+    () => canEditMonthlyMeetings(snapshot, activeTerm.id, currentMember.id),
     [snapshot, activeTerm.id, currentMember.id]
   );
 
-  const canEditMonthly = caps.canManageAllEvents || caps.canManageTerm;
+  const termEvents = useMemo(
+    () =>
+      snapshot.events
+        .filter((e) => e.termId === activeTerm.id)
+        .sort((a, b) => compareIsoDates(a.startDate, b.startDate)),
+    [snapshot.events, activeTerm.id]
+  );
 
   const eventMap = useMemo(
-    () =>
-      new Map(
-        snapshot.events
-          .filter((e) => e.termId === activeTerm.id)
-          .map((e) => [e.id, e])
-      ),
-    [snapshot.events, activeTerm.id]
+    () => new Map(termEvents.map((e) => [e.id, e])),
+    [termEvents]
   );
 
   const memberNameById = useMemo(
@@ -165,11 +182,36 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
     });
   }, [tfFilter, myTfNotes, allTfNotes, tfQuery, eventMap]);
 
+  const handleQuickCreateMonthly = () => {
+    const monthNum = Number(today.slice(5, 7)) || 1;
+    const yearNum = Number(today.slice(0, 4)) || new Date().getFullYear();
+    setMonthlyDraft({
+      nonce: Date.now(),
+      title: `${yearNum}년 ${monthNum}월 정기 월례회 회의록`,
+      meetingDate: today,
+      eventOpinions: buildDefaultMonthlyEventOpinions(
+        snapshot,
+        activeTerm,
+        today.slice(0, 7)
+      ),
+      etcNotes: '',
+      body: '',
+    });
+  };
+
+  const handleQuickCreateTfNote = () => {
+    if (myTfEntries.length === 1) {
+      onSelectEvent(myTfEntries[0].event.id, 'meetings');
+      return;
+    }
+    setTfEventPickerOpen(true);
+  };
+
   return (
     <div className="space-y-2.5 md:space-y-4">
-      {/* 상단 1단 로컬 탭: 월례회 · 브리핑 | TF 회의록 모아보기 */}
+      {/* 상단 헤더: 타이틀 + 명확한 단일 작성 CTA + 2탭 전환 */}
       <section className="space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <h2 className="text-[18px] font-extrabold tracking-tight text-[#191F28] md:text-[20px]">
               회의록
@@ -179,32 +221,64 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             </span>
           </div>
 
-          <div className="w-full sm:w-auto sm:min-w-[420px]">
-            <ResponsiveTabStrip
-              variant="segment"
-              equalWidth
-              ariaLabel="회의록 분류 전환"
-              value={activeMeetingTab}
-              onChange={setActiveMeetingTab}
-              items={[
-                {
-                  id: 'monthly',
-                  label: '월례회 · 브리핑',
-                  shortLabel: '월례회',
-                  icon: <FileText className="h-3.5 w-3.5" />,
-                  count: monthlyNoteCount,
-                },
-                {
-                  id: 'tf',
-                  label: 'TF 회의록 모아보기',
-                  shortLabel: 'TF 회의록',
-                  icon: <FolderKanban className="h-3.5 w-3.5" />,
-                  count: allTfNotes.length,
-                },
-              ]}
-            />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {activeMeetingTab === 'monthly' && canEditMonthly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setOpenMonthlyAiNonce((n) => n + 1)}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F2F4F6]"
+                >
+                  <Mic className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                  <span>AI 녹음</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleQuickCreateMonthly}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>월례회 작성</span>
+                </button>
+              </>
+            )}
+
+            {activeMeetingTab === 'tf' && termEvents.length > 0 && (
+              <button
+                type="button"
+                onClick={handleQuickCreateTfNote}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>TF 회의록 작성</span>
+              </button>
+            )}
           </div>
         </div>
+
+        <ResponsiveTabStrip
+          variant="segment"
+          equalWidth
+          ariaLabel="회의록 분류 전환"
+          value={activeMeetingTab}
+          onChange={setActiveMeetingTab}
+          items={[
+            {
+              id: 'monthly',
+              label: '월례회 · 브리핑',
+              shortLabel: '월례회',
+              icon: <FileText className="h-3.5 w-3.5" />,
+              count: monthlyNoteCount,
+            },
+            {
+              id: 'tf',
+              label: 'TF 회의록 모아보기',
+              shortLabel: 'TF 회의록',
+              icon: <FolderKanban className="h-3.5 w-3.5" />,
+              count: allTfNotes.length,
+            },
+          ]}
+        />
       </section>
 
       {activeMeetingTab === 'monthly' ? (
@@ -229,11 +303,13 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             onDeleteNote={onDeleteMeetingNote}
             onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
             externalDraftRequest={monthlyDraft}
+            externalOpenAiNonce={openMonthlyAiNonce}
+            hideHeaderCreateActions
             onToast={onToast}
           />
         </div>
       ) : (
-        /* TF 회의록 모아보기: 크로스 행사 열람·검색 전용 피드 (작성 정본은 개별 행사 작업실 > TF 회의록) */
+        /* TF 회의록 모아보기: 크로스 행사 열람·검색 전용 피드 */
         <section className="space-y-3.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div
@@ -284,26 +360,6 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
               />
             </div>
           </div>
-
-          {/* 내 참여 TF 빠른 작성 바로가기 (작성 정본인 행사 작업실 > TF 회의록으로 이동) */}
-          {myTfEntries.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-[#F2F4F6] pt-3">
-              <span className="text-[11.5px] font-semibold text-[#6B7684]">
-                TF 회의록 작성 · 편집:
-              </span>
-              {myTfEntries.map(({ event }) => (
-                <button
-                  key={event.id}
-                  type="button"
-                  onClick={() => onSelectEvent(event.id, 'meetings')}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1 text-[12px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
-                >
-                  <span className="max-w-[10rem] truncate">{event.title}</span>
-                  <ArrowUpRight className="h-3 w-3 shrink-0" />
-                </button>
-              ))}
-            </div>
-          )}
 
           {filteredTfNotes.length === 0 ? (
             <EmptyStateCard
@@ -397,6 +453,71 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           )}
         </section>
       )}
+
+      {/* TF 회의록 작성할 행사 선택 모달 (작성 정본인 개별 행사 작업실 > TF 회의록으로 이동) */}
+      <TdsModal
+        open={tfEventPickerOpen}
+        onClose={() => setTfEventPickerOpen(false)}
+        title="TF 회의록을 작성할 행사 선택"
+      >
+        <div className="space-y-3">
+          {myTfEntries.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[12px] font-bold text-[#1B64DA]">내 참여 행사 TF</p>
+              <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF]">
+                {myTfEntries.map(({ event }) => (
+                  <button
+                    key={event.id}
+                    type="button"
+                    onClick={() => {
+                      setTfEventPickerOpen(false);
+                      onSelectEvent(event.id, 'meetings');
+                    }}
+                    className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left transition hover:bg-[#EAF3FF]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-bold text-[#191F28]">
+                        {event.title}
+                      </p>
+                      <p className="text-[11.5px] text-[#6B7684] tabular-nums">
+                        {formatKoreanShortDate(event.startDate)}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <p className="text-[12px] font-bold text-[#6B7684]">전체 행사</p>
+            <div className="scrollable-panel max-h-64 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#E5E8EB] bg-white">
+              {termEvents.map((evt) => (
+                <button
+                  key={evt.id}
+                  type="button"
+                  onClick={() => {
+                    setTfEventPickerOpen(false);
+                    onSelectEvent(evt.id, 'meetings');
+                  }}
+                  className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-[#FAFBFD]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13.5px] font-semibold text-[#191F28]">
+                      {evt.title}
+                    </p>
+                    <p className="text-[11.5px] text-[#8B95A1] tabular-nums">
+                      {formatKoreanShortDate(evt.startDate)}
+                    </p>
+                  </div>
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#8B95A1]" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </TdsModal>
     </div>
   );
 };

@@ -3,8 +3,10 @@ import {
   ArrowUpRight,
   CalendarRange,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   FilePlus2,
   Users,
 } from 'lucide-react';
@@ -12,13 +14,16 @@ import { AppSnapshot, COLOR_PALETTE, EventItem, FiscalTerm } from '../types/doma
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import { getEventProgress } from '../utils/scheduleEngine';
 import {
-  compareIsoDates,
   formatDDayLabel,
   formatKoreanShortDate,
   getYearMonthOf,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { MeetingDraftPrefill } from './MeetingNotesPanel';
+import {
+  buildDefaultMonthlyEventOpinions,
+  partitionMonthlyMeetingEvents,
+} from './MeetingEventOpinionsEditor';
 
 interface MonthlyMeetingBriefingCardProps {
   snapshot: AppSnapshot;
@@ -35,21 +40,14 @@ function shiftYearMonth(year: number, month: number, delta: number): {
   const total = year * 12 + (month - 1) + delta;
   return {
     year: Math.floor(total / 12),
-    month: ((total % 12) + 12) % 12 + 1,
+    month: (((total % 12) + 12) % 12) + 1,
   };
-}
-
-function eventOverlapsYearMonth(evt: EventItem, year: number, month: number): boolean {
-  const ymPrefix = `${year}-${String(month).padStart(2, '0')}`;
-  const startYm = evt.startDate.slice(0, 7);
-  const endYm = (evt.endDate || evt.startDate).slice(0, 7);
-  return startYm <= ymPrefix && endYm >= ymPrefix;
 }
 
 /**
  * 매월 첫째 주 월례회 전용 자동 브리핑 보드.
  * - 직전 달 수행 행사(피드백 대상) + 다가오는 2달 치 행사(브리핑·의견 수렴 대상)를 자동 집계.
- * - 서기·임원은 원클릭으로 안건·본문 틀이 채워진 월례회 회의록 초안을 생성한다.
+ * - 모바일에서는 기본 접힘 요약 바로 유지해 회의록 작성·목록이 첫 화면에 바로 보이도록 한다.
  */
 export const MonthlyMeetingBriefingCard: React.FC<
   MonthlyMeetingBriefingCardProps
@@ -68,43 +66,23 @@ export const MonthlyMeetingBriefingCard: React.FC<
     year: todayYm.year === termYear ? todayYm.year : termYear,
     month: todayYm.year === termYear ? todayYm.month : 11,
   }));
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
-  const prevYm = useMemo(
-    () => shiftYearMonth(cursor.year, cursor.month, -1),
-    [cursor]
-  );
-  const nextYm = useMemo(
-    () => shiftYearMonth(cursor.year, cursor.month, 1),
-    [cursor]
-  );
-
-  const termEvents = useMemo(
+  const {
+    prevYm,
+    nextYm,
+    feedbackEvents: prevMonthEvents,
+    briefingEvents: upcomingTwoMonthsEvents,
+  } = useMemo(
     () =>
-      snapshot.events
-        .filter((e) => e.termId === activeTerm.id)
-        .sort((a, b) => compareIsoDates(a.startDate, b.startDate)),
-    [snapshot.events, activeTerm.id]
-  );
-
-  const prevMonthEvents = useMemo(
-    () =>
-      termEvents.filter((evt) =>
-        eventOverlapsYearMonth(evt, prevYm.year, prevYm.month)
+      partitionMonthlyMeetingEvents(
+        snapshot.events,
+        activeTerm.id,
+        cursor.year,
+        cursor.month
       ),
-    [termEvents, prevYm]
+    [snapshot.events, activeTerm.id, cursor.year, cursor.month]
   );
-
-  const upcomingTwoMonthsEvents = useMemo(() => {
-    const seen = new Set<string>();
-    return termEvents.filter((evt) => {
-      const inCurrent = eventOverlapsYearMonth(evt, cursor.year, cursor.month);
-      const inNext = eventOverlapsYearMonth(evt, nextYm.year, nextYm.month);
-      if (!inCurrent && !inNext) return false;
-      if (seen.has(evt.id)) return false;
-      seen.add(evt.id);
-      return true;
-    });
-  }, [termEvents, cursor, nextYm]);
 
   const tfCountByEventId = useMemo(() => {
     const map = new Map<string, number>();
@@ -115,6 +93,12 @@ export const MonthlyMeetingBriefingCard: React.FC<
   }, [snapshot.tfAssignments]);
 
   const handleCreateDraft = () => {
+    const baseYm = `${cursor.year}-${String(cursor.month).padStart(2, '0')}`;
+    const eventOpinions = buildDefaultMonthlyEventOpinions(
+      snapshot,
+      activeTerm,
+      baseYm
+    );
     const feedbackAgendas = prevMonthEvents.map(
       (e) => `[${prevYm.month}월 피드백] ${e.title}`
     );
@@ -122,31 +106,14 @@ export const MonthlyMeetingBriefingCard: React.FC<
       (e) => `[${Number(e.startDate.slice(5, 7))}월 브리핑] ${e.title}`
     );
 
-    const bodySections: string[] = [
-      `### ${prevYm.month}월 행사 피드백`,
-      ...(prevMonthEvents.length > 0
-        ? prevMonthEvents.map((e) => {
-            const prog = getEventProgress(snapshot, e.id);
-            return `- ${e.title} (${formatKoreanShortDate(e.startDate)}, 완료율 ${prog.percent}%): 잘된 점 / 보완점 기록`;
-          })
-        : ['- 해당 월 진행 행사 없음']),
-      '',
-      `### ${cursor.month}~${nextYm.month}월 예정 행사 브리핑 및 의견 수렴`,
-      ...(upcomingTwoMonthsEvents.length > 0
-        ? upcomingTwoMonthsEvents.map((e) => {
-            const tfCnt = tfCountByEventId.get(e.id) || 0;
-            const prog = getEventProgress(snapshot, e.id);
-            return `- ${e.title} (${formatKoreanShortDate(e.startDate)}, TF ${tfCnt}명, 진척 ${prog.percent}%): 주요 준비 현황 및 의견`;
-          })
-        : ['- 예정된 행사 없음']),
-    ];
-
     onDraftMonthlyNote({
       title: `${cursor.year}년 ${cursor.month}월 정기 월례회 회의록`,
       meetingDate: today,
       summary: `${prevYm.month}월 행사 ${prevMonthEvents.length}건 피드백 및 ${cursor.month}~${nextYm.month}월 행사 ${upcomingTwoMonthsEvents.length}건 브리핑`,
       agendaItems: [...feedbackAgendas, ...briefingAgendas],
-      body: bodySections.join('\n'),
+      eventOpinions,
+      etcNotes: '',
+      body: '',
     });
   };
 
@@ -161,7 +128,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
         key={evt.id}
         type="button"
         onClick={() => onSelectEvent(evt.id)}
-        className="group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-xl border border-[#ECEFF2] bg-white px-3 py-2.5 text-left transition hover:border-[#3182F6] hover:bg-[#FAFBFD]"
+        className="group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-xl border border-[#ECEFF2] bg-white px-3 py-2 text-left transition hover:border-[#3182F6] hover:bg-[#FAFBFD]"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
@@ -170,10 +137,10 @@ export const MonthlyMeetingBriefingCard: React.FC<
             style={{ backgroundColor: palette.dot }}
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-bold text-[#191F28] group-hover:text-[#1B64DA]">
+            <p className="truncate text-[13px] font-bold text-[#191F28] group-hover:text-[#1B64DA]">
               {evt.title}
             </p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-[#6B7684] tabular-nums">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[#6B7684] tabular-nums">
               <span>{formatKoreanShortDate(evt.startDate)}</span>
               {kind === 'briefing' && (
                 <span className="inline-flex items-center gap-0.5">
@@ -206,9 +173,9 @@ export const MonthlyMeetingBriefingCard: React.FC<
   };
 
   return (
-    <section className="@container space-y-3.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+    <section className="@container space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA]"
@@ -224,7 +191,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <h3 className="px-1.5 text-[15px] font-extrabold tracking-tight text-[#191F28] tabular-nums">
+            <h3 className="px-1 text-[14.5px] font-extrabold tracking-tight text-[#191F28] tabular-nums md:text-[15px]">
               {cursor.year}년 {cursor.month}월 월례회 브리핑
             </h3>
             <button
@@ -238,19 +205,40 @@ export const MonthlyMeetingBriefingCard: React.FC<
           </div>
         </div>
 
-        {canEditMonthly && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {canEditMonthly && (
+            <button
+              type="button"
+              onClick={handleCreateDraft}
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+            >
+              <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
+              <span>이 월로 초안 작성</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleCreateDraft}
-            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3.5 py-2 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+            onClick={() => setMobileExpanded((prev) => !prev)}
+            aria-expanded={mobileExpanded}
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] md:hidden"
           >
-            <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
-            <span>이 내용으로 월례회 회의록 작성</span>
+            <span>
+              피드백 {prevMonthEvents.length} · 예정 {upcomingTwoMonthsEvents.length}
+            </span>
+            {mobileExpanded ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
           </button>
-        )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 @min-[600px]:grid-cols-2">
+      <div
+        className={`grid grid-cols-1 gap-3 @min-[600px]:grid-cols-2 ${
+          mobileExpanded ? '' : 'hidden md:grid'
+        }`}
+      >
         {/* 직전 달 완료 행사 (피드백 대상) */}
         <div className="space-y-2 rounded-2xl bg-[#FAFBFD] p-3 ring-1 ring-[#ECEFF2]">
           <div className="flex items-center justify-between gap-2">

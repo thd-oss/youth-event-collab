@@ -34,6 +34,7 @@ import {
   FiscalTerm,
   MeetingActionItem,
   MeetingAudioAttachment,
+  MeetingEventOpinion,
   MeetingNote,
   MeetingNoteScope,
   Member,
@@ -64,6 +65,11 @@ import { ReceiptAccessCodeError } from '../finance/utils/receiptAiAnalyzer';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import { MeetingModalRecorderCard } from './MeetingModalRecorderCard';
 import {
+  buildDefaultMonthlyEventOpinions,
+  MeetingEventOpinionsEditor,
+  OPINION_KIND_META,
+} from './MeetingEventOpinionsEditor';
+import {
   EmptyStateCard,
   FilenameTruncate,
   MemberAvatar,
@@ -83,6 +89,8 @@ export interface MeetingDraftPrefill {
   summary?: string;
   agendaItems?: string[];
   body?: string;
+  eventOpinions?: MeetingEventOpinion[];
+  etcNotes?: string;
 }
 
 interface MeetingNotesPanelProps {
@@ -115,6 +123,10 @@ interface MeetingNotesPanelProps {
   ) => Promise<CreateMeetingDocumentResult | null>;
   /** 월례회 브리핑 보드 등 외부에서 안건·본문 초안을 채워 작성 모달을 바로 열 때 사용 */
   externalDraftRequest?: MeetingDraftPrefill | null;
+  /** 외부 헤더 버튼에서 AI 회의록 녹음/업로드 모달을 바로 열 때 증가시키는 신호 */
+  externalOpenAiNonce?: number;
+  /** 상위 헤더에 단일 작성 버튼이 이미 고정되어 있을 때 목록 바의 중복 작성 버튼을 숨김 */
+  hideHeaderCreateActions?: boolean;
   onToast: (message: string) => void;
 }
 
@@ -313,6 +325,19 @@ function formatMeetingNoteForKakao(
   if (note.summary.trim()) {
     lines.push('■ 핵심 요약', note.summary.trim(), '');
   }
+  if (note.eventOpinions && note.eventOpinions.length > 0) {
+    lines.push(
+      '■ 행사별 의견',
+      ...note.eventOpinions.map((op) => {
+        const tag = OPINION_KIND_META[op.kind]?.label || '안건';
+        return `- [${tag}] ${op.eventTitle}: ${op.opinion.trim() || '(의견 없음)'}`;
+      }),
+      ''
+    );
+  }
+  if (note.etcNotes && note.etcNotes.trim()) {
+    lines.push('■ 기타 논의사항', note.etcNotes.trim(), '');
+  }
   if (note.agendaItems.length > 0) {
     lines.push(
       '■ 주요 안건',
@@ -363,6 +388,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   onUploadAudioToDrive,
   onCreateMeetingDocOnDrive,
   externalDraftRequest,
+  externalOpenAiNonce = 0,
+  hideHeaderCreateActions = false,
   onToast,
 }) => {
   const uid = useId().replace(/:/g, '');
@@ -418,6 +445,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [fAgendaText, setFAgendaText] = useState('');
   const [fDecisionsText, setFDecisionsText] = useState('');
   const [fBody, setFBody] = useState('');
+  const [fEventOpinions, setFEventOpinions] = useState<MeetingEventOpinion[]>([]);
+  const [fEtcNotes, setFEtcNotes] = useState('');
   const [fTranscript, setFTranscript] = useState('');
   const [fActions, setFActions] = useState<MeetingActionItem[]>([]);
   const [fNewActionText, setFNewActionText] = useState('');
@@ -642,6 +671,18 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setFAgendaText(prefill?.agendaItems ? prefill.agendaItems.join('\n') : '');
     setFDecisionsText('');
     setFBody(prefill?.body || '');
+    setFEventOpinions(
+      prefill?.eventOpinions
+        ? prefill.eventOpinions
+        : scope === 'MONTHLY'
+        ? buildDefaultMonthlyEventOpinions(
+            snapshot,
+            activeTerm,
+            (prefill?.meetingDate || today).slice(0, 7)
+          )
+        : []
+    );
+    setFEtcNotes(prefill?.etcNotes || '');
     setFTranscript('');
     setFActions([]);
     setFNewActionText('');
@@ -669,6 +710,19 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     openCreateManualModal(externalDraftRequest);
   }, [externalDraftRequest, canEdit]);
 
+  const handledOpenAiNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (
+      !externalOpenAiNonce ||
+      !canEdit ||
+      externalOpenAiNonce === handledOpenAiNonceRef.current
+    ) {
+      return;
+    }
+    handledOpenAiNonceRef.current = externalOpenAiNonce;
+    openAiAudioModal();
+  }, [externalOpenAiNonce, canEdit]);
+
   const openEditModal = (note: MeetingNote) => {
     setEditingNoteId(note.id);
     setFTitle(note.title);
@@ -679,6 +733,18 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setFAgendaText(note.agendaItems.join('\n'));
     setFDecisionsText(note.decisions.join('\n'));
     setFBody(note.body);
+    setFEventOpinions(
+      note.eventOpinions && note.eventOpinions.length > 0
+        ? note.eventOpinions
+        : scope === 'MONTHLY'
+        ? buildDefaultMonthlyEventOpinions(
+            snapshot,
+            activeTerm,
+            (note.monthKey || note.meetingDate || today).slice(0, 7)
+          )
+        : []
+    );
+    setFEtcNotes(note.etcNotes || '');
     setFTranscript(note.transcript || '');
     setFActions(note.actionItems);
     setFNewActionText('');
@@ -1072,6 +1138,15 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         .filter(Boolean),
       summary: fSummary.trim(),
       body: fBody.trim(),
+      eventOpinions:
+        scope === 'MONTHLY' && fEventOpinions.length > 0
+          ? fEventOpinions.map((op) => ({
+              ...op,
+              opinion: op.opinion.trim(),
+            }))
+          : undefined,
+      etcNotes:
+        scope === 'MONTHLY' && fEtcNotes.trim() ? fEtcNotes.trim() : undefined,
       transcript: fTranscript.trim() || undefined,
       decisions: fDecisionsText
         .split('\n')
@@ -1184,7 +1259,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               </span>
             </div>
 
-            {canEdit && (
+            {canEdit && !hideHeaderCreateActions && (
               <div className="grid shrink-0 grid-cols-1 gap-2 @min-[340px]:grid-cols-2 @min-[520px]:flex @min-[520px]:items-center">
                 <button
                   type="button"
@@ -1503,6 +1578,58 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             </ul>
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* 행사별 의견 (월례회 구조화 기록) */}
+                    {note.eventOpinions && note.eventOpinions.length > 0 && (
+                      <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
+                        <p className="text-[0.75rem] font-bold text-[#191F28] tabular-nums">
+                          행사별 의견 ({note.eventOpinions.length})
+                        </p>
+                        <div className="space-y-2">
+                          {note.eventOpinions.map((op) => {
+                            const meta =
+                              OPINION_KIND_META[op.kind] ||
+                              OPINION_KIND_META.GENERAL;
+                            return (
+                              <div
+                                key={op.id}
+                                className="rounded-xl border border-[#ECEFF2] bg-white px-3 py-2.5"
+                              >
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
+                                    style={{
+                                      backgroundColor: meta.bg,
+                                      color: meta.text,
+                                    }}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                  <span className="text-[13px] font-bold text-[#191F28]">
+                                    {op.eventTitle}
+                                  </span>
+                                </div>
+                                <p className="text-ko-wrap mt-1 whitespace-pre-line text-[12.5px] leading-relaxed text-[#333D4B]">
+                                  {op.opinion.trim() || '기록된 의견 없음'}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 기타 논의사항 ('기타' 칸) */}
+                    {note.etcNotes && note.etcNotes.trim() && (
+                      <div className="rounded-2xl border border-[#F2F4F6] bg-white p-3.5">
+                        <p className="mb-1.5 text-[0.75rem] font-bold text-[#6B7684]">
+                          기타 논의사항
+                        </p>
+                        <p className="text-ko-wrap whitespace-pre-line text-[0.8125rem] leading-relaxed text-[#333D4B]">
+                          {note.etcNotes.trim()}
+                        </p>
                       </div>
                     )}
 
@@ -2360,22 +2487,51 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor={fBodyId}
-              className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
-            >
-              상세 회의 내용
-            </label>
-            <textarea
-              id={fBodyId}
-              rows={8}
-              value={fBody}
-              onChange={(e) => setFBody(e.target.value)}
-              placeholder="안건별 논의 배경, 의견, 구체적 수치, 결론"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] leading-relaxed focus:border-[#3182F6] focus:bg-white"
-            />
-          </div>
+          {scope === 'MONTHLY' ? (
+            <>
+              <MeetingEventOpinionsEditor
+                snapshot={snapshot}
+                activeTerm={activeTerm}
+                opinions={fEventOpinions}
+                etcNotes={fEtcNotes}
+                onChangeOpinions={setFEventOpinions}
+                onChangeEtcNotes={setFEtcNotes}
+              />
+              {fBody.trim() && (
+                <details className="tds-details">
+                  <summary>
+                    <span>기존 자유 형식 상세 기록 보기·수정</span>
+                  </summary>
+                  <div className="border-t border-[#E5E8EB] bg-white p-3">
+                    <textarea
+                      id={fBodyId}
+                      rows={5}
+                      value={fBody}
+                      onChange={(e) => setFBody(e.target.value)}
+                      className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] leading-relaxed focus:border-[#3182F6] focus:bg-white"
+                    />
+                  </div>
+                </details>
+              )}
+            </>
+          ) : (
+            <div>
+              <label
+                htmlFor={fBodyId}
+                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+              >
+                상세 회의 내용
+              </label>
+              <textarea
+                id={fBodyId}
+                rows={8}
+                value={fBody}
+                onChange={(e) => setFBody(e.target.value)}
+                placeholder="안건별 논의 배경, 의견, 구체적 수치, 결론"
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] leading-relaxed focus:border-[#3182F6] focus:bg-white"
+              />
+            </div>
+          )}
 
           {fTranscript.trim() && (
             <details className="tds-details">

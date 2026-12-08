@@ -98,6 +98,29 @@ export function getMemberEffectiveCapabilities(
   };
 }
 
+/**
+ * 월례회 회의록 작성·편집 권한 정본 규칙.
+ * - 상시 임원단 전원(회장·부회장·회계·서기·총무 등)
+ * - 담당 교역자(orgChart.pastor) 및 부장집사(orgChart.directorDeacon)
+ */
+export function canEditMonthlyMeetings(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string
+): boolean {
+  const caps = getMemberEffectiveCapabilities(snapshot, termId, memberId);
+  if (
+    caps.standingRoles.length > 0 ||
+    caps.canManageAllEvents ||
+    caps.canManageTerm
+  ) {
+    return true;
+  }
+  if (snapshot.orgChart?.pastor?.memberId === memberId) return true;
+  if (snapshot.orgChart?.directorDeacon?.memberId === memberId) return true;
+  return false;
+}
+
 export interface MemberMokjangAccess {
   /** 회계·임원 등 전체 목장 사역비 조회 권한 여부 */
   canViewAll: boolean;

@@ -1,0 +1,346 @@
+import React, { useId, useMemo, useState } from 'react';
+import { CalendarDays, MessageSquareText, Plus, X } from 'lucide-react';
+import {
+  AppSnapshot,
+  EventItem,
+  FiscalTerm,
+  MeetingEventOpinion,
+  MeetingEventOpinionKind,
+} from '../types/domain';
+import { createId } from '../utils/scheduleEngine';
+import { compareIsoDates, getYearMonthOf, todayPlainDateIso } from '../utils/temporalBridge';
+
+export const OPINION_KIND_META: Record<
+  MeetingEventOpinionKind,
+  { label: string; bg: string; text: string }
+> = {
+  FEEDBACK: { label: '피드백', bg: '#E6F9F1', text: '#007A52' },
+  BRIEFING: { label: '브리핑', bg: '#EEF5FF', text: '#1B64DA' },
+  GENERAL: { label: '안건', bg: '#F2F4F6', text: '#4E5968' },
+};
+
+function shiftYm(year: number, month: number, delta: number): {
+  year: number;
+  month: number;
+} {
+  const total = year * 12 + (month - 1) + delta;
+  return {
+    year: Math.floor(total / 12),
+    month: (((total % 12) + 12) % 12) + 1,
+  };
+}
+
+function overlapsYm(evt: EventItem, year: number, month: number): boolean {
+  const ym = `${year}-${String(month).padStart(2, '0')}`;
+  const startYm = evt.startDate.slice(0, 7);
+  const endYm = (evt.endDate || evt.startDate).slice(0, 7);
+  return startYm <= ym && endYm >= ym;
+}
+
+/**
+ * 기준 월(YYYY-MM) 월례회의 직전 달 피드백 대상(완료 행사)과 향후 2달 브리핑 대상(진행·예정 행사)을 중복 없이 분리한다.
+ */
+export function partitionMonthlyMeetingEvents(
+  events: EventItem[],
+  termId: string,
+  year: number,
+  month: number
+): {
+  prevYm: { year: number; month: number };
+  nextYm: { year: number; month: number };
+  feedbackEvents: EventItem[];
+  briefingEvents: EventItem[];
+} {
+  const prevYm = shiftYm(year, month, -1);
+  const nextYm = shiftYm(year, month, 1);
+
+  const termEvents = events
+    .filter((e) => e.termId === termId)
+    .sort((a, b) => compareIsoDates(a.startDate, b.startDate));
+
+  const briefingEvents: EventItem[] = [];
+  const briefingIds = new Set<string>();
+  termEvents.forEach((evt) => {
+    if (
+      overlapsYm(evt, year, month) ||
+      overlapsYm(evt, nextYm.year, nextYm.month)
+    ) {
+      briefingIds.add(evt.id);
+      briefingEvents.push(evt);
+    }
+  });
+
+  // 월 경계에 걸쳐 현재 달까지 진행 중인 행사는 브리핑으로 1회만 배치
+  const feedbackEvents = termEvents.filter(
+    (evt) => overlapsYm(evt, prevYm.year, prevYm.month) && !briefingIds.has(evt.id)
+  );
+
+  return { prevYm, nextYm, feedbackEvents, briefingEvents };
+}
+
+/**
+ * 기준 월(YYYY-MM) 월례회에 맞춰 직전 달(피드백) + 향후 2달(브리핑) 행사별 의견 슬롯을 자동 생성한다.
+ */
+export function buildDefaultMonthlyEventOpinions(
+  snapshot: AppSnapshot,
+  activeTerm: FiscalTerm,
+  baseYearMonth?: string
+): MeetingEventOpinion[] {
+  const todayYm = getYearMonthOf(todayPlainDateIso());
+  const termYear = Number(activeTerm.startDate?.slice(0, 4)) || todayYm.year;
+  const parsedYear = baseYearMonth
+    ? Number(baseYearMonth.slice(0, 4)) || termYear
+    : todayYm.year === termYear
+    ? todayYm.year
+    : termYear;
+  const parsedMonth = baseYearMonth
+    ? Number(baseYearMonth.slice(5, 7)) || todayYm.month
+    : todayYm.year === termYear
+    ? todayYm.month
+    : 11;
+
+  const { feedbackEvents, briefingEvents } = partitionMonthlyMeetingEvents(
+    snapshot.events,
+    activeTerm.id,
+    parsedYear,
+    parsedMonth
+  );
+
+  return [
+    ...feedbackEvents.map((evt) => ({
+      id: createId('eop'),
+      eventId: evt.id,
+      eventTitle: evt.title,
+      kind: 'FEEDBACK' as const,
+      opinion: '',
+    })),
+    ...briefingEvents.map((evt) => ({
+      id: createId('eop'),
+      eventId: evt.id,
+      eventTitle: evt.title,
+      kind: 'BRIEFING' as const,
+      opinion: '',
+    })),
+  ];
+}
+
+interface MeetingEventOpinionsEditorProps {
+  snapshot: AppSnapshot;
+  activeTerm: FiscalTerm;
+  opinions: MeetingEventOpinion[];
+  etcNotes: string;
+  onChangeOpinions: (next: MeetingEventOpinion[]) => void;
+  onChangeEtcNotes: (next: string) => void;
+}
+
+/**
+ * 월례회 회의록 작성 모달 내 '행사별 의견 + 기타 논의사항' 구조화 입력 컴포넌트.
+ */
+export const MeetingEventOpinionsEditor: React.FC<
+  MeetingEventOpinionsEditorProps
+> = ({
+  snapshot,
+  activeTerm,
+  opinions,
+  etcNotes,
+  onChangeOpinions,
+  onChangeEtcNotes,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const etcInputId = `${uid}-etc-notes`;
+  const [addEventId, setAddEventId] = useState('');
+  const [addKind, setAddKind] = useState<MeetingEventOpinionKind>('BRIEFING');
+
+  const termEvents = useMemo(
+    () =>
+      snapshot.events
+        .filter((e) => e.termId === activeTerm.id)
+        .sort((a, b) => compareIsoDates(a.startDate, b.startDate)),
+    [snapshot.events, activeTerm.id]
+  );
+
+  const handleUpdateOpinion = (id: string, text: string) => {
+    onChangeOpinions(
+      opinions.map((item) =>
+        item.id === id ? { ...item, opinion: text } : item
+      )
+    );
+  };
+
+  const handleChangeKind = (id: string, kind: MeetingEventOpinionKind) => {
+    onChangeOpinions(
+      opinions.map((item) => (item.id === id ? { ...item, kind } : item))
+    );
+  };
+
+  const handleRemoveOpinion = (id: string) => {
+    onChangeOpinions(opinions.filter((item) => item.id !== id));
+  };
+
+  const handleAddEventOpinion = () => {
+    if (!addEventId) return;
+    const evt = termEvents.find((e) => e.id === addEventId);
+    if (!evt) return;
+    onChangeOpinions([
+      ...opinions,
+      {
+        id: createId('eop'),
+        eventId: evt.id,
+        eventTitle: evt.title,
+        kind: addKind,
+        opinion: '',
+      },
+    ]);
+    setAddEventId('');
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* 1. 행사별 의견 입력 영역 */}
+      <section className="space-y-2.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <CalendarDays className="h-4 w-4 shrink-0 text-[#3182F6]" />
+            <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
+              행사별 의견 ({opinions.length})
+            </span>
+          </div>
+          <span className="text-[11px] font-medium text-[#6B7684]">
+            피드백 · 브리핑 의견 정리
+          </span>
+        </div>
+
+        {opinions.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[#D1D6DB] bg-white px-3 py-4 text-center text-[12px] text-[#8B95A1]">
+            아래에서 논의할 행사를 추가해 행사별 의견을 입력해 주세요.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {opinions.map((item) => {
+              const meta = OPINION_KIND_META[item.kind];
+              const inputId = `${uid}-op-${item.id}`;
+              return (
+                <div
+                  key={item.id}
+                  className="space-y-2 rounded-xl border border-[#E5E8EB] bg-white p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <select
+                        aria-label={`${item.eventTitle} 의견 구분`}
+                        value={item.kind}
+                        onChange={(e) =>
+                          handleChangeKind(
+                            item.id,
+                            e.target.value as MeetingEventOpinionKind
+                          )
+                        }
+                        style={{
+                          backgroundColor: meta.bg,
+                          color: meta.text,
+                        }}
+                        className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold outline-none"
+                      >
+                        <option value="FEEDBACK">피드백</option>
+                        <option value="BRIEFING">브리핑</option>
+                        <option value="GENERAL">안건</option>
+                      </select>
+                      <label
+                        htmlFor={inputId}
+                        className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-[#191F28]"
+                      >
+                        {item.eventTitle}
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveOpinion(item.id)}
+                      aria-label={`${item.eventTitle} 항목 삭제`}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <textarea
+                    id={inputId}
+                    rows={2}
+                    value={item.opinion}
+                    onChange={(e) => handleUpdateOpinion(item.id, e.target.value)}
+                    placeholder={
+                      item.kind === 'FEEDBACK'
+                        ? '잘된 점, 보완할 점, 차기 행사 반영 의견'
+                        : '준비 현황 브리핑, 나온 의견 및 요청 사항'
+                    }
+                    className="w-full rounded-xl border border-[#ECEFF2] bg-[#F9FAFB] px-3 py-2 text-[13px] leading-relaxed text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 다른 행사 추가 바 */}
+        {termEvents.length > 0 && (
+          <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+            <select
+              aria-label="의견을 추가할 행사 선택"
+              value={addEventId}
+              onChange={(e) => setAddEventId(e.target.value)}
+              className="min-h-[38px] flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
+            >
+              <option value="">+ 다른 행사 추가 선택...</option>
+              {termEvents.map((evt) => (
+                <option key={evt.id} value={evt.id}>
+                  {evt.startDate.slice(5, 7)}월 · {evt.title}
+                </option>
+              ))}
+            </select>
+            <div className="flex items-center gap-1.5">
+              <select
+                aria-label="추가할 행사 구분"
+                value={addKind}
+                onChange={(e) =>
+                  setAddKind(e.target.value as MeetingEventOpinionKind)
+                }
+                className="min-h-[38px] rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] outline-none focus:border-[#3182F6]"
+              >
+                <option value="FEEDBACK">피드백</option>
+                <option value="BRIEFING">브리핑</option>
+                <option value="GENERAL">안건</option>
+              </select>
+              <button
+                type="button"
+                disabled={!addEventId}
+                onClick={handleAddEventOpinion}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>추가</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 2. 기타 (행사 외 논의사항) 전용 칸 */}
+      <div className="space-y-1.5 rounded-2xl border border-[#E5E8EB] bg-white p-3.5">
+        <label
+          htmlFor={etcInputId}
+          className="flex items-center gap-1.5 text-[13px] font-bold text-[#191F28]"
+        >
+          <MessageSquareText className="h-4 w-4 shrink-0 text-[#6B7684]" />
+          <span>기타 (행사 외 논의사항)</span>
+        </label>
+        <textarea
+          id={etcInputId}
+          rows={3}
+          value={etcNotes}
+          onChange={(e) => onChangeEtcNotes(e.target.value)}
+          placeholder="행사 외 공동체 공지, 목장 건의사항, 기타 안건 기록"
+          className="w-full rounded-xl border border-[#ECEFF2] bg-[#F9FAFB] px-3 py-2 text-[13px] leading-relaxed text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+        />
+      </div>
+    </div>
+  );
+};
