@@ -121,6 +121,8 @@ interface TermStudioViewProps {
   onApproveAccessRequests?: (items: ApproveAccessRequestInput[]) => Promise<void>;
   onRejectAccessRequests?: (emails: string[]) => Promise<void>;
   onRemoveAccessRequests?: (emails: string[]) => Promise<void>;
+  /** IA v2.1 운영 탭 내부 임베드 모드 ('members': 멤버·직책·TF역할 / 'term': 회기·연동·단계·템플릿) */
+  embeddedGroup?: 'members' | 'term';
 }
 
 type StudioSection = 'standing' | 'tf_template' | 'members' | 'term';
@@ -603,11 +605,24 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
   onApproveAccessRequests,
   onRejectAccessRequests,
   onRemoveAccessRequests,
+  embeddedGroup,
 }) => {
   const idPrefix = useId();
   const newTermFormId = `${idPrefix}-new-term-form`;
   const memberEditFormId = `${idPrefix}-member-edit-form`;
-  const [section, setSection] = useState<StudioSection>('standing');
+  const [section, setSection] = useState<StudioSection>(() =>
+    embeddedGroup === 'members'
+      ? 'members'
+      : embeddedGroup === 'term'
+      ? 'term'
+      : 'standing'
+  );
+  const [embeddedMemberSub, setEmbeddedMemberSub] = useState<
+    'members' | 'standing' | 'tf_roles'
+  >('members');
+  const [embeddedTermSub, setEmbeddedTermSub] = useState<
+    'term' | 'phases' | 'templates'
+  >('term');
   const [unifiedApi] = useUnifiedApiConfig();
   const [sheetSyncing, setSheetSyncing] = useState<'push' | 'pull' | null>(null);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
@@ -1057,35 +1072,75 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
     { id: 'all', label: '전체' },
     { id: 'tf_roles', label: 'TF 역할', count: tfRoles.length },
     { id: 'phases', label: '업무 단계', count: phases.length },
-    { id: 'templates', label: '플레이북', count: termTemplates.length },
+    { id: 'templates', label: '행사 템플릿', count: termTemplates.length },
   ];
 
+  const effectiveSection: StudioSection =
+    embeddedGroup === 'members'
+      ? embeddedMemberSub === 'tf_roles'
+        ? 'tf_template'
+        : embeddedMemberSub
+      : embeddedGroup === 'term'
+      ? embeddedTermSub === 'term'
+        ? 'term'
+        : 'tf_template'
+      : section;
+
+  const effectiveTemplateFilter: TemplateSubFilter =
+    embeddedGroup === 'members'
+      ? 'tf_roles'
+      : embeddedGroup === 'term'
+      ? embeddedTermSub === 'phases'
+        ? 'phases'
+        : 'templates'
+      : templateSubFilter;
+
   return (
-    <div className="@container space-y-2 md:space-y-5">
-      {/* 모바일: ResponsiveTabStrip 4탭 (오버플로우 원천 차단) */}
-      <div className="md:hidden">
-        <ResponsiveTabStrip
-          variant="underline"
-          equalWidth
-          ariaLabel="맞춤 설정 카테고리"
-          value={section}
-          onChange={setSection}
-          items={studioTabs.map((t) => ({
-            id: t.key,
-            label: t.label,
-            shortLabel: t.shortLabel,
-            count: 'badgeCount' in t ? t.badgeCount : undefined,
-          }))}
-        />
-      </div>
-
-      {/* 데스크톱: 회기 구조 설정 헤더 + 4종 요약 탭 */}
-      <section className="hidden space-y-4 rounded-3xl border border-[#E5E8EB] bg-white p-5 md:block">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-ko-wrap min-w-0 text-[20px] font-extrabold tracking-tight text-[#191F28]">
-            {activeTerm.name} 맞춤 설정
-          </h2>
-
+    <div className="@container space-y-2 md:space-y-4">
+      {embeddedGroup === 'members' ? (
+        <div className="bg-white px-4 py-2.5 md:rounded-2xl md:border md:border-[#E5E8EB]">
+          <ResponsiveTabStrip
+            variant="pill"
+            ariaLabel="멤버 및 직책 관리"
+            value={embeddedMemberSub}
+            onChange={setEmbeddedMemberSub}
+            items={[
+              {
+                id: 'members',
+                label: '멤버 · 가입 승인',
+                shortLabel: '멤버',
+                count:
+                  effectivePendingAccessCount > 0
+                    ? effectivePendingAccessCount
+                    : snapshot.members.length,
+              },
+              {
+                id: 'standing',
+                label: ROLE_TERMS.standingPosition,
+                shortLabel: ROLE_TERMS.standing,
+                count: standingRoles.length,
+              },
+              {
+                id: 'tf_roles',
+                label: 'TF 역할',
+                count: tfRoles.length,
+              },
+            ]}
+          />
+        </div>
+      ) : embeddedGroup === 'term' ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 md:rounded-2xl md:border md:border-[#E5E8EB]">
+          <ResponsiveTabStrip
+            variant="pill"
+            ariaLabel="회기 및 템플릿 설정"
+            value={embeddedTermSub}
+            onChange={setEmbeddedTermSub}
+            items={[
+              { id: 'term', label: '회기 · 연동', shortLabel: '회기·연동' },
+              { id: 'phases', label: '업무 단계', count: phases.length },
+              { id: 'templates', label: '행사 템플릿', count: termTemplates.length },
+            ]}
+          />
           <button
             type="button"
             onClick={() => {
@@ -1093,71 +1148,112 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
               setNtCloneId(activeTerm.id);
               setNewTermOpen(true);
             }}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#191F28] px-4 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#333D4B]"
+            className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B]"
           >
-            <Plus className="h-4 w-4 shrink-0" />
+            <Plus className="h-3.5 w-3.5 shrink-0" />
             <span>새 회기</span>
           </button>
         </div>
+      ) : (
+        <>
+          {/* 모바일: ResponsiveTabStrip 4탭 (오버플로우 원천 차단) */}
+          <div className="md:hidden">
+            <ResponsiveTabStrip
+              variant="underline"
+              equalWidth
+              ariaLabel="맞춤 설정 카테고리"
+              value={section}
+              onChange={setSection}
+              items={studioTabs.map((t) => ({
+                id: t.key,
+                label: t.label,
+                shortLabel: t.shortLabel,
+                count: 'badgeCount' in t ? t.badgeCount : undefined,
+              }))}
+            />
+          </div>
 
-        {/* 4개 설정 카테고리 요약 탭 (컨테이너 기반 2→4열) */}
-        <div className="grid grid-cols-2 gap-2.5 border-t border-[#F2F4F6] pt-4 @min-[640px]:grid-cols-4">
-          {studioTabs.map((tab) => {
-            const { key, label, metric, Icon } = tab;
-            const active = section === key;
-            const isAlertMetric =
-              'highlightMetric' in tab && Boolean(tab.highlightMetric);
-            return (
+          {/* 데스크톱: 회기 구조 설정 헤더 + 4종 요약 탭 */}
+          <section className="hidden space-y-4 rounded-3xl border border-[#E5E8EB] bg-white p-5 md:block">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-ko-wrap min-w-0 text-[20px] font-extrabold tracking-tight text-[#191F28]">
+                {activeTerm.name} 맞춤 설정
+              </h2>
+
               <button
-                key={key}
                 type="button"
-                onClick={() => setSection(key)}
-                aria-pressed={active}
-                className={`flex min-w-0 flex-col rounded-2xl border px-3.5 py-3 text-left transition ${
-                  active
-                    ? 'border-[#3182F6] bg-[#F4F8FF]'
-                    : isAlertMetric
-                    ? 'border-[#FDE68A] bg-[#FFFDF5] hover:border-[#F59E0B]'
-                    : 'border-[#E5E8EB] bg-white hover:border-[#D1D6DB] hover:bg-[#F9FAFB]'
-                }`}
+                onClick={() => {
+                  setNtName(`${new Date().getFullYear() + 1} 회기`);
+                  setNtCloneId(activeTerm.id);
+                  setNewTermOpen(true);
+                }}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#191F28] px-4 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#333D4B]"
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <Icon
-                    className={`h-4 w-4 shrink-0 ${
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>새 회기</span>
+              </button>
+            </div>
+
+            {/* 4개 설정 카테고리 요약 탭 (컨테이너 기반 2→4열) */}
+            <div className="grid grid-cols-2 gap-2.5 border-t border-[#F2F4F6] pt-4 @min-[640px]:grid-cols-4">
+              {studioTabs.map((tab) => {
+                const { key, label, metric, Icon } = tab;
+                const active = section === key;
+                const isAlertMetric =
+                  'highlightMetric' in tab && Boolean(tab.highlightMetric);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSection(key)}
+                    aria-pressed={active}
+                    className={`flex min-w-0 flex-col rounded-2xl border px-3.5 py-3 text-left transition ${
                       active
-                        ? 'text-[#3182F6]'
+                        ? 'border-[#3182F6] bg-[#F4F8FF]'
                         : isAlertMetric
-                        ? 'text-[#D97706]'
-                        : 'text-[#8B95A1]'
-                    }`}
-                  />
-                  <span
-                    className={`shrink-0 whitespace-nowrap text-[11px] font-bold tabular-nums ${
-                      isAlertMetric
-                        ? 'rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[#B45309]'
-                        : active
-                        ? 'text-[#1B64DA]'
-                        : 'text-[#8B95A1]'
+                        ? 'border-[#FDE68A] bg-[#FFFDF5] hover:border-[#F59E0B]'
+                        : 'border-[#E5E8EB] bg-white hover:border-[#D1D6DB] hover:bg-[#F9FAFB]'
                     }`}
                   >
-                    {metric}
-                  </span>
-                </div>
-                <span
-                  className={`mt-2 w-full truncate whitespace-nowrap text-[13.5px] font-bold tracking-tight ${
-                    active ? 'text-[#1B64DA]' : 'text-[#191F28]'
-                  }`}
-                >
-                  {label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${
+                          active
+                            ? 'text-[#3182F6]'
+                            : isAlertMetric
+                            ? 'text-[#D97706]'
+                            : 'text-[#8B95A1]'
+                        }`}
+                      />
+                      <span
+                        className={`shrink-0 whitespace-nowrap text-[11px] font-bold tabular-nums ${
+                          isAlertMetric
+                            ? 'rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[#B45309]'
+                            : active
+                            ? 'text-[#1B64DA]'
+                            : 'text-[#8B95A1]'
+                        }`}
+                      >
+                        {metric}
+                      </span>
+                    </div>
+                    <span
+                      className={`mt-2 w-full truncate whitespace-nowrap text-[13.5px] font-bold tracking-tight ${
+                        active ? 'text-[#1B64DA]' : 'text-[#191F28]'
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
 
       {/* 1. 임원 직책 & 권한 + 멤버 매핑 */}
-      {section === 'standing' && (
+      {effectiveSection === 'standing' && (
         <section className="space-y-3 bg-white px-4 py-4 md:space-y-4 md:bg-transparent md:p-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-ko-wrap text-[15.5px] font-bold text-[#191F28] tabular-nums md:text-[16px]">
@@ -1304,22 +1400,24 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
         </section>
       )}
 
-      {/* 2. TF 역할 · 업무 단계 · 행사 플레이북 통합 템플릿 */}
-      {section === 'tf_template' && (
+      {/* 2. TF 역할 · 업무 단계 · 행사 템플릿 */}
+      {effectiveSection === 'tf_template' && (
         <div className="space-y-2 md:space-y-5">
-          {/* 하위 영역 빠른 필터 칩 */}
-          <div className="bg-white px-4 py-2.5 md:rounded-2xl md:border md:border-[#E5E8EB]">
-            <ResponsiveTabStrip
-              variant="pill"
-              ariaLabel="역할·업무 항목 필터"
-              value={templateSubFilter}
-              onChange={setTemplateSubFilter}
-              items={templateFilterChips}
-            />
-          </div>
+          {/* 하위 영역 빠른 필터 칩 (독립 모드에서만 표시) */}
+          {!embeddedGroup && (
+            <div className="bg-white px-4 py-2.5 md:rounded-2xl md:border md:border-[#E5E8EB]">
+              <ResponsiveTabStrip
+                variant="pill"
+                ariaLabel="역할·업무 항목 필터"
+                value={templateSubFilter}
+                onChange={setTemplateSubFilter}
+                items={templateFilterChips}
+              />
+            </div>
+          )}
 
           {/* 2-1. TF 세부 역할 편집 */}
-          {(templateSubFilter === 'all' || templateSubFilter === 'tf_roles') && (
+          {(effectiveTemplateFilter === 'all' || effectiveTemplateFilter === 'tf_roles') && (
             <section className="space-y-3 bg-white px-4 py-4 md:space-y-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-ko-wrap text-[15.5px] font-bold text-[#191F28] tabular-nums md:text-[16px]">
@@ -1408,7 +1506,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
           )}
 
           {/* 2-2. 업무 단계(Phase) 편집 */}
-          {(templateSubFilter === 'all' || templateSubFilter === 'phases') && (
+          {(effectiveTemplateFilter === 'all' || effectiveTemplateFilter === 'phases') && (
             <section className="space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
               <h3 className="text-ko-wrap text-[16px] font-bold text-[#191F28] tabular-nums">
                 업무 단계 ({phases.length})
@@ -1528,7 +1626,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
           )}
 
           {/* 2-3. 행사 플레이북 템플릿 빌더 */}
-          {(templateSubFilter === 'all' || templateSubFilter === 'templates') && (
+          {(effectiveTemplateFilter === 'all' || effectiveTemplateFilter === 'templates') && (
             <section className="@container space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
               <div className="flex flex-col gap-3 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
                 <h3 className="text-ko-wrap text-[15.5px] font-bold text-[#191F28] tabular-nums md:text-[16px]">
@@ -1820,7 +1918,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
       )}
 
       {/* 3. 멤버 & 초대 코드 관리 */}
-      {section === 'members' && (
+      {effectiveSection === 'members' && (
         <div className="space-y-2 md:space-y-4">
           {repositoryMode === 'google_direct' && (
             <AccessApprovalQueueCard
@@ -2182,7 +2280,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
       )}
 
       {/* 4. 회기 & 워크스페이스 기본 정보 + 통합 API + 공용 Google Drive 허브 */}
-      {section === 'term' && (
+      {effectiveSection === 'term' && (
         <div className="space-y-2 md:space-y-4">
           {repositoryMode === 'google_direct' && (() => {
             const syncState = cloudStatus?.syncState || 'idle';

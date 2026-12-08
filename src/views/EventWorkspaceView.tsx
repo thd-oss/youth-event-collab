@@ -20,6 +20,7 @@ import {
   PlanUpdatePushPayload,
   PushAudienceGroup,
   TaskItem,
+  TfAssignmentMode,
 } from '../types/domain';
 import {
   resolvePushAudienceMembers,
@@ -74,6 +75,7 @@ import {
   WorkspaceScopeFilter,
 } from '../components/WorkspaceFilterBar';
 import { WorkspaceTaskRow } from '../components/WorkspaceTaskRow';
+import { EventTfMembersPanel } from '../components/EventTfMembersPanel';
 import { EmptyStateCard, TdsSwitch } from '../components/UiPrimitives';
 
 interface EventWorkspaceViewProps {
@@ -82,9 +84,23 @@ interface EventWorkspaceViewProps {
   currentMember: Member;
   selectedEventId: string | null;
   openCreateSignal?: number;
+  initialSubTab?: WorkspaceSubTab;
+  subTabNonce?: number;
+  backLabel?: string;
+  onBack?: () => void;
   onSelectEvent: (eventId: string) => void;
   onOpenEventSwitcher?: () => void;
   onOpenAnnualPlan?: () => void;
+  onOpenTfApply?: () => void;
+  onAssignTf?: (params: {
+    eventId: string;
+    memberId: string;
+    tfRoleId: string;
+    customRoleLabel?: string;
+    isTfLead?: boolean;
+    mode: TfAssignmentMode;
+  }) => void;
+  onRemoveTf?: (eventId: string, memberId: string) => void;
   onCreateEvent: (params: {
     title: string;
     description: string;
@@ -166,9 +182,16 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   currentMember,
   selectedEventId,
   openCreateSignal = 0,
+  initialSubTab,
+  subTabNonce = 0,
+  backLabel,
+  onBack,
   onSelectEvent,
   onOpenEventSwitcher,
   onOpenAnnualPlan,
+  onOpenTfApply,
+  onAssignTf,
+  onRemoveTf,
   onCreateEvent,
   onUpdateEvent,
   onSaveMeetingNote,
@@ -244,7 +267,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     [snapshot, activeTerm.id, currentMember.id]
   );
 
-  const [subTab, setSubTab] = useState<WorkspaceSubTab>('tasks');
+  const [subTab, setSubTab] = useState<WorkspaceSubTab>(initialSubTab || 'tasks');
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab, subTabNonce]);
   const [scopeFilter, setScopeFilter] = useState<WorkspaceScopeFilter>('all');
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(null);
@@ -643,6 +671,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             canManage={canManage}
             canCreateEvent={canCreateEvent}
             canRemind={canRemind}
+            backLabel={backLabel}
+            onBack={onBack}
             onOpenEventSwitcher={onOpenEventSwitcher}
             onOpenCreateEvent={() => {
               setNewEvtTemplateId(templates[0]?.id || '');
@@ -865,6 +895,19 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               onOpenTask={onOpenTask}
               onUploadAudioToDrive={onUploadDriveFile}
               onToast={onToast}
+            />
+          ) : subTab === 'members' ? (
+            <EventTfMembersPanel
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              event={activeEvent}
+              currentMember={currentMember}
+              canManageTf={canManage}
+              canRemind={canRemind}
+              onAssignTf={onAssignTf}
+              onRemoveTf={onRemoveTf}
+              onOpenReminder={() => setReminderModalOpen(true)}
+              onOpenTfApply={onOpenTfApply}
             />
           ) : (
             <DriveFilesPanel

@@ -15,28 +15,26 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Cloud,
   FileText,
-  FolderKanban,
   Home,
   Layers,
   LogOut,
   Plus,
   RefreshCw,
   RotateCcw,
-  Sliders,
-  SlidersHorizontal,
-  Sparkles,
+  Shield,
   Users,
 } from 'lucide-react';
 import {
   ActiveTab,
+  AdminOperationsSubTab,
   AppSnapshot,
   COLOR_PALETTE,
   ColorToken,
   DEFAULT_EVENT_POST_DAYS,
   DEFAULT_EVENT_PREP_DAYS,
+  DepartmentSubTab,
   DriveFileItem,
   DriveFolderAccessRole,
   DriveFolderItem,
@@ -44,6 +42,7 @@ import {
   EventItem,
   EventOperationMode,
   EventPlanMeta,
+  EventsHubSubTab,
   HandoffStatus,
   MeetingActionItem,
   MeetingNote,
@@ -53,7 +52,7 @@ import {
   RotationSlot,
   TaskItem,
   TfAssignmentMode,
-  WorkspaceUiMode,
+  WorkspaceReturnOrigin,
 } from './types/domain';
 import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance';
 import { syncOrgMokjangLeadersToFinance } from './finance/useFinanceBridge';
@@ -127,12 +126,10 @@ import {
 } from './utils/sheetsSyncEngine';
 import { OnboardingView } from './views/OnboardingView';
 import { MyHubView } from './views/MyHubView';
-import { AnnualPlanSection, AnnualPlanView } from './views/AnnualPlanView';
-import { TimelineView } from './views/TimelineView';
-import { EventWorkspaceView } from './views/EventWorkspaceView';
-import { TfRosterView } from './views/TfRosterView';
+import { EventsHubView } from './views/EventsHubView';
+import { DepartmentView } from './views/DepartmentView';
+import { AdminOperationsView } from './views/AdminOperationsView';
 import { NotificationsView } from './views/NotificationsView';
-import { TermStudioView } from './views/TermStudioView';
 import { ManualReminderPayload } from './components/ManualReminderModal';
 import { PushOnboardingModal } from './components/PushOnboardingModal';
 import { TaskDetailModal } from './components/TaskDetailModal';
@@ -140,10 +137,11 @@ import { usePushDevice } from './hooks/usePushDevice';
 import { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
 import { AppModeSwitch } from './components/AppModeSwitch';
-import { SimpleHomeView } from './components/SimpleHomeView';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { UnifiedMeetingsView } from './components/UnifiedMeetingsView';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
+import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
+import { WorkspaceSubTab } from './components/WorkspaceCompactHeader';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
@@ -157,7 +155,6 @@ const REMOTE_POLL_INTERVAL_MS = 60_000;
 const MIN_FISCAL_YEAR = 2020;
 const MAX_FISCAL_YEAR = 2099;
 const FISCAL_YEAR_REGEX = /(20\d{2})/;
-const UI_MODE_STORAGE_KEY = 'deungju_hub_ui_mode_v1';
 
 /** 사용자가 입력창 포커스 중이거나 모달 편집 중이면 백그라운드 동기화로 화면이 덮이지 않도록 보호합니다. */
 function isUserActivelyEditing(): boolean {
@@ -262,10 +259,17 @@ export default function App() {
   const [appMode, setAppMode] = useState<'collab' | 'finance'>('collab');
   const [financeInitialView, setFinanceInitialView] =
     useState<FinanceViewMode>('ledger');
-  const [annualPlanSectionReq, setAnnualPlanSectionReq] = useState<{
-    section: AnnualPlanSection;
-    nonce: number;
-  } | null>(null);
+  const [eventsSubTab, setEventsSubTab] = useState<EventsHubSubTab>('list');
+  const [isEventWorkspaceOpen, setIsEventWorkspaceOpen] = useState(false);
+  const [workspaceInitialSubTab, setWorkspaceInitialSubTab] =
+    useState<WorkspaceSubTab>('tasks');
+  const [workspaceSubTabNonce, setWorkspaceSubTabNonce] = useState(0);
+  const [workspaceReturnOrigin, setWorkspaceReturnOrigin] =
+    useState<WorkspaceReturnOrigin>('events');
+  const [departmentSubTab, setDepartmentSubTab] =
+    useState<DepartmentSubTab>('org');
+  const [adminSubTab, setAdminSubTab] =
+    useState<AdminOperationsSubTab>('requests');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -273,15 +277,6 @@ export default function App() {
   const [termSwitcherOpen, setTermSwitcherOpen] = useState(false);
   const [eventSwitcherOpen, setEventSwitcherOpen] = useState(false);
   const [createEventSignal, setCreateEventSignal] = useState(0);
-  const [uiMode, setUiMode] = useState<WorkspaceUiMode>(() => {
-    try {
-      return window.localStorage.getItem(UI_MODE_STORAGE_KEY) === 'advanced'
-        ? 'advanced'
-        : 'simple';
-    } catch {
-      return 'simple';
-    }
-  });
   const [headerContextSlot, setHeaderContextSlot] =
     useState<HTMLDivElement | null>(null);
   const [headerActionsSlot, setHeaderActionsSlot] =
@@ -587,7 +582,32 @@ export default function App() {
     [snapshot, openTaskId]
   );
 
-  /** 모든 화면(알림·허브·타임라인·작업실)에서 업무 클릭 시 해당 행사의 작업실로 일원화 진입 */
+  const openEventWorkspace = useCallback(
+    (
+      eventId: string,
+      subTab: WorkspaceSubTab = 'tasks',
+      origin: WorkspaceReturnOrigin = 'events'
+    ) => {
+      setSelectedEventId(eventId);
+      setWorkspaceInitialSubTab(subTab);
+      setWorkspaceSubTabNonce((n) => n + 1);
+      setWorkspaceReturnOrigin(origin);
+      setIsEventWorkspaceOpen(true);
+      setActiveTab('events');
+    },
+    []
+  );
+
+  const exitEventWorkspace = useCallback(() => {
+    setIsEventWorkspaceOpen(false);
+    if (workspaceReturnOrigin === 'hub') {
+      setActiveTab('hub');
+    } else {
+      setActiveTab('events');
+    }
+  }, [workspaceReturnOrigin]);
+
+  /** 모든 화면(알림·허브·일정표·작업실)에서 업무 클릭 시 해당 행사의 작업실로 일원화 진입 */
   const openTaskInWorkspace = useCallback(
     (taskId: string, fallbackEventId?: string) => {
       const targetTask = snapshot?.tasks.find((t) => t.id === taskId);
@@ -595,10 +615,14 @@ export default function App() {
       if (targetEventId) {
         setSelectedEventId(targetEventId);
       }
-      setActiveTab('workspace');
+      setWorkspaceInitialSubTab('tasks');
+      setWorkspaceSubTabNonce((n) => n + 1);
+      setWorkspaceReturnOrigin(activeTab === 'hub' ? 'hub' : 'events');
+      setIsEventWorkspaceOpen(true);
+      setActiveTab('events');
       setOpenTaskId(taskId);
     },
-    [snapshot?.tasks]
+    [snapshot?.tasks, activeTab]
   );
 
   const termEvents = useMemo(() => {
@@ -1544,7 +1568,7 @@ export default function App() {
       accessQueueAutoLoadedRef.current = false;
       return;
     }
-    if (activeTab === 'studio') {
+    if (activeTab === 'admin') {
       accessQueueAutoLoadedRef.current = true;
       void loadAccessRequests(true);
       return;
@@ -2006,7 +2030,7 @@ export default function App() {
 
     setSelectedEventId(newEvent.id);
     if (!params.stayOnCurrentTab) {
-      setActiveTab('workspace');
+      openEventWorkspace(newEvent.id, 'tasks', 'events');
     }
     showToast(
       template
@@ -2274,13 +2298,18 @@ export default function App() {
   };
 
   const handleOpenBudgetStatusTab = useCallback(() => {
-    setAnnualPlanSectionReq({ section: 'budget', nonce: Date.now() });
-    setActiveTab('annual_plan');
+    setDepartmentSubTab('budget');
+    setActiveTab('department');
+  }, []);
+
+  const handleOpenRotationsTab = useCallback(() => {
+    setDepartmentSubTab('rotations');
+    setActiveTab('department');
   }, []);
 
   const handleOpenOrgChartTab = useCallback(() => {
-    setAnnualPlanSectionReq({ section: 'org', nonce: Date.now() });
-    setActiveTab('annual_plan');
+    setDepartmentSubTab('org');
+    setActiveTab('department');
   }, []);
 
   const handleOpenFinanceMode = useCallback(
@@ -2631,8 +2660,7 @@ export default function App() {
       if (deepTaskId && snapshot.tasks.some((t) => t.id === deepTaskId)) {
         openTaskInWorkspace(deepTaskId, deepEventId || undefined);
       } else if (deepEventId && snapshot.events.some((e) => e.id === deepEventId)) {
-        setSelectedEventId(deepEventId);
-        setActiveTab('workspace');
+        openEventWorkspace(deepEventId, 'tasks', 'events');
       } else if (deepTab === 'notifications') {
         setActiveTab('notifications');
       }
@@ -2670,8 +2698,7 @@ export default function App() {
         return;
       }
       if (data.eventId && latest.events.some((e) => e.id === data.eventId)) {
-        setSelectedEventId(data.eventId);
-        setActiveTab('workspace');
+        openEventWorkspace(data.eventId, 'tasks', 'events');
         return;
       }
       setActiveTab('notifications');
@@ -2680,7 +2707,7 @@ export default function App() {
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
-  }, [session?.memberId, openTaskInWorkspace]);
+  }, [session?.memberId, openTaskInWorkspace, openEventWorkspace]);
 
   const handleSendRotationReminders = async (
     schedule: RotationSchedule,
@@ -2803,31 +2830,48 @@ export default function App() {
     }
   };
 
-  const handleChangeUiMode = (nextMode: WorkspaceUiMode) => {
-    setUiMode(nextMode);
-    try {
-      window.localStorage.setItem(UI_MODE_STORAGE_KEY, nextMode);
-    } catch {
-      // ignore storage quota errors
-    }
-    if (nextMode === 'simple') {
-      const isSimpleCoreTab =
-        activeTab === 'hub' ||
-        activeTab === 'timeline' ||
-        (activeTab === 'annual_plan' && annualPlanSectionReq?.section === 'meetings');
-      if (!isSimpleCoreTab) {
-        setActiveTab('hub');
-      }
-      showToast('간편(입문자) 모드로 전환했습니다.');
-    } else {
-      showToast('고도화 모드(전체 기능)를 켰습니다.');
-    }
-  };
+  // 임원 전용 '운영' 탭 접근 권한 (일반 TF 리더에게는 노출하지 않아 4탭 경량 골격 유지)
+  const isExecutiveNav = Boolean(
+    capabilities &&
+      (capabilities.canManageTerm ||
+        capabilities.canReceiveHandoff ||
+        capabilities.canSendReminders ||
+        capabilities.canManageAllEvents)
+  );
 
-  const handleOpenMeetingsTab = () => {
-    setAnnualPlanSectionReq({ section: 'meetings', nonce: Date.now() });
-    setActiveTab('annual_plan');
-  };
+  // 비임원 시점 전환 시 '운영' 탭에서 홈으로 안전 복귀
+  useEffect(() => {
+    if (activeTab === 'admin' && capabilities && !isExecutiveNav) {
+      setActiveTab('hub');
+    }
+  }, [activeTab, capabilities, isExecutiveNav]);
+
+  // 임원 '운영' 탭 전용 배지: 대기 중인 TF 지원 요청 + 가입 승인 대기 (🔔 개인 미읽음 알림과 이중 카운트 금지)
+  const actionableHandoffBadgeCount = useMemo(() => {
+    if (!snapshot || !activeTerm || !capabilities?.canReceiveHandoff) return 0;
+    const termEventIds = new Set(
+      snapshot.events.filter((e) => e.termId === activeTerm.id).map((e) => e.id)
+    );
+    const myRoleIds = new Set(capabilities.standingRoles.map((r) => r.id));
+    if (myRoleIds.size === 0) return 0;
+    return snapshot.tasks.filter((t) => {
+      if (
+        !termEventIds.has(t.eventId) ||
+        t.ownerKind !== 'STANDING_ROLE' ||
+        t.status === 'DONE' ||
+        t.handoffStatus === 'COMPLETED'
+      ) {
+        return false;
+      }
+      const isActionable =
+        t.handoffStatus === 'REQUESTED' || t.handoffStatus === 'REVISION_NEEDED';
+      if (!isActionable) return false;
+      if (capabilities.isPrimaryTfContact) return Boolean(t.requiresHandoff);
+      return Boolean(
+        t.delegatedStandingRoleId && myRoleIds.has(t.delegatedStandingRoleId)
+      );
+    }).length;
+  }, [snapshot, activeTerm, capabilities]);
 
   if (loading || !snapshot || !activeTerm) {
     return (
@@ -2870,64 +2914,40 @@ export default function App() {
     capabilities.standingRoles.map((r) => r.name).join(' · ') || '회계 권한';
   const isFinanceMode = appMode === 'finance' && canSwitchWorkspaceMode;
 
-  const navGroups: Array<{
-    groupLabel: string;
-    items: Array<{
-      id: ActiveTab;
-      label: string;
-      icon: React.ComponentType<{ className?: string }>;
-      badge?: number;
-    }>;
+  const adminBadgeCount =
+    actionableHandoffBadgeCount +
+    (capabilities.canManageTerm ? pendingAccessCount : 0);
+
+  // IA v2.1 단일 1차 네비게이션 (데스크톱 좌측 = 모바일 하단 100% 1:1 대칭: 일반 4탭 / 임원 5탭)
+  const primaryNavItems: Array<{
+    id: ActiveTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
   }> = [
-    {
-      groupLabel: NAV_LABELS.hub.group,
-      items: [
-        { id: 'hub', label: NAV_LABELS.hub.full, icon: Home },
-        {
-          id: 'notifications',
-          label: NAV_LABELS.notifications.full,
-          icon: Bell,
-          badge: unreadCount,
-        },
-      ],
-    },
-    {
-      groupLabel: NAV_LABELS.annual_plan.group,
-      items: [
-        { id: 'annual_plan', label: NAV_LABELS.annual_plan.full, icon: ClipboardList },
-        { id: 'timeline', label: NAV_LABELS.timeline.full, icon: CalendarRange },
-        { id: 'workspace', label: NAV_LABELS.workspace.full, icon: FolderKanban },
-        { id: 'roster', label: NAV_LABELS.roster.full, icon: Users },
-      ],
-    },
-    ...(capabilities.canManageTerm
+    { id: 'hub', label: NAV_LABELS.hub.full, icon: Home },
+    { id: 'events', label: NAV_LABELS.events.full, icon: CalendarRange },
+    { id: 'meetings', label: NAV_LABELS.meetings.full, icon: FileText },
+    { id: 'department', label: NAV_LABELS.department.full, icon: Users },
+    ...(isExecutiveNav
       ? [
           {
-            groupLabel: NAV_LABELS.studio.group,
-            items: [
-              {
-                id: 'studio' as const,
-                label: NAV_LABELS.studio.full,
-                icon: Sliders,
-                badge: pendingAccessCount > 0 ? pendingAccessCount : undefined,
-              },
-            ],
+            id: 'admin' as const,
+            label: NAV_LABELS.admin.full,
+            icon: Shield,
+            badge: adminBadgeCount > 0 ? adminBadgeCount : undefined,
           },
         ]
       : []),
   ];
 
-  const mobileNavItems: Array<{
-    id: ActiveTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: 'hub', label: NAV_LABELS.hub.compact, icon: Home },
-    { id: 'annual_plan', label: NAV_LABELS.annual_plan.compact, icon: ClipboardList },
-    { id: 'timeline', label: NAV_LABELS.timeline.compact, icon: CalendarRange },
-    { id: 'workspace', label: NAV_LABELS.workspace.compact, icon: FolderKanban },
-    { id: 'roster', label: NAV_LABELS.roster.compact, icon: Users },
-  ];
+  const handleSelectPrimaryTab = (tabId: ActiveTab) => {
+    if (tabId === 'events') {
+      // 행사 탭을 누르면 개별 작업실 드릴다운을 닫고 행사 허브 루트로 복귀 (HIG 탭 루트 팝)
+      setIsEventWorkspaceOpen(false);
+    }
+    setActiveTab(tabId);
+  };
 
   const todayIso = todayPlainDateIso();
   const myTermTfCount = snapshot.tfAssignments.filter(
@@ -2936,17 +2956,7 @@ export default function App() {
       snapshot.events.some((e) => e.id === a.eventId && e.termId === activeTerm.id)
   ).length;
 
-  const isSecondaryMobilePage =
-    activeTab === 'notifications' || activeTab === 'studio';
-
-  const isSimpleMode = uiMode === 'simple';
-  const isSimpleMeetingsActive =
-    activeTab === 'annual_plan' && annualPlanSectionReq?.section === 'meetings';
-  const isSimpleDrillDown =
-    isSimpleMode &&
-    activeTab !== 'hub' &&
-    activeTab !== 'timeline' &&
-    !isSimpleMeetingsActive;
+  const isSecondaryMobilePage = activeTab === 'notifications';
 
   const activeTermYearShort = parseFiscalYearFromTerm(activeTerm);
   const renderTermSwitcherButton = () => (
@@ -3046,9 +3056,7 @@ export default function App() {
                     </button>
                   )}
                   <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
-                    {isSimpleMode && isSimpleMeetingsActive
-                      ? '회의록'
-                      : NAV_LABELS[activeTab].full}
+                    {NAV_LABELS[activeTab].full}
                   </h1>
                   {renderTermSwitcherButton()}
                 </div>
@@ -3199,11 +3207,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setProfileSheetOpen(true)}
-                    aria-label={
-                      capabilities.canManageTerm && pendingAccessCount > 0
-                        ? `프로필, 회기 및 맞춤 설정 열기 (승인 대기 ${pendingAccessCount}명)`
-                        : '프로필, 회기 및 맞춤 설정 열기'
-                    }
+                    aria-label="프로필 및 개인 설정 열기"
                     className="ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] sm:h-9 sm:w-9"
                   >
                     <MemberAvatar
@@ -3211,9 +3215,6 @@ export default function App() {
                       colorToken={currentMember.avatarColor}
                       size="xs"
                     />
-                    {capabilities.canManageTerm && pendingAccessCount > 0 && (
-                      <span className="absolute top-0.5 right-0.5 flex h-2 w-2 rounded-full bg-[#F04452] ring-2 ring-white sm:top-1 sm:right-1" />
-                    )}
                   </button>
                 </div>
 
@@ -3307,11 +3308,42 @@ export default function App() {
                     </div>
                   )}
 
-                  <MemberAvatar
-                    name={currentMember.name}
-                    colorToken={currentMember.avatarColor}
-                    size="xs"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('notifications')}
+                    aria-label={
+                      unreadCount > 0
+                        ? `${NAV_LABELS.notifications.full} (안 읽은 알림 ${unreadCount}건)`
+                        : NAV_LABELS.notifications.full
+                    }
+                    title={NAV_LABELS.notifications.full}
+                    className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition ${
+                      activeTab === 'notifications'
+                        ? 'border-[#BFDBFE] bg-[#EEF5FF] text-[#1B64DA]'
+                        : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6]'
+                    }`}
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 flex min-w-[16px] items-center justify-center rounded-full bg-[#F04452] px-1 py-0.5 text-[9.5px] font-bold leading-none text-white tabular-nums ring-2 ring-white">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setProfileSheetOpen(true)}
+                    aria-label="프로필 및 개인 설정 열기"
+                    title="프로필 · 웹 푸시 · 개인 캘린더 설정"
+                    className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:ring-2 hover:ring-[#3182F6]/30"
+                  >
+                    <MemberAvatar
+                      name={currentMember.name}
+                      colorToken={currentMember.avatarColor}
+                      size="xs"
+                    />
+                  </button>
 
                   {repo.mode === 'local_demo' && (
                     <button
@@ -3324,16 +3356,6 @@ export default function App() {
                       <RotateCcw className="h-3.5 w-3.5" />
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => void handleSignOut()}
-                    title="로그아웃"
-                    aria-label="로그아웃"
-                    className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                  </button>
                 </div>
               </>
             )}
@@ -3400,137 +3422,48 @@ export default function App() {
 
       {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 */}
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5">
-        {/* PC(>=1024px) 좌측 계열형 네비게이션 */}
+        {/* PC(>=1024px) 좌측 단일 네비게이션 (일반 4탭 / 임원 5탭 · 모바일 하단과 1:1 대칭) */}
         <aside className="hidden lg:block">
           <div className="sticky top-[var(--app-sticky-top)] space-y-3 pt-1">
-            {isSimpleMode ? (
-              <nav
-                aria-label="간편 모드 핵심 메뉴"
-                className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-white p-3"
-              >
-                <div>
-                  <p className="mb-1.5 flex items-center gap-1 px-2.5 text-[11px] font-bold text-[#1B64DA]">
-                    <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>간편 모드 · 핵심 메뉴</span>
-                  </p>
-                  <div className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('hub')}
-                      aria-current={activeTab === 'hub' ? 'page' : undefined}
-                      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] transition ${
-                        activeTab === 'hub'
-                          ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
-                          : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
-                      }`}
-                    >
-                      <Home className="h-4 w-4 shrink-0" />
-                      <span>간편 홈</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('timeline')}
-                      aria-current={activeTab === 'timeline' ? 'page' : undefined}
-                      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] transition ${
-                        activeTab === 'timeline'
-                          ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
-                          : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
-                      }`}
-                    >
-                      <CalendarRange className="h-4 w-4 shrink-0" />
-                      <span>연간 공정표</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenMeetingsTab}
-                      aria-current={isSimpleMeetingsActive ? 'page' : undefined}
-                      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] transition ${
-                        isSimpleMeetingsActive
-                          ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
-                          : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
-                      }`}
-                    >
-                      <FileText className="h-4 w-4 shrink-0" />
-                      <span>회의록</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="border-t border-[#F2F4F6] pt-2.5">
+            <nav
+              aria-label="주요 메뉴"
+              className="space-y-1 rounded-2xl border border-[#E5E8EB] bg-white p-3"
+            >
+              {primaryNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
                   <button
+                    key={item.id}
                     type="button"
-                    onClick={() => handleChangeUiMode('advanced')}
-                    className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#FAFBFD] px-3 py-2.5 text-left text-[12.5px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA] hover:ring-[#BFDBFE]"
+                    onClick={() => handleSelectPrimaryTab(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[14px] transition ${
+                      active
+                        ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
+                        : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
+                    }`}
                   >
-                    <span className="flex items-center gap-2">
-                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>고도화 모드 켜기</span>
+                    <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
                     </span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                    {item.badge ? (
+                      <span className="shrink-0 rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                        {item.badge}
+                      </span>
+                    ) : null}
                   </button>
-                  <p className="mt-1.5 px-1 text-[11px] leading-relaxed text-[#8B95A1]">
-                    연간계획·TF 매칭·임원 접수함·맞춤 설정 등 전체 기능
-                  </p>
-                </div>
-              </nav>
-            ) : (
-              <nav
-                aria-label="주요 메뉴"
-                className="space-y-4 rounded-2xl border border-[#E5E8EB] bg-white p-3"
-              >
-                {navGroups.map((group) => (
-                  <div key={group.groupLabel}>
-                    <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-[#8B95A1]">
-                      {group.groupLabel}
-                    </p>
-                    <div className="space-y-0.5">
-                      {group.items.map((item) => {
-                        const Icon = item.icon;
-                        const active = activeTab === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => setActiveTab(item.id)}
-                            aria-current={active ? 'page' : undefined}
-                            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13.5px] transition ${
-                              active
-                                ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
-                                : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
-                            }`}
-                          >
-                            <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
-                              <Icon className="h-4 w-4 shrink-0" />
-                              <span className="truncate">{item.label}</span>
-                            </span>
-                            {item.badge ? (
-                              <span className="shrink-0 rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
-                                {item.badge}
-                              </span>
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-                <div className="border-t border-[#F2F4F6] pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleChangeUiMode('simple')}
-                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-[12px] font-semibold text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
-                      <span>간편 모드로 전환</span>
-                    </span>
-                  </button>
-                </div>
-              </nav>
-            )}
+                );
+              })}
+            </nav>
 
-            {/* L0 내 신분 컨텍스트 요약 카드 */}
-            <div className="rounded-2xl border border-[#E5E8EB] bg-white p-3.5">
+            {/* L0 내 신분 컨텍스트 요약 카드 (클릭 시 프로필·푸시·캘린더 설정 열기) */}
+            <button
+              type="button"
+              onClick={() => setProfileSheetOpen(true)}
+              className="block w-full rounded-2xl border border-[#E5E8EB] bg-white p-3.5 text-left transition hover:border-[#C9CFD6] hover:bg-[#FAFBFD]"
+            >
               <div className="flex min-w-0 items-center gap-2.5">
                 <MemberAvatar
                   name={currentMember.name}
@@ -3544,9 +3477,10 @@ export default function App() {
                   <p className="truncate text-[11.5px] font-medium text-[#6B7684]">
                     {capabilities.standingRoles.length > 0
                       ? capabilities.standingRoles.map((r) => r.name).join(' · ')
-                      : '청년부 리더십'}
+                      : '청년부 리더'}
                   </p>
                 </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
               </div>
               <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[#F9FAFB] px-2.5 py-1.5 text-[11.5px]">
                 <span className="shrink-0 whitespace-nowrap font-medium text-[#6B7684]">
@@ -3556,163 +3490,81 @@ export default function App() {
                   {myTermTfCount}개 / 권장 {activeTerm.advisoryTfCount}개
                 </span>
               </div>
-            </div>
+            </button>
           </div>
         </aside>
 
         {/* 컨텐츠 영역 (@container/main 컨테이너 쿼리 루트) */}
         <main className="@container/main min-w-0">
-          {/* 간편 모드에서 상세 화면(TF 작업실·TF 자원·사역비 규정)으로 진입했을 때 복귀 바 */}
-          {isSimpleDrillDown && (
-            <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#E5E8EB] bg-white px-4 py-2.5 md:mb-4 md:rounded-2xl md:border">
-              <button
-                type="button"
-                onClick={() => setActiveTab('hub')}
-                className="inline-flex items-center gap-1 text-[13px] font-bold text-[#1B64DA] hover:underline"
-              >
-                <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>간편 홈으로 돌아가기</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeUiMode('advanced')}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-bold text-[#4E5968] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
-              >
-                <SlidersHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>고도화 모드</span>
-              </button>
-            </div>
+          {activeTab === 'hub' && (
+            <MyHubView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              onSelectEvent={(evtId) => openEventWorkspace(evtId, 'tasks', 'hub')}
+              onOpenTask={(tId) => openTaskInWorkspace(tId)}
+              onToggleTaskDone={handleToggleTaskDone}
+              onOpenRotations={handleOpenRotationsTab}
+              onOpenBudgetStatusTab={handleOpenBudgetStatusTab}
+              onOpenTfApply={() => {
+                setIsEventWorkspaceOpen(false);
+                setEventsSubTab('tf_apply');
+                setActiveTab('events');
+              }}
+              onOpenAdminRequests={
+                isExecutiveNav
+                  ? () => {
+                      setAdminSubTab('requests');
+                      setActiveTab('admin');
+                    }
+                  : undefined
+              }
+              onOpenFinanceMode={
+                capabilities.canManageFinance
+                  ? () => handleOpenFinanceMode('mokjang_share')
+                  : undefined
+              }
+            />
           )}
 
-          {activeTab === 'hub' &&
-            (isSimpleMode ? (
-              <SimpleHomeView
-                snapshot={snapshot}
-                activeTerm={activeTerm}
-                currentMember={currentMember}
-                onSelectEvent={(evtId) => {
-                  setSelectedEventId(evtId);
-                  setActiveTab('workspace');
-                }}
-                onOpenTimeline={() => setActiveTab('timeline')}
-                onOpenMeetings={handleOpenMeetingsTab}
-                onOpenTfRoster={() => setActiveTab('roster')}
-                onOpenBudgetStatusTab={handleOpenBudgetStatusTab}
-                onOpenFinanceMode={
-                  capabilities.canManageFinance
-                    ? () => handleOpenFinanceMode('mokjang_share')
-                    : undefined
-                }
-                onSwitchToAdvanced={() => handleChangeUiMode('advanced')}
-              />
-            ) : (
-              <MyHubView
-                snapshot={snapshot}
-                activeTerm={activeTerm}
-                currentMember={currentMember}
-                onSelectEvent={(evtId) => {
-                  setSelectedEventId(evtId);
-                  setActiveTab('workspace');
-                }}
-                onOpenTask={(tId) => openTaskInWorkspace(tId)}
-                onToggleTaskDone={handleToggleTaskDone}
-                onQuickHandoffAction={handleQuickHandoffFromHub}
-                onDelegateHandoff={handleDelegateHandoffFromHub}
-                onNavigateTab={setActiveTab}
-                onOpenBudgetStatusTab={handleOpenBudgetStatusTab}
-                onOpenFinanceMode={
-                  capabilities.canManageFinance
-                    ? () => handleOpenFinanceMode('mokjang_share')
-                    : undefined
-                }
-                onToast={showToast}
-              />
-            ))}
-
-          {activeTab === 'annual_plan' &&
-            (isSimpleMode && isSimpleMeetingsActive ? (
-              <UnifiedMeetingsView
-                snapshot={snapshot}
-                activeTerm={activeTerm}
-                currentMember={currentMember}
-                onSaveMeetingNote={handleSaveMeetingNote}
-                onDeleteMeetingNote={handleDeleteMeetingNote}
-                onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
-                onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
-                onOpenTask={(tId) => openTaskInWorkspace(tId)}
-                onUploadAudioToDrive={handleUploadDriveFile}
-                onSelectEvent={(evtId) => {
-                  setSelectedEventId(evtId);
-                  setActiveTab('workspace');
-                }}
-                onOpenTfRoster={() => setActiveTab('roster')}
-                onToast={showToast}
-              />
-            ) : (
-              <AnnualPlanView
-                snapshot={snapshot}
-                activeTerm={activeTerm}
-                currentMember={currentMember}
-                requestedSection={annualPlanSectionReq}
-                simpleSectionOnly={isSimpleMode}
-                onSelectEvent={(evtId) => {
-                  setSelectedEventId(evtId);
-                  setActiveTab('workspace');
-                }}
-                onOpenRoster={() => setActiveTab('roster')}
-                onCreateEvent={handleCreateEvent}
-                onUpdateEvent={handleUpdateEvent}
-                onUpdateTermHeader={handleUpdateTermPlanHeader}
-                onUpdateSnapshot={commitSnapshot}
-                onSendRotationReminders={handleSendRotationReminders}
-                onSaveMeetingNote={handleSaveMeetingNote}
-                onDeleteMeetingNote={handleDeleteMeetingNote}
-                onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
-                onSaveBudgetPolicy={handleSaveBudgetPolicy}
-                onSaveOrgChartBundle={handleSaveOrgChartBundle}
-                onOpenFinanceMode={
-                  capabilities.canManageFinance
-                    ? () => handleOpenFinanceMode('mokjang_share')
-                    : undefined
-                }
-                onToast={showToast}
-              />
-            ))}
-
-          {activeTab === 'timeline' && (
-            <TimelineView
+          {activeTab === 'events' && (
+            <EventsHubView
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
               canEditEvents={
                 capabilities.canManageAllEvents || capabilities.canManageTerm
               }
-              onSelectEvent={(evtId) => {
-                setSelectedEventId(evtId);
-                setActiveTab('workspace');
-              }}
-              onOpenTask={(tId) => openTaskInWorkspace(tId)}
-              onOpenAnnualPlan={() => setActiveTab('annual_plan')}
-              onUpdateEventSpan={handleQuickUpdateEventSpan}
-            />
-          )}
-
-          {activeTab === 'workspace' && (
-            <EventWorkspaceView
-              snapshot={snapshot}
-              activeTerm={activeTerm}
-              currentMember={currentMember}
+              subTab={eventsSubTab}
+              onChangeSubTab={setEventsSubTab}
+              isWorkspaceOpen={isEventWorkspaceOpen}
               selectedEventId={selectedEventId}
-              openCreateSignal={createEventSignal}
-              onSelectEvent={setSelectedEventId}
+              workspaceInitialSubTab={workspaceInitialSubTab}
+              workspaceSubTabNonce={workspaceSubTabNonce}
+              workspaceReturnOrigin={workspaceReturnOrigin}
+              openCreateEventSignal={createEventSignal}
+              onOpenEventWorkspace={openEventWorkspace}
+              onExitEventWorkspace={exitEventWorkspace}
+              onSelectEventInWorkspace={setSelectedEventId}
               onOpenEventSwitcher={() => setEventSwitcherOpen(true)}
-              onOpenAnnualPlan={() => setActiveTab('annual_plan')}
+              onOpenTask={(tId, evtId) => openTaskInWorkspace(tId, evtId)}
               onCreateEvent={handleCreateEvent}
               onUpdateEvent={handleUpdateEvent}
+              onQuickUpdateEventSpan={handleQuickUpdateEventSpan}
+              onUpdateTermHeader={handleUpdateTermPlanHeader}
+              onUpdateSnapshot={commitSnapshot}
+              onSendRotationReminders={handleSendRotationReminders}
               onSaveMeetingNote={handleSaveMeetingNote}
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
+              onSaveBudgetPolicy={handleSaveBudgetPolicy}
+              onSaveOrgChartBundle={handleSaveOrgChartBundle}
+              onOpenFinanceMode={
+                capabilities.canManageFinance
+                  ? () => handleOpenFinanceMode('mokjang_share')
+                  : undefined
+              }
               onCreateTask={(newTask) => {
                 commitSnapshot((prev) => ({
                   ...prev,
@@ -3722,8 +3574,9 @@ export default function App() {
               }}
               onToggleTaskDone={handleToggleTaskDone}
               onToggleTaskChecklistItem={handleToggleTaskChecklistItem}
-              onOpenTask={(tId) => setOpenTaskId(tId)}
               onSendManualReminder={handleSendManualReminder}
+              onAssignTf={handleAssignTf}
+              onRemoveTf={handleRemoveTf}
               driveQuota={driveQuota}
               onUploadDriveFile={handleUploadDriveFile}
               onCreateDriveSubfolder={handleCreateDriveSubfolder}
@@ -3738,86 +3591,57 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'roster' && (
-            <TfRosterView
+          {activeTab === 'meetings' && (
+            <UnifiedMeetingsView
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
-              onAssignTf={handleAssignTf}
-              onRemoveTf={handleRemoveTf}
-              onSelectEvent={(evtId) => {
-                setSelectedEventId(evtId);
-                setActiveTab('workspace');
+              onSaveMeetingNote={handleSaveMeetingNote}
+              onDeleteMeetingNote={handleDeleteMeetingNote}
+              onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
+              onSelectEvent={(evtId, subTab) =>
+                openEventWorkspace(evtId, subTab || 'tasks', 'events')
+              }
+              onOpenTfApply={() => {
+                setIsEventWorkspaceOpen(false);
+                setEventsSubTab('tf_apply');
+                setActiveTab('events');
               }}
               onToast={showToast}
             />
           )}
 
-          {activeTab === 'notifications' && (
-            <NotificationsView
+          {activeTab === 'department' && (
+            <DepartmentView
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
-              pushDevice={pushDevice}
-              canSendCustomReminder={
-                capabilities.canSendReminders ||
-                capabilities.canManageAllEvents ||
-                capabilities.canManageTerm
+              subTab={departmentSubTab}
+              onChangeSubTab={setDepartmentSubTab}
+              onUpdateSnapshot={commitSnapshot}
+              onSendRotationReminders={handleSendRotationReminders}
+              onSaveBudgetPolicy={handleSaveBudgetPolicy}
+              onSaveOrgChartBundle={handleSaveOrgChartBundle}
+              onOpenFinanceMode={
+                capabilities.canManageFinance
+                  ? () => handleOpenFinanceMode('mokjang_share')
+                  : undefined
               }
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'admin' && isExecutiveNav && (
+            <AdminOperationsView
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              subTab={adminSubTab}
+              onChangeSubTab={setAdminSubTab}
+              onOpenTask={(tId) => openTaskInWorkspace(tId)}
+              onQuickHandoffAction={handleQuickHandoffFromHub}
+              onDelegateHandoff={handleDelegateHandoffFromHub}
               onSendCustomReminder={handleSendManualReminder}
-              onSendSelfTestPush={
-                repo.mode === 'google_direct' ? handleSendSelfTestPush : undefined
-              }
-              onMarkAllRead={() =>
-                commitSnapshot((prev) => ({
-                  ...prev,
-                  notificationLogs: prev.notificationLogs.map((l) =>
-                    l.recipientMemberId === currentMember.id
-                      ? { ...l, isRead: true }
-                      : l
-                  ),
-                }))
-              }
-              onMarkOneRead={(logId) =>
-                commitSnapshot((prev) => ({
-                  ...prev,
-                  notificationLogs: prev.notificationLogs.map((l) =>
-                    l.id === logId ? { ...l, isRead: true } : l
-                  ),
-                }))
-              }
-              onOpenFromLog={(eventId, taskId) => {
-                if (taskId) {
-                  openTaskInWorkspace(taskId, eventId);
-                } else if (eventId) {
-                  setSelectedEventId(eventId);
-                  setActiveTab('workspace');
-                } else {
-                  setActiveTab('annual_plan');
-                }
-              }}
-              onRegenerateIcalToken={() => {
-                commitSnapshot((prev) => ({
-                  ...prev,
-                  members: prev.members.map((m) =>
-                    m.id === currentMember.id
-                      ? { ...m, icalToken: `ical_${createId('tok')}` }
-                      : m
-                  ),
-                }));
-                showToast('개인 캘린더 구독 토큰을 새로 발급했습니다.');
-              }}
-              onToast={showToast}
-            />
-          )}
-
-          {activeTab === 'studio' && (
-            <TermStudioView
-              snapshot={snapshot}
-              activeTerm={activeTerm}
-              currentMemberId={currentMember.id}
-              canManageTerm={capabilities.canManageTerm}
-              canManageFinance={capabilities.canManageFinance}
               driveQuota={driveQuota}
               onUpdateSnapshot={commitSnapshot}
               onCreateNewTerm={handleCreateNewTerm}
@@ -3885,88 +3709,97 @@ export default function App() {
               }
             />
           )}
+
+          {activeTab === 'notifications' && (
+            <NotificationsView
+              snapshot={snapshot}
+              currentMember={currentMember}
+              canSendCustomReminder={
+                capabilities.canSendReminders ||
+                capabilities.canManageAllEvents ||
+                capabilities.canManageTerm
+              }
+              onOpenAdminNotify={
+                isExecutiveNav
+                  ? () => {
+                      setAdminSubTab('notify');
+                      setActiveTab('admin');
+                    }
+                  : undefined
+              }
+              onMarkAllRead={() =>
+                commitSnapshot((prev) => ({
+                  ...prev,
+                  notificationLogs: prev.notificationLogs.map((l) =>
+                    l.recipientMemberId === currentMember.id
+                      ? { ...l, isRead: true }
+                      : l
+                  ),
+                }))
+              }
+              onMarkOneRead={(logId) =>
+                commitSnapshot((prev) => ({
+                  ...prev,
+                  notificationLogs: prev.notificationLogs.map((l) =>
+                    l.id === logId ? { ...l, isRead: true } : l
+                  ),
+                }))
+              }
+              onOpenFromLog={(eventId, taskId) => {
+                if (taskId) {
+                  openTaskInWorkspace(taskId, eventId);
+                } else if (eventId) {
+                  openEventWorkspace(eventId, 'tasks', 'events');
+                } else {
+                  setDepartmentSubTab('rotations');
+                  setActiveTab('department');
+                }
+              }}
+            />
+          )}
         </main>
       </div>
 
-      {/* 모바일·태블릿(<1024px) 하단 네비게이션 (간편 3탭 vs 고도화 5탭) */}
+      {/* 모바일·태블릿(<1024px) 하단 네비게이션 (일반 4탭 / 임원 5탭 · 데스크톱 좌측과 1:1 대칭) */}
       <nav
         aria-label="하단 메뉴"
         className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
       >
-        {isSimpleMode ? (
-          <div className="mx-auto grid max-w-xl grid-cols-3 px-1 pt-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('hub')}
-              aria-current={activeTab === 'hub' ? 'page' : undefined}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
-                activeTab === 'hub'
-                  ? 'font-bold text-[#191F28]'
-                  : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
-              }`}
-            >
-              <Home className="h-[20px] w-[20px] shrink-0" />
-              <span className="max-w-full truncate whitespace-nowrap tracking-tight">
-                홈
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('timeline')}
-              aria-current={activeTab === 'timeline' ? 'page' : undefined}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
-                activeTab === 'timeline'
-                  ? 'font-bold text-[#191F28]'
-                  : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
-              }`}
-            >
-              <CalendarRange className="h-[20px] w-[20px] shrink-0" />
-              <span className="max-w-full truncate whitespace-nowrap tracking-tight">
-                공정표
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenMeetingsTab}
-              aria-current={isSimpleMeetingsActive ? 'page' : undefined}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
-                isSimpleMeetingsActive
-                  ? 'font-bold text-[#191F28]'
-                  : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
-              }`}
-            >
-              <FileText className="h-[20px] w-[20px] shrink-0" />
-              <span className="max-w-full truncate whitespace-nowrap tracking-tight">
-                회의록
-              </span>
-            </button>
-          </div>
-        ) : (
-          <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1">
-            {mobileNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
-                    active
-                      ? 'font-bold text-[#191F28]'
-                      : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
-                  }`}
-                >
+        <div
+          className={`mx-auto grid max-w-xl px-1 pt-1 ${
+            primaryNavItems.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
+          }`}
+        >
+          {primaryNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectPrimaryTab(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
+                  active
+                    ? 'font-bold text-[#191F28]'
+                    : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
+                }`}
+              >
+                <span className="relative">
                   <Icon className="h-[20px] w-[20px] shrink-0" />
-                  <span className="max-w-full truncate whitespace-nowrap tracking-tight">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+                  {item.badge ? (
+                    <span className="absolute -top-1 -right-2 flex min-w-[15px] items-center justify-center rounded-full bg-[#F04452] px-1 py-0.5 text-[9px] font-bold leading-none text-white tabular-nums ring-2 ring-white">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="max-w-full truncate whitespace-nowrap tracking-tight">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* 프로필 · 회기 · 시점 전환 · 맞춤 설정 바텀시트 */}
@@ -3996,47 +3829,32 @@ export default function App() {
         }
       >
         <div className="space-y-5">
-          {/* 인터페이스 모드 전환 (#6 간편 ⇄ 고도화) */}
+          {/* 개인 기기 푸시 및 개인 캘린더(.ics) 설정 정본 */}
           <div className="space-y-2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">화면 모드</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  handleChangeUiMode('simple');
-                  setProfileSheetOpen(false);
-                }}
-                className={`flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition ${
-                  isSimpleMode
-                    ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
-                    : 'border-[#E5E8EB] bg-white text-[#4E5968]'
-                }`}
-              >
-                <span className="flex items-center gap-1 text-[13px] font-extrabold">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>간편 모드</span>
-                </span>
-                <span className="text-[11px] opacity-80">홈 · 공정표 · 회의록</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleChangeUiMode('advanced');
-                  setProfileSheetOpen(false);
-                }}
-                className={`flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition ${
-                  !isSimpleMode
-                    ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
-                    : 'border-[#E5E8EB] bg-white text-[#4E5968]'
-                }`}
-              >
-                <span className="flex items-center gap-1 text-[13px] font-extrabold">
-                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>고도화 모드</span>
-                </span>
-                <span className="text-[11px] opacity-80">전체 7탭 · 임원 기능</span>
-              </button>
-            </div>
+            <p className="text-[12px] font-semibold text-[#8B95A1]">
+              기기 알림 및 개인 캘린더
+            </p>
+            <PersonalDeviceCalendarPanel
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              currentMember={currentMember}
+              pushDevice={pushDevice}
+              onSendSelfTestPush={
+                repo.mode === 'google_direct' ? handleSendSelfTestPush : undefined
+              }
+              onRegenerateIcalToken={() => {
+                commitSnapshot((prev) => ({
+                  ...prev,
+                  members: prev.members.map((m) =>
+                    m.id === currentMember.id
+                      ? { ...m, icalToken: `ical_${createId('tok')}` }
+                      : m
+                  ),
+                }));
+                showToast('개인 캘린더 구독 토큰을 새로 발급했습니다.');
+              }}
+              onToast={showToast}
+            />
           </div>
 
           {/* 회기 선택 */}
@@ -4211,54 +4029,6 @@ export default function App() {
                 </button>
               )}
 
-              {capabilities.canManageTerm && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('studio');
-                    setProfileSheetOpen(false);
-                  }}
-                  className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Sliders className="h-4 w-4 shrink-0 text-[#4E5968]" />
-                    <span className="min-w-0 truncate">{NAV_LABELS.studio.full}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1.5">
-                    {pendingAccessCount > 0 && (
-                      <span className="shrink-0 rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white tabular-nums">
-                        {pendingAccessCount}
-                      </span>
-                    )}
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('notifications');
-                  setProfileSheetOpen(false);
-                }}
-                className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6]"
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Bell className="h-4 w-4 shrink-0 text-[#4E5968]" />
-                  <span className="min-w-0 truncate">
-                    {NAV_LABELS.notifications.full}
-                  </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  {unreadCount > 0 && (
-                    <span className="rounded-full bg-[#F04452] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white tabular-nums">
-                      {unreadCount}
-                    </span>
-                  )}
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
-                </span>
-              </button>
-
               {repo.mode === 'local_demo' && (
                 <button
                   type="button"
@@ -4316,7 +4086,8 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setEventSwitcherOpen(false);
-                    setActiveTab('workspace');
+                    setIsEventWorkspaceOpen(true);
+                    setActiveTab('events');
                     setCreateEventSignal((n) => n + 1);
                   }}
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#3182F6] px-4 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
@@ -4486,17 +4257,11 @@ export default function App() {
       <MeetingRecorderBar
         onNavigateToMeetings={(context) => {
           setAppMode('collab');
-          if (
-            context?.scope === 'EVENT_TF' &&
-            context.eventId &&
-            !isSimpleMode
-          ) {
-            setSelectedEventId(context.eventId);
-            setActiveTab('workspace');
+          if (context?.scope === 'EVENT_TF' && context.eventId) {
+            openEventWorkspace(context.eventId, 'meetings', 'events');
             return;
           }
-          setAnnualPlanSectionReq({ section: 'meetings', nonce: Date.now() });
-          setActiveTab('annual_plan');
+          setActiveTab('meetings');
         }}
         onToast={showToast}
       />

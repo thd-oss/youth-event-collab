@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckSquare,
   ChevronDown,
+  ChevronLeft,
   Cloud,
   Edit3,
   FileText,
@@ -12,6 +13,7 @@ import {
   MoreHorizontal,
   Plus,
   SlidersHorizontal,
+  Users,
 } from 'lucide-react';
 import {
   COLOR_PALETTE,
@@ -25,7 +27,7 @@ import { ProgressSummary } from '../utils/scheduleEngine';
 import { formatDDayLabel, formatKoreanShortDate } from '../utils/temporalBridge';
 import { MemberAvatar, ResponsiveTabStrip, RolePill } from './UiPrimitives';
 
-export type WorkspaceSubTab = 'tasks' | 'meetings' | 'files';
+export type WorkspaceSubTab = 'tasks' | 'meetings' | 'files' | 'members';
 
 interface WorkspaceCompactHeaderProps {
   activeEvent: EventItem;
@@ -43,6 +45,8 @@ interface WorkspaceCompactHeaderProps {
   canManage: boolean;
   canCreateEvent: boolean;
   canRemind: boolean;
+  backLabel?: string;
+  onBack?: () => void;
   onOpenEventSwitcher?: () => void;
   onOpenCreateEvent: () => void;
   onOpenCreateTask: () => void;
@@ -74,6 +78,8 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   canManage,
   canCreateEvent,
   canRemind,
+  backLabel,
+  onBack,
   onOpenEventSwitcher,
   onOpenCreateEvent,
   onOpenCreateTask,
@@ -180,8 +186,18 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
     <>
       {/* 모바일 초컴팩트 헤더 (< md) */}
       <section className="bg-white md:hidden">
-        {/* 1행: 행사 전환 트리거 + D-Day + 더보기(⋯) */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#F2F4F6] px-4 py-2">
+        {/* 1행: 뒤로가기 + 행사 전환 트리거 + D-Day + 더보기(⋯) */}
+        <div className="flex items-center justify-between gap-1.5 border-b border-[#F2F4F6] px-3 py-2">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={`${backLabel || '이전'}으로 돌아가기`}
+              className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#333D4B] transition active:bg-[#F2F4F6]"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenEventSwitcher}
@@ -229,7 +245,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           </div>
         </div>
 
-        {/* 2행: 밑줄 3탭 */}
+        {/* 2행: 밑줄 4탭 */}
         <ResponsiveTabStrip
           variant="underline"
           equalWidth
@@ -239,19 +255,25 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           items={[
             {
               id: 'tasks',
-              label: '업무 스텝',
-              shortLabel: '스텝',
+              label: '업무',
               count: allEventTasksCount,
             },
             {
               id: 'meetings',
-              label: '회의록',
+              label: 'TF 회의록',
+              shortLabel: '회의록',
               count: eventMeetingNotesCount,
             },
             {
               id: 'files',
-              label: '자료실',
+              label: '자료',
               count: eventFilesCount,
+            },
+            {
+              id: 'members',
+              label: 'TF 멤버',
+              shortLabel: '멤버',
+              count: tfMembers.length,
             },
           ]}
         />
@@ -325,9 +347,19 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
 
       {/* 데스크톱 단일 컴팩트 헤더 (>= md) */}
       <section className="@container hidden rounded-3xl border border-[#E5E8EB] bg-white shadow-xs md:block">
-        {/* 1행: 행사 전환 트리거 + 배지 | 진척률 + Primary CTA + 더보기(⋯) */}
+        {/* 1행: 출발지 뒤로가기 + 행사 전환 트리거 + 배지 | 진척률 + Primary CTA + 더보기(⋯) */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1 text-[12px] font-bold text-[#4E5968] transition hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+              >
+                <ChevronLeft className="h-3.5 w-3.5 shrink-0" />
+                <span>{backLabel || '행사 목록'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenEventSwitcher}
@@ -462,7 +494,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               items={[
                 {
                   id: 'tasks',
-                  label: '업무 스텝',
+                  label: '업무',
                   count: allEventTasksCount,
                 },
                 {
@@ -473,9 +505,15 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
                 },
                 {
                   id: 'files',
-                  label: '자료실',
+                  label: '자료',
                   count: eventFilesCount,
                   icon: <Cloud className="h-3.5 w-3.5 text-[#3182F6]" />,
+                },
+                {
+                  id: 'members',
+                  label: 'TF 멤버',
+                  count: tfMembers.length,
+                  icon: <Users className="h-3.5 w-3.5 text-[#00A870]" />,
                 },
               ]}
             />

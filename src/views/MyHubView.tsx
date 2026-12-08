@@ -2,17 +2,15 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarPlus,
-  Check,
   CheckCircle2,
   CheckSquare,
   ChevronRight,
   Circle,
-  Copy,
+  Inbox,
   Paperclip,
   Users,
 } from 'lucide-react';
 import {
-  ActiveTab,
   AppSnapshot,
   COLOR_PALETTE,
   FiscalTerm,
@@ -35,13 +33,9 @@ import {
   compareIsoDates,
   diffCalendarDays,
   formatDDayLabel,
-  formatKoreanShortDate,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
-import {
-  buildGoogleCalendarUrl,
-  buildSubscriptionFeedUrl,
-} from '../utils/icalGenerator';
+import { buildGoogleCalendarUrl } from '../utils/icalGenerator';
 import {
   EmptyStateCard,
   HandoffStatusBadge,
@@ -49,6 +43,7 @@ import {
   SectionHeader,
 } from '../components/UiPrimitives';
 import { HomeMokjangBudgetCard } from '../components/HomeMokjangBudgetCard';
+import { HomeWeeklyRotationCard } from '../components/HomeWeeklyRotationCard';
 
 interface MyHubViewProps {
   snapshot: AppSnapshot;
@@ -57,17 +52,18 @@ interface MyHubViewProps {
   onSelectEvent: (eventId: string) => void;
   onOpenTask: (taskId: string) => void;
   onToggleTaskDone: (taskId: string) => void;
-  onQuickHandoffAction: (
-    taskId: string,
-    nextStatus: 'COMPLETED' | 'REVISION_NEEDED'
-  ) => void;
-  onDelegateHandoff?: (taskId: string, delegatedStandingRoleId?: string) => void;
-  onNavigateTab: (tab: ActiveTab) => void;
+  onOpenRotations: () => void;
   onOpenBudgetStatusTab: () => void;
+  onOpenTfApply: () => void;
+  onOpenAdminRequests?: () => void;
   onOpenFinanceMode?: () => void;
-  onToast?: (message: string) => void;
 }
 
+/**
+ * IA v2.1 통합 '홈' 대시보드.
+ * - 매주/상시 확인하는 ① 이번 주 정기 순번표 ② 목장 사역비(심방비·회식비 집행률 실시간 게이지) ③ 내 담당 업무 ④ 참여 중인 행사 TF를 0~1탭으로 제공.
+ * - 임원에게 대기 중인 TF 지원 요청이 있으면 1줄 포털 배너로 '운영 > 지원 요청' 정본에 직결한다.
+ */
 export const MyHubView: React.FC<MyHubViewProps> = ({
   snapshot,
   activeTerm,
@@ -75,16 +71,14 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   onSelectEvent,
   onOpenTask,
   onToggleTaskDone,
-  onQuickHandoffAction,
-  onDelegateHandoff,
-  onNavigateTab,
+  onOpenRotations,
   onOpenBudgetStatusTab,
+  onOpenTfApply,
+  onOpenAdminRequests,
   onOpenFinanceMode,
-  onToast,
 }) => {
   const today = todayPlainDateIso();
   const [bucketFilter, setBucketFilter] = useState<'all' | 'week'>('all');
-  const [copiedIcs, setCopiedIcs] = useState(false);
 
   const capabilities = useMemo(
     () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
@@ -110,76 +104,32 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     [capabilities.standingRoles]
   );
 
-  const termStandingRoles = useMemo(
-    () =>
-      snapshot.standingRoles
-        .filter((r) => r.termId === activeTerm.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [snapshot.standingRoles, activeTerm.id]
-  );
-
   const primaryContactRole = useMemo(
     () => getPrimaryTfContactStandingRole(snapshot, activeTerm.id),
     [snapshot, activeTerm.id]
   );
 
-  const getRoleHolderNames = (roleId: string) =>
-    snapshot.memberStandingRoles
-      .filter(
-        (msr) => msr.termId === activeTerm.id && msr.standingRoleId === roleId
-      )
-      .map((msr) => snapshot.members.find((m) => m.id === msr.memberId)?.name)
-      .filter(Boolean)
-      .join('·');
-
-  // 상시 직책 인박스 (#5 회장 단일 접수 + 내부 임원 배분 2단계 흐름)
-  const { actionableInbox, scheduledInbox } = useMemo(() => {
-    if (!capabilities.canReceiveHandoff || myStandingRoleIds.size === 0) {
-      return { actionableInbox: [] as TaskItem[], scheduledInbox: [] as TaskItem[] };
-    }
-    const allStanding = snapshot.tasks
-      .filter((t) => {
-        if (
-          !eventMap.has(t.eventId) ||
-          t.ownerKind !== 'STANDING_ROLE' ||
-          t.status === 'DONE' ||
-          t.handoffStatus === 'COMPLETED'
-        ) {
-          return false;
-        }
-        // 1) 대표 소통 창구(회장): 모든 TF→임원 지원 요청(requiresHandoff) 단일 접수 + 본인 직책 업무
-        if (capabilities.isPrimaryTfContact) {
-          if (t.requiresHandoff) return true;
-          if (t.delegatedStandingRoleId && myStandingRoleIds.has(t.delegatedStandingRoleId)) {
-            return true;
-          }
-          return Boolean(
-            t.targetStandingRoleId && myStandingRoleIds.has(t.targetStandingRoleId)
-          );
-        }
-        // 2) 일반 임원(회계·총무·서기·부회장): 회장이 배분한 핸드오프 요청 OR 직접 배정된 비핸드오프 임원 업무
-        if (t.requiresHandoff) {
-          return Boolean(
-            t.delegatedStandingRoleId &&
-              myStandingRoleIds.has(t.delegatedStandingRoleId)
-          );
-        }
-        return Boolean(
-          t.targetStandingRoleId && myStandingRoleIds.has(t.targetStandingRoleId)
-        );
-      })
-      .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate));
-
-    const actionable: TaskItem[] = [];
-    const scheduled: TaskItem[] = [];
-    allStanding.forEach((t) => {
-      if (t.handoffStatus === 'REQUESTED' || t.handoffStatus === 'REVISION_NEEDED') {
-        actionable.push(t);
-      } else {
-        scheduled.push(t);
+  // 임원 대기 지원 요청 카운트 (운영 > 지원 요청 정본으로 연결)
+  const actionableHandoffCount = useMemo(() => {
+    if (!capabilities.canReceiveHandoff || myStandingRoleIds.size === 0) return 0;
+    return snapshot.tasks.filter((t) => {
+      if (
+        !eventMap.has(t.eventId) ||
+        t.ownerKind !== 'STANDING_ROLE' ||
+        t.status === 'DONE' ||
+        t.handoffStatus === 'COMPLETED'
+      ) {
+        return false;
       }
-    });
-    return { actionableInbox: actionable, scheduledInbox: scheduled };
+      const isActionable =
+        t.handoffStatus === 'REQUESTED' || t.handoffStatus === 'REVISION_NEEDED';
+      if (!isActionable) return false;
+      if (capabilities.isPrimaryTfContact) return Boolean(t.requiresHandoff);
+      return Boolean(
+        t.delegatedStandingRoleId &&
+          myStandingRoleIds.has(t.delegatedStandingRoleId)
+      );
+    }).length;
   }, [
     snapshot.tasks,
     eventMap,
@@ -218,8 +168,6 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
       later,
     };
   }, [snapshot, activeTerm.id, currentMember.id, eventMap, today]);
-
-  const myTasksFeed = buildSubscriptionFeedUrl(currentMember.icalToken, 'my_tasks');
 
   const renderTaskRow = (task: TaskItem) => {
     const evt = eventMap.get(task.eventId);
@@ -279,12 +227,6 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
                 ·
               </span>
-              <span className="max-w-[10rem] truncate text-[#4E5968]">
-                {owner.label}
-              </span>
-              <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
-                ·
-              </span>
               <span
                 className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${
                   isOverdue ? 'text-[#D92D20]' : 'text-[#4E5968]'
@@ -340,11 +282,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 
   return (
     <div className="space-y-2 @min-[620px]/main:space-y-4">
-      {/* 단일 초컴팩트 페이지 타이틀 행 (중복 상단 KPI·모바일 요약 위젯 제거) */}
+      {/* 컴팩트 인사 헤더 */}
       <header className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3 @min-[620px]/main:bg-transparent @min-[620px]/main:px-0 @min-[620px]/main:py-0">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 className="text-ko-wrap text-[17px] font-bold tracking-tight text-[#191F28] @min-[620px]/main:text-[21px]">
-            {currentMember.name}님의 업무 허브
+            {currentMember.name}님의 홈
           </h2>
           <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#6B7684] @min-[620px]/main:bg-white @min-[620px]/main:text-[11.5px] @min-[620px]/main:ring-1 @min-[620px]/main:ring-[#E5E8EB]">
             {activeTerm.name}
@@ -362,245 +304,58 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               />
             ))
           ) : (
-            <RolePill label="청년부 리더십" colorToken="slate" size="sm" />
+            <RolePill label="청년부 리더" colorToken="slate" size="sm" />
           )}
         </div>
       </header>
 
-      {/* L2: 행동 우선 2컬럼 그리드 (좌측 65% 실행 레일 / 우측 35% 사역비·TF·캘린더 레일) */}
-      <div className="grid grid-cols-1 gap-2 @min-[620px]/main:gap-5 @3xl/main:grid-cols-[minmax(0,1.55fr)_minmax(19rem,1fr)] @3xl/main:items-start">
-        {/* 좌측 주 실행 레일 */}
-        <div className="min-w-0 space-y-2 @min-[620px]/main:space-y-5">
-          {/* 상시 직책 인박스 */}
-          {capabilities.canReceiveHandoff && capabilities.standingRoles.length > 0 && (
-            <section className="space-y-3 bg-white px-4 py-4 @min-[620px]/main:space-y-4 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-5">
-              <SectionHeader
-                title={
-                  capabilities.isPrimaryTfContact
-                    ? `${primaryContactRole?.name || '회장'} 대표 접수함 (TF → 임원)`
-                    : '지금 처리할 직책 요청'
-                }
-                badge={
-                  <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA] tabular-nums">
-                    {actionableInbox.length}건
-                  </span>
-                }
-                meta={
-                  <span className="inline-flex flex-wrap items-center gap-1">
-                    {capabilities.standingRoles.map((role) => (
-                      <RolePill
-                        key={role.id}
-                        label={role.name}
-                        colorToken={role.colorToken}
-                        size="xs"
-                      />
-                    ))}
-                  </span>
-                }
-              />
+      {/* 임원 대기 지원 요청 1줄 포털 배너 (미처리 > 0건 시에만 노출, 정본은 운영 > 지원 요청) */}
+      {actionableHandoffCount > 0 && onOpenAdminRequests && (
+        <div className="px-0 @min-[620px]/main:px-0">
+          <button
+            type="button"
+            onClick={onOpenAdminRequests}
+            className="flex w-full items-center justify-between gap-2 bg-[#EEF5FF] px-4 py-3 text-left transition hover:bg-[#E2EEFF] @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#BFDBFE]"
+          >
+            <span className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#1B64DA]">
+              <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {capabilities.isPrimaryTfContact
+                  ? `${primaryContactRole?.name || '회장'} 지원 요청 ${actionableHandoffCount}건 대기`
+                  : `배분된 지원 요청 ${actionableHandoffCount}건 대기`}
+              </span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[12.5px] font-bold text-[#1B64DA]">
+              <span>처리하기</span>
+              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </span>
+          </button>
+        </div>
+      )}
 
-              {actionableInbox.length === 0 ? (
-                <div className="flex items-center gap-2 rounded-xl bg-[#F7F8FA] px-3.5 py-3 text-[13px] font-medium text-[#6B7684]">
-                  <CheckCircle2
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-[#00A870]"
-                  />
-                  <span>
-                    {capabilities.isPrimaryTfContact
-                      ? '접수 대기 중인 TF 지원 요청 없음'
-                      : '배분·대기 중인 요청 없음'}
-                  </span>
-                </div>
-              ) : (
-                <div className="divide-y divide-[#F2F4F6] @min-[620px]/main:space-y-2.5 @min-[620px]/main:divide-y-0">
-                  {actionableInbox.map((task) => {
-                    const evt = eventMap.get(task.eventId);
-                    const palette = evt
-                      ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
-                      : COLOR_PALETTE.blue;
-                    const delegatedRole = task.delegatedStandingRoleId
-                      ? termStandingRoles.find(
-                          (r) => r.id === task.delegatedStandingRoleId
-                        )
-                      : undefined;
-                    return (
-                      <div
-                        key={task.id}
-                        className="@container space-y-2.5 py-3.5 transition first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:p-4 @min-[620px]/main:first:pt-4 @min-[620px]/main:last:pb-4 @min-[620px]/main:hover:border-[#C9CFD6]"
-                      >
-                        <div className="flex flex-col gap-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
-                          <button
-                            type="button"
-                            onClick={() => onOpenTask(task.id)}
-                            className="group min-w-0 flex-1 text-left"
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <p className="text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
-                                {task.title}
-                              </p>
-                              <div className="flex shrink-0 items-center gap-1">
-                                {delegatedRole && (
-                                  <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
-                                    {capabilities.isPrimaryTfContact
-                                      ? `배분 · ${delegatedRole.name}`
-                                      : `${primaryContactRole?.name || '회장'} 배분 요청`}
-                                  </span>
-                                )}
-                                <HandoffStatusBadge
-                                  status={task.handoffStatus}
-                                  className="shrink-0"
-                                />
-                              </div>
-                            </div>
-                            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684]">
-                              {evt && (
-                                <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-[#4E5968]">
-                                  <span
-                                    aria-hidden="true"
-                                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                                    style={{ backgroundColor: palette.dot }}
-                                  />
-                                  <span className="min-w-0 truncate">{evt.title}</span>
-                                </span>
-                              )}
-                              <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
-                                ·
-                              </span>
-                              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">
-                                {formatKoreanShortDate(task.dueDate)} ·{' '}
-                                {formatDDayLabel(task.dueDate, today)}
-                              </span>
-                              {task.attachments.length > 0 && (
-                                <>
-                                  <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
-                                    ·
-                                  </span>
-                                  <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums">
-                                    <Paperclip className="h-3 w-3 shrink-0 text-[#8B95A1]" />
-                                    {task.attachments.length}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </button>
+      {/* 2컬럼 그리드: 모바일에서는 주간 순번 + 목장 사역비(실시간 집행률) 우선 → 내 담당 업무 → 참여 TF */}
+      <div className="grid grid-cols-1 gap-2 @min-[620px]/main:gap-5 @3xl/main:grid-cols-[minmax(0,1.45fr)_minmax(19.5rem,1fr)] @3xl/main:items-start">
+        {/* 실시간 현황 레일 (모바일 최상단 order-1 / 데스크톱 우측 order-2) */}
+        <aside className="order-1 min-w-0 space-y-2 @min-[620px]/main:space-y-5 @3xl/main:order-2">
+          <HomeWeeklyRotationCard
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            currentMember={currentMember}
+            onOpenRotations={onOpenRotations}
+          />
 
-                          <div className="grid shrink-0 grid-cols-2 gap-2 @min-[480px]:flex @min-[480px]:items-center">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onQuickHandoffAction(task.id, 'REVISION_NEEDED')
-                              }
-                              className="min-h-[42px] whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#4E5968] touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                            >
-                              보완 요청
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onQuickHandoffAction(task.id, 'COMPLETED')
-                              }
-                              className="min-h-[42px] whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
-                            >
-                              지원 완료
-                            </button>
-                          </div>
-                        </div>
+          <HomeMokjangBudgetCard
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            currentMember={currentMember}
+            onOpenBudgetStatusTab={onOpenBudgetStatusTab}
+            onOpenFinanceMode={onOpenFinanceMode}
+          />
+        </aside>
 
-                        {/* 회장 전용 인라인 내부 임원 배분 선택기 */}
-                        {capabilities.isPrimaryTfContact &&
-                          onDelegateHandoff &&
-                          termStandingRoles.length > 1 && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAFBFD] px-3 py-2 ring-1 ring-[#ECEFF2]">
-                              <span className="text-[11.5px] font-bold text-[#4E5968]">
-                                임원 내부 배분
-                              </span>
-                              <select
-                                aria-label={`${task.title} 내부 임원 배분`}
-                                value={task.delegatedStandingRoleId || ''}
-                                onChange={(e) =>
-                                  onDelegateHandoff(
-                                    task.id,
-                                    e.target.value || undefined
-                                  )
-                                }
-                                className="rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px] font-bold text-[#191F28] focus:border-[#3182F6] focus:outline-none"
-                              >
-                                <option value="">
-                                  직접 처리 ({primaryContactRole?.name || '회장'})
-                                </option>
-                                {termStandingRoles
-                                  .filter((r) => r.id !== primaryContactRole?.id)
-                                  .map((r) => {
-                                    const holders = getRoleHolderNames(r.id);
-                                    return (
-                                      <option key={r.id} value={r.id}>
-                                        {r.name}
-                                        {holders ? ` (${holders})` : ''}에게 배분
-                                      </option>
-                                    );
-                                  })}
-                              </select>
-                            </div>
-                          )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* 미래 예정 직책 업무는 네이티브 <details>로 접어 시선 노이즈 제거 */}
-              {scheduledInbox.length > 0 && (
-                <details className="@container tds-details">
-                  <summary>
-                    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="whitespace-nowrap">예정된 지원</span>
-                      <span className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-bold text-[#333D4B] tabular-nums ring-1 ring-[#E5E8EB]">
-                        {scheduledInbox.length}건
-                      </span>
-                      <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684]">
-                        TF 준비중
-                      </span>
-                    </span>
-                  </summary>
-                  <div className="divide-y divide-[#F2F4F6] border-t border-[#E5E8EB] px-3 py-1">
-                    {scheduledInbox.map((task) => {
-                      const evt = eventMap.get(task.eventId);
-                      return (
-                        <button
-                          key={task.id}
-                          type="button"
-                          onClick={() => onOpenTask(task.id)}
-                          className="flex w-full flex-col gap-0.5 py-2.5 text-left transition hover:text-[#1B64DA] @min-[440px]:flex-row @min-[440px]:items-center @min-[440px]:justify-between @min-[440px]:gap-2"
-                        >
-                          <div className="text-ko-wrap min-w-0 flex-1 text-[13px]">
-                            <span className="font-semibold text-[#191F28]">
-                              {task.title}
-                            </span>
-                            {evt && (
-                              <>
-                                <span aria-hidden="true" className="mx-1.5 text-[#D1D6DB]">
-                                  ·
-                                </span>
-                                <span className="font-medium text-[#6B7684]">
-                                  {evt.title}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                          <span className="shrink-0 whitespace-nowrap text-[11.5px] font-medium text-[#6B7684] tabular-nums">
-                            {formatKoreanShortDate(task.dueDate)} ·{' '}
-                            {formatDDayLabel(task.dueDate, today)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </details>
-              )}
-            </section>
-          )}
-
-          {/* 시간순 내 담당 업무 */}
+        {/* 주 실행 레일 (모바일 order-2 / 데스크톱 좌측 order-1) */}
+        <div className="order-2 min-w-0 space-y-2 @min-[620px]/main:space-y-5 @3xl/main:order-1">
+          {/* 내 담당 업무 */}
           <section className="space-y-3.5 bg-white px-4 py-4 @min-[620px]/main:space-y-4 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-5">
             <SectionHeader
               title="내 담당 업무"
@@ -691,23 +446,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               </div>
             )}
           </section>
-        </div>
 
-        {/* 우측 현황 요약 레일 (사역비 · 참여 TF · 캘린더) */}
-        <aside className="min-w-0 space-y-2 @min-[620px]/main:space-y-5">
-          {/* 권한별 목장 사역비(심방비·회식비) 컴팩트 현황 카드 */}
-          <HomeMokjangBudgetCard
-            snapshot={snapshot}
-            activeTerm={activeTerm}
-            currentMember={currentMember}
-            onOpenBudgetStatusTab={onOpenBudgetStatusTab}
-            onOpenFinanceMode={onOpenFinanceMode}
-          />
-
-          {/* 참여 중인 행사 TF */}
+          {/* 참여 중인 행사 TF (상시 TF 신청 링크 포함) */}
           <section className="space-y-3 bg-white px-4 py-4 @min-[620px]/main:space-y-3.5 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-5">
             <SectionHeader
-              title="참여 중인 행사 TF"
+              title="내 참여 행사 TF"
               badge={
                 <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
                   {myTfEvents.length}개
@@ -716,10 +459,10 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               action={
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('roster')}
+                  onClick={onOpenTfApply}
                   className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
                 >
-                  <span>TF 보드</span>
+                  <span>TF 신청</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                 </button>
               }
@@ -733,15 +476,15 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                 action={
                   <button
                     type="button"
-                    onClick={() => onNavigateTab('roster')}
-                    className="min-h-[38px] whitespace-nowrap rounded-xl border border-[#D1D6DB] bg-white px-3.5 py-2 text-[12.5px] font-semibold text-[#333D4B] touch-manipulation select-none transition-colors duration-150 hover:border-[#3182F6] hover:bg-[#F5F9FF] hover:text-[#1B64DA]"
+                    onClick={onOpenTfApply}
+                    className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-colors duration-150 hover:bg-[#1B64DA]"
                   >
-                    TF 자원하기
+                    연간 행사 보고 TF 신청하기
                   </button>
                 }
               />
             ) : (
-              <div className="divide-y divide-[#F2F4F6] @min-[620px]/main:space-y-2.5 @min-[620px]/main:divide-y-0">
+              <div className="grid grid-cols-1 gap-2.5 @min-[540px]:grid-cols-2">
                 {myTfEvents.map(({ event, roleLabel, isTfLead }) => {
                   const prog = getEventProgress(snapshot, event.id);
                   const palette =
@@ -755,7 +498,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                       key={event.id}
                       type="button"
                       onClick={() => onSelectEvent(event.id)}
-                      className="@container group block w-full py-3 text-left transition-colors duration-150 first:pt-1 last:pb-0 @min-[620px]/main:rounded-2xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:bg-white @min-[620px]/main:p-4 @min-[620px]/main:first:pt-4 @min-[620px]/main:last:pb-4 @min-[620px]/main:hover:border-[#3182F6] @min-[620px]/main:hover:bg-[#FAFBFD]"
+                      className="@container group block w-full rounded-2xl border border-[#E5E8EB] bg-white p-3.5 text-left transition-colors duration-150 hover:border-[#3182F6] hover:bg-[#FAFBFD]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="flex min-w-0 flex-1 items-start gap-2">
@@ -768,14 +511,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                             {event.title}
                           </span>
                         </span>
-                        <span className="flex shrink-0 items-center gap-1 pt-0.5">
-                          <span
-                            className="whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums"
-                            style={{ backgroundColor: palette.softBg, color: palette.text }}
-                          >
-                            {formatDDayLabel(event.startDate, today)}
-                          </span>
-                          <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1] @min-[620px]/main:hidden" />
+                        <span
+                          className="shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                          style={{ backgroundColor: palette.softBg, color: palette.text }}
+                        >
+                          {formatDDayLabel(event.startDate, today)}
                         </span>
                       </div>
 
@@ -801,8 +541,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                       </div>
 
                       {nextTask && (
-                        <div className="mt-2.5 hidden items-start justify-between gap-2 text-[12px] text-[#6B7684] @min-[260px]:flex">
-                          <p className="text-ko-wrap line-clamp-2 min-w-0 flex-1 leading-snug">
+                        <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-[#6B7684]">
+                          <p className="min-w-0 flex-1 truncate">
                             <span className="text-[#8B95A1]">다음</span>{' '}
                             <span className="font-semibold text-[#333D4B]">
                               {nextTask.title}
@@ -819,55 +559,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               </div>
             )}
           </section>
-
-          {/* 개인 캘린더 빠른 구독 위젯 */}
-          <section className="@container bg-white px-4 py-4 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-4">
-            <div className="flex flex-col gap-2.5 @min-[300px]:flex-row @min-[300px]:items-center @min-[300px]:justify-between">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]"
-                >
-                  <CalendarPlus className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-ko-wrap text-[14px] font-bold leading-snug text-[#191F28]">
-                    개인 캘린더 구독
-                  </p>
-                  <p className="mt-0.5 truncate text-[12px] text-[#6B7684]">
-                    구글 · 애플 캘린더 (.ics)
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(myTasksFeed.url);
-                  setCopiedIcs(true);
-                  window.setTimeout(() => setCopiedIcs(false), 2000);
-                  onToast?.('내 담당 업무 .ics 구독 URL을 복사했습니다.');
-                }}
-                className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-[12px] font-semibold transition ${
-                  copiedIcs
-                    ? 'border-[#A7F3D0] bg-[#E6F9F1] text-[#007A52]'
-                    : 'border-[#E5E8EB] bg-[#F9FAFB] text-[#333D4B] hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
-                }`}
-              >
-                {copiedIcs ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 shrink-0" />
-                    <span>복사됨</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 shrink-0" />
-                    <span>.ics 복사</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </section>
-        </aside>
+        </div>
       </div>
     </div>
   );

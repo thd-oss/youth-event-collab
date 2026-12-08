@@ -76,6 +76,15 @@ import {
   PendingRecordedDelivery,
 } from '../utils/meetingAudioRecorder';
 
+export interface MeetingDraftPrefill {
+  nonce: number;
+  title: string;
+  meetingDate?: string;
+  summary?: string;
+  agendaItems?: string[];
+  body?: string;
+}
+
 interface MeetingNotesPanelProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
@@ -104,6 +113,8 @@ interface MeetingNotesPanelProps {
     htmlContent: string,
     fileName: string
   ) => Promise<CreateMeetingDocumentResult | null>;
+  /** 월례회 브리핑 보드 등 외부에서 안건·본문 초안을 채워 작성 모달을 바로 열 때 사용 */
+  externalDraftRequest?: MeetingDraftPrefill | null;
   onToast: (message: string) => void;
 }
 
@@ -351,6 +362,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   onOpenTask,
   onUploadAudioToDrive,
   onCreateMeetingDocOnDrive,
+  externalDraftRequest,
   onToast,
 }) => {
   const uid = useId().replace(/:/g, '');
@@ -608,15 +620,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setExpandedIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
   };
 
-  const openCreateManualModal = () => {
+  const openCreateManualModal = (prefill?: Omit<MeetingDraftPrefill, 'nonce'>) => {
     const monthNum = Number(today.split('-')[1]) || 1;
     setEditingNoteId(null);
     setFTitle(
-      scope === 'EVENT_TF' && event
-        ? `${event.title} TF 회의록`
-        : `${activeTerm.name} ${monthNum}월 월례회 회의록`
+      prefill?.title ||
+        (scope === 'EVENT_TF' && event
+          ? `${event.title} TF 회의록`
+          : `${activeTerm.name} ${monthNum}월 월례회 회의록`)
     );
-    setFDate(today);
+    setFDate(prefill?.meetingDate || today);
     setFLocation(scope === 'EVENT_TF' ? event?.location || '청년부실' : '청년부실');
     setFAttendees(
       scope === 'EVENT_TF' && defaultTfMemberIds.length > 0
@@ -625,10 +638,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         ? standingExecMemberIds
         : [currentMember.id]
     );
-    setFSummary('');
-    setFAgendaText('');
+    setFSummary(prefill?.summary || '');
+    setFAgendaText(prefill?.agendaItems ? prefill.agendaItems.join('\n') : '');
     setFDecisionsText('');
-    setFBody('');
+    setFBody(prefill?.body || '');
     setFTranscript('');
     setFActions([]);
     setFNewActionText('');
@@ -642,6 +655,19 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     setFAiModelUsed(undefined);
     setEditorOpen(true);
   };
+
+  const handledDraftNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (
+      !externalDraftRequest ||
+      !canEdit ||
+      externalDraftRequest.nonce === handledDraftNonceRef.current
+    ) {
+      return;
+    }
+    handledDraftNonceRef.current = externalDraftRequest.nonce;
+    openCreateManualModal(externalDraftRequest);
+  }, [externalDraftRequest, canEdit]);
 
   const openEditModal = (note: MeetingNote) => {
     setEditingNoteId(note.id);
@@ -1170,7 +1196,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={openCreateManualModal}
+                  onClick={() => openCreateManualModal()}
                   className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[0.78125rem] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1252,7 +1278,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               !searchQuery && canEdit ? (
                 <button
                   type="button"
-                  onClick={openCreateManualModal}
+                  onClick={() => openCreateManualModal()}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[0.78125rem] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

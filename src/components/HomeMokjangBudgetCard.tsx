@@ -110,7 +110,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
   const totalRate = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
 
   return (
-    <section className="@container space-y-3 bg-white px-4 py-4 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-5">
+    <section className="@container space-y-2.5 bg-white px-4 py-3.5 @min-[620px]/main:rounded-3xl @min-[620px]/main:border @min-[620px]/main:border-[#E5E8EB] @min-[620px]/main:p-4">
       {/* 상단 헤더 */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">

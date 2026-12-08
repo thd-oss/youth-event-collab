@@ -19,7 +19,7 @@ export const ROLE_TERMS = {
   tfDetailRole: 'TF 세부 역할',
 } as const;
 
-export type NavGroupLabel = '내 활동' | '행사' | '운영';
+export type NavGroupLabel = '주요' | '운영' | '유틸리티';
 
 export interface NavTabLabel {
   readonly full: string;
@@ -28,13 +28,12 @@ export interface NavTabLabel {
 }
 
 export const NAV_LABELS: Record<ActiveTab, NavTabLabel> = {
-  hub: { full: '내 허브', compact: '홈', group: '내 활동' },
-  notifications: { full: '알림 · 캘린더', compact: '알림', group: '내 활동' },
-  annual_plan: { full: '연간 계획', compact: '연간', group: '행사' },
-  timeline: { full: '공정표', compact: '공정표', group: '행사' },
-  workspace: { full: '행사 작업실', compact: '작업실', group: '행사' },
-  roster: { full: 'TF 자원', compact: 'TF', group: '행사' },
-  studio: { full: '맞춤 설정', compact: '설정', group: '운영' },
+  hub: { full: '홈', compact: '홈', group: '주요' },
+  events: { full: '행사', compact: '행사', group: '주요' },
+  meetings: { full: '회의록', compact: '회의록', group: '주요' },
+  department: { full: '청년부', compact: '청년부', group: '주요' },
+  admin: { full: '운영', compact: '운영', group: '운영' },
+  notifications: { full: '알림함', compact: '알림', group: '유틸리티' },
 };
 
 export const TASK_OWNER_KIND_LABELS: Record<TaskOwnerKind, string> = {

@@ -586,16 +586,18 @@ export interface OrgChartConfig {
   updatedAt: string;
 }
 
-export type WorkspaceUiMode = 'simple' | 'advanced';
-
 export type ActiveTab =
   | 'hub'
-  | 'annual_plan'
-  | 'timeline'
-  | 'workspace'
-  | 'roster'
-  | 'notifications'
-  | 'studio';
+  | 'events'
+  | 'meetings'
+  | 'department'
+  | 'admin'
+  | 'notifications';
+
+export type EventsHubSubTab = 'list' | 'calendar' | 'tf_apply';
+export type DepartmentSubTab = 'org' | 'rotations' | 'budget';
+export type AdminOperationsSubTab = 'requests' | 'notify' | 'members' | 'term';
+export type WorkspaceReturnOrigin = 'hub' | 'events';
 
 /** 앱 전체 상태 스냅샷 (LocalDemo & Supabase 어댑터 공통 계약) */
 export interface AppSnapshot {

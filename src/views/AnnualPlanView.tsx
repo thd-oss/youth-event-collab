@@ -109,6 +109,8 @@ interface AnnualPlanViewProps {
   requestedSection?: { section: AnnualPlanSection; nonce: number } | null;
   /** 간편 모드에서 월례회 회의록·사역비 현황만 단독으로 깔끔하게 표시할 때 true */
   simpleSectionOnly?: boolean;
+  /** IA v2.1 '행사 > 행사 목록' 전용 모드: 5탭 서랍 크롬을 숨기고 연간 행사 목록만 깔끔하게 렌더링 */
+  onlyEventsMode?: boolean;
   onSelectEvent: (eventId: string) => void;
   onOpenRoster: () => void;
   onCreateEvent: (params: {
@@ -224,6 +226,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   currentMember,
   requestedSection,
   simpleSectionOnly = false,
+  onlyEventsMode = false,
   onSelectEvent,
   onOpenRoster,
   onCreateEvent,
@@ -245,10 +248,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
   const [planSection, setPlanSection] = useState<AnnualPlanSection>('events');
   useEffect(() => {
+    if (onlyEventsMode) {
+      setPlanSection('events');
+      return;
+    }
     if (requestedSection) {
       setPlanSection(requestedSection.section);
     }
-  }, [requestedSection]);
+  }, [requestedSection, onlyEventsMode]);
   const [desktopViewMode, setDesktopViewMode] = useState<DesktopViewMode>('board');
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [tagDrawerOpen, setTagDrawerOpen] = useState(false);
@@ -866,8 +873,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   };
 
   const hideAnnualChrome =
-    simpleSectionOnly &&
-    (planSection === 'meetings' || planSection === 'budget');
+    onlyEventsMode ||
+    (simpleSectionOnly &&
+      (planSection === 'meetings' || planSection === 'budget'));
 
   return (
     <div className="space-y-2 @min-[680px]/main:space-y-4">
@@ -1076,16 +1084,18 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           />
         </div>
 
-        {/* 풀 헤더 5탭 전환 */}
-        <div className="border-t border-[#F2F4F6] pt-3">
-          <ResponsiveTabStrip
-            variant="pill"
-            value={planSection}
-            onChange={setPlanSection}
-            ariaLabel="연간 계획 하위 영역"
-            items={sectionTabItems}
-          />
-        </div>
+        {/* 풀 헤더 5탭 전환 (onlyEventsMode에서는 상위 행사 허브 탭이 대체) */}
+        {!onlyEventsMode && (
+          <div className="border-t border-[#F2F4F6] pt-3">
+            <ResponsiveTabStrip
+              variant="pill"
+              value={planSection}
+              onChange={setPlanSection}
+              ariaLabel="연간 계획 하위 영역"
+              items={sectionTabItems}
+            />
+          </div>
+        )}
         </section>
       )}
 
