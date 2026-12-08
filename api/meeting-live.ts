@@ -1,7 +1,9 @@
-import { BlobNotFoundError, get, put } from '@vercel/blob';
+import { BlobNotFoundError, del, get, put } from '@vercel/blob';
 
 const LIVE_SESSION_PREFIX = 'meeting-live/';
+const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{3,80}$/;
+const DRIVE_FOLDER_ID_PATTERN = /^[a-zA-Z0-9_-]{15,}$/;
 const EDITOR_TTL_MS = 25_000;
 const MAX_PAYLOAD_BYTES = 512_000;
 
@@ -44,7 +46,7 @@ function buildCorsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('origin');
   const headers: Record<string, string> = {
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
   };
   if (origin) {
@@ -92,6 +94,42 @@ async function verifyGoogleToken(
     return { email, name };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Zero-Trust: 호출자의 Google Access Token으로 실제 공용 Google Drive 폴더 접근(읽기/편집) 권한을 검증한다.
+ */
+async function verifyWorkspaceFolderAccess(
+  accessToken: string,
+  folderId: string,
+  requireEdit: boolean
+): Promise<boolean> {
+  if (!DRIVE_FOLDER_ID_PATTERN.test(folderId)) return false;
+  try {
+    const url =
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}` +
+      '?fields=id,mimeType,trashed,capabilities(canEdit)' +
+      '&supportsAllDrives=true&includeItemsFromAllDrives=true';
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as {
+      id?: string;
+      mimeType?: string;
+      trashed?: boolean;
+      capabilities?: { canEdit?: boolean };
+    };
+    if (!data?.id || data.trashed || data.mimeType !== DRIVE_FOLDER_MIME) {
+      return false;
+    }
+    if (requireEdit && !data.capabilities?.canEdit) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -225,12 +263,24 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const workspaceId = (url.searchParams.get('workspaceId') || '').trim();
   const noteId = (url.searchParams.get('noteId') || '').trim();
+  const folderId = (url.searchParams.get('folderId') || '').trim();
   const since = (url.searchParams.get('since') || '').trim();
 
   if (!SAFE_ID_PATTERN.test(workspaceId) || !SAFE_ID_PATTERN.test(noteId)) {
     return jsonRes(request, 400, {
       ok: false,
       message: '유효하지 않은 회의록 식별자입니다.',
+    });
+  }
+  const hasFolderAccess = await verifyWorkspaceFolderAccess(
+    token,
+    folderId,
+    false
+  );
+  if (!hasFolderAccess) {
+    return jsonRes(request, 403, {
+      ok: false,
+      message: '워크스페이스 공용 폴더 접근 권한이 없습니다.',
     });
   }
 
@@ -293,6 +343,7 @@ export async function POST(request: Request): Promise<Response> {
   let body: {
     workspaceId?: unknown;
     noteId?: unknown;
+    folderId?: unknown;
     note?: unknown;
     editorMemberId?: unknown;
     editorName?: unknown;
@@ -306,6 +357,8 @@ export async function POST(request: Request): Promise<Response> {
   const workspaceId =
     typeof body.workspaceId === 'string' ? body.workspaceId.trim() : '';
   const noteId = typeof body.noteId === 'string' ? body.noteId.trim() : '';
+  const folderId =
+    typeof body.folderId === 'string' ? body.folderId.trim() : '';
   if (
     !SAFE_ID_PATTERN.test(workspaceId) ||
     !SAFE_ID_PATTERN.test(noteId) ||
@@ -315,6 +368,13 @@ export async function POST(request: Request): Promise<Response> {
     return jsonRes(request, 400, {
       ok: false,
       message: '필수 회의록 데이터가 누락되었습니다.',
+    });
+  }
+  const hasEditAccess = await verifyWorkspaceFolderAccess(token, folderId, true);
+  if (!hasEditAccess) {
+    return jsonRes(request, 403, {
+      ok: false,
+      message: '워크스페이스 공용 폴더 편집 권한이 없습니다.',
     });
   }
 
@@ -374,4 +434,48 @@ export async function POST(request: Request): Promise<Response> {
       message: '실시간 회의 상태 저장에 실패했습니다.',
     });
   }
+}
+
+/**
+ * 회의록 정본 저장(Commit) 완료 시 임시 라이브 세션 Blob을 즉시 정리해 스토리지 잔여물을 0B로 유지한다.
+ */
+export async function DELETE(request: Request): Promise<Response> {
+  const token = extractBearerToken(request);
+  if (!token) {
+    return jsonRes(request, 401, { ok: false, message: '인증이 필요합니다.' });
+  }
+  const user = await verifyGoogleToken(token);
+  if (!user) {
+    return jsonRes(request, 401, {
+      ok: false,
+      message: 'Google 인증 토큰이 유효하지 않습니다.',
+    });
+  }
+
+  const url = new URL(request.url);
+  const workspaceId = (url.searchParams.get('workspaceId') || '').trim();
+  const noteId = (url.searchParams.get('noteId') || '').trim();
+  const folderId = (url.searchParams.get('folderId') || '').trim();
+
+  if (!SAFE_ID_PATTERN.test(workspaceId) || !SAFE_ID_PATTERN.test(noteId)) {
+    return jsonRes(request, 400, {
+      ok: false,
+      message: '유효하지 않은 회의록 식별자입니다.',
+    });
+  }
+  const hasEditAccess = await verifyWorkspaceFolderAccess(token, folderId, true);
+  if (!hasEditAccess) {
+    return jsonRes(request, 403, {
+      ok: false,
+      message: '워크스페이스 공용 폴더 편집 권한이 없습니다.',
+    });
+  }
+
+  const pathname = `${LIVE_SESSION_PREFIX}${workspaceId}/${noteId}.json`;
+  try {
+    await del(pathname);
+  } catch {
+    // 이미 삭제되었거나 존재하지 않는 경우 정상 무시
+  }
+  return jsonRes(request, 200, { ok: true, deleted: true });
 }

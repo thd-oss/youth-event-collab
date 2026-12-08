@@ -226,6 +226,67 @@ export interface GenerateMeetingMinutesParams {
   onProgressDetail?: (detail: string | null) => void;
 }
 
+const MEETING_ENRICH_FALLBACK_SCHEMA = {
+  type: 'object',
+  properties: {
+    summaryAddition: { type: 'string' },
+    eventOpinionSupplements: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          eventId: { type: 'string' },
+          eventTitle: { type: 'string' },
+          kind: { type: 'string' },
+          addition: { type: 'string' },
+        },
+        required: ['eventId', 'eventTitle', 'kind', 'addition'],
+      },
+    },
+    etcAddition: { type: 'string' },
+    roleNoteSupplements: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          roleKey: { type: 'string' },
+          roleLabel: { type: 'string' },
+          memoAddition: { type: 'string' },
+          checklistAdditions: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['roleKey', 'roleLabel', 'memoAddition', 'checklistAdditions'],
+      },
+    },
+    bodyAddition: { type: 'string' },
+    agendaAdditions: { type: 'array', items: { type: 'string' } },
+    decisionAdditions: { type: 'array', items: { type: 'string' } },
+    actionItemAdditions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          ownerNameHint: { type: 'string' },
+          dueDate: { type: 'string' },
+        },
+        required: ['text'],
+      },
+    },
+    attendeeNames: { type: 'array', items: { type: 'string' } },
+  },
+  required: [
+    'summaryAddition',
+    'eventOpinionSupplements',
+    'etcAddition',
+    'roleNoteSupplements',
+    'bodyAddition',
+    'agendaAdditions',
+    'decisionAdditions',
+    'actionItemAdditions',
+    'attendeeNames',
+  ],
+};
+
 const MEETING_MINUTES_JSON_SCHEMA = {
   type: 'object',
   properties: {
@@ -1181,17 +1242,26 @@ export async function generateMeetingMinutesFromAudio(
         ? `행사 TF 내부 회의 (${params.event?.title || '청년부 행사'})`
         : '청년부 전체 월례회';
 
-    const promptText = [
-      '당신은 한국 교회 청년부의 전문 서기입니다. 첨부된 녹음 파일을 듣고 과도하게 축약하지 말고 안건별 배경, 제시된 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 최종 결론 및 보류 사항까지 상세하게 한국어 회의록 JSON으로 작성해 주세요.',
-      `- 회의 구분: ${scopeLabel} / 회기: ${params.activeTerm.name} / 일자: ${params.meetingDate}`,
-      `- 청년부 리더 명단: ${rosterNames.join(', ')}`,
-      `- 주요 행사 목록: ${eventTitles.join(', ')}`,
-      files.length > 1
-        ? `- 총 ${files.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 모든 파트를 종합해 하나의 상세 회의록으로 정리하세요.`
-        : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const isEnrichMode = Boolean(params.existingDraft);
+    const promptText = isEnrichMode
+      ? [
+          '당신은 한국 교회 청년부의 전문 서기 검수자입니다. 아래 [기존 회의록 초안]과 첨부된 녹음 파일을 대조해, 기존 초안에 빠진 누락 의견·수치·결정사항·체크리스트·후속 할 일만 항목별로 추출해 JSON으로 반환하세요. 이미 적힌 내용은 중복 출력하지 마세요.',
+          `- 회의 구분: ${scopeLabel} / 회기: ${params.activeTerm.name} / 일자: ${params.meetingDate}`,
+          `- 청년부 리더 명단: ${rosterNames.join(', ')}`,
+          `- 주요 행사 목록: ${eventTitles.join(', ')}`,
+          `[기존 회의록 초안 JSON]\n${JSON.stringify(params.existingDraft)}`,
+        ].join('\n')
+      : [
+          '당신은 한국 교회 청년부의 전문 서기입니다. 첨부된 녹음 파일을 듣고 과도하게 축약하지 말고 안건별 배경, 제시된 의견·대안, 우려/이견, 구체적 수치(금액·일정·인원·장소), 최종 결론 및 보류 사항까지 상세하게 한국어 회의록 JSON으로 작성해 주세요.',
+          `- 회의 구분: ${scopeLabel} / 회기: ${params.activeTerm.name} / 일자: ${params.meetingDate}`,
+          `- 청년부 리더 명단: ${rosterNames.join(', ')}`,
+          `- 주요 행사 목록: ${eventTitles.join(', ')}`,
+          files.length > 1
+            ? `- 총 ${files.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 모든 파트를 종합해 하나의 상세 회의록으로 정리하세요.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
 
     const uploadedTempFiles: GeminiUploadedFileRef[] = [];
     try {
@@ -1252,7 +1322,9 @@ export async function generateMeetingMinutesFromAudio(
           ],
           generationConfig: {
             responseMimeType: 'application/json',
-            responseSchema: MEETING_MINUTES_JSON_SCHEMA,
+            responseSchema: isEnrichMode
+              ? MEETING_ENRICH_FALLBACK_SCHEMA
+              : MEETING_MINUTES_JSON_SCHEMA,
           },
         }),
       });
@@ -1278,6 +1350,46 @@ export async function generateMeetingMinutesFromAudio(
         .trim();
       const parsed = JSON.parse(text);
       params.onStageChange?.('done');
+
+      if (isEnrichMode) {
+        const proposal: MeetingAiEnrichProposal = {
+          summaryAddition: String(parsed.summaryAddition || '').trim(),
+          eventOpinionSupplements: Array.isArray(parsed.eventOpinionSupplements)
+            ? parsed.eventOpinionSupplements
+            : [],
+          etcAddition: String(parsed.etcAddition || '').trim(),
+          roleNoteSupplements: Array.isArray(parsed.roleNoteSupplements)
+            ? parsed.roleNoteSupplements
+            : [],
+          bodyAddition: String(parsed.bodyAddition || '').trim(),
+          agendaAdditions: Array.isArray(parsed.agendaAdditions)
+            ? parsed.agendaAdditions
+            : [],
+          decisionAdditions: Array.isArray(parsed.decisionAdditions)
+            ? parsed.decisionAdditions
+            : [],
+          actionItemAdditions: Array.isArray(parsed.actionItemAdditions)
+            ? parsed.actionItemAdditions
+            : [],
+          attendeeNames: Array.isArray(parsed.attendeeNames)
+            ? parsed.attendeeNames
+            : [],
+          modelUsed: selectedModel,
+          sourceMode: 'direct_test_key',
+        };
+        return {
+          title: params.existingDraft?.title || '',
+          summary: '',
+          agendaItems: [],
+          decisions: [],
+          body: '',
+          attendeeNames: proposal.attendeeNames,
+          actionItems: [],
+          enrichProposal: proposal,
+          modelUsed: selectedModel,
+          sourceMode: 'direct_test_key',
+        };
+      }
 
       return {
         title: String(parsed.title || ''),

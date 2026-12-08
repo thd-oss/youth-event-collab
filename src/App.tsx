@@ -417,7 +417,12 @@ export default function App() {
     };
   }, [repo]);
 
+  const isMeetingPopoutMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('popout') === 'meeting';
+
   useEffect(() => {
+    if (isMeetingPopoutMode) return;
     if (repo.mode !== 'google_direct') return;
     if (!session && !pendingAccessState) return;
 
@@ -2516,32 +2521,44 @@ export default function App() {
     const latest = snapshotRef.current || snapshot;
     if (!latest || !activeTerm) return 'error';
     try {
+      // 비파괴 열기('open'): 기존 시트 내용이 있으면 덮어쓰지 않고 5_정기순번표 탭만 바로 연다.
       const result = await syncRotationSheetOnly({
-        direction: 'push',
+        direction: 'open',
         snapshot: latest,
         activeTerm,
       });
       if (result.mode === 'local_demo') {
         return 'demo_modal';
       }
-      await commitSnapshot((prev) => ({
-        ...prev,
-        terms: prev.terms.map((t) =>
-          t.id === activeTerm.id
-            ? {
-                ...t,
-                masterSheetId: result.spreadsheetId,
-                masterSheetUrl: result.spreadsheetUrl,
-                masterSheetRotationGid:
-                  result.rotationGid ?? t.masterSheetRotationGid,
-                lastSheetSyncAt: result.syncedAt,
-              }
-            : t
-        ),
-      }));
+      const needsMetaSave =
+        activeTerm.masterSheetId !== result.spreadsheetId ||
+        activeTerm.masterSheetUrl !== result.spreadsheetUrl ||
+        (result.rotationGid !== undefined &&
+          activeTerm.masterSheetRotationGid !== result.rotationGid);
+      if (needsMetaSave) {
+        await commitSnapshot((prev) => ({
+          ...prev,
+          terms: prev.terms.map((t) =>
+            t.id === activeTerm.id
+              ? {
+                  ...t,
+                  masterSheetId: result.spreadsheetId,
+                  masterSheetUrl: result.spreadsheetUrl,
+                  masterSheetRotationGid:
+                    result.rotationGid ?? t.masterSheetRotationGid,
+                  lastSheetSyncAt: result.syncedAt,
+                }
+              : t
+          ),
+        }));
+      }
       const targetUrl = result.rotationSheetUrl || result.spreadsheetUrl;
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      showToast('연동된 Google Sheets 정기순번표 탭을 열었습니다.');
+      showToast(
+        result.initializedEmptyTab
+          ? '정기순번표 시트를 초기화하고 새 탭으로 열었습니다.'
+          : '연동된 Google Sheets 정기순번표 탭을 열었습니다.'
+      );
       return 'opened';
     } catch (err) {
       showToast(
@@ -2972,26 +2989,30 @@ export default function App() {
     };
   }, [session?.memberId, openTaskInWorkspace, openEventWorkspace]);
 
-  // 별도 팝아웃 회의록 창에서 저장/업무 등록 시 메인 창 스냅샷에 즉시 반영
+  // 별도 팝아웃 회의록 창에서 저장/업무 등록 시 메인 창 UI 상태만 즉시 동기화
+  // (팝아웃 창이 이미 정본 저장을 완료하므로 Drive 이중 쓰기 방지를 위해 commitSnapshot 대신 applySnapshotState 사용)
   useEffect(() => {
+    if (isMeetingPopoutMode) return;
     return subscribeMeetingWindowEvents({
       onCommitNote: (committedNote) => {
-        void commitSnapshot((prev) => {
-          const exists = (prev.meetingNotes || []).some(
-            (n) => n.id === committedNote.id
-          );
-          return {
-            ...prev,
-            meetingNotes: exists
-              ? (prev.meetingNotes || []).map((n) =>
-                  n.id === committedNote.id ? committedNote : n
-                )
-              : [committedNote, ...(prev.meetingNotes || [])],
-          };
+        const prev = snapshotRef.current;
+        if (!prev) return;
+        const exists = (prev.meetingNotes || []).some(
+          (n) => n.id === committedNote.id
+        );
+        applySnapshotState({
+          ...prev,
+          meetingNotes: exists
+            ? (prev.meetingNotes || []).map((n) =>
+                n.id === committedNote.id ? committedNote : n
+              )
+            : [committedNote, ...(prev.meetingNotes || [])],
         });
       },
       onCreateTask: ({ noteId, task, checklistItemId, roleKey }) => {
-        void commitSnapshot((prev) => ({
+        const prev = snapshotRef.current;
+        if (!prev) return;
+        applySnapshotState({
           ...prev,
           tasks: prev.tasks.some((t) => t.id === task.id)
             ? prev.tasks
@@ -3015,10 +3036,10 @@ export default function App() {
                 }
               : n
           ),
-        }));
+        });
       },
     });
-  }, [commitSnapshot]);
+  }, [isMeetingPopoutMode, applySnapshotState]);
 
   const handleSendRotationReminders = async (
     schedule: RotationSchedule,

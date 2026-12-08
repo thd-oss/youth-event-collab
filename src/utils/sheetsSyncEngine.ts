@@ -1013,14 +1013,17 @@ async function syncMasterSpreadsheetDirect(params: {
 }
 
 /**
- * 마스터 Google Sheets 내 '5_정기순번표' 탭만 안전하게 단독 Push / Pull 한다.
- * - 다른 7개 탭을 덮어쓰지 않고 순번표 시트만 빠르게 열고 반영할 때 사용한다.
+ * 마스터 Google Sheets 내 '5_정기순번표' 탭만 안전하게 단독 Open(비파괴 열기) / Push / Pull 한다.
+ * - direction === 'open': 기존 마스터 시트와 순번표 탭에 데이터가 이미 있으면 절대 덮어쓰지 않고
+ *   #gid 딥링크만 반환한다. 시트를 최초 생성했거나 탭이 완전히 비어 있을 때만 초기 데이터를 1회 기록한다.
  */
 export async function syncRotationSheetOnly(params: {
-  direction: 'push' | 'pull';
+  direction: 'open' | 'push' | 'pull';
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
-}): Promise<SheetsSyncResult & { pulledRotationRows?: string[][] }> {
+}): Promise<
+  SheetsSyncResult & { pulledRotationRows?: string[][]; initializedEmptyTab?: boolean }
+> {
   const rotationTabName = MASTER_SHEET_TABS[4].name;
   const rotationRows = buildRotationSheetRows(params.snapshot, params.activeTerm);
   const cfg = getSupabaseEnvConfig();
@@ -1054,6 +1057,54 @@ export async function syncRotationSheetOnly(params: {
     const rotationSheetUrl = buildSpreadsheetTabUrl(spreadsheetId, rotationGid);
     const encodedId = encodeURIComponent(spreadsheetId);
     const range = `'${rotationTabName}'!A:ZZ`;
+
+    if (params.direction === 'open') {
+      // 비파괴 열기: 기존 시트 내용이 있는지 먼저 1~2행만 경량 확인
+      const probeRes = await googleAuthorizedFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
+          `'${rotationTabName}'!A1:B2`
+        )}`,
+        accessToken
+      );
+      let hasExistingData = false;
+      if (probeRes.ok) {
+        const probeJson = await probeRes.json().catch(() => ({}));
+        hasExistingData =
+          Array.isArray(probeJson.values) && probeJson.values.length >= 2;
+      }
+
+      if (!hasExistingData) {
+        const initRes = await googleAuthorizedFetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
+            `'${rotationTabName}'!A1`
+          )}?valueInputOption=RAW`,
+          accessToken,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ values: rotationRows }),
+          }
+        );
+        if (!initRes.ok) {
+          const errText = await initRes.text().catch(() => '');
+          throw new Error(
+            `정기순번표 초기 시트 기록 실패 (HTTP ${initRes.status}): ${errText.slice(0, 120)}`
+          );
+        }
+      }
+
+      return {
+        mode: 'google_sheets',
+        spreadsheetId,
+        spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+        syncedAt: new Date().toISOString(),
+        tabCount: 1,
+        sheetGids,
+        rotationGid,
+        rotationSheetUrl,
+        initializedEmptyTab: !hasExistingData,
+      };
+    }
 
     if (params.direction === 'push') {
       await googleAuthorizedFetch(
@@ -1127,9 +1178,28 @@ export async function syncRotationSheetOnly(params: {
     };
   }
 
-  // Supabase 설정 시 전체 마스터 동기화 경로 재사용
+  // Supabase 설정 시 기존 URL이 있으면 비파괴 오픈, 없으면 동기화 경로 사용
   if (cfg.isConfigured) {
-    const res = await syncMasterSpreadsheet(params);
+    if (params.direction === 'open' && params.activeTerm.masterSheetId) {
+      return {
+        mode: 'google_sheets',
+        spreadsheetId: params.activeTerm.masterSheetId,
+        spreadsheetUrl:
+          params.activeTerm.masterSheetUrl ||
+          buildSpreadsheetTabUrl(params.activeTerm.masterSheetId),
+        rotationGid: params.activeTerm.masterSheetRotationGid,
+        rotationSheetUrl: buildSpreadsheetTabUrl(
+          params.activeTerm.masterSheetId,
+          params.activeTerm.masterSheetRotationGid
+        ),
+        syncedAt: new Date().toISOString(),
+        tabCount: 1,
+      };
+    }
+    const res = await syncMasterSpreadsheet({
+      ...params,
+      direction: params.direction === 'open' ? 'push' : params.direction,
+    });
     return {
       ...res,
       pulledRotationRows: res.pulledTables?.[rotationTabName],

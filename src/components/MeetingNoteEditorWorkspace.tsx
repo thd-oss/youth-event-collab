@@ -50,6 +50,7 @@ import {
 } from '../utils/meetingAudioRecorder';
 import {
   broadcastMeetingNoteCommitted,
+  cleanupMeetingLiveSession,
   useMeetingLiveSync,
 } from '../hooks/useMeetingLiveSync';
 import {
@@ -799,6 +800,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
     const committed = buildSnapshotNote();
     onSaveNote(committed);
     broadcastMeetingNoteCommitted(committed);
+    void cleanupMeetingLiveSession(snapshot.workspace.id, committed.id);
     if (!isPopout) {
       onClose();
     } else {

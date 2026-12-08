@@ -2,14 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { MeetingNote, Member, TaskItem } from '../types/domain';
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
-import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
-import { loadStoredGoogleSession } from '../utils/googleAuthSession';
+import {
+  getStoredWorkspaceFolderId,
+  IS_PRODUCTION_EDITION,
+} from '../utils/appEdition';
+import { ensureFreshGoogleSession } from '../utils/googleAuthSession';
 import { mergeMeetingNoteFieldLevel } from '../utils/meetingMergeUtils';
 
 const BROADCAST_CHANNEL_NAME = 'youth-meeting-live-v1';
 const STORAGE_DRAFT_PREFIX = 'youth_meeting_live_draft_v1_';
 const CLOUD_PUSH_DEBOUNCE_MS = 800;
-const CLOUD_POLL_INTERVAL_MS = 2500;
+const CLOUD_ACTIVE_POLL_INTERVAL_MS = 3_000;
+const CLOUD_IDLE_POLL_INTERVAL_MS = 10_000;
+const ACTIVE_WINDOW_MS = 30_000;
 const PEER_STALE_MS = 22_000;
 const SYNC_PULSE_MS = 1400;
 
@@ -71,6 +76,36 @@ function postBroadcastMessage(msg: LiveChannelMessage): void {
     }
   } catch {
     // BroadcastChannel 미지원 환경 무시
+  }
+}
+
+/**
+ * 회의록 정본 저장 완료 시 임시 라이브 드래프트(로컬 스토리지 + 프로덕션 Vercel Blob)를 정리한다.
+ */
+export async function cleanupMeetingLiveSession(
+  workspaceId: string,
+  noteId: string
+): Promise<void> {
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.removeItem(getLiveStorageKey(noteId));
+    } catch {
+      // ignore
+    }
+  }
+  if (!IS_PRODUCTION_EDITION) return;
+  const folderId = getStoredWorkspaceFolderId();
+  if (!folderId) return;
+  try {
+    const session = await ensureFreshGoogleSession();
+    if (!session?.accessToken) return;
+    const qs = new URLSearchParams({ workspaceId, noteId, folderId });
+    await fetch(`/api/meeting-live?${qs.toString()}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${session.accessToken}` },
+    });
+  } catch {
+    // 정리 실패는 정본 저장에 영향을 주지 않음
   }
 }
 
@@ -191,6 +226,8 @@ export function useMeetingLiveSync({
   onRemoteMergedRef.current = onRemoteMerged;
 
   const lastCloudUpdatedAtRef = useRef<string>('');
+  const lastActivityAtRef = useRef<number>(Date.now());
+  const activePeersCountRef = useRef<number>(0);
   const cloudPushTimerRef = useRef<number | null>(null);
   const pulseTimerRef = useRef<number | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -248,9 +285,12 @@ export function useMeetingLiveSync({
   const pushToCloudLiveApi = useCallback(
     async (noteToSend: MeetingNote) => {
       if (!IS_PRODUCTION_EDITION) return;
-      const session = loadStoredGoogleSession();
+      const folderId = getStoredWorkspaceFolderId();
+      if (!folderId) return;
+      const session = await ensureFreshGoogleSession();
       if (!session?.accessToken) return;
 
+      lastActivityAtRef.current = Date.now();
       setStatus('syncing');
       try {
         const res = await fetch('/api/meeting-live', {
@@ -262,6 +302,7 @@ export function useMeetingLiveSync({
           body: JSON.stringify({
             workspaceId,
             noteId,
+            folderId,
             note: noteToSend,
             editorMemberId: currentMember.id,
             editorName: currentMember.name,
@@ -281,9 +322,11 @@ export function useMeetingLiveSync({
           lastCloudUpdatedAtRef.current = data.updatedAt;
         }
         if (Array.isArray(data.activeEditors)) {
-          setActivePeers(
-            data.activeEditors.filter((e) => e.memberId !== currentMember.id)
+          const peers = data.activeEditors.filter(
+            (e) => e.memberId !== currentMember.id
           );
+          activePeersCountRef.current = peers.length;
+          setActivePeers(peers);
         }
         if (data.note) {
           applyIncomingRemoteNote(data.note);
@@ -300,6 +343,7 @@ export function useMeetingLiveSync({
     (nextNote: MeetingNote) => {
       if (!enabled) return;
       currentNoteRef.current = nextNote;
+      lastActivityAtRef.current = Date.now();
 
       // 1) 동일 기기 창/팝아웃 즉시 전파 (BroadcastChannel + localStorage 백업)
       const payload: LiveChannelMessage = {
@@ -444,25 +488,51 @@ export function useMeetingLiveSync({
       supabaseChannelRef.current = sbCh;
     }
 
-    // 4) 프로덕션 클라우드 라이브 세션 경량 폴링 (2.5초)
+    // 4) 프로덕션 클라우드 라이브 세션 적응형 폴링 (활성 3초 · 유휴 10초 · 숨김 탭 중단)
     let pollTimer: number | null = null;
-    if (IS_PRODUCTION_EDITION) {
-      const pollOnce = async () => {
-        if (document.visibilityState === 'hidden') return;
-        const session = loadStoredGoogleSession();
-        if (!session?.accessToken) return;
-        try {
-          const qs = new URLSearchParams({
-            workspaceId,
-            noteId,
-            ...(lastCloudUpdatedAtRef.current
-              ? { since: lastCloudUpdatedAtRef.current }
-              : {}),
-          });
-          const res = await fetch(`/api/meeting-live?${qs.toString()}`, {
-            headers: { Authorization: `Bearer ${session.accessToken}` },
-          });
-          if (!res.ok) return;
+    let pollStopped = false;
+    const scheduleNextPoll = () => {
+      if (pollStopped || !IS_PRODUCTION_EDITION) return;
+      const isActiveWindow =
+        Date.now() - lastActivityAtRef.current < ACTIVE_WINDOW_MS ||
+        activePeersCountRef.current > 0;
+      const delay = isActiveWindow
+        ? CLOUD_ACTIVE_POLL_INTERVAL_MS
+        : CLOUD_IDLE_POLL_INTERVAL_MS;
+      pollTimer = window.setTimeout(() => {
+        void pollOnce();
+      }, delay);
+    };
+
+    const pollOnce = async () => {
+      if (pollStopped) return;
+      if (document.visibilityState === 'hidden') {
+        scheduleNextPoll();
+        return;
+      }
+      const folderId = getStoredWorkspaceFolderId();
+      if (!folderId) {
+        scheduleNextPoll();
+        return;
+      }
+      try {
+        const session = await ensureFreshGoogleSession();
+        if (!session?.accessToken) {
+          scheduleNextPoll();
+          return;
+        }
+        const qs = new URLSearchParams({
+          workspaceId,
+          noteId,
+          folderId,
+          ...(lastCloudUpdatedAtRef.current
+            ? { since: lastCloudUpdatedAtRef.current }
+            : {}),
+        });
+        const res = await fetch(`/api/meeting-live?${qs.toString()}`, {
+          headers: { Authorization: `Bearer ${session.accessToken}` },
+        });
+        if (res.ok) {
           const data = (await res.json()) as {
             ok?: boolean;
             changed?: boolean;
@@ -471,23 +541,41 @@ export function useMeetingLiveSync({
             activeEditors?: LiveEditorPeer[];
           };
           if (Array.isArray(data.activeEditors)) {
-            setActivePeers(
-              data.activeEditors.filter((e) => e.memberId !== currentMember.id)
+            const peers = data.activeEditors.filter(
+              (e) => e.memberId !== currentMember.id
             );
+            activePeersCountRef.current = peers.length;
+            setActivePeers(peers);
           }
           if (data.changed && data.note) {
+            lastActivityAtRef.current = Date.now();
             if (data.updatedAt) {
               lastCloudUpdatedAtRef.current = data.updatedAt;
             }
             applyIncomingRemoteNote(data.note);
           }
           setStatus('live');
-        } catch {
-          // 오프라인 일시 오류 무시
         }
-      };
+      } catch {
+        // 오프라인 일시 오류 무시
+      } finally {
+        scheduleNextPoll();
+      }
+    };
+
+    const handleVisibilityWake = () => {
+      if (document.visibilityState === 'visible' && IS_PRODUCTION_EDITION) {
+        if (pollTimer !== null) {
+          window.clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+        void pollOnce();
+      }
+    };
+
+    if (IS_PRODUCTION_EDITION) {
+      document.addEventListener('visibilitychange', handleVisibilityWake);
       void pollOnce();
-      pollTimer = window.setInterval(() => void pollOnce(), CLOUD_POLL_INTERVAL_MS);
     }
 
     // 5) 주기적 피어 만료 정리 + Presence ping
@@ -512,7 +600,11 @@ export function useMeetingLiveSync({
     }, 8000);
 
     return () => {
+      pollStopped = true;
       window.removeEventListener('storage', handleStorage);
+      if (IS_PRODUCTION_EDITION) {
+        document.removeEventListener('visibilitychange', handleVisibilityWake);
+      }
       if (cloudPushTimerRef.current !== null) {
         window.clearTimeout(cloudPushTimerRef.current);
       }
@@ -520,7 +612,7 @@ export function useMeetingLiveSync({
         window.clearTimeout(pulseTimerRef.current);
       }
       if (pollTimer !== null) {
-        window.clearInterval(pollTimer);
+        window.clearTimeout(pollTimer);
       }
       window.clearInterval(presenceTimer);
       channelRef.current?.close();
