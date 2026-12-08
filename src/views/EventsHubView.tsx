@@ -1,5 +1,10 @@
-import React from 'react';
-import { CalendarRange, ClipboardList, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  CalendarRange,
+  LayoutGrid,
+  Table2,
+  Users,
+} from 'lucide-react';
 import {
   AppSnapshot,
   ColorToken,
@@ -217,6 +222,18 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onDeleteDriveFile,
   onToast,
 }) => {
+  const [eventsDisplayMode, setEventsDisplayMode] = useState<
+    'board' | 'calendar' | 'table'
+  >(() => (subTab === 'calendar' ? 'calendar' : 'board'));
+
+  useEffect(() => {
+    if (subTab === 'calendar') {
+      setEventsDisplayMode('calendar');
+    } else if (subTab === 'list' && eventsDisplayMode === 'calendar') {
+      setEventsDisplayMode('board');
+    }
+  }, [subTab]);
+
   if (isWorkspaceOpen) {
     return (
       <EventWorkspaceView
@@ -272,6 +289,74 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
     (e) => e.termId === activeTerm.id
   ).length;
 
+  const activePrimaryTab: 'events' | 'tf_apply' =
+    subTab === 'tf_apply' ? 'tf_apply' : 'events';
+
+  const handleChangePrimaryTab = (next: 'events' | 'tf_apply') => {
+    if (next === 'tf_apply') {
+      onChangeSubTab('tf_apply');
+    } else {
+      onChangeSubTab(eventsDisplayMode === 'calendar' ? 'calendar' : 'list');
+    }
+  };
+
+  const handleSelectDisplayMode = (mode: 'board' | 'calendar' | 'table') => {
+    setEventsDisplayMode(mode);
+    if (mode === 'calendar') {
+      if (subTab !== 'calendar') onChangeSubTab('calendar');
+    } else {
+      if (subTab !== 'list') onChangeSubTab('list');
+    }
+  };
+
+  const viewSwitcher = (
+    <div
+      role="group"
+      aria-label="행사 보기 방식"
+      className="inline-flex shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70"
+    >
+      <button
+        type="button"
+        aria-pressed={eventsDisplayMode === 'board'}
+        onClick={() => handleSelectDisplayMode('board')}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+          eventsDisplayMode === 'board'
+            ? 'bg-white text-[#191F28] shadow-2xs'
+            : 'text-[#6B7684] hover:text-[#191F28]'
+        }`}
+      >
+        <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+        <span>보드</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={eventsDisplayMode === 'calendar'}
+        onClick={() => handleSelectDisplayMode('calendar')}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+          eventsDisplayMode === 'calendar'
+            ? 'bg-white text-[#191F28] shadow-2xs'
+            : 'text-[#6B7684] hover:text-[#191F28]'
+        }`}
+      >
+        <CalendarRange className="h-3.5 w-3.5 shrink-0" />
+        <span>달력</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={eventsDisplayMode === 'table'}
+        onClick={() => handleSelectDisplayMode('table')}
+        className={`hidden items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition @min-[680px]/main:inline-flex ${
+          eventsDisplayMode === 'table'
+            ? 'bg-white text-[#191F28] shadow-2xs'
+            : 'text-[#6B7684] hover:text-[#191F28]'
+        }`}
+      >
+        <Table2 className="h-3.5 w-3.5 shrink-0" />
+        <span>표</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-2.5 md:space-y-4">
       <PageHeaderChrome
@@ -282,28 +367,22 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
           </span>
         }
         tabs={
-          <div className="w-full sm:w-auto sm:min-w-[300px]">
+          <div className="w-full sm:w-auto sm:min-w-[200px]">
             <ResponsiveTabStrip
               variant="segment"
               equalWidth
-              ariaLabel="행사 보기 전환"
-              value={subTab}
-              onChange={onChangeSubTab}
+              ariaLabel="행사 영역 전환"
+              value={activePrimaryTab}
+              onChange={handleChangePrimaryTab}
               items={[
                 {
-                  id: 'list',
-                  label: '행사 목록',
-                  shortLabel: '목록',
-                  icon: <ClipboardList className="h-3.5 w-3.5" />,
-                },
-                {
-                  id: 'calendar',
-                  label: '일정표',
-                  icon: <CalendarRange className="h-3.5 w-3.5" />,
+                  id: 'events',
+                  label: '행사',
+                  icon: <LayoutGrid className="h-3.5 w-3.5" />,
                 },
                 {
                   id: 'tf_apply',
-                  label: 'TF 신청',
+                  label: 'TF',
                   icon: <Users className="h-3.5 w-3.5" />,
                 },
               ]}
@@ -312,12 +391,14 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         }
       />
 
-      {subTab === 'list' && (
+      {activePrimaryTab === 'events' && eventsDisplayMode !== 'calendar' && (
         <AnnualPlanView
           snapshot={snapshot}
           activeTerm={activeTerm}
           currentMember={currentMember}
           onlyEventsMode
+          controlledDesktopViewMode={eventsDisplayMode}
+          viewSwitcher={viewSwitcher}
           onSelectEvent={(evtId) => onOpenEventWorkspace(evtId, 'tasks', 'events')}
           onOpenRoster={() => onChangeSubTab('tf_apply')}
           onCreateEvent={onCreateEvent}
@@ -335,20 +416,21 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         />
       )}
 
-      {subTab === 'calendar' && (
+      {activePrimaryTab === 'events' && eventsDisplayMode === 'calendar' && (
         <TimelineView
           snapshot={snapshot}
           activeTerm={activeTerm}
           currentMember={currentMember}
           canEditEvents={canEditEvents}
+          viewSwitcher={viewSwitcher}
           onSelectEvent={(evtId) => onOpenEventWorkspace(evtId, 'tasks', 'events')}
           onOpenTask={(tId) => onOpenTask(tId)}
-          onOpenAnnualPlan={() => onChangeSubTab('list')}
+          onOpenAnnualPlan={() => handleSelectDisplayMode('board')}
           onUpdateEventSpan={onQuickUpdateEventSpan}
         />
       )}
 
-      {subTab === 'tf_apply' && (
+      {activePrimaryTab === 'tf_apply' && (
         <TfRosterView
           snapshot={snapshot}
           activeTerm={activeTerm}

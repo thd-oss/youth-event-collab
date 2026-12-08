@@ -59,6 +59,8 @@ interface TimelineViewProps {
   activeTerm: FiscalTerm;
   currentMember: Member;
   canEditEvents?: boolean;
+  /** 상위 EventsHubView에서 주입하는 통합 [보드 | 달력 | 표] 보기 전환 컨트롤 */
+  viewSwitcher?: React.ReactNode;
   onSelectEvent: (eventId: string) => void;
   onOpenTask: (taskId: string) => void;
   onOpenAnnualPlan?: () => void;
@@ -122,6 +124,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   activeTerm,
   currentMember,
   canEditEvents = false,
+  viewSwitcher,
   onSelectEvent,
   onOpenTask,
   onOpenAnnualPlan,
@@ -453,177 +456,89 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       ? snapshot.members.find((m) => m.id === selectedMemberId)?.name || ''
       : '';
 
-  return (
-    <div className="space-y-2 @min-[700px]/main:space-y-3.5">
-      {/* ============================================================ */}
-      {/* 좁은 메인(<700px): 공정표 | 월간 캘린더 2탭 + 필터 바        */}
-      {/* ============================================================ */}
-      <section className="bg-white @min-[700px]/main:hidden">
-        <div
-          role="tablist"
-          aria-label="공정표 보기 방식"
-          className="grid grid-cols-2 border-b border-[#E5E8EB]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'gantt'}
-            onClick={() => setMode('gantt')}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[14px] transition ${
-              mode === 'gantt'
-                ? 'border-[#191F28] font-bold text-[#191F28]'
-                : 'border-transparent font-medium text-[#8B95A1]'
-            }`}
-          >
-            <span>공정표</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'calendar'}
-            onClick={() => setMode('calendar')}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[14px] transition ${
-              mode === 'calendar'
-                ? 'border-[#191F28] font-bold text-[#191F28]'
-                : 'border-transparent font-medium text-[#8B95A1]'
-            }`}
-          >
-            <span>월간 캘린더</span>
-          </button>
-        </div>
+  const hasActiveModalFilter =
+    inProgressOnly || filterKind === 'standing' || filterKind === 'member';
+  const hasAnyMobileFilter = hasActiveModalFilter || filterKind === 'mine';
 
-        <div className="flex items-center justify-between gap-2 px-4 py-2">
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-            {mode === 'gantt' && (
+  return (
+    <div className="space-y-2.5 @min-[700px]/main:space-y-4">
+      {/* ============================================================ */}
+      {/* 공용 1줄 슬림 컨트롤 바 (중복 헤더·역할 7칩·진행중 배너 삭제) */}
+      {/* ============================================================ */}
+      <section className="@container/tctrl px-4 py-1 @min-[700px]/main:px-0.5 @min-[700px]/main:py-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {/* 공정표 | 월간 */}
+            <div
+              role="tablist"
+              aria-label="달력 보기 전환"
+              className="inline-flex shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
+            >
               <button
                 type="button"
-                onClick={() => setInProgressOnly((v) => !v)}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold tabular-nums transition ${
-                  inProgressOnly
-                    ? 'bg-[#00A870] text-white'
-                    : 'bg-[#E6F9F1] text-[#007A52]'
+                role="tab"
+                aria-selected={mode === 'gantt'}
+                onClick={() => setMode('gantt')}
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
+                  mode === 'gantt'
+                    ? 'bg-white text-[#191F28] shadow-2xs'
+                    : 'text-[#6B7684] hover:text-[#191F28]'
                 }`}
               >
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    inProgressOnly ? 'bg-white' : 'bg-[#00A870]'
-                  }`}
-                />
-                <span>진행 중 ({inProgressEvents.length})</span>
+                <GanttChart className="h-3.5 w-3.5 shrink-0" />
+                <span>공정표</span>
               </button>
-            )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'calendar'}
+                onClick={() => setMode('calendar')}
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
+                  mode === 'calendar'
+                    ? 'bg-white text-[#191F28] shadow-2xs'
+                    : 'text-[#6B7684] hover:text-[#191F28]'
+                }`}
+              >
+                <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>월간</span>
+              </button>
+            </div>
+
+            {/* 데스크톱: 내 일정만 1-탭 토글 (모바일은 필터 시트에 수납) */}
             <button
               type="button"
+              aria-pressed={filterKind === 'mine'}
               onClick={() => {
-                setFilterKind('all');
-                setSelectedStandingRoleId('');
-                setSelectedMemberId('');
+                if (filterKind === 'mine') {
+                  setFilterKind('all');
+                } else {
+                  setFilterKind('mine');
+                  setSelectedStandingRoleId('');
+                  setSelectedMemberId('');
+                }
               }}
-              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-semibold transition ${
-                filterKind === 'all'
-                  ? 'bg-[#191F28] text-white'
-                  : 'bg-[#F2F4F6] text-[#4E5968]'
-              }`}
-            >
-              전체
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFilterKind('mine');
-                setSelectedStandingRoleId('');
-                setSelectedMemberId('');
-              }}
-              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-semibold transition ${
+              className={`hidden h-8 shrink-0 whitespace-nowrap rounded-xl px-2.5 text-[12px] font-semibold transition @min-[680px]/tctrl:inline-flex @min-[680px]/tctrl:items-center ${
                 filterKind === 'mine'
                   ? 'bg-[#3182F6] text-white'
-                  : 'bg-[#F2F4F6] text-[#4E5968]'
+                  : 'bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] hover:bg-[#F9FAFB]'
               }`}
             >
-              내 담당
+              내 일정만
             </button>
-            {activeRoleLabel && (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-[#EEF5FF] px-2.5 py-1.5 text-[12px] font-semibold text-[#1B64DA]">
-                {activeRoleLabel}
-              </span>
-            )}
-          </div>
 
-          <button
-            type="button"
-            onClick={() => setFilterSheetOpen(true)}
-            className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition ${
-              filterKind === 'standing' || filterKind === 'member'
-                ? 'border-[#191F28] bg-[#191F28] text-white'
-                : 'border-[#E5E8EB] bg-white text-[#333D4B]'
-            }`}
-          >
-            <SlidersHorizontal className="h-3 w-3 shrink-0" />
-            <span>역할</span>
-          </button>
-        </div>
-      </section>
-
-      {/* ============================================================ */}
-      {/* 풀 헤더(>=700px): 행사 공정표 + 줌 + 진행 중/역할 필터 바    */}
-      {/* ============================================================ */}
-      <section className="hidden space-y-3 rounded-3xl border border-[#E5E8EB] bg-white p-4 shadow-xs @min-[700px]/main:block @min-[860px]/main:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 className="text-ko-wrap text-[20px] font-bold tracking-tight text-[#191F28]">
-              행사 공정표
-            </h2>
-            {inProgressEvents.length > 0 && (
-              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E6F9F1] px-2.5 py-0.5 text-[11.5px] font-bold text-[#007A52] tabular-nums">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]" />
-                <span>진행 중 {inProgressEvents.length}건</span>
-              </span>
-            )}
-          </div>
-
-          <div className="inline-flex shrink-0 rounded-2xl bg-[#F2F4F6] p-1">
-            <button
-              type="button"
-              onClick={() => setMode('gantt')}
-              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
-                mode === 'gantt'
-                  ? 'bg-white text-[#191F28] shadow-xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
-              }`}
-            >
-              <GanttChart className="h-4 w-4 shrink-0" />
-              <span>공정표</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('calendar')}
-              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
-                mode === 'calendar'
-                  ? 'bg-white text-[#191F28] shadow-xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
-              }`}
-            >
-              <CalendarIcon className="h-4 w-4 shrink-0" />
-              <span>월간 캘린더</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 1행: 기간 줌 + 중첩 필터 + 2톤 막대 범례 */}
-        {mode === 'gantt' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F4F6] pt-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+            {/* 데스크톱 공정표 기간 범위 */}
+            {mode === 'gantt' && (
               <div
                 role="group"
                 aria-label="공정표 기간 범위"
-                className="inline-flex flex-wrap rounded-xl bg-[#F2F4F6] p-0.5"
+                className="hidden shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 text-[11.5px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70 @min-[860px]/main:inline-flex"
               >
                 {(
                   [
-                    ['year', '전체 1년'],
+                    ['year', '1년'],
                     ['h1', '상반기'],
                     ['h2', '하반기'],
-                    ['focus', '현재 ±2개월'],
+                    ['focus', '±2개월'],
                   ] as const
                 ).map(([k, label]) => (
                   <button
@@ -633,7 +548,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       setZoomRange(k);
                       setSelectedMonthKey(null);
                     }}
-                    className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[12px] font-semibold transition ${
+                    className={`whitespace-nowrap rounded-lg px-2 py-1 transition ${
                       zoomRange === k
                         ? 'bg-white text-[#191F28] shadow-2xs'
                         : 'text-[#6B7684] hover:text-[#191F28]'
@@ -643,140 +558,31 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   </button>
                 ))}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setInProgressOnly((v) => !v)}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[12px] font-bold tabular-nums transition ${
-                  inProgressOnly
-                    ? 'border-[#00A870] bg-[#00A870] text-white'
-                    : 'border-[#A7F3D0] bg-[#E6F9F1] text-[#007A52] hover:bg-[#D1FAE5]'
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    inProgressOnly ? 'bg-white' : 'bg-[#00A870]'
-                  }`}
-                />
-                <span>진행 중만 ({inProgressEvents.length})</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-semibold text-[#6B7684]">
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="h-2.5 w-5 shrink-0 rounded-sm border border-[#BFDBFE] bg-[#E8F3FF]" />
-                <span>준비·정산</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="h-2.5 w-3 shrink-0 rounded-sm bg-[#3182F6]" />
-                <span>TF 주관</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="h-2.5 w-3 shrink-0 rounded-sm bg-[#7C3AED]" />
-                <span>임원 주관</span>
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* 2행: 역할·리더 필터 바 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F4F6] pt-2.5">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setFilterKind('all');
-                setSelectedStandingRoleId('');
-                setSelectedMemberId('');
-              }}
-              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums transition ${
-                filterKind === 'all'
-                  ? 'bg-[#191F28] text-white'
-                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-              }`}
-            >
-              전체 업무 {allTermTasks.length}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setFilterKind('mine');
-                setSelectedStandingRoleId('');
-                setSelectedMemberId('');
-              }}
-              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                filterKind === 'mine'
-                  ? 'bg-[#3182F6] text-white'
-                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-              }`}
-            >
-              내 담당만
-            </button>
-
-            {standingRoles.length > 0 && (
-              <span
-                className="mx-0.5 inline-block h-4 w-px shrink-0 bg-[#E5E8EB]"
-                aria-hidden="true"
-              />
             )}
 
-            {standingRoles.map((role) => {
-              const p = COLOR_PALETTE[role.colorToken] || COLOR_PALETTE.slate;
-              const active =
-                filterKind === 'standing' && selectedStandingRoleId === role.id;
-              return (
-                <button
-                  key={role.id}
-                  type="button"
-                  onClick={() => {
-                    if (active) {
-                      setFilterKind('all');
-                      setSelectedStandingRoleId('');
-                    } else {
-                      setFilterKind('standing');
-                      setSelectedStandingRoleId(role.id);
-                      setSelectedMemberId('');
-                    }
-                  }}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition ${
-                    active
-                      ? 'border-[#191F28] bg-[#191F28] text-white'
-                      : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#B0B8C1]'
-                  }`}
-                >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: active ? '#FFFFFF' : p.bg }}
-                  />
-                  <span>{role.name}</span>
-                </button>
-              );
-            })}
+            {/* 세부 필터 (모바일: 아이콘 컴팩트, 데스크톱: 텍스트 포함) */}
+            <button
+              type="button"
+              aria-label="필터"
+              onClick={() => setFilterSheetOpen(true)}
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl text-[12px] font-semibold transition @min-[680px]/tctrl:w-auto @min-[680px]/tctrl:px-2.5 ${
+                hasAnyMobileFilter
+                  ? 'bg-[#191F28] text-white @min-[680px]/tctrl:bg-white @min-[680px]/tctrl:text-[#4E5968] @min-[680px]/tctrl:ring-1 @min-[680px]/tctrl:ring-[#DCE2EA]'
+                  : 'bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] hover:bg-[#F9FAFB]'
+              } ${
+                hasActiveModalFilter
+                  ? '@min-[680px]/tctrl:!bg-[#191F28] @min-[680px]/tctrl:!text-white @min-[680px]/tctrl:!ring-0'
+                  : ''
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden @min-[680px]/tctrl:inline">
+                {activeRoleLabel || (inProgressOnly ? '진행 중' : '필터')}
+              </span>
+            </button>
           </div>
 
-          <select
-            aria-label="리더별 보기"
-            value={filterKind === 'member' ? selectedMemberId : ''}
-            onChange={(e) => {
-              if (!e.target.value) {
-                setFilterKind('all');
-                setSelectedMemberId('');
-              } else {
-                setFilterKind('member');
-                setSelectedMemberId(e.target.value);
-                setSelectedStandingRoleId('');
-              }
-            }}
-            className="max-w-full shrink-0 rounded-full border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
-          >
-            <option value="">리더별 보기</option>
-            {snapshot.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}님 업무
-              </option>
-            ))}
-          </select>
+          {viewSwitcher && <div className="shrink-0">{viewSwitcher}</div>}
         </div>
       </section>
 
@@ -792,7 +598,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   onClick={onOpenAnnualPlan}
                   className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
                 >
-                  <span>연간 계획에서 추가</span>
+                  <span>보드로 돌아가기</span>
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                 </button>
               ) : undefined
@@ -801,69 +607,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </div>
       ) : mode === 'gantt' ? (
         <div className="space-y-2 @min-[700px]/main:space-y-4">
-          {/* 현재 진행 중인 행사 간략 요약 바 */}
-          {inProgressEvents.length > 0 && (
-            <section className="bg-white px-4 py-2.5 @min-[700px]/main:rounded-2xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:px-4 @min-[700px]/main:py-3 @min-[700px]/main:shadow-2xs">
-              <div className="flex flex-col gap-2 @min-[700px]/main:flex-row @min-[700px]/main:items-start @min-[700px]/main:gap-3">
-                <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-[#007A52] @min-[700px]/main:pt-1">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#00A870]" />
-                  <span>지금 진행 중</span>
-                  <span className="text-[#8B95A1] tabular-nums">
-                    {inProgressEvents.length}건
-                  </span>
-                </div>
-                <div className="no-scrollbar -mx-4 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-4 @min-[700px]/main:mx-0 @min-[700px]/main:flex-wrap @min-[700px]/main:overflow-visible @min-[700px]/main:px-0">
-                  {inProgressEvents.map((evt) => {
-                    const st = stageByEventId.get(evt.id);
-                    const pal = COLOR_PALETTE[getEventModeColorToken(evt)];
-                    const isFocused = focusedEventId === evt.id;
-                    return (
-                      <button
-                        key={evt.id}
-                        type="button"
-                        onClick={() => {
-                          setFocusedEventId((prev) =>
-                            prev === evt.id ? null : evt.id
-                          );
-                          setExpandedMobileEventId(evt.id);
-                          const q = getQuarterInfo(evt.startDate);
-                          if (mobileQuarter !== 'all' && mobileQuarter !== `${q.year}-${q.quarter}`) {
-                            setMobileQuarter(`${q.year}-${q.quarter}`);
-                          }
-                        }}
-                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold transition ${
-                          isFocused
-                            ? 'border-[#191F28] bg-[#191F28] text-white'
-                            : 'border-[#E5E8EB] bg-[#FAFBFD] text-[#191F28] hover:border-[#B0B8C1]'
-                        }`}
-                      >
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: isFocused ? '#FFFFFF' : pal.bg }}
-                        />
-                        <span className="max-w-[10rem] truncate">{evt.title}</span>
-                        {st && (
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                              isFocused
-                                ? 'bg-white/20 text-white'
-                                : st.stage === 'LIVE'
-                                ? 'bg-[#E6F9F1] text-[#007A52]'
-                                : st.stage === 'PREP'
-                                ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                                : 'bg-[#F2F4F6] text-[#4E5968]'
-                            }`}
-                          >
-                            {st.shortLabel}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-          )}
 
           {/* ========================================================== */}
           {/* 좁은 메인(<700px): 가로 스크롤 0px, 세로형 분기별 공정표   */}
@@ -1998,11 +1741,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </div>
       )}
 
-      {/* 모바일 전용 역할·리더 필터 바텀시트 */}
+      {/* 일정 필터 시트 (데스크톱·모바일 공용: 진행중 · 직책 · 리더 수납) */}
       <TdsModal
         open={filterSheetOpen}
         onClose={() => setFilterSheetOpen(false)}
-        title="공정표 필터"
+        title="일정 필터"
         contextMeta={
           activeRoleLabel ? (
             <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
@@ -2016,6 +1759,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setInProgressOnly(false);
                   setFilterKind('all');
                   setSelectedStandingRoleId('');
                   setSelectedMemberId('');
@@ -2031,7 +1775,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 onClick={() => setFilterSheetOpen(false)}
                 className="min-h-[44px] whitespace-nowrap rounded-2xl bg-[#191F28] px-5 py-3 text-[14px] font-bold text-white tabular-nums transition hover:bg-[#333D4B]"
               >
-                적용하기 ({filteredTasks.length}건)
+                적용 ({filteredTasks.length}건)
               </button>
             }
           />
@@ -2039,8 +1783,48 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       >
         <div className="space-y-5">
           <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">빠른 필터</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                aria-pressed={filterKind === 'mine'}
+                onClick={() => {
+                  if (filterKind === 'mine') {
+                    setFilterKind('all');
+                  } else {
+                    setFilterKind('mine');
+                    setSelectedStandingRoleId('');
+                    setSelectedMemberId('');
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                  filterKind === 'mine'
+                    ? 'bg-[#3182F6] text-white'
+                    : 'bg-[#F2F4F6] text-[#333D4B]'
+                }`}
+              >
+                <span>내 일정만</span>
+              </button>
+              {mode === 'gantt' && (
+                <button
+                  type="button"
+                  aria-pressed={inProgressOnly}
+                  onClick={() => setInProgressOnly((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                    inProgressOnly
+                      ? 'bg-[#00A870] text-white'
+                      : 'bg-[#F2F4F6] text-[#333D4B]'
+                  }`}
+                >
+                  <span>진행 중만 ({inProgressEvents.length})</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">
-              {ROLE_TERMS.standing}별 보기
+              {ROLE_TERMS.standing}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {standingRoles.map((role) => {

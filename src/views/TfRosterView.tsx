@@ -2,7 +2,6 @@ import React, { useId, useMemo, useState } from 'react';
 import {
   Check,
   Crown,
-  FolderKanban,
   Grid3X3,
   HandHeart,
   Pencil,
@@ -26,7 +25,6 @@ import {
 } from '../utils/permissions';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
 import {
-  generateEventTags,
   getEventModeColorToken,
   getEventOperationMode,
 } from '../utils/planTagEngine';
@@ -37,9 +35,9 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
-import { TfCategorizedOverview } from '../components/TfCategorizedOverview';
 import {
-  KpiTile,
+  ExpandableMemberChipItem,
+  ExpandableMemberChips,
   MemberAvatar,
   ResponsiveTabStrip,
   RolePill,
@@ -84,7 +82,6 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
   onAssignTf,
   onRemoveTf,
   onSelectEvent,
-  onToast,
 }) => {
   const today = todayPlainDateIso();
   const tableCaptionId = useId();
@@ -96,9 +93,10 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     [snapshot, activeTerm.id, currentMember.id]
   );
 
-  const [viewMode, setViewMode] = useState<'volunteer' | 'categorized' | 'matrix'>(
-    'volunteer'
-  );
+  const [viewMode, setViewMode] = useState<'volunteer' | 'matrix'>('volunteer');
+  const effectiveViewMode: 'volunteer' | 'matrix' = caps.canManageAllEvents
+    ? viewMode
+    : 'volunteer';
   const [memberFilter, setMemberFilter] = useState<'all' | 'zero' | 'met'>('all');
 
   // 데스크톱 직접 자원 카드의 자유 역할명·TF장 초안
@@ -128,11 +126,6 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     [termEvents]
   );
 
-  const execOnlyEvents = useMemo(
-    () => termEvents.filter((e) => getEventOperationMode(e) === 'EXEC_ONLY'),
-    [termEvents]
-  );
-
   const tfRoles = useMemo(
     () =>
       snapshot.tfRoles
@@ -157,10 +150,6 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
   const myTfEvents = useMemo(
     () => getMemberTermTfEvents(snapshot, activeTerm.id, currentMember.id),
     [snapshot, activeTerm.id, currentMember.id]
-  );
-  const myEventIdSet = useMemo(
-    () => new Set(myTfEvents.map((x) => x.event.id)),
-    [myTfEvents]
   );
 
   // 교역자·부장집사 계정은 TF 배정 권장 대상(미배정 경고)에서 제외
@@ -196,16 +185,10 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
         )
     ).length;
 
-    const metPercent =
-      tfEligibleMembers.length > 0
-        ? Math.round((metCount / tfEligibleMembers.length) * 100)
-        : 0;
-
     return {
       totalMembers: tfEligibleMembers.length,
       zeroCount,
       metCount,
-      metPercent,
       missingLeadEvents,
     };
   }, [
@@ -313,131 +296,79 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
   }, [editCell, snapshot, tfEligibleMembers, activeTerm.id]);
 
   return (
-    <div className="@container space-y-2 md:space-y-5">
-      {/* 모바일: 밑줄 3탭 + 1행 요약 스트립 */}
-      <section className="bg-white md:hidden">
-        <ResponsiveTabStrip
-          variant="underline"
-          equalWidth
-          ariaLabel="TF 자원 및 매칭 보기"
-          value={viewMode}
-          onChange={setViewMode}
-          items={[
-            { id: 'volunteer', label: '직접 자원' },
-            { id: 'categorized', label: 'TF별 보기' },
-            { id: 'matrix', label: '매칭표' },
-          ]}
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-[12px] text-[#6B7684] tabular-nums">
-          <span className="whitespace-nowrap">
-            내 참여{' '}
-            <strong className="font-bold text-[#191F28]">
-              {myTfEvents.length}/{activeTerm.advisoryTfCount}
-            </strong>
+    <div className="@container space-y-2.5 md:space-y-4">
+      {/* 통합 1줄 요약 + 임원 전용 [신청 | 배정표] 전환 레일 (중복 제목·KPI 4카드·TF별 보기 삭제) */}
+      <section className="flex flex-wrap items-center justify-between gap-2 px-4 py-1 md:px-0.5 md:py-0">
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px] tabular-nums">
+          <span
+            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 font-bold ${
+              myTfEvents.length >= activeTerm.advisoryTfCount
+                ? 'bg-[#E9F9F1] text-[#007A52]'
+                : 'bg-white text-[#191F28] ring-1 ring-[#E2E7EE]'
+            }`}
+          >
+            내 참여 {myTfEvents.length}/{activeTerm.advisoryTfCount}
           </span>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+
+          {caps.canManageAllEvents && rosterStats.zeroCount > 0 && (
             <button
               type="button"
               onClick={() => {
                 setViewMode('matrix');
                 setMemberFilter((prev) => (prev === 'zero' ? 'all' : 'zero'));
               }}
-              className="whitespace-nowrap font-semibold text-[#B45309]"
+              className="whitespace-nowrap rounded-full bg-[#FFF7ED] px-2.5 py-1 text-[12px] font-semibold text-[#B45309] transition hover:bg-[#FFEDD5]"
             >
               미참여 {rosterStats.zeroCount}명
             </button>
-            {rosterStats.missingLeadEvents > 0 && (
-              <button
-                type="button"
-                onClick={() => setViewMode('categorized')}
-                className="whitespace-nowrap font-semibold text-[#C81E2B]"
-              >
-                TF장 미정 {rosterStats.missingLeadEvents}
-              </button>
-            )}
-          </div>
+          )}
+
+          {caps.canManageAllEvents && rosterStats.missingLeadEvents > 0 && (
+            <span className="whitespace-nowrap rounded-full bg-[#FFF0F1] px-2.5 py-1 text-[12px] font-semibold text-[#C81E2B]">
+              TF장 미정 {rosterStats.missingLeadEvents}
+            </span>
+          )}
         </div>
+
+        {caps.canManageAllEvents && (
+          <div
+            role="tablist"
+            aria-label="TF 보기 전환"
+            className="inline-flex shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveViewMode === 'volunteer'}
+              onClick={() => setViewMode('volunteer')}
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
+                effectiveViewMode === 'volunteer'
+                  ? 'bg-white text-[#191F28] shadow-2xs'
+                  : 'text-[#6B7684] hover:text-[#191F28]'
+              }`}
+            >
+              <HandHeart className="h-3.5 w-3.5 shrink-0" />
+              <span>신청</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveViewMode === 'matrix'}
+              onClick={() => setViewMode('matrix')}
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
+                effectiveViewMode === 'matrix'
+                  ? 'bg-white text-[#191F28] shadow-2xs'
+                  : 'text-[#6B7684] hover:text-[#191F28]'
+              }`}
+            >
+              <Grid3X3 className="h-3.5 w-3.5 shrink-0" />
+              <span>배정표</span>
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* 데스크톱: 헤더 & 3관점 전환 + 컨테이너 대응 KPI 스트립 */}
-      <section className="hidden space-y-3.5 md:block">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-ko-wrap min-w-0 text-[20px] font-extrabold tracking-tight text-[#191F28]">
-            리더십 TF 자원 · 매칭
-          </h2>
-
-          <div className="w-full shrink-0 @min-[620px]:w-auto">
-            <ResponsiveTabStrip
-              variant="segment"
-              equalWidth
-              ariaLabel="TF 보기 방식"
-              value={viewMode}
-              onChange={setViewMode}
-              items={[
-                {
-                  id: 'volunteer',
-                  label: '직접 자원',
-                  icon: <HandHeart className="h-3.5 w-3.5" />,
-                },
-                {
-                  id: 'categorized',
-                  label: 'TF별 한눈에 보기',
-                  icon: <FolderKanban className="h-3.5 w-3.5" />,
-                },
-                {
-                  id: 'matrix',
-                  label: '전체 매칭표',
-                  icon: <Grid3X3 className="h-3.5 w-3.5" />,
-                },
-              ]}
-            />
-          </div>
-        </div>
-
-        {/* 충원 현황 KPI 스트립 (좁은 메인 2열 → 640px+ 4열) */}
-        <div className="grid grid-cols-2 gap-2.5 @min-[640px]:grid-cols-4">
-          <KpiTile
-            label="내 참여 TF"
-            value={`${myTfEvents.length}개`}
-            sublabel={`권장 ${activeTerm.advisoryTfCount}개`}
-            tone={myTfEvents.length >= activeTerm.advisoryTfCount ? 'emerald' : 'blue'}
-            onClick={() => setViewMode('volunteer')}
-          />
-          <KpiTile
-            label="미참여 리더"
-            value={`${rosterStats.zeroCount}명`}
-            sublabel={`대상 ${rosterStats.totalMembers}명`}
-            tone={rosterStats.zeroCount > 0 ? 'amber' : 'emerald'}
-            active={viewMode === 'matrix' && memberFilter === 'zero'}
-            onClick={() => {
-              setViewMode('matrix');
-              setMemberFilter((prev) => (prev === 'zero' ? 'all' : 'zero'));
-            }}
-          />
-          <KpiTile
-            label={`권장 ${activeTerm.advisoryTfCount}개+`}
-            value={`${rosterStats.metCount}명`}
-            sublabel={`${rosterStats.metPercent}%`}
-            tone="emerald"
-            active={viewMode === 'matrix' && memberFilter === 'met'}
-            onClick={() => {
-              setViewMode('matrix');
-              setMemberFilter((prev) => (prev === 'met' ? 'all' : 'met'));
-            }}
-          />
-          <KpiTile
-            label="TF장 미정"
-            value={`${rosterStats.missingLeadEvents}개`}
-            sublabel={`TF 행사 ${tfLedEvents.length}개`}
-            tone={rosterStats.missingLeadEvents > 0 ? 'rose' : 'default'}
-            active={viewMode === 'categorized'}
-            onClick={() => setViewMode('categorized')}
-          />
-        </div>
-      </section>
-
-      {viewMode === 'volunteer' ? (
+      {effectiveViewMode === 'volunteer' ? (
         <div className="space-y-2 md:space-y-4">
           {/* 모바일: 풀블리드 ListRow 자원 목록 (TF 운영 행사만 자원 대상) */}
           <section className="divide-y divide-[#F2F4F6] bg-white md:hidden">
@@ -459,12 +390,27 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               );
               const pal =
                 COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
-              const memberSummary = eventMembers
-                .map((a) => {
+              const mobileChipItems: ExpandableMemberChipItem[] = eventMembers
+                .map((a): ExpandableMemberChipItem | null => {
                   const m = snapshot.members.find((x) => x.id === a.memberId);
-                  return m ? `${m.name}(${getAssignmentRoleLabel(snapshot, a)})` : null;
+                  if (!m) return null;
+                  const isMe = m.id === currentMember.id;
+                  const isLead = isAssignmentTfLead(snapshot, a);
+                  const roleLabel = getAssignmentRoleLabel(snapshot, a);
+                  return {
+                    id: a.id,
+                    label: m.name,
+                    sublabel: roleLabel,
+                    tone: isLead ? 'lead' : isMe ? 'me' : 'default',
+                    leadingIcon: isLead ? (
+                      <Crown
+                        className="h-3 w-3 shrink-0 text-[#1B64DA]"
+                        aria-hidden="true"
+                      />
+                    ) : undefined,
+                  };
                 })
-                .filter((n): n is string => Boolean(n));
+                .filter((it): it is ExpandableMemberChipItem => it !== null);
 
               return (
                 <div
@@ -478,9 +424,21 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: pal.dot }}
                       />
-                      <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28]">
-                        {evt.title}
-                      </h3>
+                      {onSelectEvent ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectEvent(evt.id)}
+                          className="min-w-0 text-left"
+                        >
+                          <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28] active:text-[#1B64DA]">
+                            {evt.title}
+                          </h3>
+                        </button>
+                      ) : (
+                        <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28]">
+                          {evt.title}
+                        </h3>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684] tabular-nums">
                       <span className="shrink-0 whitespace-nowrap">
@@ -510,11 +468,14 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         </>
                       )}
                     </div>
-                    {memberSummary.length > 0 && (
-                      <p className="mt-1 truncate text-[11.5px] text-[#8B95A1]">
-                        {memberSummary.join(', ')}
-                      </p>
-                    )}
+                    <div className="mt-2">
+                      <ExpandableMemberChips
+                        items={mobileChipItems}
+                        emptyText="모집 중"
+                        size="xs"
+                        surface="white"
+                      />
+                    </div>
                   </div>
 
                   {myAssignment ? (
@@ -532,7 +493,11 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       type="button"
                       disabled={!evt.isRecruitingTf && !caps.canManageAllEvents}
                       onClick={() => openRoleEditorModal(evt.id, currentMember.id)}
-                      className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition active:bg-[#1B64DA] disabled:bg-[#F2F4F6] disabled:text-[#8B95A1]"
+                      className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12.5px] font-bold transition ${
+                        evt.isRecruitingTf
+                          ? 'bg-[#EBF3FE] text-[#1B64DA] active:bg-[#DCEAFE]'
+                          : 'bg-[#F2F4F6] text-[#8B95A1] active:bg-[#E5E8EB]'
+                      }`}
                     >
                       {evt.isRecruitingTf ? '자원하기' : '마감'}
                     </button>
@@ -541,82 +506,6 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               );
             })}
           </section>
-
-          {/* 데스크톱: 내 연간 TF 시기 분포 (TF 운영 행사 기준) */}
-          {tfLedEvents.length > 0 && (
-            <section className="hidden rounded-3xl border border-[#E5E8EB] bg-white p-5 md:block">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-ko-wrap text-[13.5px] font-bold text-[#191F28]">
-                  {currentMember.name}님의 연간 TF 분포
-                </h3>
-                <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-medium text-[#6B7684]">
-                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                    <span className="h-2 w-2 rounded-full bg-[#3182F6]" />
-                    참여 중
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                    <span className="h-2 w-2 rounded-full border border-dashed border-[#8B95A1] bg-[#F2F4F6]" />
-                    미참여
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 @min-[420px]:grid-cols-2 @min-[760px]:grid-cols-4">
-                {tfLedEvents.map((evt) => {
-                  const joined = myEventIdSet.has(evt.id);
-                  const pal =
-                    COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
-                  return (
-                    <div
-                      key={evt.id}
-                      className={`flex min-w-0 flex-col items-stretch gap-1.5 rounded-2xl border px-3 py-2.5 transition ${
-                        joined
-                          ? 'text-[#191F28]'
-                          : 'border-dashed border-[#D1D6DB] bg-[#F9FAFB] text-[#6B7684]'
-                      }`}
-                      style={
-                        joined
-                          ? {
-                              backgroundColor: pal.softBg,
-                              borderColor: pal.border,
-                            }
-                          : undefined
-                      }
-                    >
-                      <div className="flex min-w-0 items-start justify-between gap-2">
-                        <span className="flex min-w-0 items-start gap-1.5">
-                          <span
-                            className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: joined ? pal.dot : '#C5CCD4',
-                            }}
-                          />
-                          <span className="text-ko-wrap line-clamp-2 text-[12.5px] font-bold leading-snug">
-                            {evt.title}
-                          </span>
-                        </span>
-                        <span className="shrink-0 whitespace-nowrap text-[11px] font-bold tabular-nums text-[#6B7684]">
-                          {formatDDayLabel(evt.startDate, today)}
-                        </span>
-                      </div>
-
-                      <div className="flex shrink-0 items-center justify-between gap-2 text-[11px] tabular-nums">
-                        <span className="whitespace-nowrap text-[#6B7684]">
-                          {formatKoreanShortDate(evt.startDate).replace(/\s*\(.+\)/, '')}
-                        </span>
-                        <span
-                          className="whitespace-nowrap font-bold"
-                          style={joined ? { color: pal.text } : undefined}
-                        >
-                          {joined ? '참여 중' : '미참여'}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
 
           {/* 데스크톱: 리더십 직접 자원 카드 뷰 (자유 역할 입력 + 추천 칩 + TF장 체크) */}
           <div className="hidden gap-3.5 md:grid md:grid-cols-1 @min-[620px]:grid-cols-2">
@@ -706,53 +595,61 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       </div>
                     </div>
 
-                    <h3 className="text-ko-wrap mt-3 text-[17px] font-extrabold tracking-tight text-[#191F28]">
-                      {evt.title}
-                    </h3>
+                    {onSelectEvent ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectEvent(evt.id)}
+                        className="mt-3 block text-left"
+                      >
+                        <h3 className="text-ko-wrap text-[16px] font-extrabold tracking-tight text-[#191F28] transition-colors hover:text-[#1B64DA]">
+                          {evt.title}
+                        </h3>
+                      </button>
+                    ) : (
+                      <h3 className="text-ko-wrap mt-3 text-[16px] font-extrabold tracking-tight text-[#191F28]">
+                        {evt.title}
+                      </h3>
+                    )}
                     {evt.description && (
-                      <p className="text-ko-wrap mt-1 line-clamp-2 text-[13px] leading-relaxed text-[#6B7684]">
+                      <p className="text-ko-wrap mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-[#6B7684]">
                         {evt.description}
                       </p>
                     )}
 
-                    {/* 현재 참여자 칩 */}
-                    <div className="mt-3.5 flex flex-wrap gap-1.5">
-                      {eventMembers.map((a) => {
-                        const m = snapshot.members.find((x) => x.id === a.memberId);
-                        if (!m) return null;
-                        const isMe = m.id === currentMember.id;
-                        const isLead = isAssignmentTfLead(snapshot, a);
-                        const roleLabel = getAssignmentRoleLabel(snapshot, a);
-                        const canClick = caps.canManageAllEvents || isMe;
-                        return (
-                          <button
-                            key={a.id}
-                            type="button"
-                            disabled={!canClick}
-                            onClick={() => openRoleEditorModal(evt.id, m.id)}
-                            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition ${
-                              isMe
-                                ? 'bg-[#E8F3FF] text-[#1B64DA] hover:bg-[#D6E8FF]'
-                                : isLead
-                                ? 'bg-[#EEF5FF] text-[#1B64DA] ring-1 ring-[#BFDBFE] hover:bg-[#DCEBFF]'
-                                : 'bg-[#F2F4F6] text-[#333D4B] hover:bg-[#E5E8EB]'
-                            } disabled:cursor-default`}
-                          >
-                            {isLead && (
-                              <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            )}
-                            <span>{m.name}</span>
-                            <span className={isMe || isLead ? 'opacity-80' : 'text-[#8B95A1]'}>
-                              {roleLabel}
-                            </span>
-                          </button>
-                        );
-                      })}
-                      {eventMembers.length === 0 && (
-                        <span className="inline-flex items-center whitespace-nowrap rounded-full border border-dashed border-[#D1D6DB] px-2.5 py-0.5 text-[11.5px] font-medium text-[#8B95A1]">
-                          모집 중
-                        </span>
-                      )}
+                    {/* 현재 참여자 칩 (전역 2+겹침 '외 n인' 네임칩 적용) */}
+                    <div className="mt-3">
+                      <ExpandableMemberChips
+                        emptyText="모집 중"
+                        size="xs"
+                        items={eventMembers
+                          .map((a): ExpandableMemberChipItem | null => {
+                            const m = snapshot.members.find((x) => x.id === a.memberId);
+                            if (!m) return null;
+                            const isMe = m.id === currentMember.id;
+                            const isLead = isAssignmentTfLead(snapshot, a);
+                            const roleLabel = getAssignmentRoleLabel(snapshot, a);
+                            const canClick = caps.canManageAllEvents || isMe;
+                            return {
+                              id: a.id,
+                              label: m.name,
+                              sublabel: roleLabel,
+                              tone: isLead ? 'lead' : isMe ? 'me' : 'default',
+                              leadingIcon: isLead ? (
+                                <Crown
+                                  className="h-3 w-3 shrink-0 text-[#1B64DA]"
+                                  aria-hidden="true"
+                                />
+                              ) : undefined,
+                              title: canClick ? '역할 수정' : undefined,
+                              onClick: canClick
+                                ? () => openRoleEditorModal(evt.id, m.id)
+                                : undefined,
+                            };
+                          })
+                          .filter(
+                            (it): it is ExpandableMemberChipItem => it !== null
+                          )}
+                      />
                     </div>
                   </div>
 
@@ -855,9 +752,13 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                           type="button"
                           disabled={!evt.isRecruitingTf && !caps.canManageAllEvents}
                           onClick={commitVolunteerRole}
-                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
+                          className={`inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-1.5 text-[12.5px] font-bold transition disabled:opacity-60 ${
+                            evt.isRecruitingTf
+                              ? 'bg-[#EBF3FE] text-[#1B64DA] hover:bg-[#3182F6] hover:text-white'
+                              : 'bg-[#F2F4F6] text-[#6B7684] hover:bg-[#E5E8EB]'
+                          }`}
                         >
-                          <Check className="h-4 w-4 shrink-0" />
+                          {evt.isRecruitingTf && <Check className="h-4 w-4 shrink-0" />}
                           <span>
                             {evt.isRecruitingTf ? 'TF 자원하기' : '모집 마감'}
                           </span>
@@ -870,85 +771,16 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             })}
           </div>
 
-          {/* 임원단 직접 주관 행사 목록 */}
-          {execOnlyEvents.length > 0 && (
-            <section className="space-y-2.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13.5px] font-bold text-[#191F28] tabular-nums">
-                  임원단 직접 주관 ({execOnlyEvents.length})
-                </h3>
-                <RolePill label="임원 주관" colorToken="violet" prefixDot />
-              </div>
-              <div className="divide-y divide-[#F2F4F6]">
-                {execOnlyEvents.map((evt) => {
-                  const tags = generateEventTags(snapshot, activeTerm.id, evt);
-                  const pal =
-                    COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.violet;
-                  return (
-                    <div
-                      key={evt.id}
-                      className="flex flex-col gap-1.5 py-2.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: pal.dot }}
-                        />
-                        <span className="truncate text-[14px] font-bold text-[#191F28]">
-                          {evt.title}
-                        </span>
-                        <span className="shrink-0 whitespace-nowrap text-[12px] text-[#6B7684] tabular-nums">
-                          {formatKoreanShortDate(evt.startDate).replace(/\s*\(.+\)/, '')}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {tags.map((tag) => {
-                          const tPal =
-                            COLOR_PALETTE[tag.colorToken] || COLOR_PALETTE.slate;
-                          return (
-                            <span
-                              key={tag.id}
-                              className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap"
-                              style={{
-                                backgroundColor: tPal.softBg,
-                                color: tPal.text,
-                              }}
-                            >
-                              {tag.label}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
         </div>
-      ) : viewMode === 'categorized' ? (
-        <TfCategorizedOverview
-          snapshot={snapshot}
-          activeTerm={activeTerm}
-          currentMember={currentMember}
-          canManageAllEvents={caps.canManageAllEvents}
-          onEditAssignment={(eventId, memberId) =>
-            openRoleEditorModal(eventId, memberId)
-          }
-          onOpenAddMember={(eventId) => openRoleEditorModal(eventId)}
-          onSelectEvent={onSelectEvent}
-          onToast={onToast}
-        />
       ) : (
-        /* 전체 매칭 매트릭스 테이블 */
+        /* 임원 전용 전체 매칭 매트릭스 테이블 */
         <section className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
           <div className="mb-3.5 flex flex-col gap-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between">
             <h3
               id={tableCaptionId}
               className="text-ko-wrap min-w-0 text-[15px] font-extrabold text-[#191F28]"
             >
-              리더십 × 행사 TF 매칭표
+              TF 배정표
             </h3>
 
             <div className="min-w-0 max-w-full @min-[560px]:shrink-0">
