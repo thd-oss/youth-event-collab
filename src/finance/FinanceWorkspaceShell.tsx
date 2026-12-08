@@ -56,7 +56,7 @@ import {
   pullAllFromGoogleSheets,
   pushAllToGoogleSheets,
   signInWithGoogle,
-  trySilentGoogleReconnect,
+  warmGoogleAuthClient,
 } from './utils/googleDirectSync';
 import {
   DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
@@ -1894,22 +1894,11 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
       isBootstrappingRef.current = true;
       try {
-        let activeSession = await ensureFreshGoogleSession();
+        const activeSession = await ensureFreshGoogleSession();
         if (cancelled) return;
 
         if (!activeSession) {
-          const currentSettings = settingsRef.current;
-          const effectiveId = getEffectiveGoogleClientId(currentSettings);
-          if (currentSettings.googleAccountEmail && effectiveId) {
-            activeSession = await trySilentGoogleReconnect(
-              effectiveId,
-              currentSettings.googleAccountEmail
-            );
-            if (cancelled) return;
-          }
-        }
-
-        if (!activeSession) {
+          warmGoogleAuthClient();
           return;
         }
 

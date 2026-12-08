@@ -1,4 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
 import {
   AppSnapshot,
   COLOR_TOKENS,
@@ -1266,6 +1265,7 @@ export async function syncMasterSpreadsheet(params: {
     };
   }
 
+  const { createClient } = await import('@supabase/supabase-js');
   const client = createClient(cfg.url, cfg.anonKey, {
     auth: { persistSession: true, autoRefreshToken: true },
   });

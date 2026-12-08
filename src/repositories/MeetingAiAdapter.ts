@@ -1,4 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
 import { put as putClientBlob } from '@vercel/blob/client';
 import {
   AppSnapshot,
@@ -778,6 +777,7 @@ export async function generateMeetingMinutesFromAudio(
   if (cfg.isConfigured) {
     const primaryFile = files[0];
     params.onStageChange?.('uploading');
+    const { createClient } = await import('@supabase/supabase-js');
     const client = createClient(cfg.url, cfg.anonKey, {
       auth: { persistSession: true, autoRefreshToken: true },
     });

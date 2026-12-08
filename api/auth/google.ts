@@ -467,7 +467,12 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
 
-    const userInfo = await fetchGoogleUserInfo(tokenJson.access_token);
+    const hasCachedProfile = Boolean(
+      payload.email.trim() && payload.name.trim()
+    );
+    const userInfo = hasCachedProfile
+      ? null
+      : await fetchGoogleUserInfo(tokenJson.access_token);
     const resolvedEmail = (
       userInfo?.email ||
       payload.email ||

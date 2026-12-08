@@ -144,6 +144,11 @@ export interface AuthSession {
   name: string;
 }
 
+export interface CachedBootstrapData {
+  session: AuthSession;
+  snapshot: AppSnapshot;
+}
+
 export interface DispatchReminderPayload {
   workspaceId: string;
   termId: string;
@@ -165,6 +170,7 @@ export interface DispatchReminderResult {
 
 export interface DataRepository {
   readonly mode: RepositoryMode;
+  getCachedBootstrap?(): CachedBootstrapData | null;
   getCurrentSession(): Promise<AuthSession | null>;
   signInWithGoogle(): Promise<void>;
   signOut(): Promise<void>;

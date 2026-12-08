@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { MeetingNote, Member, TaskItem } from '../types/domain';
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
 import {
@@ -469,23 +469,34 @@ export function useMeetingLiveSync({
     };
     window.addEventListener('storage', handleStorage);
 
-    // 3) Supabase Realtime Broadcast 구독 (설정된 경우)
+    // 3) Supabase Realtime Broadcast 구독 (설정된 경우 동적 로드)
     const sbCfg = getSupabaseEnvConfig();
     if (sbCfg.isConfigured) {
-      const sb = createClient(sbCfg.url, sbCfg.anonKey);
-      supabaseRef.current = sb;
-      const sbCh = sb
-        .channel(`meeting-live:${noteId}`)
-        .on('broadcast', { event: 'draft_patch' }, ({ payload }) => {
-          const msg = payload as LiveChannelMessage;
-          if (!msg || msg.senderTabId === TAB_ID || msg.type !== 'DRAFT_PATCH') {
-            return;
-          }
-          recordPeer(msg.editorMemberId, msg.editorName, msg.sentAt);
-          applyIncomingRemoteNote(msg.note);
+      void import('@supabase/supabase-js')
+        .then(({ createClient }) => {
+          if (pollStopped) return;
+          const sb = createClient(sbCfg.url, sbCfg.anonKey);
+          supabaseRef.current = sb;
+          const sbCh = sb
+            .channel(`meeting-live:${noteId}`)
+            .on('broadcast', { event: 'draft_patch' }, ({ payload }) => {
+              const msg = payload as LiveChannelMessage;
+              if (
+                !msg ||
+                msg.senderTabId === TAB_ID ||
+                msg.type !== 'DRAFT_PATCH'
+              ) {
+                return;
+              }
+              recordPeer(msg.editorMemberId, msg.editorName, msg.sentAt);
+              applyIncomingRemoteNote(msg.note);
+            })
+            .subscribe();
+          supabaseChannelRef.current = sbCh;
         })
-        .subscribe();
-      supabaseChannelRef.current = sbCh;
+        .catch(() => {
+          // Supabase 동적 로드 실패 시 BroadcastChannel/폴링 경로 유지
+        });
     }
 
     // 4) 프로덕션 클라우드 라이브 세션 적응형 폴링 (활성 3초 · 유휴 10초 · 숨김 탭 중단)

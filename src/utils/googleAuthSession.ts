@@ -14,7 +14,6 @@ export const GOOGLE_AUTH_SESSION_CHANGED_EVENT =
 const AUTH_BFF_ENDPOINT = '/api/auth/google';
 const PROACTIVE_REFRESH_MARGIN_MS = 5 * 60 * 1000; // 만료 5분 전 선제 갱신
 const UNAUTHENTICATED_COOLDOWN_MS = 15 * 1000; // 미로그인 시 15초 재조회 쿨다운
-const DEFAULT_SILENT_RECONNECT_TIMEOUT_MS = 3500;
 const TOKEN_EXPIRY_SAFETY_BUFFER_SECONDS = 90;
 const MIN_TOKEN_TTL_SECONDS = 60;
 const DEFAULT_TOKEN_EXPIRES_IN_SECONDS = 3500;
@@ -81,7 +80,7 @@ export interface GoogleAccountsOAuth2 {
     scope: string;
     ux_mode?: 'popup' | 'redirect';
     select_account?: boolean;
-    hint?: string;
+    login_hint?: string;
     callback: (resp: GoogleCodeResponse) => void;
     error_callback?: (err: { type?: string; message?: string }) => void;
   }) => {
@@ -131,7 +130,35 @@ interface BffSessionResponse {
 let cachedServerAuthConfigured: boolean | null = null;
 let inFlightConfigProbePromise: Promise<boolean> | null = null;
 let inFlightServerRefreshPromise: Promise<GoogleAuthSession | null> | null = null;
+let inFlightGsiLoadPromise: Promise<GoogleAccountsOAuth2> | null = null;
 let lastUnauthenticatedAt = 0;
+
+export function isServerAuthConfiguredCached(): boolean | null {
+  return cachedServerAuthConfigured;
+}
+
+/**
+ * 로그인 화면/재연결 대기 상태에서 GIS 스크립트와 BFF 설정 상태를 백그라운드로 예열한다.
+ * 팝업을 열지 않으며 예외를 던지지 않는 멱등 함수로, 이후 버튼 클릭 시 동기 호출로
+ * Safari/iOS WebKit의 사용자 제스처 컨텍스트를 보존한다.
+ */
+export function warmGoogleAuthClient(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!window.google?.accounts?.oauth2) {
+      void ensureGsiLoaded().catch(() => null);
+    }
+    if (IS_PRODUCTION_EDITION) {
+      if (cachedServerAuthConfigured === null) {
+        void probeServerAuthConfigured().catch(() => false);
+      }
+    } else {
+      cachedServerAuthConfigured = false;
+    }
+  } catch {
+    // 백그라운드 예열 실패 무시
+  }
+}
 
 function notifyGoogleSessionChanged(): void {
   if (typeof window !== 'undefined') {
@@ -312,6 +339,13 @@ export async function probeServerAuthConfigured(): Promise<boolean> {
     return cachedServerAuthConfigured;
   }
 
+  if (inFlightServerRefreshPromise) {
+    await inFlightServerRefreshPromise.catch(() => null);
+    if (cachedServerAuthConfigured !== null) {
+      return cachedServerAuthConfigured;
+    }
+  }
+
   if (inFlightConfigProbePromise) {
     return inFlightConfigProbePromise;
   }
@@ -347,6 +381,8 @@ export async function probeServerAuthConfigured(): Promise<boolean> {
 
 /**
  * HttpOnly 암호화 Refresh Token 쿠키를 통해 서버에서 새 Access Token을 발급받는다.
+ * 단일 `GET /api/auth/google?action=session` 요청으로 BFF 설정 여부(`configured`)와
+ * 세션 복구를 동시에 처리해 2-RTT 직렬 병목을 1-RTT로 단축한다.
  * 동시 호출은 단일 요청(`inFlightServerRefreshPromise`)으로 병합하며,
  * 미로그인 상태에서는 짧은 쿨다운을 적용해 불필요한 반복 호출을 방지한다.
  */
@@ -354,11 +390,11 @@ export async function restoreServerGoogleSession(options?: {
   force?: boolean;
 }): Promise<GoogleAuthSession | null> {
   if (typeof window === 'undefined' || !IS_PRODUCTION_EDITION) {
+    cachedServerAuthConfigured = false;
     return null;
   }
 
-  const configured = await probeServerAuthConfigured();
-  if (!configured) {
+  if (cachedServerAuthConfigured === false) {
     return null;
   }
 
@@ -383,12 +419,19 @@ export async function restoreServerGoogleSession(options?: {
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (!contentType.includes('application/json')) {
+        cachedServerAuthConfigured = false;
         return null;
       }
 
       const data = (await res
         .json()
         .catch(() => null)) as BffSessionResponse | null;
+
+      if (typeof data?.configured === 'boolean') {
+        cachedServerAuthConfigured = data.configured;
+      } else if (!res.ok && res.status === 404) {
+        cachedServerAuthConfigured = false;
+      }
 
       if (
         res.ok &&
@@ -398,6 +441,7 @@ export async function restoreServerGoogleSession(options?: {
         data.session.accessToken &&
         typeof data.session.expiresAt === 'number'
       ) {
+        cachedServerAuthConfigured = true;
         const restored: GoogleAuthSession = {
           accessToken: data.session.accessToken,
           expiresAt: data.session.expiresAt,
@@ -508,7 +552,11 @@ export async function ensureGsiLoaded(): Promise<GoogleAccountsOAuth2> {
     return window.google.accounts.oauth2;
   }
 
-  return new Promise((resolve, reject) => {
+  if (inFlightGsiLoadPromise) {
+    return inFlightGsiLoadPromise;
+  }
+
+  inFlightGsiLoadPromise = new Promise<GoogleAccountsOAuth2>((resolve, reject) => {
     const existing = document.querySelector(
       `script[src="${GSI_SCRIPT_URL}"]`
     ) as HTMLScriptElement | null;
@@ -544,7 +592,24 @@ export async function ensureGsiLoaded(): Promise<GoogleAccountsOAuth2> {
     script.onerror = () =>
       reject(new Error('Google 로그인 스크립트를 로드할 수 없습니다.'));
     document.head.appendChild(script);
+  }).finally(() => {
+    inFlightGsiLoadPromise = null;
   });
+
+  return inFlightGsiLoadPromise;
+}
+
+function formatGsiPopupError(err: { type?: string; message?: string }): string {
+  if (err.type === 'popup_failed_to_open') {
+    return '브라우저에서 구글 로그인 팝업이 차단되었습니다. 팝업 차단을 해제한 뒤 다시 로그인 버튼을 눌러 주세요.';
+  }
+  if (err.type === 'popup_closed') {
+    return '구글 로그인 창이 닫혔습니다. 계속하려면 다시 로그인 버튼을 눌러 주세요.';
+  }
+  return (
+    err.message ||
+    '구글 로그인 팝업이 차단되었거나 취소되었습니다. 팝업 차단을 해제해 주세요.'
+  );
 }
 
 async function signInWithImplicitTokenClient(params: {
@@ -575,12 +640,7 @@ async function signInWithImplicitTokenClient(params: {
         }
       },
       error_callback: (err) => {
-        reject(
-          new Error(
-            err.message ||
-              '구글 로그인 팝업이 차단되었거나 취소되었습니다. 팝업 차단을 해제해 주세요.'
-          )
-        );
+        reject(new Error(formatGsiPopupError(err)));
       },
     });
 
@@ -643,7 +703,7 @@ async function signInWithBffCodeFlow(params: {
       scope: scopes,
       ux_mode: 'popup',
       select_account: selectAccount,
-      ...(loginHint ? { hint: loginHint } : {}),
+      ...(loginHint ? { login_hint: loginHint } : {}),
       callback: (resp) => {
         if (resp.error || !resp.code) {
           reject(
@@ -658,12 +718,7 @@ async function signInWithBffCodeFlow(params: {
         }
       },
       error_callback: (err) => {
-        reject(
-          new Error(
-            err.message ||
-              '구글 로그인 팝업이 차단되었거나 취소되었습니다. 팝업 차단을 해제해 주세요.'
-          )
-        );
+        reject(new Error(formatGsiPopupError(err)));
       },
     });
 
@@ -734,18 +789,60 @@ export async function signInWithSharedGoogle(
   const cleanHint = (options.loginHint || '').trim() || undefined;
   const scopes = (options.scopes || '').trim() || getGoogleOAuthScopes();
 
-  const oauth2 = await ensureGsiLoaded();
-
   const isUsingBuiltinClient =
     Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) &&
     (!explicitClientId || explicitClientId === BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) &&
     cleanId === BUILTIN_UNIFIED_GOOGLE_CLIENT_ID;
 
-  if (
-    prompt !== '' &&
-    isUsingBuiltinClient &&
-    (await probeServerAuthConfigured())
-  ) {
+  const readyOauth2 =
+    typeof window !== 'undefined' ? window.google?.accounts?.oauth2 : undefined;
+  const effectiveServerConfigured = IS_PRODUCTION_EDITION
+    ? cachedServerAuthConfigured
+    : false;
+
+  // 예열 완료 패스트패스: 어떠한 await도 거치지 않고 클릭 제스처 콜스택 안에서
+  // 동기적으로 initCodeClient/initTokenClient를 호출해 Safari/iOS WebKit 팝업 차단을 방지한다.
+  if (readyOauth2) {
+    if (prompt === '' || !isUsingBuiltinClient) {
+      return signInWithImplicitTokenClient({
+        oauth2: readyOauth2,
+        clientId: cleanId,
+        scopes,
+        prompt,
+        loginHint: cleanHint,
+      });
+    }
+    if (effectiveServerConfigured !== null) {
+      if (effectiveServerConfigured) {
+        return signInWithBffCodeFlow({
+          oauth2: readyOauth2,
+          clientId: cleanId,
+          scopes,
+          selectAccount: true,
+          loginHint: cleanHint,
+        });
+      }
+      return signInWithImplicitTokenClient({
+        oauth2: readyOauth2,
+        clientId: cleanId,
+        scopes,
+        prompt,
+        loginHint: cleanHint,
+      });
+    }
+  }
+
+  // 콜드 경로: GIS 로드와 BFF 설정 프로브를 병렬 실행해 지연 최소화
+  const [oauth2, serverConfigured] = await Promise.all([
+    readyOauth2 ? Promise.resolve(readyOauth2) : ensureGsiLoaded(),
+    prompt !== '' && isUsingBuiltinClient
+      ? effectiveServerConfigured !== null
+        ? Promise.resolve(effectiveServerConfigured)
+        : probeServerAuthConfigured()
+      : Promise.resolve(false),
+  ]);
+
+  if (prompt !== '' && isUsingBuiltinClient && serverConfigured) {
     return signInWithBffCodeFlow({
       oauth2,
       clientId: cleanId,
@@ -766,49 +863,13 @@ export async function signInWithSharedGoogle(
 
 /**
  * 무팝업 세션 복구를 시도한다.
- * 1순위: Vercel BFF HttpOnly Refresh Token 쿠키 기반 서버 복구(Safari/모바일/장기 재방문 지원)
- * 2순위: BFF 미설정/폴백 환경의 GIS 무팝업(`prompt: ''`) 복구
+ * 브라우저 팝업 차단을 원천 방지하기 위해 GIS `requestAccessToken` / `window.open()`을
+ * 절대 호출하지 않으며, Vercel BFF HttpOnly Refresh Token 쿠키 기반 서버 복구만 수행한다.
  */
 export async function trySilentGoogleReconnect(
-  options: SilentReconnectOptions = {}
+  _options: SilentReconnectOptions = {}
 ): Promise<GoogleAuthSession | null> {
-  const serverSession = await restoreServerGoogleSession();
-  if (serverSession) {
-    return serverSession;
-  }
-
-  const cleanId =
-    (options.clientId || '').trim() || getEffectiveUnifiedGoogleClientId();
-  const cleanHint = (options.loginHint || getStoredGoogleLoginHint()).trim();
-  const timeoutMs = options.timeoutMs ?? DEFAULT_SILENT_RECONNECT_TIMEOUT_MS;
-
-  if (!cleanId || !cleanHint) return null;
-
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  try {
-    const oauth2 = await ensureGsiLoaded();
-    const scopes = (options.scopes || '').trim() || getGoogleOAuthScopes();
-    const timeoutPromise = new Promise<null>((resolve) => {
-      timeoutId = setTimeout(() => resolve(null), timeoutMs);
-    });
-    const session = await Promise.race([
-      signInWithImplicitTokenClient({
-        oauth2,
-        clientId: cleanId,
-        scopes,
-        prompt: '',
-        loginHint: cleanHint,
-      }).catch(() => null),
-      timeoutPromise,
-    ]);
-    return session;
-  } catch {
-    return null;
-  } finally {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-    }
-  }
+  return restoreServerGoogleSession();
 }
 
 /**

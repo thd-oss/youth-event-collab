@@ -1,4 +1,4 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppSnapshot, Member } from '../types/domain';
 import { createDemoSnapshot } from '../presets/defaultTermPreset';
 import { getEventModeColorToken } from '../utils/planTagEngine';
@@ -16,24 +16,31 @@ import {
  */
 export class SupabaseRepository implements DataRepository {
   readonly mode = 'supabase' as const;
-  private client: SupabaseClient;
+  private clientPromise: Promise<SupabaseClient> | null = null;
 
-  constructor() {
-    const cfg = getSupabaseEnvConfig();
-    this.client = createClient(cfg.url, cfg.anonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    });
+  private getClient(): Promise<SupabaseClient> {
+    if (!this.clientPromise) {
+      const cfg = getSupabaseEnvConfig();
+      this.clientPromise = import('@supabase/supabase-js').then(
+        ({ createClient }) =>
+          createClient(cfg.url, cfg.anonKey, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: true,
+            },
+          })
+      );
+    }
+    return this.clientPromise;
   }
 
   async getCurrentSession(): Promise<AuthSession | null> {
-    const { data, error } = await this.client.auth.getUser();
+    const client = await this.getClient();
+    const { data, error } = await client.auth.getUser();
     if (error || !data.user) return null;
 
-    const { data: memberRow } = await this.client
+    const { data: memberRow } = await client
       .from('members')
       .select('id, name, email')
       .eq('auth_user_id', data.user.id)
@@ -49,7 +56,8 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async signInWithGoogle(): Promise<void> {
-    const { error } = await this.client.auth.signInWithOAuth({
+    const client = await this.getClient();
+    const { error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: window.location.origin + window.location.pathname,
@@ -59,7 +67,8 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async signOut(): Promise<void> {
-    await this.client.auth.signOut();
+    const client = await this.getClient();
+    await client.auth.signOut();
   }
 
   async joinWithInviteCode(params: {
@@ -67,7 +76,8 @@ export class SupabaseRepository implements DataRepository {
     name: string;
     email: string;
   }): Promise<{ ok: boolean; member?: Member; error?: string }> {
-    const { data, error } = await this.client.rpc('join_workspace_by_invite_code', {
+    const client = await this.getClient();
+    const { data, error } = await client.rpc('join_workspace_by_invite_code', {
       p_invite_code: params.inviteCode.trim().toUpperCase(),
       p_display_name: params.name.trim(),
       p_email: params.email.trim(),
@@ -98,7 +108,8 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async loadSnapshot(): Promise<AppSnapshot> {
-    const { data, error } = await this.client.rpc('get_workspace_snapshot');
+    const client = await this.getClient();
+    const { data, error } = await client.rpc('get_workspace_snapshot');
     if (error || !data) {
       return createDemoSnapshot();
     }
@@ -129,7 +140,8 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async saveSnapshot(snapshot: AppSnapshot): Promise<void> {
-    const { error } = await this.client.rpc('sync_workspace_snapshot', {
+    const client = await this.getClient();
+    const { error } = await client.rpc('sync_workspace_snapshot', {
       p_snapshot: snapshot,
     });
     if (error) {
@@ -142,7 +154,8 @@ export class SupabaseRepository implements DataRepository {
     memberId: string,
     subscription: PushSubscriptionJSON
   ): Promise<void> {
-    const { error } = await this.client.from('push_subscriptions').upsert(
+    const client = await this.getClient();
+    const { error } = await client.from('push_subscriptions').upsert(
       {
         member_id: memberId,
         endpoint: subscription.endpoint,
@@ -158,7 +171,8 @@ export class SupabaseRepository implements DataRepository {
   async dispatchReminder(
     payload: DispatchReminderPayload
   ): Promise<{ sentCount: number }> {
-    const { data, error } = await this.client.functions.invoke('dispatch-reminders', {
+    const client = await this.getClient();
+    const { data, error } = await client.functions.invoke('dispatch-reminders', {
       body: {
         mode: 'manual',
         ...payload,

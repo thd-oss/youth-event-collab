@@ -61,10 +61,14 @@ import {
   googleAuthorizedFetch,
   loadStoredGoogleSession,
   signInWithSharedGoogle,
-  trySilentGoogleReconnect as trySilentSharedGoogleReconnect,
+  warmGoogleAuthClient,
 } from '../../utils/googleAuthSession';
 
-export { ensureFreshGoogleSession, GOOGLE_AUTH_SESSION_CHANGED_EVENT };
+export {
+  ensureFreshGoogleSession,
+  GOOGLE_AUTH_SESSION_CHANGED_EVENT,
+  warmGoogleAuthClient,
+};
 
 // 빌드 시 환경변수(VITE_GOOGLE_CLIENT_ID)로 기본 클라이언트 ID를 내장할 수 있습니다.
 export const BUILTIN_GOOGLE_CLIENT_ID: string = BUILTIN_UNIFIED_GOOGLE_CLIENT_ID;
@@ -159,20 +163,6 @@ export async function signInWithGoogle(
   return signInWithSharedGoogle({
     clientId,
     prompt,
-    loginHint,
-  });
-}
-
-/**
- * 이전에 연결된 계정 힌트(loginHint)로 무팝업(prompt: '') 세션 복구를 시도합니다.
- * 팝업 승인 필요·차단·타임아웃(3500ms) 시 예외를 던지지 않고 null을 반환합니다.
- */
-export async function trySilentGoogleReconnect(
-  clientId: string,
-  loginHint: string
-): Promise<GoogleSession | null> {
-  return trySilentSharedGoogleReconnect({
-    clientId,
     loginHint,
   });
 }

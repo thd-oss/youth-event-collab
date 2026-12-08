@@ -18,7 +18,6 @@ import {
   Cloud,
   FileText,
   Home,
-  Layers,
   LogOut,
   Plus,
   RefreshCw,
@@ -57,15 +56,14 @@ import {
   WorkspaceReturnOrigin,
 } from './types/domain';
 import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance';
-import { syncOrgMokjangLeadersToFinance } from './finance/useFinanceBridge';
 import { removeEventFromSnapshot } from './utils/eventDeletion';
-import { SyncManager } from './finance/utils/syncManager';
 import {
   AccessRequestItem,
   ApproveAccessRequestInput,
   AuthSession,
   CloudWorkspaceStatus,
   DataRepository,
+  DriveHierarchyFolderKey,
   getSupabaseEnvConfig,
   PendingAccessState,
   PendingGoogleProfile,
@@ -76,13 +74,9 @@ import {
   GoogleDirectMergedEventDetail,
   GoogleDirectRepository,
 } from './repositories/GoogleDirectRepository';
-import {
-  buildMeetingNoteDocFileName,
-  buildMeetingNoteDocumentHtml,
-} from './utils/meetingNoteDocExporter';
-import { LocalDemoRepository } from './repositories/LocalDemoRepository';
 import { SupabaseRepository } from './repositories/SupabaseRepository';
 import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
+import { warmGoogleAuthClient } from './utils/googleAuthSession';
 import { captureAiAccessCodeFromLocation } from './utils/unifiedApiConfig';
 import {
   captureWorkspaceFolderIdFromLocation,
@@ -123,36 +117,58 @@ import {
   todayPlainDateIso,
 } from './utils/temporalBridge';
 import {
-  DRIVE_HIERARCHY_SECTIONS,
-  mergePulledMasterTables,
-  mergePulledRotationRows,
-  syncMasterSpreadsheet,
-  syncRotationSheetOnly,
-} from './utils/sheetsSyncEngine';
-import {
   broadcastMeetingTaskCreated,
   subscribeMeetingWindowEvents,
 } from './hooks/useMeetingLiveSync';
-import { MeetingPopoutWindow } from './views/MeetingPopoutWindow';
-import { OnboardingView } from './views/OnboardingView';
 import { MyHubView } from './views/MyHubView';
-import { EventsHubView } from './views/EventsHubView';
-import { DepartmentView } from './views/DepartmentView';
-import { AdminOperationsView } from './views/AdminOperationsView';
-import { NotificationsView } from './views/NotificationsView';
-import { ManualReminderPayload } from './components/ManualReminderModal';
+import type { ManualReminderPayload } from './components/ManualReminderModal';
 import { PushOnboardingModal } from './components/PushOnboardingModal';
-import { TaskDetailModal } from './components/TaskDetailModal';
 import { usePushDevice } from './hooks/usePushDevice';
-import { OrgChartSaveBundle } from './components/OrgChartPanel';
+import type { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
 import { AppModeSwitch } from './components/AppModeSwitch';
+import { AppBrandMark } from './components/AppBrandMark';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
-import { UnifiedMeetingsView } from './components/UnifiedMeetingsView';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
-import { WorkspaceSubTab } from './components/WorkspaceCompactHeader';
+import type { WorkspaceSubTab } from './components/WorkspaceCompactHeader';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
+
+/** 비홈 탭·모달·온보딩·팝아웃 뷰는 진입 시 지연 로드해 초기 홈 번들을 최소화 */
+const EventsHubView = React.lazy(() =>
+  import('./views/EventsHubView').then((m) => ({ default: m.EventsHubView }))
+);
+const UnifiedMeetingsView = React.lazy(() =>
+  import('./components/UnifiedMeetingsView').then((m) => ({
+    default: m.UnifiedMeetingsView,
+  }))
+);
+const DepartmentView = React.lazy(() =>
+  import('./views/DepartmentView').then((m) => ({ default: m.DepartmentView }))
+);
+const AdminOperationsView = React.lazy(() =>
+  import('./views/AdminOperationsView').then((m) => ({
+    default: m.AdminOperationsView,
+  }))
+);
+const NotificationsView = React.lazy(() =>
+  import('./views/NotificationsView').then((m) => ({
+    default: m.NotificationsView,
+  }))
+);
+const MeetingPopoutWindow = React.lazy(() =>
+  import('./views/MeetingPopoutWindow').then((m) => ({
+    default: m.MeetingPopoutWindow,
+  }))
+);
+const TaskDetailModal = React.lazy(() =>
+  import('./components/TaskDetailModal').then((m) => ({
+    default: m.TaskDetailModal,
+  }))
+);
+const OnboardingView = React.lazy(() =>
+  import('./views/OnboardingView').then((m) => ({ default: m.OnboardingView }))
+);
 
 /** 회계·결산 모드는 권한 있는 임원·회계 진입 시에만 지연 로드하여 일반 팀원 번들을 가볍게 유지 */
 const FinanceWorkspaceShell = React.lazy(
@@ -162,9 +178,47 @@ const FinanceWorkspaceShell = React.lazy(
 const CLOUD_SAVE_DEBOUNCE_MS = 2000;
 const VISIBILITY_CHECK_THROTTLE_MS = 15_000;
 const REMOTE_POLL_INTERVAL_MS = 60_000;
+const DRIVE_QUOTA_DEFER_MS = 1800;
+const DRIVE_QUOTA_IDLE_TIMEOUT_MS = 2000;
+const DRIVE_HIERARCHY_SECTION_SPECS: ReadonlyArray<{
+  code: Exclude<DriveHierarchyFolderKey, 'term'>;
+  requiresFinanceAccess: boolean;
+}> = [
+  { code: '01_월례회_자료', requiresFinanceAccess: false },
+  { code: '02_공통_연간자료', requiresFinanceAccess: false },
+  { code: '03_행사별_TF', requiresFinanceAccess: false },
+  { code: '04_회계_결산', requiresFinanceAccess: true },
+];
 const MIN_FISCAL_YEAR = 2020;
 const MAX_FISCAL_YEAR = 2099;
 const FISCAL_YEAR_REGEX = /(20\d{2})/;
+
+function ShellLoadingFallback() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-[#F2F4F6] px-4">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-xs">
+        <AppBrandMark className="h-9 w-9 animate-pulse" />
+      </div>
+    </div>
+  );
+}
+
+function TabLoadingFallback() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="화면 불러오는 중"
+      className="space-y-4 px-4 pt-4 md:px-0 md:pt-0"
+    >
+      <div className="h-9 w-40 animate-pulse rounded-xl bg-[#E5E8EB]/80" />
+      <div className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-white p-5">
+        <div className="h-4 w-1/3 animate-pulse rounded-lg bg-[#F2F4F6]" />
+        <div className="h-20 w-full animate-pulse rounded-xl bg-[#F2F4F6]" />
+        <div className="h-20 w-full animate-pulse rounded-xl bg-[#F2F4F6]" />
+      </div>
+    </div>
+  );
+}
 
 /** 사용자가 입력창 포커스 중이거나 모달 편집 중이면 백그라운드 동기화로 화면이 덮이지 않도록 보호합니다. */
 function isUserActivelyEditing(): boolean {
@@ -218,15 +272,45 @@ function parseFiscalYearFromTerm(term: {
   return new Date().getFullYear();
 }
 
+function createLazyLocalDemoRepository(): DataRepository {
+  const instancePromise: Promise<DataRepository> = import(
+    './repositories/LocalDemoRepository'
+  ).then((m) => new m.LocalDemoRepository());
+
+  return {
+    mode: 'local_demo',
+    getCurrentSession: () => instancePromise.then((r) => r.getCurrentSession()),
+    signInWithGoogle: () => instancePromise.then((r) => r.signInWithGoogle()),
+    signOut: () => instancePromise.then((r) => r.signOut()),
+    joinWithInviteCode: (params) =>
+      instancePromise.then((r) => r.joinWithInviteCode(params)),
+    loadSnapshot: () => instancePromise.then((r) => r.loadSnapshot()),
+    saveSnapshot: (snapshot) =>
+      instancePromise.then((r) => r.saveSnapshot(snapshot)),
+    resetDemoData: () => instancePromise.then((r) => r.resetDemoData!()),
+    switchDemoMember: (memberId) =>
+      instancePromise.then((r) => r.switchDemoMember!(memberId)),
+    savePushSubscription: (memberId, subscription) =>
+      instancePromise.then((r) =>
+        r.savePushSubscription(memberId, subscription)
+      ),
+    dispatchReminder: (payload) =>
+      instancePromise.then((r) => r.dispatchReminder(payload)),
+  };
+}
+
 function createRepository(): DataRepository {
   const cfg = getSupabaseEnvConfig();
   if (cfg.isConfigured) {
     return new SupabaseRepository();
   }
-  if (IS_PRODUCTION_EDITION) {
+  if (
+    import.meta.env.VITE_APP_EDITION === 'production' ||
+    IS_PRODUCTION_EDITION
+  ) {
     return new GoogleDirectRepository();
   }
-  return new LocalDemoRepository();
+  return createLazyLocalDemoRepository();
 }
 
 export default function App() {
@@ -237,15 +321,28 @@ export default function App() {
   }
   const repo = repoRef.current;
 
+  const initialBootstrapRef = useRef<
+    { session: AuthSession; snapshot: AppSnapshot } | null | undefined
+  >(undefined);
+  if (initialBootstrapRef.current === undefined) {
+    initialBootstrapRef.current = repo.getCachedBootstrap?.() ?? null;
+  }
+  const initialBootstrap = initialBootstrapRef.current;
+  const hadCachedBootstrapRef = useRef<boolean>(Boolean(initialBootstrap));
+
   const fileHubRef = useRef<FileHubAdapter | null>(null);
   if (!fileHubRef.current) {
     fileHubRef.current = createFileHubAdapter();
   }
   const fileHub = fileHubRef.current;
 
-  const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [loading, setLoading] = useState(() => !initialBootstrap);
+  const [session, setSession] = useState<AuthSession | null>(
+    () => initialBootstrap?.session ?? null
+  );
+  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(
+    () => initialBootstrap?.snapshot ?? null
+  );
   const [cloudStatus, setCloudStatus] = useState<CloudWorkspaceStatus | null>(
     () => repo.getCloudStatus?.() ?? null
   );
@@ -263,13 +360,20 @@ export default function App() {
   const [accessRequests, setAccessRequests] = useState<AccessRequestItem[]>([]);
   const [accessRequestsLoading, setAccessRequestsLoading] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
-  const snapshotRef = useRef<AppSnapshot | null>(null);
+  const snapshotRef = useRef<AppSnapshot | null>(
+    initialBootstrap?.snapshot ?? null
+  );
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const cloudSaveTimerRef = useRef<number | null>(null);
   const pendingCloudSnapshotRef = useRef<AppSnapshot | null>(null);
   const lastRemoteCheckAtRef = useRef<number>(0);
   const [driveQuota, setDriveQuota] = useState<DriveQuotaInfo | null>(null);
-  const [activeTermId, setActiveTermId] = useState<string>('');
+  const [activeTermId, setActiveTermId] = useState<string>(() => {
+    const snap = initialBootstrap?.snapshot;
+    if (!snap) return '';
+    const defaultTerm = snap.terms.find((t) => t.isActive) || snap.terms[0];
+    return defaultTerm?.id || '';
+  });
   const [activeTab, setActiveTab] = useState<ActiveTab>('hub');
   const [appMode, setAppMode] = useState<'collab' | 'finance'>('collab');
   const [financeInitialView, setFinanceInitialView] =
@@ -348,17 +452,74 @@ export default function App() {
           showToast('부서 공용 AI 접근 코드가 자동 적용되었습니다.');
         }
         const currentSession = await repo.getCurrentSession();
+        if (cancelled) return;
+
+        const nextPendingAccess = repo.getPendingAccessState?.() ?? null;
+        const nextPendingProfile = repo.getPendingGoogleProfile?.() ?? null;
+        const nextCloudStatus = repo.getCloudStatus?.() ?? null;
+        const nextPendingCount = repo.getPendingAccessCount?.() ?? 0;
+
+        // SWR 캐시로 즉시 부팅한 상태에서 백그라운드 세션이 null인 경우 분기
+        if (!currentSession && hadCachedBootstrapRef.current) {
+          setCloudStatus(nextCloudStatus);
+          setPendingGoogleProfile(nextPendingProfile);
+          setPendingAccessState(nextPendingAccess);
+          setPendingAccessCount(nextPendingCount);
+
+          // Case A(Zero-Trust 권한 회수·미승인) 또는 미가입 상태:
+          // 즉시 캐시 화면을 내리고 클린 스냅샷으로 OnboardingView 전환
+          if (nextPendingAccess || nextPendingProfile) {
+            hadCachedBootstrapRef.current = false;
+            try {
+              const cleanSnapshot = await repo.loadSnapshot();
+              if (!cancelled) {
+                applySnapshotState(cleanSnapshot);
+                const defaultTerm =
+                  cleanSnapshot.terms.find((t) => t.isActive) ||
+                  cleanSnapshot.terms[0];
+                if (defaultTerm) setActiveTermId(defaultTerm.id);
+              }
+            } catch {
+              if (!cancelled) {
+                snapshotRef.current = null;
+                setSnapshot(null);
+              }
+            } finally {
+              if (!cancelled) setSession(null);
+            }
+            return;
+          }
+
+          // 단순 토큰 만료 / BFF 쿠키 미발급 (권한 회수 아님):
+          // 캐시된 워크스페이스를 오프라인/읽기 상태로 유지하고 헤더 '재연결 필요' 칩 노출
+          return;
+        }
+
         const loadedSnapshot = await repo.loadSnapshot();
         if (cancelled) return;
-        applySnapshotState(loadedSnapshot);
+        if (!pendingCloudSnapshotRef.current) {
+          applySnapshotState(loadedSnapshot);
+        }
         const defaultTerm =
           loadedSnapshot.terms.find((t) => t.isActive) || loadedSnapshot.terms[0];
-        if (defaultTerm) setActiveTermId(defaultTerm.id);
+        if (defaultTerm) {
+          setActiveTermId((prev) =>
+            prev && loadedSnapshot.terms.some((t) => t.id === prev)
+              ? prev
+              : defaultTerm.id
+          );
+        }
         setSession(currentSession);
-        setCloudStatus(repo.getCloudStatus?.() ?? null);
-        setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
-        setPendingAccessState(repo.getPendingAccessState?.() ?? null);
-        setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
+        setCloudStatus(repo.getCloudStatus?.() ?? nextCloudStatus);
+        setPendingGoogleProfile(
+          repo.getPendingGoogleProfile?.() ?? nextPendingProfile
+        );
+        setPendingAccessState(
+          repo.getPendingAccessState?.() ?? nextPendingAccess
+        );
+        setPendingAccessCount(
+          repo.getPendingAccessCount?.() ?? nextPendingCount
+        );
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -367,7 +528,20 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [repo, applySnapshotState]);
+  }, [repo, applySnapshotState, showToast]);
+
+  // 온보딩(!session) 또는 재연결 필요 상태일 때 Google OAuth 클라이언트를 사전 예열해
+  // 사용자 클릭 시 Safari 제스처 유실 없이 동기적으로 인증 팝업을 띄울 수 있도록 보장
+  const needsGoogleAuthWarmup =
+    repo.mode === 'google_direct' &&
+    (!session ||
+      cloudStatus?.syncState === 'needs_auth' ||
+      cloudStatus?.syncState === 'error');
+
+  useEffect(() => {
+    if (!needsGoogleAuthWarmup) return;
+    warmGoogleAuthClient();
+  }, [needsGoogleAuthWarmup]);
 
   useEffect(() => {
     if (repo.mode !== 'google_direct') return;
@@ -679,9 +853,47 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (snapshot && session) {
-      void refreshDriveQuota(snapshot);
-    }
+    if (!snapshot || !session) return;
+    let cancelled = false;
+    let idleId: number | null = null;
+    const runProbe = () => {
+      if (cancelled) return;
+      const latest = snapshotRef.current;
+      if (latest) {
+        void refreshDriveQuota(latest);
+      }
+    };
+    const timerId = window.setTimeout(() => {
+      if (cancelled) return;
+      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+        idleId = (
+          window as Window & {
+            requestIdleCallback: (
+              cb: () => void,
+              opts?: { timeout: number }
+            ) => number;
+          }
+        ).requestIdleCallback(runProbe, {
+          timeout: DRIVE_QUOTA_IDLE_TIMEOUT_MS,
+        });
+      } else {
+        runProbe();
+      }
+    }, DRIVE_QUOTA_DEFER_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+      if (
+        idleId !== null &&
+        typeof window !== 'undefined' &&
+        'cancelIdleCallback' in window
+      ) {
+        (
+          window as Window & { cancelIdleCallback: (id: number) => void }
+        ).cancelIdleCallback(idleId);
+      }
+    };
   }, [snapshot?.driveFiles?.length, session?.memberId, refreshDriveQuota]);
 
   const handleUploadDriveFile = async (params: {
@@ -1167,6 +1379,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    hadCachedBootstrapRef.current = false;
     await flushPendingCloudSave();
     await repo.signOut();
     setSession(null);
@@ -1702,7 +1915,7 @@ export default function App() {
 
     const targetKey = `${cloudStatus?.rootFolderId || ''}:${effectiveFinanceRootFolderId}:${termName}:${canManageFinanceForDrive ? 'fin' : 'std'}`;
     const links = cloudStatus?.hierarchyLinks;
-    const requiredSections = DRIVE_HIERARCHY_SECTIONS.filter(
+    const requiredSections = DRIVE_HIERARCHY_SECTION_SPECS.filter(
       (sec) =>
         !sec.requiresFinanceAccess ||
         (canManageFinanceForDrive && Boolean(effectiveFinanceRootFolderId))
@@ -2225,14 +2438,17 @@ export default function App() {
         const targetEvent = note.eventId
           ? latest.events.find((ev) => ev.id === note.eventId)
           : undefined;
-        const htmlContent = buildMeetingNoteDocumentHtml(
-          note,
-          latest,
-          term,
-          targetEvent
-        );
-        const fileName = buildMeetingNoteDocFileName(note);
-        void handleCreateMeetingDocOnDrive(note, htmlContent, fileName)
+        void import('./utils/meetingNoteDocExporter')
+          .then(({ buildMeetingNoteDocFileName, buildMeetingNoteDocumentHtml }) => {
+            const htmlContent = buildMeetingNoteDocumentHtml(
+              note,
+              latest,
+              term,
+              targetEvent
+            );
+            const fileName = buildMeetingNoteDocFileName(note);
+            return handleCreateMeetingDocOnDrive(note, htmlContent, fileName);
+          })
           .then((updated) => {
             if (updated) {
               showToast('회의록과 연결된 Google Docs 문서를 최신화했습니다.');
@@ -2347,7 +2563,11 @@ export default function App() {
       orgChart: bundle.orgChart,
     }));
 
-    syncOrgMokjangLeadersToFinance(bundle.orgChart, mergedMembers);
+    void import('./finance/useFinanceBridge').then(
+      ({ syncOrgMokjangLeadersToFinance }) => {
+        syncOrgMokjangLeadersToFinance(bundle.orgChart, mergedMembers);
+      }
+    );
     showToast('청년부 조직도·임원·목장 배정을 저장했습니다.');
   };
 
@@ -2557,6 +2777,7 @@ export default function App() {
     if (!latest || !activeTerm) return 'error';
     try {
       // 비파괴 열기('open'): 기존 시트 내용이 있으면 덮어쓰지 않고 5_정기순번표 탭만 바로 연다.
+      const { syncRotationSheetOnly } = await import('./utils/sheetsSyncEngine');
       const result = await syncRotationSheetOnly({
         direction: 'open',
         snapshot: latest,
@@ -2610,6 +2831,9 @@ export default function App() {
     const latest = snapshotRef.current || snapshot;
     if (!latest || !activeTerm) return;
     try {
+      const { mergePulledRotationRows, syncRotationSheetOnly } = await import(
+        './utils/sheetsSyncEngine'
+      );
       const result = await syncRotationSheetOnly({
         direction,
         snapshot: latest,
@@ -2680,23 +2904,28 @@ export default function App() {
   const handleApplyDemoRotationSheetRows = (rows: string[][]) => {
     const latest = snapshotRef.current || snapshot;
     if (!latest || !activeTerm) return;
-    const preview = mergePulledRotationRows(latest, activeTerm.id, rows);
-    void commitSnapshot((prev) => {
-      const merged = mergePulledRotationRows(prev, activeTerm.id, rows);
-      return {
-        ...prev,
-        rotationSchedules: merged.nextRotationSchedules,
-        terms: prev.terms.map((t) =>
-          t.id === activeTerm.id
-            ? { ...t, lastSheetSyncAt: new Date().toISOString() }
-            : t
-        ),
-      };
-    });
-    showToast(
-      preview.updatedCount > 0
-        ? `시트 편집 내용 ${preview.updatedCount}건을 순번표에 반영했습니다.`
-        : '변경된 항목이 없습니다.'
+    const termId = activeTerm.id;
+    void import('./utils/sheetsSyncEngine').then(
+      ({ mergePulledRotationRows }) => {
+        const preview = mergePulledRotationRows(latest, termId, rows);
+        void commitSnapshot((prev) => {
+          const merged = mergePulledRotationRows(prev, termId, rows);
+          return {
+            ...prev,
+            rotationSchedules: merged.nextRotationSchedules,
+            terms: prev.terms.map((t) =>
+              t.id === termId
+                ? { ...t, lastSheetSyncAt: new Date().toISOString() }
+                : t
+            ),
+          };
+        });
+        showToast(
+          preview.updatedCount > 0
+            ? `시트 편집 내용 ${preview.updatedCount}건을 순번표에 반영했습니다.`
+            : '변경된 항목이 없습니다.'
+        );
+      }
     );
   };
 
@@ -2706,6 +2935,9 @@ export default function App() {
     if (!latest || !activeTerm) return;
 
     try {
+      const { mergePulledMasterTables, syncMasterSpreadsheet } = await import(
+        './utils/sheetsSyncEngine'
+      );
       const result = await syncMasterSpreadsheet({
         direction,
         snapshot: latest,
@@ -3179,8 +3411,10 @@ export default function App() {
       name: params.name,
       startDate: params.startDate,
     });
-    SyncManager.saveActiveFiscalYear(createdFy);
-    SyncManager.registerFiscalYear(createdFy);
+    void import('./finance/utils/syncManager').then(({ SyncManager }) => {
+      SyncManager.saveActiveFiscalYear(createdFy);
+      SyncManager.registerFiscalYear(createdFy);
+    });
     showToast(`"${params.name}" 회기를 생성하고 전환했습니다. (회계 ${createdFy}년 연동)`);
   };
 
@@ -3189,8 +3423,10 @@ export default function App() {
     const targetTerm = snapshotRef.current?.terms.find((t) => t.id === termId);
     if (targetTerm) {
       const fy = parseFiscalYearFromTerm(targetTerm);
-      SyncManager.saveActiveFiscalYear(fy);
-      SyncManager.registerFiscalYear(fy);
+      void import('./finance/utils/syncManager').then(({ SyncManager }) => {
+        SyncManager.saveActiveFiscalYear(fy);
+        SyncManager.registerFiscalYear(fy);
+      });
       showToast(`${targetTerm.name}(으)로 전환했습니다. (회계 ${fy}년 연동)`);
     } else {
       showToast('회기를 전환했습니다.');
@@ -3241,38 +3477,31 @@ export default function App() {
   }, [snapshot, activeTerm, capabilities]);
 
   if (loading || !snapshot || !activeTerm) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#F2F4F6] px-4">
-        <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-[14px] font-bold text-[#4E5968] shadow-xs">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
-            <Layers className="h-4 w-4 animate-pulse" />
-          </span>
-          <span className="whitespace-nowrap">불러오는 중</span>
-        </div>
-      </div>
-    );
+    return <ShellLoadingFallback />;
   }
 
   if (!session || !currentMember || !capabilities) {
     return (
-      <OnboardingView
-        mode={repo.mode}
-        snapshot={snapshot}
-        activeTermId={activeTerm.id}
-        pendingGoogleProfile={pendingGoogleProfile}
-        pendingAccessState={pendingAccessState}
-        onGoogleLogin={handleGoogleLogin}
-        onJoinInvite={handleJoinInvite}
-        onRefreshAccessStatus={
-          repo.mode === 'google_direct' ? handleRefreshAccessStatus : undefined
-        }
-        onSignOutGoogle={
-          repo.mode === 'google_direct' ? handleSignOut : undefined
-        }
-        onDemoEnterAsMember={
-          repo.mode === 'local_demo' ? handleDemoSwitchMember : undefined
-        }
-      />
+      <Suspense fallback={<ShellLoadingFallback />}>
+        <OnboardingView
+          mode={repo.mode}
+          snapshot={snapshot}
+          activeTermId={activeTerm.id}
+          pendingGoogleProfile={pendingGoogleProfile}
+          pendingAccessState={pendingAccessState}
+          onGoogleLogin={handleGoogleLogin}
+          onJoinInvite={handleJoinInvite}
+          onRefreshAccessStatus={
+            repo.mode === 'google_direct' ? handleRefreshAccessStatus : undefined
+          }
+          onSignOutGoogle={
+            repo.mode === 'google_direct' ? handleSignOut : undefined
+          }
+          onDemoEnterAsMember={
+            repo.mode === 'local_demo' ? handleDemoSwitchMember : undefined
+          }
+        />
+      </Suspense>
     );
   }
 
@@ -3288,18 +3517,20 @@ export default function App() {
     const popoutEventId = popoutParams.get('eventId') || undefined;
     return (
       <>
-        <MeetingPopoutWindow
-          snapshot={snapshot}
-          activeTerm={activeTerm}
-          currentMember={currentMember}
-          noteId={popoutNoteId}
-          scope={popoutScope}
-          eventId={popoutEventId}
-          onSaveNote={handleSaveMeetingNote}
-          onConvertChecklistToTask={handleConvertRoleChecklistToTask}
-          onUploadAudioToDrive={handleUploadDriveFile}
-          onToast={showToast}
-        />
+        <Suspense fallback={<ShellLoadingFallback />}>
+          <MeetingPopoutWindow
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            currentMember={currentMember}
+            noteId={popoutNoteId}
+            scope={popoutScope}
+            eventId={popoutEventId}
+            onSaveNote={handleSaveMeetingNote}
+            onConvertChecklistToTask={handleConvertRoleChecklistToTask}
+            onUploadAudioToDrive={handleUploadDriveFile}
+            onToast={showToast}
+          />
+        </Suspense>
         {toast && (
           <div
             role="status"
@@ -3391,9 +3622,13 @@ export default function App() {
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
             {canSwitchWorkspaceMode ? (
               <>
-                <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white sm:flex">
-                  <Layers className="h-4 w-4" />
-                </div>
+                <AppBrandMark
+                  className={
+                    isFinanceMode
+                      ? 'hidden h-8 w-8 shrink-0 sm:block'
+                      : 'h-7 w-7 shrink-0 sm:h-8 sm:w-8'
+                  }
+                />
                 <AppModeSwitch
                   mode={isFinanceMode ? 'finance' : 'collab'}
                   onChange={(next) =>
@@ -3449,7 +3684,7 @@ export default function App() {
               <>
                 {/* 비권한자 모바일·태블릿(<1024px) 좌측 */}
                 <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
-                  {isSecondaryMobilePage && (
+                  {isSecondaryMobilePage ? (
                     <button
                       type="button"
                       onClick={() => setActiveTab('hub')}
@@ -3458,6 +3693,8 @@ export default function App() {
                     >
                       <ChevronLeft className="h-5 w-5" />
                     </button>
+                  ) : (
+                    <AppBrandMark className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
                   )}
                   <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
                     {NAV_LABELS[activeTab].full}
@@ -3467,9 +3704,7 @@ export default function App() {
 
                 {/* 비권한자 데스크톱(>=1024px) 좌측 */}
                 <div className="hidden min-w-0 flex-1 items-center gap-2.5 lg:flex">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
-                    <Layers className="h-4 w-4" />
-                  </div>
+                  <AppBrandMark className="h-8 w-8 shrink-0" />
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
                       {snapshot.workspace.name}
@@ -3931,8 +4166,9 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'events' && (
-            <EventsHubView
+          <Suspense fallback={<TabLoadingFallback />}>
+            {activeTab === 'events' && (
+              <EventsHubView
               snapshot={snapshot}
               activeTerm={activeTerm}
               currentMember={currentMember}
@@ -4169,6 +4405,7 @@ export default function App() {
               }}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -4582,67 +4819,75 @@ export default function App() {
       />
 
       {/* 공용 업무 상세 · 핸드오프 · 알림 규칙 모달 */}
-      <TaskDetailModal
-        open={Boolean(openTask)}
-        snapshot={snapshot}
-        activeTerm={activeTerm}
-        currentMember={currentMember}
-        task={openTask}
-        onClose={() => setOpenTaskId(null)}
-        onUpdateTask={(updated) =>
-          commitSnapshot((prev) => ({
-            ...prev,
-            tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)),
-          }))
-        }
-        onDeleteTask={(taskId) => {
-          commitSnapshot((prev) => ({
-            ...prev,
-            tasks: prev.tasks.filter((t) => t.id !== taskId),
-            notificationRules: prev.notificationRules.filter(
-              (r) => r.taskId !== taskId
-            ),
-            taskComments: prev.taskComments.filter((c) => c.taskId !== taskId),
-          }));
-          showToast('업무를 삭제했습니다.');
-        }}
-        onAddComment={(taskId, body) =>
-          commitSnapshot((prev) => ({
-            ...prev,
-            taskComments: [
-              ...prev.taskComments,
-              {
-                id: createId('cmt'),
-                taskId,
-                authorMemberId: currentMember.id,
-                body,
-                createdAt: new Date().toISOString(),
-              },
-            ],
-          }))
-        }
-        onHandoffTransition={(task, nextStatus) => {
-          void handleHandoffTransition(task, nextStatus);
-        }}
-        onDelegateHandoff={(task, delegatedStandingRoleId) => {
-          void handleDelegateHandoff(task, delegatedStandingRoleId);
-        }}
-        onSaveTaskRules={(taskId, rules) =>
-          commitSnapshot((prev) => ({
-            ...prev,
-            notificationRules: [
-              ...prev.notificationRules.filter((r) => r.taskId !== taskId),
-              ...rules,
-            ],
-          }))
-        }
-        onSendTaskReminder={handleSendManualReminder}
-        onUploadTaskFile={handleUploadDriveFile}
-        onDownloadDriveFile={handleDownloadDriveFile}
-        onPreviewDriveFile={handlePreviewDriveFile}
-        onDeleteDriveFile={handleDeleteDriveFile}
-        onToast={showToast}
-      />
+      {openTask && (
+        <Suspense fallback={null}>
+          <TaskDetailModal
+            open={true}
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            currentMember={currentMember}
+            task={openTask}
+            onClose={() => setOpenTaskId(null)}
+            onUpdateTask={(updated) =>
+              commitSnapshot((prev) => ({
+                ...prev,
+                tasks: prev.tasks.map((t) =>
+                  t.id === updated.id ? updated : t
+                ),
+              }))
+            }
+            onDeleteTask={(taskId) => {
+              commitSnapshot((prev) => ({
+                ...prev,
+                tasks: prev.tasks.filter((t) => t.id !== taskId),
+                notificationRules: prev.notificationRules.filter(
+                  (r) => r.taskId !== taskId
+                ),
+                taskComments: prev.taskComments.filter(
+                  (c) => c.taskId !== taskId
+                ),
+              }));
+              showToast('업무를 삭제했습니다.');
+            }}
+            onAddComment={(taskId, body) =>
+              commitSnapshot((prev) => ({
+                ...prev,
+                taskComments: [
+                  ...prev.taskComments,
+                  {
+                    id: createId('cmt'),
+                    taskId,
+                    authorMemberId: currentMember.id,
+                    body,
+                    createdAt: new Date().toISOString(),
+                  },
+                ],
+              }))
+            }
+            onHandoffTransition={(task, nextStatus) => {
+              void handleHandoffTransition(task, nextStatus);
+            }}
+            onDelegateHandoff={(task, delegatedStandingRoleId) => {
+              void handleDelegateHandoff(task, delegatedStandingRoleId);
+            }}
+            onSaveTaskRules={(taskId, rules) =>
+              commitSnapshot((prev) => ({
+                ...prev,
+                notificationRules: [
+                  ...prev.notificationRules.filter((r) => r.taskId !== taskId),
+                  ...rules,
+                ],
+              }))
+            }
+            onSendTaskReminder={handleSendManualReminder}
+            onUploadTaskFile={handleUploadDriveFile}
+            onDownloadDriveFile={handleDownloadDriveFile}
+            onPreviewDriveFile={handlePreviewDriveFile}
+            onDeleteDriveFile={handleDeleteDriveFile}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
       {/* 토스트 배너 */}
       {toast && (

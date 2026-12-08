@@ -1,4 +1,4 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   DriveFileItem,
   DriveFolderAccessRole,
@@ -486,23 +486,30 @@ function uploadChunkWithXhr(params: {
 
 export class SupabaseDriveHubAdapter implements FileHubAdapter {
   readonly mode = 'google_drive' as const;
-  private client: SupabaseClient;
+  private clientPromise: Promise<SupabaseClient> | null = null;
 
-  constructor() {
-    const cfg = getSupabaseEnvConfig();
-    this.client = createClient(cfg.url, cfg.anonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
-    });
+  private getClient(): Promise<SupabaseClient> {
+    if (!this.clientPromise) {
+      const cfg = getSupabaseEnvConfig();
+      this.clientPromise = import('@supabase/supabase-js').then(
+        ({ createClient }) =>
+          createClient(cfg.url, cfg.anonKey, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+            },
+          })
+      );
+    }
+    return this.clientPromise;
   }
 
   async uploadFile(params: UploadDriveFileParams): Promise<UploadDriveFileResult> {
+    const client = await this.getClient();
     const mimeType = params.file.type || 'application/octet-stream';
 
     // Step 1: Request 1-time Resumable Upload Session URI from drive-hub Edge Function
-    const { data: initData, error: initErr } = await this.client.functions.invoke(
+    const { data: initData, error: initErr } = await client.functions.invoke(
       'drive-hub',
       {
         body: {
@@ -581,7 +588,7 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
     }
 
     // Step 3: Finalize upload & optionally enable anyoneWithLink sharing
-    const { data: finData, error: finErr } = await this.client.functions.invoke(
+    const { data: finData, error: finErr } = await client.functions.invoke(
       'drive-hub',
       {
         body: {
@@ -635,7 +642,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
     if (!cleanName) {
       throw new Error('폴더 이름을 입력해 주세요.');
     }
-    const { data, error } = await this.client.functions.invoke('drive-hub', {
+    const client = await this.getClient();
+    const { data, error } = await client.functions.invoke('drive-hub', {
       body: {
         action: 'create_subfolder',
         rootFolderName: params.rootFolderName,
@@ -675,7 +683,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
   async listFolderContents(
     params: ListFolderContentsParams
   ): Promise<ListFolderContentsResult> {
-    const { data, error } = await this.client.functions.invoke('drive-hub', {
+    const client = await this.getClient();
+    const { data, error } = await client.functions.invoke('drive-hub', {
       body: {
         action: 'list_folder_files',
         rootFolderName: params.rootFolderName,
@@ -778,7 +787,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
   async syncFolderPermission(
     params: SyncFolderPermissionParams
   ): Promise<SyncFolderPermissionResult> {
-    const { data, error } = await this.client.functions.invoke('drive-hub', {
+    const client = await this.getClient();
+    const { data, error } = await client.functions.invoke('drive-hub', {
       body: {
         action: 'sync_folder_permission',
         rootFolderName: params.rootFolderName,
@@ -813,7 +823,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
     }
     // 비공개 파일은 인증된 멤버 전용 프록시 다운로드
     const cfg = getSupabaseEnvConfig();
-    const { data: sessionData } = await this.client.auth.getSession();
+    const client = await this.getClient();
+    const { data: sessionData } = await client.auth.getSession();
     const token = sessionData.session?.access_token;
     if (!token) throw new Error('로그인이 필요합니다.');
 
@@ -844,7 +855,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
     fileItem: DriveFileItem,
     isPublic: boolean
   ): Promise<{ isPublicShared: boolean; webViewLink: string; downloadLink: string }> {
-    const { data, error } = await this.client.functions.invoke('drive-hub', {
+    const client = await this.getClient();
+    const { data, error } = await client.functions.invoke('drive-hub', {
       body: {
         action: 'set_sharing',
         driveFileId: fileItem.driveFileId,
@@ -862,7 +874,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
   }
 
   async deleteFile(fileItem: DriveFileItem): Promise<void> {
-    const { data, error } = await this.client.functions.invoke('drive-hub', {
+    const client = await this.getClient();
+    const { data, error } = await client.functions.invoke('drive-hub', {
       body: {
         action: 'delete_file',
         driveFileId: fileItem.driveFileId,
@@ -877,7 +890,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
     rootFolderName: string,
     _currentFiles: DriveFileItem[]
   ): Promise<DriveQuotaInfo> {
-    const { data, error } = await this.client.functions.invoke('drive-hub', {
+    const client = await this.getClient();
+    const { data, error } = await client.functions.invoke('drive-hub', {
       body: {
         action: 'get_quota',
         rootFolderName,
@@ -918,7 +932,8 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
   async trashDriveFileById(driveFileId: string): Promise<boolean> {
     if (!driveFileId.trim()) return false;
     try {
-      const { error } = await this.client.functions.invoke('drive-hub', {
+      const client = await this.getClient();
+      const { error } = await client.functions.invoke('drive-hub', {
         body: { action: 'delete_file', driveFileId },
       });
       return !error;

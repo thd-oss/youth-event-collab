@@ -13,6 +13,9 @@ import {
   syncExistingWebPushSubscription,
 } from '../utils/webPushClient';
 
+const INITIAL_PUSH_PROBE_DELAY_MS = 1200;
+const INITIAL_PUSH_PROBE_IDLE_TIMEOUT_MS = 2000;
+
 export interface PushDeviceState {
   pushStatus: PushSupportStatus;
   serverPushStatus: ServerPushDeviceStatus | null;
@@ -125,7 +128,7 @@ export function usePushDevice({
     };
   }, [memberId, repositoryMode, queryServerStatus]);
 
-  // 세션 확정 시 1회 자동 동기화 + 서버 기기 상태 확정 (모달 깜빡임 방지)
+  // 세션 확정 시 초기 페인트 이후 1회 자동 동기화 + 서버 기기 상태 확정 (초기 렌더 경합·모달 깜빡임 방지)
   useEffect(() => {
     if (!memberId) {
       syncedMemberRef.current = null;
@@ -136,9 +139,10 @@ export function usePushDevice({
     }
 
     let cancelled = false;
+    let idleId: number | null = null;
     setHasChecked(false);
 
-    void (async () => {
+    const runInitialProbe = async () => {
       await resolveVapidPublicKey();
       if (cancelled) return;
       const localStatus = getWebPushStatus();
@@ -166,10 +170,41 @@ export function usePushDevice({
       if (cancelled) return;
       setServerPushStatus(remoteStatus);
       setHasChecked(true);
-    })();
+    };
+
+    const timerId = window.setTimeout(() => {
+      if (cancelled) return;
+      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+        idleId = (
+          window as Window & {
+            requestIdleCallback: (
+              cb: () => void,
+              opts?: { timeout: number }
+            ) => number;
+          }
+        ).requestIdleCallback(
+          () => {
+            if (!cancelled) void runInitialProbe();
+          },
+          { timeout: INITIAL_PUSH_PROBE_IDLE_TIMEOUT_MS }
+        );
+      } else {
+        void runInitialProbe();
+      }
+    }, INITIAL_PUSH_PROBE_DELAY_MS);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timerId);
+      if (
+        idleId !== null &&
+        typeof window !== 'undefined' &&
+        'cancelIdleCallback' in window
+      ) {
+        (
+          window as Window & { cancelIdleCallback: (id: number) => void }
+        ).cancelIdleCallback(idleId);
+      }
     };
   }, [memberId, repositoryMode, queryServerStatus]);
 
