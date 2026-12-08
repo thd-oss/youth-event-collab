@@ -85,6 +85,7 @@ interface EventsHubViewProps {
     cascadeTaskDates: boolean,
     pushPayload?: PlanUpdatePushPayload
   ) => void;
+  onDeleteEvent: (eventId: string) => void;
   onQuickUpdateEventSpan: (
     eventId: string,
     prepLeadDays: number,
@@ -192,6 +193,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onOpenTask,
   onCreateEvent,
   onUpdateEvent,
+  onDeleteEvent,
   onQuickUpdateEventSpan,
   onUpdateTermHeader,
   onUpdateSnapshot,
@@ -260,6 +262,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onRemoveTf={onRemoveTf}
         onCreateEvent={onCreateEvent}
         onUpdateEvent={onUpdateEvent}
+        onDeleteEvent={onDeleteEvent}
         onSaveMeetingNote={onSaveMeetingNote}
         onDeleteMeetingNote={onDeleteMeetingNote}
         onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
@@ -403,6 +406,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
           onOpenRoster={() => onChangeSubTab('tf_apply')}
           onCreateEvent={onCreateEvent}
           onUpdateEvent={onUpdateEvent}
+          onDeleteEvent={onDeleteEvent}
           onUpdateTermHeader={onUpdateTermHeader}
           onUpdateSnapshot={onUpdateSnapshot}
           onSendRotationReminders={onSendRotationReminders}

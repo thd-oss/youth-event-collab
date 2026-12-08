@@ -458,7 +458,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
   const hasActiveModalFilter =
     inProgressOnly || filterKind === 'standing' || filterKind === 'member';
-  const hasAnyMobileFilter = hasActiveModalFilter || filterKind === 'mine';
+  const hasAnyMobileFilter =
+    hasActiveModalFilter || filterKind === 'mine' || mobileQuarter !== 'all';
 
   return (
     <div className="space-y-2.5 @min-[700px]/main:space-y-4">
@@ -610,72 +611,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
           {/* ========================================================== */}
           {/* 좁은 메인(<700px): 가로 스크롤 0px, 세로형 분기별 공정표   */}
+          {/* (분기 칩은 '필터' 시트 안으로 통합)                         */}
           {/* ========================================================== */}
           <div className="space-y-2 @min-[700px]/main:hidden">
-            {/* 상단 Sticky 분기 점프 바 */}
-            <div className="sticky top-[var(--app-sticky-top)] z-20 border-y border-[#F2F4F6] bg-white/95 backdrop-blur-md">
-              <div
-                role="tablist"
-                aria-label="공정표 분기 선택"
-                className="grid grid-cols-5 px-2 py-1.5"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileQuarter === 'all'}
-                  onClick={() => setMobileQuarter('all')}
-                  className={`flex flex-col items-center justify-center rounded-xl py-1 transition ${
-                    mobileQuarter === 'all'
-                      ? 'bg-[#191F28] text-white'
-                      : 'text-[#6B7684]'
-                  }`}
-                >
-                  <span className="whitespace-nowrap text-[12px] font-bold">전체</span>
-                  <span
-                    className={`whitespace-nowrap text-[10px] tabular-nums ${
-                      mobileQuarter === 'all' ? 'text-white/80' : 'text-[#8B95A1]'
-                    }`}
-                  >
-                    {mobileQuarterSections.reduce((s, q) => s + q.events.length, 0)}건
-                  </span>
-                </button>
-                {mobileQuarterSections.map((sec) => {
-                  const active = mobileQuarter === sec.key;
-                  return (
-                    <button
-                      key={sec.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() =>
-                        setMobileQuarter((prev) => (prev === sec.key ? 'all' : sec.key))
-                      }
-                      className={`flex flex-col items-center justify-center rounded-xl py-1 transition ${
-                        active ? 'bg-[#191F28] text-white' : 'text-[#4E5968]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-bold">
-                        <span>{sec.shortLabel}</span>
-                        {sec.inProgressCount > 0 && (
-                          <span
-                            aria-label="진행 중인 행사 있음"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]"
-                          />
-                        )}
-                      </span>
-                      <span
-                        className={`whitespace-nowrap text-[10px] tabular-nums ${
-                          active ? 'text-white/80' : 'text-[#8B95A1]'
-                        }`}
-                      >
-                        {sec.events.length}건
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             {/* 2톤 막대 간결 범례 */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-white px-4 py-2 text-[11px] font-semibold text-[#6B7684]">
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -1763,6 +1701,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   setFilterKind('all');
                   setSelectedStandingRoleId('');
                   setSelectedMemberId('');
+                  setMobileQuarter('all');
                 }}
                 className="min-h-[44px] whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-[13.5px] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
               >
@@ -1821,6 +1760,54 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               )}
             </div>
           </div>
+
+          {mode === 'gantt' && (
+            <div className="space-y-2 @min-[700px]/main:hidden">
+              <p className="text-[12px] font-semibold text-[#8B95A1]">분기</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={mobileQuarter === 'all'}
+                  onClick={() => setMobileQuarter('all')}
+                  className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                    mobileQuarter === 'all'
+                      ? 'bg-[#191F28] text-white'
+                      : 'bg-[#F2F4F6] text-[#4E5968]'
+                  }`}
+                >
+                  전체
+                </button>
+                {mobileQuarterSections.map((sec) => {
+                  const active = mobileQuarter === sec.key;
+                  return (
+                    <button
+                      key={sec.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setMobileQuarter((prev) =>
+                          prev === sec.key ? 'all' : sec.key
+                        )
+                      }
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                        active
+                          ? 'bg-[#191F28] text-white'
+                          : 'bg-[#F2F4F6] text-[#4E5968]'
+                      }`}
+                    >
+                      <span>{sec.shortLabel}</span>
+                      {sec.inProgressCount > 0 && (
+                        <span
+                          aria-label="진행 중인 행사 있음"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A870]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">

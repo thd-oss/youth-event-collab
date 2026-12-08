@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Calendar, Plus } from 'lucide-react';
+import { Calendar, Plus, Trash2 } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
@@ -56,6 +56,7 @@ import {
 } from '../utils/temporalBridge';
 import { DriveFilesPanel } from '../components/DriveFilesPanel';
 import { ChangePushComposer } from '../components/ChangePushComposer';
+import { EventDeleteConfirmModal } from '../components/EventDeleteConfirmModal';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import {
   ManualReminderModal,
@@ -124,6 +125,7 @@ interface EventWorkspaceViewProps {
     cascadeTaskDates: boolean,
     pushPayload?: PlanUpdatePushPayload
   ) => void;
+  onDeleteEvent?: (eventId: string) => void;
   onSaveMeetingNote: (note: MeetingNote) => void;
   onDeleteMeetingNote: (noteId: string) => void;
   onCreateMeetingDocOnDrive?: (
@@ -202,6 +204,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onRemoveTf,
   onCreateEvent,
   onUpdateEvent,
+  onDeleteEvent,
   onSaveMeetingNote,
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
@@ -331,6 +334,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   // 행사 정보/D-Day 수정 모달 상태
   const [editEventOpen, setEditEventOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editLocation, setEditLocation] = useState('');
   const [editStart, setEditStart] = useState('');
@@ -1235,6 +1239,18 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         footer={
           activeEvent ? (
             <ModalActionBar
+              secondary={
+                canCreateEvent && onDeleteEvent ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirmOpen(true)}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-[#FFD6D9] bg-[#FFF5F6] px-4 py-2.5 text-[13.5px] font-semibold text-[#C81E2B] transition hover:bg-[#FFEBEE]"
+                  >
+                    <Trash2 className="h-4 w-4 shrink-0" />
+                    <span>행사 삭제</span>
+                  </button>
+                ) : undefined
+              }
               primary={
                 <button
                   type="submit"
@@ -1809,6 +1825,18 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           )}
         </div>
       </TdsModal>
+
+      <EventDeleteConfirmModal
+        open={deleteConfirmOpen}
+        snapshot={snapshot}
+        event={activeEvent}
+        onClose={() => setDeleteConfirmOpen(false)}
+        onConfirm={(eventId) => {
+          setDeleteConfirmOpen(false);
+          setEditEventOpen(false);
+          onDeleteEvent?.(eventId);
+        }}
+      />
     </div>
   );
 };

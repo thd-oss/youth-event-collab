@@ -58,6 +58,7 @@ import {
 } from './types/domain';
 import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance';
 import { syncOrgMokjangLeadersToFinance } from './finance/useFinanceBridge';
+import { removeEventFromSnapshot } from './utils/eventDeletion';
 import { SyncManager } from './finance/utils/syncManager';
 import {
   AccessRequestItem,
@@ -2157,6 +2158,40 @@ export default function App() {
     }));
   };
 
+  const handleDeleteEvent = (eventId: string) => {
+    if (!capabilities?.canManageAllEvents && !capabilities?.canManageTerm) {
+      showToast('행사를 삭제할 권한이 없습니다.');
+      return;
+    }
+    const currentSnap = snapshotRef.current || snapshot;
+    if (!currentSnap) return;
+
+    const preview = removeEventFromSnapshot(currentSnap, eventId);
+    if (!preview.deletedEvent) return;
+
+    const deletedTitle = preview.deletedEvent.title;
+    const deletedTaskIds = preview.deletedTaskIds;
+    const deletedTermId = preview.deletedEvent.termId;
+
+    commitSnapshot(
+      (prev) => removeEventFromSnapshot(prev, eventId).next,
+      { immediate: true }
+    );
+
+    if (selectedEventId === eventId) {
+      const remainingInTerm = currentSnap.events.filter(
+        (e) => e.termId === deletedTermId && e.id !== eventId
+      );
+      setIsEventWorkspaceOpen(false);
+      setSelectedEventId(remainingInTerm[0]?.id ?? null);
+    }
+    if (openTaskId && deletedTaskIds.has(openTaskId)) {
+      setOpenTaskId(null);
+    }
+
+    showToast(`"${deletedTitle}" 행사를 삭제했습니다.`);
+  };
+
   const handleSaveMeetingNote = (note: MeetingNote) => {
     const prevSnapshot = snapshotRef.current;
     const existingNote = (prevSnapshot?.meetingNotes || []).find(
@@ -3919,6 +3954,7 @@ export default function App() {
               onOpenTask={(tId, evtId) => openTaskInWorkspace(tId, evtId)}
               onCreateEvent={handleCreateEvent}
               onUpdateEvent={handleUpdateEvent}
+              onDeleteEvent={handleDeleteEvent}
               onQuickUpdateEventSpan={handleQuickUpdateEventSpan}
               onUpdateTermHeader={handleUpdateTermPlanHeader}
               onUpdateSnapshot={commitSnapshot}

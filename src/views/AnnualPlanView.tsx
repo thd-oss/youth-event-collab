@@ -18,6 +18,7 @@ import {
   Search,
   SlidersHorizontal,
   Table2,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -79,6 +80,7 @@ import {
 } from '../utils/annualPlanFormatter';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import { ChangePushComposer } from '../components/ChangePushComposer';
+import { EventDeleteConfirmModal } from '../components/EventDeleteConfirmModal';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
@@ -139,6 +141,7 @@ interface AnnualPlanViewProps {
     cascadeTaskDates: boolean,
     pushPayload?: PlanUpdatePushPayload
   ) => void;
+  onDeleteEvent?: (eventId: string) => void;
   onUpdateTermHeader: (
     termId: string,
     patch: { themeTitle: string; annualGoal: string; planAuthorLabel: string }
@@ -304,6 +307,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onOpenRoster,
   onCreateEvent,
   onUpdateEvent,
+  onDeleteEvent,
   onUpdateTermHeader,
   onUpdateSnapshot,
   onSendRotationReminders,
@@ -332,7 +336,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [desktopViewMode, setDesktopViewMode] = useState<DesktopViewMode>('board');
   const effectiveDesktopViewMode = controlledDesktopViewMode ?? desktopViewMode;
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
-  const [tagDrawerOpen, setTagDrawerOpen] = useState(false);
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -1224,71 +1229,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       ) : (
         <>
           {/* ========================================================== */}
-          {/* 좁은 메인(<680px): 슬림 1줄 분기 점프 바                    */}
+          {/* Zone 1 (Chrome): 캔버스 일체형 1줄 검색·필터·보기 전환 레일 */}
+          {/* (분기·주관·태그 조건 칩은 모두 '필터' 시트 안으로 통합)      */}
           {/* ========================================================== */}
-          <div className="sticky top-[var(--app-sticky-top)] z-20 bg-[#F2F4F6]/95 px-4 py-1.5 backdrop-blur-md @min-[680px]/main:hidden">
-            <div
-              role="tablist"
-              aria-label="분기별 빠른 이동"
-              className="no-scrollbar flex items-center gap-1 overflow-x-auto"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={quarterFilter === 'all'}
-                onClick={() => setQuarterFilter('all')}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-bold transition ${
-                  quarterFilter === 'all'
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-white/90 text-[#4E5968] ring-1 ring-[#E2E7EE]'
-                }`}
-              >
-                전체
-              </button>
-              {quarterlyBuckets.map((bucket) => {
-                const active = quarterFilter === bucket.key;
-                const multiYear =
-                  new Set(quarterlyBuckets.map((b) => b.year)).size > 1;
-                return (
-                  <button
-                    key={bucket.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() =>
-                      setQuarterFilter((prev) =>
-                        prev === bucket.key ? 'all' : bucket.key
-                      )
-                    }
-                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-bold transition ${
-                      active
-                        ? 'bg-[#191F28] text-white'
-                        : 'bg-white/90 text-[#4E5968] ring-1 ring-[#E2E7EE]'
-                    }`}
-                  >
-                    <span>
-                      {multiYear
-                        ? `${String(bucket.year).slice(-2)}.${bucket.shortLabel}`
-                        : bucket.shortLabel}
-                    </span>
-                    {bucket.isCurrentQuarter && (
-                      <span
-                        aria-label="현재 분기"
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          active ? 'bg-[#60A5FA]' : 'bg-[#3182F6]'
-                        }`}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ========================================================== */}
-          {/* Zone 1 (Chrome): 캔버스 일체형 1줄 필터 컨트롤 레일         */}
-          {/* ========================================================== */}
-          <section className="@container/ctrl space-y-2.5 px-4 py-1 @min-[680px]/main:px-0.5 @min-[680px]/main:py-0">
+          <section className="@container/ctrl space-y-2 px-4 py-1 @min-[680px]/main:px-0.5 @min-[680px]/main:py-0">
             {/* 분기 미니맵은 풀 연간계획안(비-onlyEventsMode)에서만 유지; 행사 목록 탭에서는 아래 4분기 보드와 중복 제거 */}
             {!onlyEventsMode && (
               <div className="hidden rounded-3xl border border-[#E2E7EE] bg-[#F7F9FC] p-4 @min-[680px]/main:block">
@@ -1416,262 +1360,209 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               </div>
             )}
 
-            {/* 공용 1줄 슬림 컨트롤 바 (@container/ctrl 기준 반응형, 캔버스 직접 배치) */}
-            <div className="flex flex-col gap-2 @min-[680px]/ctrl:flex-row @min-[680px]/ctrl:items-center @min-[680px]/ctrl:justify-between">
-              <div className="flex min-w-0 items-center justify-between gap-2 @min-[680px]/ctrl:flex-1 @min-[680px]/ctrl:justify-start">
-                <div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto">
-                  <div
-                    role="group"
-                    aria-label="주관 필터"
-                    className="inline-flex shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setModeFilter('all')}
-                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
-                        modeFilter === 'all'
-                          ? 'bg-white text-[#191F28] shadow-2xs'
-                          : 'text-[#6B7684] hover:text-[#191F28]'
-                      }`}
-                    >
-                      전체
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setModeFilter((prev) =>
-                          prev === 'TF_LED' ? 'all' : 'TF_LED'
-                        )
-                      }
-                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
-                        modeFilter === 'TF_LED'
-                          ? 'bg-white text-[#1B64DA] shadow-2xs'
-                          : 'text-[#6B7684] hover:text-[#191F28]'
-                      }`}
-                    >
-                      TF
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setModeFilter((prev) =>
-                          prev === 'EXEC_ONLY' ? 'all' : 'EXEC_ONLY'
-                        )
-                      }
-                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
-                        modeFilter === 'EXEC_ONLY'
-                          ? 'bg-white text-[#6D28D9] shadow-2xs'
-                          : 'text-[#6B7684] hover:text-[#191F28]'
-                      }`}
-                    >
-                      임원
-                    </button>
-                  </div>
+            {/* 공용 1줄 슬림 컨트롤 바 (@container/ctrl 기준 반응형, 모든 조건 칩은 '필터'로 수납) */}
+            {(() => {
+              const activeConditionCount =
+                (modeFilter !== 'all' ? 1 : 0) +
+                (quarterFilter !== 'all' ? 1 : 0) +
+                (selectedTag ? 1 : 0);
 
-                  {quarterFilter !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => setQuarterFilter('all')}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#191F28] px-2.5 py-1 text-[11.5px] font-semibold text-white"
-                    >
-                      <span>
-                        {quarterlyBuckets.find((b) => b.key === quarterFilter)
-                          ?.fullLabel || '분기'}
-                      </span>
-                      <X className="h-3 w-3 shrink-0" />
-                    </button>
+              const filterTrigger = (
+                <button
+                  type="button"
+                  onClick={() => setFilterModalOpen(true)}
+                  aria-label="행사 필터"
+                  aria-expanded={filterModalOpen}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-[12px] font-semibold transition ${
+                    activeConditionCount > 0
+                      ? 'bg-[#191F28] text-white'
+                      : 'bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] hover:bg-[#F9FAFB]'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+                  <span>필터</span>
+                  {activeConditionCount > 0 && (
+                    <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-white/20 px-1 text-[10.5px] font-bold tabular-nums text-white">
+                      {activeConditionCount}
+                    </span>
                   )}
+                </button>
+              );
 
-                  {selectedTag && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTag(null)}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#191F28] px-2.5 py-1 text-[11.5px] font-semibold text-white"
-                    >
-                      <span>#{selectedTag}</span>
-                      <X className="h-3 w-3 shrink-0" />
-                    </button>
-                  )}
+              const createButton = onlyEventsMode && canEditPlan && (
+                <button
+                  type="button"
+                  onClick={() => openCreatePlanModal()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>추가</span>
+                </button>
+              );
 
-                  {tagCloud.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setTagDrawerOpen((v) => !v)}
-                      aria-label="태그 필터"
-                      aria-expanded={tagDrawerOpen}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-[12px] font-semibold transition ${
-                        tagDrawerOpen || selectedTag
-                          ? 'bg-[#191F28] text-white'
-                          : 'bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] hover:bg-[#F9FAFB]'
-                      }`}
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-                      <span className="hidden @min-[420px]/ctrl:inline">필터</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* 모바일 전용 보기 전환 ([보드 | 달력]) */}
-                {viewSwitcher && (
-                  <div className="shrink-0 @min-[680px]/ctrl:hidden">
-                    {viewSwitcher}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-                <div className="relative min-w-0 flex-1 @min-[680px]/ctrl:w-44 @min-[680px]/ctrl:flex-none">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="검색"
-                    aria-label="연간 행사 검색"
-                    className="w-full rounded-xl border border-[#DCE2EA] bg-white py-1.5 pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="검색어 지우기"
-                      className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* 데스크톱: 통합 [보드 | 달력 | 표] 전환 */}
-                {viewSwitcher ? (
-                  <div className="hidden shrink-0 @min-[680px]/ctrl:inline-flex">
-                    {viewSwitcher}
-                  </div>
-                ) : (
-                  <div
-                    role="group"
-                    aria-label="연간계획 보기 방식"
-                    className="hidden shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70 @min-[680px]/main:inline-flex"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setDesktopViewMode('board')}
-                      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
-                        effectiveDesktopViewMode === 'board'
-                          ? 'bg-white text-[#191F28] shadow-2xs'
-                          : 'text-[#6B7684] hover:text-[#191F28]'
-                      }`}
-                    >
-                      <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-                      <span>보드</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDesktopViewMode('table')}
-                      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
-                        effectiveDesktopViewMode === 'table'
-                          ? 'bg-white text-[#191F28] shadow-2xs'
-                          : 'text-[#6B7684] hover:text-[#191F28]'
-                      }`}
-                    >
-                      <Table2 className="h-3.5 w-3.5 shrink-0" />
-                      <span>표</span>
-                    </button>
-                  </div>
-                )}
-
-                {onlyEventsMode && canEditPlan && (
+              const overflowMenu = onlyEventsMode && (
+                <div ref={actionsMenuRef} className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => openCreatePlanModal()}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                    aria-label="행사 더보기"
+                    aria-expanded={actionsMenuOpen}
+                    onClick={() => setActionsMenuOpen((v) => !v)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] transition hover:bg-[#F9FAFB]"
                   >
-                    <Plus className="h-3.5 w-3.5 shrink-0" />
-                    <span>추가</span>
+                    <MoreHorizontal className="h-4 w-4" />
                   </button>
-                )}
-
-                {onlyEventsMode && (
-                  <div ref={actionsMenuRef} className="relative shrink-0">
-                    <button
-                      type="button"
-                      aria-label="행사 더보기"
-                      aria-expanded={actionsMenuOpen}
-                      onClick={() => setActionsMenuOpen((v) => !v)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] transition hover:bg-[#F9FAFB]"
+                  {actionsMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute top-full right-0 z-30 mt-1.5 w-40 rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-lg"
                     >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </button>
-                    {actionsMenuOpen && (
-                      <div
-                        role="menu"
-                        className="absolute top-full right-0 z-30 mt-1.5 w-40 rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-lg"
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          setExportTab('print');
+                          setExportOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
                       >
+                        <Printer className="h-3.5 w-3.5 text-[#3182F6]" />
+                        <span>서식 · 출력</span>
+                      </button>
+                      {canEditPlan && (
                         <button
                           type="button"
                           role="menuitem"
                           onClick={() => {
                             setActionsMenuOpen(false);
-                            setExportTab('print');
-                            setExportOpen(true);
+                            openTermHeaderModal();
                           }}
                           className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
                         >
-                          <Printer className="h-3.5 w-3.5 text-[#3182F6]" />
-                          <span>서식 · 출력</span>
+                          <Edit3 className="h-3.5 w-3.5 text-[#4E5968]" />
+                          <span>표어 · 목표</span>
                         </button>
-                        {canEditPlan && (
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+
+              return (
+                <>
+                  {/* 데스크톱(>=680px): 검색 · 필터 | 보기 전환 · 추가 · 더보기 단일 라인 */}
+                  <div className="hidden items-center justify-between gap-2 @min-[680px]/ctrl:flex">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <div className="relative w-52 shrink-0">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="검색"
+                          aria-label="연간 행사 검색"
+                          className="h-8 w-full rounded-xl border border-[#DCE2EA] bg-white pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
+                        />
+                        {searchQuery && (
                           <button
                             type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setActionsMenuOpen(false);
-                              openTermHeaderModal();
-                            }}
-                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="검색어 지우기"
+                            className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
                           >
-                            <Edit3 className="h-3.5 w-3.5 text-[#4E5968]" />
-                            <span>표어 · 목표</span>
+                            <X className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 접이식 연동 태그 필터 스트립 */}
-            {tagDrawerOpen && tagCloud.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#E2E7EE] bg-[#F7F9FC] px-3 py-2.5">
-                {selectedTag && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTag(null)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#191F28] px-2 py-1 text-[11px] font-semibold text-white"
-                  >
-                    <span>#{selectedTag}</span>
-                    <X className="h-3 w-3 shrink-0" />
-                  </button>
-                )}
-                {tagCloud
-                  .filter((t) => t.plainText !== selectedTag)
-                  .slice(0, 18)
-                  .map((tag) => (
-                    <button
-                      key={tag.plainText}
-                      type="button"
-                      onClick={() => setSelectedTag(tag.plainText)}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-white px-2 py-1 text-[11px] font-medium text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:border-[#B0B8C1] hover:text-[#191F28]"
-                    >
-                      <span>{tag.label}</span>
-                      {tag.count > 1 && (
-                        <span className="text-[#8B95A1] tabular-nums">{tag.count}</span>
+                      {filterTrigger}
+                      {activeConditionCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={resetAllFilters}
+                          className="whitespace-nowrap rounded-lg px-2 py-1 text-[11.5px] font-semibold text-[#6B7684] transition hover:bg-[#E6EAF0]/70 hover:text-[#191F28]"
+                        >
+                          초기화
+                        </button>
                       )}
-                    </button>
-                  ))}
-              </div>
-            )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {viewSwitcher ? (
+                        <div className="inline-flex shrink-0">{viewSwitcher}</div>
+                      ) : (
+                        <div
+                          role="group"
+                          aria-label="연간계획 보기 방식"
+                          className="hidden shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70 @min-[680px]/main:inline-flex"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setDesktopViewMode('board')}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+                              effectiveDesktopViewMode === 'board'
+                                ? 'bg-white text-[#191F28] shadow-2xs'
+                                : 'text-[#6B7684] hover:text-[#191F28]'
+                            }`}
+                          >
+                            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+                            <span>보드</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDesktopViewMode('table')}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+                              effectiveDesktopViewMode === 'table'
+                                ? 'bg-white text-[#191F28] shadow-2xs'
+                                : 'text-[#6B7684] hover:text-[#191F28]'
+                            }`}
+                          >
+                            <Table2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>표</span>
+                          </button>
+                        </div>
+                      )}
+                      {createButton}
+                      {overflowMenu}
+                    </div>
+                  </div>
+
+                  {/* 모바일(<680px): 1행 [필터 · 추가 · 더보기 | 보드·달력], 2행 [검색] */}
+                  <div className="space-y-2 @min-[680px]/ctrl:hidden">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {filterTrigger}
+                        {createButton}
+                        {overflowMenu}
+                      </div>
+                      {viewSwitcher && (
+                        <div className="shrink-0">{viewSwitcher}</div>
+                      )}
+                    </div>
+                    <div className="relative min-w-0">
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="검색"
+                        aria-label="연간 행사 검색"
+                        className="h-9 w-full rounded-xl border border-[#DCE2EA] bg-white pr-8 pl-8 text-[13px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="검색어 지우기"
+                          className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </section>
 
           {filteredEvents.length === 0 ? (
@@ -2799,17 +2690,29 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           <ModalActionBar
             secondary={
               editingEvent ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEventModalOpen(false);
-                    onSelectEvent(editingEvent.id);
-                  }}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-                >
-                  <span>작업실 열기</span>
-                  <ArrowUpRight className="h-4 w-4 shrink-0" />
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canEditPlan && onDeleteEvent && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirmOpen(true)}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-[#FFD6D9] bg-[#FFF5F6] px-3.5 py-2.5 text-[13.5px] font-semibold text-[#C81E2B] transition hover:bg-[#FFEBEE]"
+                    >
+                      <Trash2 className="h-4 w-4 shrink-0" />
+                      <span>삭제</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEventModalOpen(false);
+                      onSelectEvent(editingEvent.id);
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                  >
+                    <span>작업실 열기</span>
+                    <ArrowUpRight className="h-4 w-4 shrink-0" />
+                  </button>
+                </div>
               ) : undefined
             }
             primary={
@@ -3223,6 +3126,183 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           )}
         </form>
       </TdsModal>
+
+      {/* 4. 통합 행사 필터 시트 (분기 · 운영 방식 · 태그) */}
+      <TdsModal
+        open={filterModalOpen}
+        onClose={() => setFilterModalOpen(false)}
+        title="행사 필터"
+        footer={
+          <ModalActionBar
+            secondary={
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="min-h-[44px] whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+              >
+                초기화
+              </button>
+            }
+            primary={
+              <button
+                type="button"
+                onClick={() => setFilterModalOpen(false)}
+                className="min-h-[44px] whitespace-nowrap rounded-2xl bg-[#191F28] px-5 py-2.5 text-[14px] font-bold text-white tabular-nums transition hover:bg-[#333D4B]"
+              >
+                적용 ({filteredEvents.length}건)
+              </button>
+            }
+          />
+        }
+      >
+        <div className="space-y-5">
+          {/* 운영 방식 */}
+          <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">운영 방식</p>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['all', '전체'],
+                  ['TF_LED', 'TF 주관'],
+                  ['EXEC_ONLY', '임원 주관'],
+                ] as const
+              ).map(([key, label]) => {
+                const active = modeFilter === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setModeFilter(key)}
+                    className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                      active
+                        ? 'bg-[#191F28] text-white'
+                        : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 분기 */}
+          <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">분기</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                aria-pressed={quarterFilter === 'all'}
+                onClick={() => setQuarterFilter('all')}
+                className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                  quarterFilter === 'all'
+                    ? 'bg-[#191F28] text-white'
+                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                }`}
+              >
+                전체
+              </button>
+              {quarterlyBuckets.map((bucket) => {
+                const active = quarterFilter === bucket.key;
+                const multiYear =
+                  new Set(quarterlyBuckets.map((b) => b.year)).size > 1;
+                return (
+                  <button
+                    key={bucket.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setQuarterFilter((prev) =>
+                        prev === bucket.key ? 'all' : bucket.key
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                      active
+                        ? 'bg-[#191F28] text-white'
+                        : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                    }`}
+                  >
+                    <span>
+                      {multiYear
+                        ? `${String(bucket.year).slice(-2)}.${bucket.shortLabel}`
+                        : bucket.shortLabel}
+                    </span>
+                    {bucket.isCurrentQuarter && (
+                      <span
+                        aria-label="현재 분기"
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          active ? 'bg-[#60A5FA]' : 'bg-[#3182F6]'
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 태그 (운영 방식 섹션과 중복되는 operation 태그는 제외) */}
+          {tagCloud.filter((t) => t.kind !== 'operation').length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[12px] font-semibold text-[#8B95A1]">태그</p>
+              <div className="flex flex-wrap gap-1.5">
+                {tagCloud
+                  .filter((t) => t.kind !== 'operation')
+                  .slice(0, 20)
+                  .map((tag) => {
+                  const active = selectedTag === tag.plainText;
+                  return (
+                    <button
+                      key={tag.plainText}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setSelectedTag((prev) =>
+                          prev === tag.plainText ? null : tag.plainText
+                        )
+                      }
+                      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                        active
+                          ? 'bg-[#191F28] text-white'
+                          : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                      }`}
+                    >
+                      <span>{tag.label}</span>
+                      {tag.count > 1 && (
+                        <span
+                          className={`tabular-nums ${
+                            active ? 'text-white/75' : 'text-[#8B95A1]'
+                          }`}
+                        >
+                          {tag.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </TdsModal>
+
+      {/* 5. 행사 삭제 확인 모달 */}
+      <EventDeleteConfirmModal
+        open={deleteConfirmOpen}
+        snapshot={snapshot}
+        event={editingEvent}
+        onClose={() => setDeleteConfirmOpen(false)}
+        onConfirm={(eventId) => {
+          setDeleteConfirmOpen(false);
+          setEventModalOpen(false);
+          setEditingEvent(null);
+          if (expandedEventId === eventId) {
+            setExpandedEventId(null);
+          }
+          onDeleteEvent?.(eventId);
+        }}
+      />
     </div>
   );
 };
