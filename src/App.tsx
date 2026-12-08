@@ -197,7 +197,7 @@ function ShellLoadingFallback() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-[#F2F4F6] px-4">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-xs">
-        <AppBrandMark className="h-9 w-9 animate-pulse" />
+        <AppBrandMark variant="symbol" className="h-9 w-auto animate-pulse" />
       </div>
     </div>
   );
@@ -3623,10 +3623,11 @@ export default function App() {
             {canSwitchWorkspaceMode ? (
               <>
                 <AppBrandMark
+                  variant="symbol"
                   className={
                     isFinanceMode
-                      ? 'hidden h-8 w-8 shrink-0 sm:block'
-                      : 'h-7 w-7 shrink-0 sm:h-8 sm:w-8'
+                      ? 'hidden h-7 w-auto shrink-0 sm:block'
+                      : 'h-[26px] w-auto shrink-0 sm:h-7'
                   }
                 />
                 <AppModeSwitch
@@ -3694,7 +3695,10 @@ export default function App() {
                       <ChevronLeft className="h-5 w-5" />
                     </button>
                   ) : (
-                    <AppBrandMark className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
+                    <AppBrandMark
+                      variant="symbol"
+                      className="h-[26px] w-auto shrink-0 sm:h-7"
+                    />
                   )}
                   <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
                     {NAV_LABELS[activeTab].full}
@@ -3704,7 +3708,7 @@ export default function App() {
 
                 {/* 비권한자 데스크톱(>=1024px) 좌측 */}
                 <div className="hidden min-w-0 flex-1 items-center gap-2.5 lg:flex">
-                  <AppBrandMark className="h-8 w-8 shrink-0" />
+                  <AppBrandMark variant="symbol" className="h-7 w-auto shrink-0" />
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
                       {snapshot.workspace.name}
