@@ -1122,6 +1122,8 @@ export interface ExpandableAttendeeChipsProps {
   items?: ExpandableMemberChipItem[];
   emptyText?: string;
   size?: 'xs' | 'sm';
+  /** 부모 배경 톤 ('tinted'는 #F6F8FB 카드 위에서 흰 칩으로 또렷한 대비 확보) */
+  surface?: 'white' | 'tinted';
   className?: string;
 }
 
@@ -1144,6 +1146,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
   items,
   emptyText = '미지정',
   size = 'sm',
+  surface = 'white',
   className = '',
 }) => {
   const [expanded, setExpanded] = useState(false);
@@ -1166,6 +1169,14 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
       ? 'px-2 py-0.5 text-[11.5px] leading-[18px]'
       : 'px-2.5 py-0.5 text-[12px] leading-[19px]';
   const peekHeightClass = size === 'xs' ? 'h-[20px]' : 'h-[22px]';
+  const ringClass =
+    surface === 'tinted' ? 'ring-[1.5px] ring-[#F6F8FB]' : 'ring-[1.5px] ring-white';
+  const defaultChipBg =
+    surface === 'tinted'
+      ? 'bg-white text-[#333D4B] shadow-[0_1px_1px_rgba(15,23,42,0.04)]'
+      : CHIP_TONE_CLASS.default;
+  const peek1Bg = surface === 'tinted' ? 'bg-[#E2E7F0]' : 'bg-[#E3E8EF]';
+  const peek2Bg = surface === 'tinted' ? 'bg-[#EBEFF5]' : 'bg-[#ECEFF4]';
   const hasInteractiveItems = resolvedItems.some((it) => Boolean(it.onClick));
 
   const renderChip = (
@@ -1174,7 +1185,10 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
     style?: React.CSSProperties,
     allowClick = true
   ) => {
-    const toneCls = CHIP_TONE_CLASS[item.tone || 'default'];
+    const toneCls =
+      !item.tone || item.tone === 'default'
+        ? defaultChipBg
+        : CHIP_TONE_CLASS[item.tone];
     const baseChipCls = `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium ${sizeClass} ${toneCls} ${extraClass}`;
     const inner = (
       <>
@@ -1225,7 +1239,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
         >
           {renderChip(resolvedItems[0])}
           <span className="inline-flex items-center">
-            {renderChip(resolvedItems[1], 'relative z-20 ring-[1.5px] ring-white')}
+            {renderChip(resolvedItems[1], `relative z-20 ${ringClass}`)}
             <button
               type="button"
               aria-expanded={false}
@@ -1235,12 +1249,12 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
             >
               <span
                 aria-hidden="true"
-                className={`attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#E3E8EF] ring-[1.5px] ring-white`}
+                className={`attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full ${peek1Bg} ${ringClass}`}
               />
               {extraCount >= 2 && (
                 <span
                   aria-hidden="true"
-                  className={`attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#ECEFF4] ring-[1.5px] ring-white`}
+                  className={`attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full ${peek2Bg} ${ringClass}`}
                 />
               )}
               <span className="ml-1.5 shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
@@ -1266,18 +1280,18 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
         <span className="inline-flex items-center">
           {renderChip(
             resolvedItems[1],
-            'relative z-20 ring-[1.5px] ring-white',
+            `relative z-20 ${ringClass}`,
             undefined,
             false
           )}
           <span
             aria-hidden="true"
-            className={`attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#E3E8EF] ring-[1.5px] ring-white`}
+            className={`attendee-stack-peek attendee-stack-peek-1 relative z-10 -ml-3.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full ${peek1Bg} ${ringClass}`}
           />
           {extraCount >= 2 && (
             <span
               aria-hidden="true"
-              className={`attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full bg-[#ECEFF4] ring-[1.5px] ring-white`}
+              className={`attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full ${peek2Bg} ${ringClass}`}
             />
           )}
         </span>
