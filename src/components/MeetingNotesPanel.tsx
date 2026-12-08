@@ -1159,7 +1159,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </div>
                     )}
 
-                    {/* 4. 주요 안건 (에디토리얼 인덱스) & 확정 결정사항 (Zone 4 에메랄드 레일 콜아웃) */}
+                    {/* 4. 주요 안건 & 확정 결정사항 (색선 제거 · 소프트 틴트 라운드 면) */}
                     {(note.agendaItems.length > 0 || note.decisions.length > 0) && (
                       <div className="grid grid-cols-1 gap-5 @min-[560px]:grid-cols-2">
                         {note.agendaItems.length > 0 && (
@@ -1171,9 +1171,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             />
                             <ol className="space-y-2 text-[13.5px] leading-relaxed text-[#333D4B]">
                               {note.agendaItems.map((item, idx) => (
-                                <li key={idx} className="flex items-baseline gap-2.5">
-                                  <span className="w-5 shrink-0 text-[12px] font-bold text-[#8B95A1] tabular-nums">
-                                    {String(idx + 1).padStart(2, '0')}
+                                <li key={idx} className="flex items-baseline gap-2">
+                                  <span className="w-4 shrink-0 text-[12px] font-bold text-[#8B95A1] tabular-nums">
+                                    {idx + 1}.
                                   </span>
                                   <span className="text-ko-wrap min-w-0 flex-1 font-medium text-[#191F28]">
                                     {item}
@@ -1185,11 +1185,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         )}
 
                         {note.decisions.length > 0 && (
-                          <div className="zone-rail-emerald min-w-0 space-y-2.5 rounded-l-[6px] rounded-r-2xl bg-[#F3FAF7] px-4 py-3.5">
-                            <p className="flex items-center gap-1.5 text-[12px] font-bold text-[#007A52] tabular-nums">
+                          <div className="min-w-0 space-y-2.5 rounded-2xl bg-[#F1FAF6] px-4 py-4">
+                            <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#007A52] tabular-nums">
                               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                               <span>확정 결정사항</span>
-                              <span className="text-[#00875A]/80">
+                              <span className="rounded-md bg-white/85 px-1.5 py-0.5 text-[11px] leading-none text-[#007A52]">
                                 {note.decisions.length}
                               </span>
                             </p>

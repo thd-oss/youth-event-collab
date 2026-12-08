@@ -128,7 +128,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
         key={evt.id}
         type="button"
         onClick={() => onSelectEvent(evt.id)}
-        className="group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-xl bg-white/85 px-3 py-2 text-left ring-1 ring-[#E7ECF2] transition hover:bg-white hover:ring-[#3182F6]"
+        className="group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.035)] transition hover:ring-1 hover:ring-[#3182F6]/45"
       >
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-semibold text-[#191F28] group-hover:text-[#1B64DA]">
@@ -166,31 +166,28 @@ export const MonthlyMeetingBriefingCard: React.FC<
   };
 
   return (
-    <ContentZone variant="reference" padding="compact" className="space-y-3.5">
+    <ContentZone variant="reference" padding="compact" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="type-zone-kicker mb-0.5">참고 · 월례 안건 브리핑</p>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setCursor((c) => shiftYearMonth(c.year, c.month, -1))}
-              aria-label="이전 달 월례회"
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <h3 className="type-zone-title-ref px-1 tabular-nums">
-              {cursor.year}년 {cursor.month}월 월례회 브리핑
-            </h3>
-            <button
-              type="button"
-              onClick={() => setCursor((c) => shiftYearMonth(c.year, c.month, 1))}
-              aria-label="다음 달 월례회"
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setCursor((c) => shiftYearMonth(c.year, c.month, -1))}
+            aria-label="이전 달 월례회"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <h3 className="type-zone-title-ref px-1.5 tabular-nums">
+            {cursor.year}년 {cursor.month}월 월례회 브리핑
+          </h3>
+          <button
+            type="button"
+            onClick={() => setCursor((c) => shiftYearMonth(c.year, c.month, 1))}
+            aria-label="다음 달 월례회"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -198,7 +195,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             <button
               type="button"
               onClick={handleCreateDraft}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE] transition hover:bg-[#EEF5FF]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] transition hover:bg-[#EDF4FF]"
             >
               <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
               <span>이 월로 초안 작성</span>
@@ -222,13 +219,13 @@ export const MonthlyMeetingBriefingCard: React.FC<
         </div>
       </div>
 
-      {/* 중첩 카드 제거: 좌측 3px 시맨틱 레일(에메랄드 피드백 / 블루 브리핑)로 2열 분리 */}
+      {/* 세로선 제거: 2컬럼 여백 + 서브그룹 소프트 카운트 칩 + 깨끗한 순백 라운드 행 */}
       <div
-        className={`grid grid-cols-1 gap-4 @min-[600px]:grid-cols-2 ${
+        className={`grid grid-cols-1 gap-5 @min-[600px]:grid-cols-2 ${
           mobileExpanded ? '' : 'hidden md:grid'
         }`}
       >
-        <div className="zone-rail-emerald space-y-2 pl-3">
+        <div className="space-y-2">
           <SubGroupHeader
             label={`${prevYm.month}월 행사 피드백`}
             count={`${prevMonthEvents.length}건`}
@@ -245,7 +242,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
           )}
         </div>
 
-        <div className="zone-rail-blue space-y-2 pl-3">
+        <div className="space-y-2">
           <SubGroupHeader
             label={`${cursor.month}~${nextYm.month}월 예정 브리핑`}
             count={`${upcomingTwoMonthsEvents.length}건`}

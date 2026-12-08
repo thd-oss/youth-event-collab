@@ -56,7 +56,6 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
   return (
     <ContentZone variant="reference" padding="compact" className="space-y-3">
       <SectionHeader
-        kicker="참고 · 정기 순번"
         tone="reference"
         title="이번 주 순번표"
         action={
@@ -81,7 +80,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
           <span className="shrink-0 font-semibold text-[#3182F6]">확인</span>
         </button>
       ) : (
-        <div className="divide-y divide-[#E7ECF2]">
+        <div className="space-y-1">
           {upcomingRows.slice(0, 4).map(({ schedule, slot, resolved, isMine }) => {
             const dateText = slot?.dateIso
               ? `${formatKoreanShortDate(slot.dateIso)} (${formatDDayLabel(
@@ -95,14 +94,18 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
                 key={schedule.id}
                 type="button"
                 onClick={onOpenRotations}
-                className={`flex w-full min-w-0 items-center justify-between gap-2.5 py-2.5 text-left transition-colors first:pt-1 last:pb-0.5 ${
+                className={`flex w-full min-w-0 items-center justify-between gap-2.5 rounded-2xl px-2.5 py-2 text-left transition-colors ${
                   isMine
-                    ? 'zone-rail-blue -mx-1.5 rounded-r-xl bg-[#EEF5FF]/70 px-2.5 hover:bg-[#E5F0FF]'
-                    : 'hover:bg-white/60'
+                    ? 'bg-[#E9F2FF] hover:bg-[#DFECFF]'
+                    : 'hover:bg-white/75'
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13.5px] font-semibold text-[#333D4B]">
+                  <p
+                    className={`truncate text-[13.5px] font-semibold ${
+                      isMine ? 'text-[#191F28]' : 'text-[#333D4B]'
+                    }`}
+                  >
                     {schedule.title}
                   </p>
                   {dateText && (
@@ -112,7 +115,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   {isMine && (
-                    <span className="whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE]">
+                    <span className="whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
                       {resolved?.viaLeaderRelay ? '목원 전달' : '내 차례'}
                     </span>
                   )}

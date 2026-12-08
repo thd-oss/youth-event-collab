@@ -1227,7 +1227,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             {!onlyEventsMode && (
               <div className="hidden rounded-3xl border border-[#E2E7EE] bg-[#F7F9FC] p-4 @min-[680px]/main:block">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="type-zone-kicker">분기별 흐름</span>
+                  <span className="text-[12px] font-bold text-[#4E5968]">분기별 흐름</span>
                   {quarterFilter !== 'all' && (
                     <button
                       type="button"
@@ -1789,18 +1789,18 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     return (
                       <div
                         key={bucket.key}
-                        className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
+                        className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white ${
                           bucket.isCurrentQuarter
-                            ? 'border-[#C8DCFA] border-t-2 border-t-[#3182F6]'
-                            : 'border-[#E5E8EB]'
+                            ? 'border-[#C8DCFA] shadow-[0_2px_10px_rgba(49,130,246,0.07)]'
+                            : 'border-[#E5E8EB] shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
                         }`}
                       >
                         {/* 분기 컬럼 헤더 (클릭으로 해당 분기 집중/해제) */}
                         <div
                           className={`border-b px-3.5 py-3 ${
                             bucket.isCurrentQuarter
-                              ? 'border-[#E0ECFF] bg-[#F5F9FF]'
-                              : 'border-[#EEF1F5] bg-[#F7F9FC]'
+                              ? 'border-[#E3EDFF] bg-[#F2F7FF]'
+                              : 'border-[#EEF1F5] bg-[#F6F8FB]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1827,7 +1827,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             </button>
                             <div className="flex shrink-0 items-center gap-1.5">
                               {bucket.isCurrentQuarter && (
-                                <span className="whitespace-nowrap rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52]">
+                                <span className="whitespace-nowrap rounded-full bg-[#3182F6] px-2 py-0.5 text-[10.5px] font-bold text-white">
                                   현재
                                 </span>
                               )}

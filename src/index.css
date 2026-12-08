@@ -5,10 +5,10 @@
     --accent-color: #3182F6;
     --focus-color: #1B64DA;
 
-    /* 2-Tier Semantic Surface / Ink / Border / Rail Tokens */
+    /* 2-Tier Semantic Surface / Ink / Tonal Wash Tokens */
     --surface-canvas: #F2F4F6;
     --surface-primary: #FFFFFF;
-    --surface-reference: #F7F9FC;
+    --surface-reference: #F6F8FB;
     --surface-recessed: #EAEEF2;
 
     --ink-primary: #191F28;
@@ -17,17 +17,12 @@
     --ink-subtle: #8B95A1;
 
     --border-hairline: #E8ECEF;
-    --border-reference: #E2E7EE;
+    --border-reference: #E4E9F0;
 
-    --rail-brand: #3182F6;
-    --rail-emerald: #00875A;
-    --rail-amber: #D97706;
-    --rail-rose: #E11D48;
-
-    --wash-blue: #F3F7FF;
-    --wash-emerald: #F3FAF7;
+    --wash-blue: #EDF4FF;
+    --wash-emerald: #F2FBF7;
     --wash-amber: #FFFBEB;
-    --wash-rose: #FFF5F6;
+    --wash-rose: #FFF0F1;
 
     --app-header-h: 3.25rem;
     --app-sticky-top: calc(var(--app-header-h) + env(safe-area-inset-top, 0px));
@@ -155,7 +150,7 @@
     overscroll-behavior: contain;
   }
 
-  /* Optical Korean Typography Scale (Operate vs Read) */
+  /* Optical Korean Typography Scale (Pure Size & Luminance Contrast) */
   .type-page-title {
     font-size: clamp(1.25rem, 1.15rem + 0.35vw, 1.375rem);
     font-weight: 800;
@@ -164,25 +159,18 @@
     color: var(--ink-primary);
   }
   .type-zone-title {
-    font-size: 1.03125rem;
-    font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: -0.025em;
+    font-size: 1.125rem;
+    font-weight: 800;
+    line-height: 1.28;
+    letter-spacing: -0.03em;
     color: var(--ink-primary);
   }
   .type-zone-title-ref {
-    font-size: 0.90625rem;
+    font-size: 0.84375rem;
     font-weight: 700;
     line-height: 1.32;
-    letter-spacing: -0.02em;
-    color: var(--ink-secondary);
-  }
-  .type-zone-kicker {
-    font-size: 0.71875rem;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: 0.01em;
-    color: var(--ink-muted);
+    letter-spacing: -0.015em;
+    color: #4E5968;
   }
   .type-item-title {
     font-size: 0.90625rem;
@@ -208,25 +196,11 @@
     font-variant-numeric: tabular-nums;
   }
   .type-kpi-value {
-    font-size: clamp(1.375rem, 1.2rem + 0.5vw, 1.625rem);
+    font-size: clamp(1.4375rem, 1.25rem + 0.5vw, 1.6875rem);
     font-weight: 800;
     line-height: 1.12;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
-  }
-
-  /* Semantic Left Hairline Rails (Restrained Accent) */
-  .zone-rail-blue {
-    border-inline-start: 3px solid var(--rail-brand);
-  }
-  .zone-rail-emerald {
-    border-inline-start: 3px solid var(--rail-emerald);
-  }
-  .zone-rail-amber {
-    border-inline-start: 3px solid var(--rail-amber);
-  }
-  .zone-rail-rose {
-    border-inline-start: 3px solid var(--rail-rose);
   }
 }
 

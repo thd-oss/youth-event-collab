@@ -72,11 +72,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   const shortDate = formatKoreanShortDate(task.dueDate).replace(/\s*\(.+\)/, '');
 
   return (
-    <div
-      className={`transition-colors duration-150 hover:bg-[#F9FAFB]/80 ${
-        isOverdue ? 'zone-rail-rose bg-[#FFF8F8]/35' : ''
-      }`}
-    >
+    <div className="transition-colors duration-150 hover:bg-[#F9FAFB]/80">
       {/* 메인 스텝 행 */}
       <div className="flex items-start justify-between gap-2.5 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5">
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -84,7 +80,11 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             type="button"
             onClick={() => onToggleTaskDone(task.id)}
             aria-label={`${task.title} 완료 전환`}
-            className="ui-target-btn mt-0.5 shrink-0 text-[#B0B8C1] touch-manipulation select-none transition-colors duration-150 hover:text-[#3182F6]"
+            className={`ui-target-btn mt-0.5 shrink-0 touch-manipulation select-none transition-colors duration-150 ${
+              isOverdue
+                ? 'text-[#F04452] hover:text-[#D92D20]'
+                : 'text-[#B0B8C1] hover:text-[#3182F6]'
+            }`}
           >
             {task.status === 'DONE' ? (
               <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
@@ -131,7 +131,9 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 </span>
                 <span
                   className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${
-                    isOverdue ? 'text-[#C81E2B]' : 'text-[#6B7684]'
+                    isOverdue
+                      ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 text-[11px] font-bold text-[#D92D20]'
+                      : 'text-[#6B7684]'
                   }`}
                 >
                   {shortDate} ({formatDDayLabel(task.dueDate, today)})
@@ -235,8 +237,10 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             <HandoffStatusBadge status={task.handoffStatus} />
           </span>
           <span
-            className={`hidden min-w-[84px] shrink-0 whitespace-nowrap text-right text-[12px] font-semibold tabular-nums sm:inline ${
-              isOverdue ? 'text-[#C81E2B]' : 'text-[#6B7684]'
+            className={`hidden shrink-0 whitespace-nowrap text-right text-[12px] font-semibold tabular-nums sm:inline ${
+              isOverdue
+                ? 'rounded-md bg-[#FFF0F1] px-2 py-0.5 font-bold text-[#D92D20]'
+                : 'min-w-[84px] text-[#6B7684]'
             }`}
           >
             {shortDate} · {formatDDayLabel(task.dueDate, today)}
@@ -244,12 +248,12 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
         </div>
       </div>
 
-      {/* 펼쳐진 하위 체크리스트 (중첩 박스 없이 좌측 2px 가이드선으로 상위 업무와 계층 분리) */}
+      {/* 펼쳐진 하위 체크리스트 (세로선 없이 순수 들여쓰기로 계층 분리) */}
       {showInlineChecklist && (
-        <div className="pb-3.5 pl-10 pr-4 sm:pl-12 sm:pr-5">
+        <div className="pb-3.5 pl-11 pr-4 sm:pl-13 sm:pr-5">
           <ul
             aria-label={`${task.title} 미완료 체크리스트`}
-            className="divide-y divide-[#F2F4F6] border-l-2 border-[#E5E9F0] pl-3.5"
+            className="divide-y divide-[#F3F5F8]"
           >
             {pendingItems.map((item) => (
               <li key={item.id}>

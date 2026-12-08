@@ -322,8 +322,6 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
       <ContentZone variant="metric" className="space-y-5">
         <div className="flex flex-col gap-3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:justify-between">
           <SectionHeader
-            kicker="실시간 재정 지표"
-            kickerTone="emerald"
             title="사역비 현황"
             badge={
               !access.canViewAll && access.accessibleMokjangs.length > 0 ? (

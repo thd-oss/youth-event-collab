@@ -426,11 +426,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                   return (
                     <div
                       key={task.id}
-                      className={`@container space-y-2.5 py-3.5 first:pt-1 last:pb-1 ${
-                        reqFilter === 'actionable'
-                          ? 'zone-rail-blue pl-3.5'
-                          : ''
-                      }`}
+                      className="@container space-y-2.5 py-3.5 first:pt-1 last:pb-1"
                     >
                       <div className="flex flex-col gap-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
                         <button
@@ -553,8 +549,6 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
         <div className="space-y-3 md:space-y-5">
           <ContentZone variant="action">
             <SectionHeader
-              kicker="수동 발송"
-              kickerTone="blue"
               title="팀원 · 그룹 푸시 알림 발송"
               action={
                 <button

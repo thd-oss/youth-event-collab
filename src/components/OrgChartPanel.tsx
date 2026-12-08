@@ -417,7 +417,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             <div
               className={`${
                 mobileTrack === 'shepherding' ? 'hidden @3xl/main:flex' : 'flex'
-              } zone-rail-blue min-w-0 flex-col justify-center gap-1.5 rounded-l-[6px] rounded-r-2xl border border-[#DCE6F5] bg-[#F7FAFF] px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4`}
+              } min-w-0 flex-col justify-center gap-1.5 rounded-2xl bg-[#F4F7FC] px-3.5 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4`}
             >
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-ko-wrap text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
@@ -429,13 +429,13 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                   tone="blue"
                 />
               </div>
-              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]">
+              <span className="inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
                 행정 총괄
               </span>
             </div>
 
             {/* 우측: 담당 교역자 */}
-            <div className="zone-rail-blue flex min-w-0 flex-col justify-center gap-1.5 rounded-l-[6px] rounded-r-2xl border border-[#BFD6FA] bg-[#F1F6FF] px-3 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4">
+            <div className="flex min-w-0 flex-col justify-center gap-1.5 rounded-2xl bg-[#EBF3FF] px-3.5 py-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between @min-[560px]:px-4">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-ko-wrap text-[13.5px] font-extrabold text-[#191F28] md:text-[14.5px]">
                   {orgChart.pastor.roleTitle || '담당 교역자'}
@@ -758,10 +758,10 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     return (
                       <div
                         key={unit.id}
-                        className={`min-w-0 px-3 py-2.5 transition ${
+                        className={`min-w-0 rounded-2xl px-3 py-2.5 transition ${
                           isMyMokjang
-                            ? 'zone-rail-emerald rounded-l-[5px] rounded-r-xl bg-white ring-1 ring-[#86E0B8]'
-                            : 'rounded-xl bg-white/95 ring-1 ring-[#E4ECE8]'
+                            ? 'bg-[#EAF8F1] ring-1 ring-[#00A870]/25'
+                            : 'bg-white/95 ring-1 ring-[#E4ECE8]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1">

@@ -692,13 +692,13 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
           {/* 상단 제목 + 알림/채우기 액션 */}
           <div className="flex flex-col gap-3 @min-[640px]:flex-row @min-[640px]:items-start @min-[640px]:justify-between">
             <div className="min-w-0 flex-1">
-              <p className="type-zone-kicker mb-0.5">
-                {ROTATION_CADENCE_LABEL[activeSchedule.cadence]} · {activeSchedule.slots.length}칸
-              </p>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="type-zone-title text-ko-wrap">
                   {activeSchedule.title}
                 </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#6B7684] tabular-nums">
+                  {ROTATION_CADENCE_LABEL[activeSchedule.cadence]} · {activeSchedule.slots.length}칸
+                </span>
               </div>
 
               {/* 배정·알림 수신 요약 메타 (다색 칩 억제, 미지정 경고만 시맨틱 강조) */}

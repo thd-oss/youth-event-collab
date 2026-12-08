@@ -193,18 +193,18 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     return (
       <div
         key={task.id}
-        className={`@container flex items-center justify-between gap-2.5 py-2.5 transition-colors duration-150 first:pt-1 last:pb-0.5 @min-[620px]/main:rounded-xl @min-[620px]/main:px-2.5 @min-[620px]/main:py-2.5 @min-[620px]/main:hover:bg-[#F8FAFC] ${
-          isOverdue
-            ? 'zone-rail-rose bg-[#FFF8F8]/60 pl-2.5 @min-[620px]/main:bg-[#FFF8F8]/50 @min-[620px]/main:pl-3'
-            : ''
-        }`}
+        className="@container flex items-center justify-between gap-2.5 py-2.5 transition-colors duration-150 first:pt-1 last:pb-0.5 @min-[620px]/main:rounded-xl @min-[620px]/main:px-2.5 @min-[620px]/main:py-2.5 @min-[620px]/main:hover:bg-[#F8FAFC]"
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <button
             type="button"
             onClick={() => onToggleTaskDone(task.id)}
             aria-label={`${task.title} 완료 전환`}
-            className="ui-target-btn mt-0.5 flex shrink-0 items-center justify-center text-[#B0B8C1] touch-manipulation select-none transition-colors duration-150 hover:text-[#3182F6]"
+            className={`ui-target-btn mt-0.5 flex shrink-0 items-center justify-center touch-manipulation select-none transition-colors duration-150 ${
+              isOverdue
+                ? 'text-[#F04452] hover:text-[#D92D20]'
+                : 'text-[#B0B8C1] hover:text-[#3182F6]'
+            }`}
           >
             {task.status === 'DONE' ? (
               <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
@@ -234,8 +234,10 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                 ·
               </span>
               <span
-                className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${
-                  isOverdue ? 'text-[#C81E2B]' : 'text-[#4E5968]'
+                className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${
+                  isOverdue
+                    ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 text-[11px] text-[#D92D20]'
+                    : 'font-semibold text-[#4E5968]'
                 }`}
               >
                 {formatDDayLabel(task.dueDate, today)}
@@ -321,7 +323,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           <button
             type="button"
             onClick={onOpenAdminRequests}
-            className="zone-rail-blue flex w-full items-center justify-between gap-2 bg-[#F3F7FF] px-4 py-3 text-left transition hover:bg-[#E8F1FF] md:rounded-2xl md:border md:border-[#D0E2FF] md:border-l-[3px] md:border-l-[#3182F6]"
+            className="flex w-full items-center justify-between gap-2 bg-[#EDF4FF] px-4 py-3 text-left transition hover:bg-[#E2EEFF] md:rounded-2xl"
           >
             <span className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#1B64DA]">
               <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -364,8 +366,6 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           {/* Zone 2 (Action): 내 담당 업무 */}
           <ContentZone variant="action" className="space-y-4">
             <SectionHeader
-              kicker="해야 할 일"
-              kickerTone="blue"
               title="내 담당 업무"
               action={
                 <div className="inline-flex flex-wrap rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-semibold">
@@ -464,7 +464,6 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
           {/* Zone 2 (Action): 참여 중인 행사 TF */}
           <ContentZone variant="action" className="space-y-3.5">
             <SectionHeader
-              kicker="참여 프로젝트"
               title="내 참여 행사 TF"
               badge={
                 <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] tabular-nums">

@@ -114,9 +114,12 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
       {/* 상단 헤더 */}
       <div className="space-y-1">
         <SectionHeader
-          kicker={`재정 현황 · ${formatYearMonthKorean(targetYearMonth)}`}
-          kickerTone="emerald"
           title={access.canViewAll ? '목장 사역비' : '우리 목장 사역비'}
+          badge={
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#6B7684] tabular-nums">
+              {formatYearMonthKorean(targetYearMonth)}
+            </span>
+          }
           action={
             <button
               type="button"

@@ -396,34 +396,18 @@ export const KpiTile: React.FC<KpiTileProps> = ({
 
 export interface SectionHeaderProps {
   title: string;
-  /** 구획 성격 식별용 짧은 카테고리 키커 (예: "참고 · 정기 순번", "실시간 지표") */
-  kicker?: string;
-  kickerTone?: 'default' | 'blue' | 'emerald' | 'amber' | 'rose';
-  /** action(순백 주요 구획) vs reference(미세 틴트 참고 구획) 타이포 위계 차등 */
+  /** action(18px 진한 먹색) vs reference(13.5px 회색 소제목) 순수 타이포 크기·명도 차등 */
   tone?: 'action' | 'reference';
-  /** 카운트·상태 칩 등 구조화된 메타 전용 (서술형 부제 금지) */
+  /** 카운트·상태 칩 등 구조화된 메타 전용 (서술형 부제·키커 금지) */
   meta?: React.ReactNode;
   badge?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
 }
 
-const KICKER_TONE_CLASS: Record<
-  NonNullable<SectionHeaderProps['kickerTone']>,
-  string
-> = {
-  default: 'text-[#6B7684]',
-  blue: 'text-[#1B64DA]',
-  emerald: 'text-[#007A52]',
-  amber: 'text-[#B45309]',
-  rose: 'text-[#C81E2B]',
-};
-
-/** L2 섹션 계열 헤더 (최소 11rem 확보로 우측 액션과 충돌 시 한글 세로 쪼개짐 원천 방지) */
+/** L2 섹션 계열 헤더 (키커·장식선 없이 순수 제목 크기·명도로 구획 위계 표현) */
 export const SectionHeader: React.FC<SectionHeaderProps> = ({
   title,
-  kicker,
-  kickerTone = 'default',
   tone = 'action',
   meta,
   badge,
@@ -434,11 +418,6 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
     className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${className}`}
   >
     <div className="min-w-[min(100%,11rem)] flex-1">
-      {kicker && (
-        <p className={`type-zone-kicker mb-0.5 ${KICKER_TONE_CLASS[kickerTone]}`}>
-          {kicker}
-        </p>
-      )}
       <div className="flex flex-wrap items-center gap-2">
         <h3
           className={`text-ko-wrap ${
@@ -525,7 +504,7 @@ export const ContentZone: React.FC<ContentZoneProps> = ({
   const Tag = as;
   const surfaceClass =
     variant === 'reference'
-      ? 'border-y border-[#E2E7EE] bg-[#F7F9FC] md:rounded-3xl md:border md:border-[#E2E7EE]'
+      ? 'border-y border-[#E4E9F0] bg-[#F6F8FB] md:rounded-3xl md:border md:border-[#E4E9F0]'
       : 'border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]';
 
   const paddingClass =
@@ -552,16 +531,16 @@ export interface SubGroupHeaderProps {
 
 const SUBGROUP_TONE_MAP: Record<
   NonNullable<SubGroupHeaderProps['tone']>,
-  { dot: string | null; text: string; count: string }
+  { text: string; pill: string }
 > = {
-  default: { dot: null, text: 'text-[#4E5968]', count: 'text-[#8B95A1]' },
-  blue: { dot: '#3182F6', text: 'text-[#1B64DA]', count: 'text-[#3182F6]' },
-  emerald: { dot: '#00875A', text: 'text-[#007A52]', count: 'text-[#00875A]' },
-  amber: { dot: '#D97706', text: 'text-[#B45309]', count: 'text-[#B45309]' },
-  rose: { dot: '#E11D48', text: 'text-[#C81E2B]', count: 'text-[#C81E2B]' },
+  default: { text: 'text-[#4E5968]', pill: 'bg-[#F2F4F6] text-[#6B7684]' },
+  blue: { text: 'text-[#1B64DA]', pill: 'bg-[#EDF4FF] text-[#1B64DA]' },
+  emerald: { text: 'text-[#007A52]', pill: 'bg-[#E9F9F1] text-[#007A52]' },
+  amber: { text: 'text-[#B45309]', pill: 'bg-[#FEF3C7] text-[#B45309]' },
+  rose: { text: 'text-[#C81E2B]', pill: 'bg-[#FFF0F1] text-[#C81E2B]' },
 };
 
-/** 카드 중첩 없이 구획 내부의 하위 정보군을 가르는 인라인 서브그룹 헤더 */
+/** 선·도트 장식 없이 타이포와 소프트 카운트 칩으로 하위 정보군을 가르는 인라인 서브그룹 헤더 */
 export const SubGroupHeader: React.FC<SubGroupHeaderProps> = ({
   label,
   count,
@@ -571,23 +550,14 @@ export const SubGroupHeader: React.FC<SubGroupHeaderProps> = ({
 }) => {
   const st = SUBGROUP_TONE_MAP[tone];
   return (
-    <div
-      className={`flex items-center justify-between gap-2 border-b border-[#EFF2F5] pb-1.5 ${className}`}
-    >
+    <div className={`flex items-center justify-between gap-2 pb-1 ${className}`}>
       <div className="flex min-w-0 items-center gap-1.5">
-        {st.dot && (
-          <span
-            aria-hidden="true"
-            className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: st.dot }}
-          />
-        )}
-        <span className={`text-[12px] font-bold tracking-tight ${st.text}`}>
+        <span className={`text-[12.5px] font-bold tracking-tight ${st.text}`}>
           {label}
         </span>
         {count !== undefined && (
           <span
-            className={`text-[11.5px] font-bold tabular-nums ${st.count}`}
+            className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums ${st.pill}`}
           >
             {count}
           </span>
