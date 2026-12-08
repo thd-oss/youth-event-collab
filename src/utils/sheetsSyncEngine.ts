@@ -1,10 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import {
   AppSnapshot,
+  COLOR_TOKENS,
   DEFAULT_EVENT_POST_DAYS,
   DEFAULT_EVENT_PREP_DAYS,
   FiscalTerm,
   MeetingNote,
+  RotationCadence,
+  RotationSchedule,
+  RotationSlot,
 } from '../types/domain';
 import { getSupabaseEnvConfig } from '../repositories/DataRepository';
 import {
@@ -31,7 +35,9 @@ import {
   OPERATION_MODE_META,
 } from './planTagEngine';
 import { getMemberStandingRoles } from './permissions';
-import { resolveTaskOwnerMembers } from './scheduleEngine';
+import { matchMemberByNameToken } from './rotationEngine';
+import { createId, resolveTaskOwnerMembers } from './scheduleEngine';
+import { isValidIsoDate } from './temporalBridge';
 import { DRIVE_ACCESS_ROLE_LABELS } from '../constants/terminology';
 
 export const DRIVE_HIERARCHY_SECTIONS = [
@@ -77,6 +83,226 @@ export const MASTER_SHEET_TABS = [
 ] as const;
 
 export type MasterSheetTables = Record<string, string[][]>;
+
+const ROTATION_CADENCE_TO_SHEET: Record<RotationCadence, string> = {
+  MONTHLY: '월간',
+  WEEKLY: '주간',
+  CUSTOM: '자유',
+};
+
+function parseRotationCadenceFromSheet(raw?: string): RotationCadence {
+  const clean = (raw || '').trim();
+  if (clean.includes('주') || clean.toUpperCase() === 'WEEKLY') return 'WEEKLY';
+  if (clean.includes('자유') || clean.toUpperCase() === 'CUSTOM') return 'CUSTOM';
+  return 'MONTHLY';
+}
+
+export const ROTATION_SHEET_HEADERS = [
+  '순번표명',
+  '주기',
+  '시기',
+  '날짜',
+  '담당자',
+  '알림전달목자',
+  '비고',
+  '순번표ID',
+  '슬롯ID',
+] as const;
+
+export function buildRotationSheetRows(
+  snapshot: AppSnapshot,
+  activeTerm: FiscalTerm
+): string[][] {
+  const memberById = new Map(snapshot.members.map((m) => [m.id, m]));
+  return [
+    [...ROTATION_SHEET_HEADERS],
+    ...(snapshot.rotationSchedules || [])
+      .filter((s) => s.termId === activeTerm.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .flatMap((sched) =>
+        sched.slots.map((slot) => [
+          sched.title,
+          ROTATION_CADENCE_TO_SHEET[sched.cadence] || '월간',
+          slot.label,
+          slot.dateIso || '',
+          slot.memberId
+            ? memberById.get(slot.memberId)?.name || slot.assigneeName || ''
+            : slot.assigneeName || '',
+          slot.notifyLeaderMemberId
+            ? memberById.get(slot.notifyLeaderMemberId)?.name || ''
+            : '',
+          slot.note || '',
+          sched.id,
+          slot.id,
+        ])
+      ),
+  ];
+}
+
+/**
+ * Google Sheets '5_정기순번표' 탭의 행 데이터를 앱 RotationSchedule 스냅샷에 양방향 병합한다.
+ * - 신버전(9열) 및 구버전(7열) 헤더 모두 헤더명 기반으로 자동 인식한다.
+ * - 담당자·알림전달목자 이름은 허브 멤버와 자동 매칭(가입 리더 / 비가입 목원 / 휴회 '-')한다.
+ * - 시트에서 추가한 신규 슬롯과 신규 순번표도 자동 생성한다.
+ */
+export function mergePulledRotationRows(
+  snapshot: AppSnapshot,
+  activeTermId: string,
+  rows: string[][]
+): { nextRotationSchedules: RotationSchedule[]; updatedCount: number } {
+  const existingAll = snapshot.rotationSchedules || [];
+  if (!Array.isArray(rows) || rows.length < 2) {
+    return { nextRotationSchedules: existingAll, updatedCount: 0 };
+  }
+
+  const header = rows[0].map((h) => String(h ?? '').trim());
+  const colIdx = (names: string[], fallback: number): number => {
+    for (const n of names) {
+      const found = header.findIndex((h) => h === n);
+      if (found >= 0) return found;
+    }
+    return fallback;
+  };
+
+  const iTitle = colIdx(['순번표명', '순번표'], 0);
+  const iCadence = header.findIndex((h) => h === '주기');
+  const iLabel = colIdx(['시기', '회차'], iCadence >= 0 ? 2 : 1);
+  const iDate = colIdx(['날짜', '일자'], iCadence >= 0 ? 3 : 2);
+  const iAssignee = colIdx(['담당자', '담당'], iCadence >= 0 ? 4 : 3);
+  const iRelay = colIdx(['알림전달목자', '전달목자'], iCadence >= 0 ? 5 : 5);
+  const iNote = colIdx(['비고', '메모'], iCadence >= 0 ? 6 : 6);
+  const iSchedId = header.findIndex((h) => h === '순번표ID');
+  const iSlotId = header.findIndex((h) => h === '슬롯ID');
+
+  const termSchedules = existingAll.filter((s) => s.termId === activeTermId);
+  const otherTermSchedules = existingAll.filter((s) => s.termId !== activeTermId);
+
+  const scheduleById = new Map<string, RotationSchedule>(
+    termSchedules.map((s) => [s.id, { ...s, slots: [...s.slots] }])
+  );
+  const scheduleIdByTitle = new Map<string, string>(
+    termSchedules.map((s) => [s.title.trim(), s.id])
+  );
+
+  let updatedCount = 0;
+
+  const normalizeDateCell = (raw: string): string | undefined => {
+    const clean = raw.trim().replace(/[./]/g, '-');
+    if (!clean) return undefined;
+    const match = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (!match) return undefined;
+    const iso = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+    return isValidIsoDate(iso) ? iso : undefined;
+  };
+
+  for (const rawRow of rows.slice(1)) {
+    const cell = (idx: number) =>
+      idx >= 0 && idx < rawRow.length ? String(rawRow[idx] ?? '').trim() : '';
+
+    const title = cell(iTitle);
+    const label = cell(iLabel);
+    if (!title && !label) continue;
+
+    const rawSchedId = cell(iSchedId);
+    const rawSlotId = cell(iSlotId);
+    const dateIso = normalizeDateCell(cell(iDate));
+    const assigneeRaw = cell(iAssignee);
+    const relayRaw = cell(iRelay);
+    const note = cell(iNote) || undefined;
+
+    let targetId =
+      (rawSchedId && scheduleById.has(rawSchedId) ? rawSchedId : undefined) ||
+      (title ? scheduleIdByTitle.get(title) : undefined);
+
+    if (!targetId) {
+      if (!title) continue;
+      targetId = createId('rot');
+      const created: RotationSchedule = {
+        id: targetId,
+        termId: activeTermId,
+        title,
+        cadence:
+          iCadence >= 0
+            ? parseRotationCadenceFromSheet(cell(iCadence))
+            : dateIso && label.includes('/')
+            ? 'WEEKLY'
+            : 'MONTHLY',
+        description: '',
+        colorToken:
+          COLOR_TOKENS[scheduleById.size % COLOR_TOKENS.length] || 'blue',
+        slots: [],
+        sortOrder: scheduleById.size + 1,
+      };
+      scheduleById.set(targetId, created);
+      scheduleIdByTitle.set(title, targetId);
+    }
+
+    const sched = scheduleById.get(targetId)!;
+    if (title && sched.title !== title) {
+      sched.title = title;
+      scheduleIdByTitle.set(title, sched.id);
+    }
+
+    const isSkipped =
+      assigneeRaw === '-' || assigneeRaw === '휴회' || assigneeRaw === '없음';
+    const matchedDirect = isSkipped
+      ? undefined
+      : matchMemberByNameToken(snapshot.members, assigneeRaw);
+    const matchedRelay =
+      !isSkipped && !matchedDirect && relayRaw
+        ? matchMemberByNameToken(snapshot.members, relayRaw)
+        : undefined;
+
+    const slotIdx = sched.slots.findIndex(
+      (s) =>
+        (rawSlotId && s.id === rawSlotId) ||
+        (label && s.label.trim() === label && (!dateIso || !s.dateIso || s.dateIso === dateIso)) ||
+        (dateIso && s.dateIso === dateIso)
+    );
+
+    const buildNextSlot = (prev?: RotationSlot): RotationSlot => ({
+      id: prev?.id || createId('rslot'),
+      label: label || prev?.label || `${sched.slots.length + 1}회차`,
+      dateIso: dateIso ?? prev?.dateIso,
+      memberId: matchedDirect?.id,
+      assigneeName: isSkipped
+        ? '-'
+        : matchedDirect?.name || assigneeRaw,
+      notifyLeaderMemberId: matchedDirect
+        ? undefined
+        : matchedRelay?.id ?? (relayRaw ? undefined : prev?.notifyLeaderMemberId),
+      note,
+    });
+
+    if (slotIdx >= 0) {
+      const prevSlot = sched.slots[slotIdx];
+      const nextSlot = buildNextSlot(prevSlot);
+      const changed =
+        prevSlot.label !== nextSlot.label ||
+        (prevSlot.dateIso || '') !== (nextSlot.dateIso || '') ||
+        (prevSlot.memberId || '') !== (nextSlot.memberId || '') ||
+        (prevSlot.assigneeName || '') !== (nextSlot.assigneeName || '') ||
+        (prevSlot.notifyLeaderMemberId || '') !==
+          (nextSlot.notifyLeaderMemberId || '') ||
+        (prevSlot.note || '') !== (nextSlot.note || '');
+      if (changed) {
+        sched.slots[slotIdx] = nextSlot;
+        updatedCount += 1;
+      }
+    } else {
+      sched.slots.push(buildNextSlot(undefined));
+      updatedCount += 1;
+    }
+  }
+
+  return {
+    nextRotationSchedules: [
+      ...otherTermSchedules,
+      ...Array.from(scheduleById.values()),
+    ],
+    updatedCount,
+  };
+}
 
 /**
  * 현재 회기의 AppSnapshot 전체를 8개 Google Sheets 탭 행 데이터로 변환한다.
@@ -193,24 +419,7 @@ export function buildMasterSheetTables(
   ];
 
   // Tab 5: 정기순번표
-  const rotationRows: string[][] = [
-    ['순번표명', '시기', '날짜', '담당자', '허브가입여부', '알림전달목자', '비고'],
-    ...(snapshot.rotationSchedules || [])
-      .filter((s) => s.termId === activeTerm.id)
-      .flatMap((sched) =>
-        sched.slots.map((slot) => [
-          sched.title,
-          slot.label,
-          slot.dateIso || '',
-          slot.assigneeName || '',
-          slot.memberId ? '가입 리더' : '비가입 목원/휴회',
-          slot.notifyLeaderMemberId
-            ? memberById.get(slot.notifyLeaderMemberId)?.name || ''
-            : '',
-          slot.note || '',
-        ])
-      ),
-  ];
+  const rotationRows = buildRotationSheetRows(snapshot, activeTerm);
 
   const formatNoteRows = (notes: MeetingNote[]): string[][] => [
     [
@@ -305,7 +514,8 @@ export function buildMasterSheetTables(
  */
 export function mergePulledMasterTables(
   snapshot: AppSnapshot,
-  tables: MasterSheetTables
+  tables: MasterSheetTables,
+  activeTermId?: string
 ): { nextSnapshot: AppSnapshot; updatedCount: number } {
   let updatedCount = 0;
 
@@ -380,11 +590,30 @@ export function mergePulledMasterTables(
     };
   });
 
+  // 5_정기순번표 병합
+  const resolvedTermId =
+    activeTermId ||
+    snapshot.terms.find((t) => t.isActive)?.id ||
+    snapshot.terms[0]?.id ||
+    '';
+  const rotationMerge = resolvedTermId
+    ? mergePulledRotationRows(
+        snapshot,
+        resolvedTermId,
+        tables[MASTER_SHEET_TABS[4].name] || []
+      )
+    : {
+        nextRotationSchedules: snapshot.rotationSchedules || [],
+        updatedCount: 0,
+      };
+  updatedCount += rotationMerge.updatedCount;
+
   return {
     nextSnapshot: {
       ...snapshot,
       events: nextEvents,
       meetingNotes: nextNotes,
+      rotationSchedules: rotationMerge.nextRotationSchedules,
     },
     updatedCount,
   };
@@ -455,7 +684,20 @@ export interface SheetsSyncResult {
   spreadsheetUrl: string;
   syncedAt: string;
   tabCount: number;
+  sheetGids?: Record<string, number>;
+  rotationSheetUrl?: string;
+  rotationGid?: number;
   pulledTables?: MasterSheetTables;
+}
+
+export function buildSpreadsheetTabUrl(
+  spreadsheetId: string,
+  gid?: number
+): string {
+  const base = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+  return typeof gid === 'number' && Number.isFinite(gid)
+    ? `${base}#gid=${gid}`
+    : base;
 }
 
 const DEMO_SHEET_ID_PREFIX = 'demo_sheet_';
@@ -582,25 +824,30 @@ async function ensureMasterSheetTabsDirect(
   accessToken: string,
   spreadsheetId: string,
   sheetNames: string[]
-): Promise<void> {
+): Promise<Record<string, number>> {
   const metaRes = await googleAuthorizedFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
-    )}?fields=sheets.properties.title`,
+    )}?fields=sheets.properties(sheetId,title)`,
     accessToken
   );
   if (!metaRes.ok) {
     throw new Error(`스프레드시트 탭 목록 조회 실패 (HTTP ${metaRes.status})`);
   }
   const meta = await metaRes.json();
-  const existingTitles = new Set<string>(
-    (meta.sheets || [])
-      .map((s: { properties?: { title?: string } }) => s.properties?.title)
-      .filter((t: unknown): t is string => typeof t === 'string')
+  const gidMap: Record<string, number> = {};
+  (meta.sheets || []).forEach(
+    (s: { properties?: { sheetId?: number; title?: string } }) => {
+      const title = s.properties?.title;
+      const sid = s.properties?.sheetId;
+      if (typeof title === 'string' && typeof sid === 'number') {
+        gidMap[title] = sid;
+      }
+    }
   );
 
-  const missingNames = sheetNames.filter((name) => !existingTitles.has(name));
-  if (missingNames.length === 0) return;
+  const missingNames = sheetNames.filter((name) => !(name in gidMap));
+  if (missingNames.length === 0) return gidMap;
 
   const batchRes = await googleAuthorizedFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
@@ -625,6 +872,17 @@ async function ensureMasterSheetTabsDirect(
   if (!batchRes.ok) {
     throw new Error(`누락된 시트 탭 추가 실패 (HTTP ${batchRes.status})`);
   }
+  const batchJson = await batchRes.json().catch(() => ({}));
+  (batchJson.replies || []).forEach(
+    (rep: { addSheet?: { properties?: { sheetId?: number; title?: string } } }) => {
+      const title = rep.addSheet?.properties?.title;
+      const sid = rep.addSheet?.properties?.sheetId;
+      if (typeof title === 'string' && typeof sid === 'number') {
+        gidMap[title] = sid;
+      }
+    }
+  );
+  return gidMap;
 }
 
 async function syncMasterSpreadsheetDirect(params: {
@@ -652,7 +910,14 @@ async function syncMasterSpreadsheetDirect(params: {
     sheetNames: params.sheetNames,
   });
 
-  await ensureMasterSheetTabsDirect(accessToken, spreadsheetId, params.sheetNames);
+  const sheetGids = await ensureMasterSheetTabsDirect(
+    accessToken,
+    spreadsheetId,
+    params.sheetNames
+  );
+  const rotationTabName = MASTER_SHEET_TABS[4].name;
+  const rotationGid = sheetGids[rotationTabName];
+  const rotationSheetUrl = buildSpreadsheetTabUrl(spreadsheetId, rotationGid);
 
   const encodedId = encodeURIComponent(spreadsheetId);
   const ranges = params.sheetNames.map((name) => `'${name}'!A:ZZ`);
@@ -699,6 +964,9 @@ async function syncMasterSpreadsheetDirect(params: {
       spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
       syncedAt: new Date().toISOString(),
       tabCount: params.sheetNames.length,
+      sheetGids,
+      rotationGid,
+      rotationSheetUrl,
     };
   }
 
@@ -737,7 +1005,153 @@ async function syncMasterSpreadsheetDirect(params: {
     spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
     syncedAt: new Date().toISOString(),
     tabCount: params.sheetNames.length,
+    sheetGids,
+    rotationGid,
+    rotationSheetUrl,
     pulledTables,
+  };
+}
+
+/**
+ * 마스터 Google Sheets 내 '5_정기순번표' 탭만 안전하게 단독 Push / Pull 한다.
+ * - 다른 7개 탭을 덮어쓰지 않고 순번표 시트만 빠르게 열고 반영할 때 사용한다.
+ */
+export async function syncRotationSheetOnly(params: {
+  direction: 'push' | 'pull';
+  snapshot: AppSnapshot;
+  activeTerm: FiscalTerm;
+}): Promise<SheetsSyncResult & { pulledRotationRows?: string[][] }> {
+  const rotationTabName = MASTER_SHEET_TABS[4].name;
+  const rotationRows = buildRotationSheetRows(params.snapshot, params.activeTerm);
+  const cfg = getSupabaseEnvConfig();
+
+  if (!cfg.isConfigured && IS_PRODUCTION_EDITION) {
+    const session = await ensureFreshGoogleSession();
+    const accessToken = session?.accessToken || null;
+    if (!accessToken) {
+      throw new Error(
+        'Google 계정에 먼저 로그인한 뒤 순번표 스프레드시트를 연동해 주세요.'
+      );
+    }
+
+    const allTabNames = MASTER_SHEET_TABS.map((t) => t.name);
+    const spreadsheetId = await resolveOrCreateMasterSpreadsheetDirect({
+      accessToken,
+      rootFolderName:
+        params.snapshot.workspace.driveRootFolderName ||
+        DEFAULT_WORKSPACE_ROOT_FOLDER_NAME,
+      termName: params.activeTerm.name,
+      existingSheetId: params.activeTerm.masterSheetId,
+      sheetNames: allTabNames,
+    });
+
+    const sheetGids = await ensureMasterSheetTabsDirect(
+      accessToken,
+      spreadsheetId,
+      allTabNames
+    );
+    const rotationGid = sheetGids[rotationTabName];
+    const rotationSheetUrl = buildSpreadsheetTabUrl(spreadsheetId, rotationGid);
+    const encodedId = encodeURIComponent(spreadsheetId);
+    const range = `'${rotationTabName}'!A:ZZ`;
+
+    if (params.direction === 'push') {
+      await googleAuthorizedFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchClear`,
+        accessToken,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ranges: [range] }),
+        }
+      );
+
+      const updateRes = await googleAuthorizedFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
+          `'${rotationTabName}'!A1`
+        )}?valueInputOption=RAW`,
+        accessToken,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ values: rotationRows }),
+        }
+      );
+      if (!updateRes.ok) {
+        const errText = await updateRes.text().catch(() => '');
+        throw new Error(
+          `정기순번표 시트 기록 실패 (HTTP ${updateRes.status}): ${errText.slice(0, 120)}`
+        );
+      }
+
+      return {
+        mode: 'google_sheets',
+        spreadsheetId,
+        spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+        syncedAt: new Date().toISOString(),
+        tabCount: 1,
+        sheetGids,
+        rotationGid,
+        rotationSheetUrl,
+      };
+    }
+
+    const getRes = await googleAuthorizedFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
+        range
+      )}`,
+      accessToken
+    );
+    if (!getRes.ok) {
+      const errText = await getRes.text().catch(() => '');
+      throw new Error(
+        `정기순번표 시트 불러오기 실패 (HTTP ${getRes.status}): ${errText.slice(0, 120)}`
+      );
+    }
+    const data = await getRes.json();
+    const pulledRotationRows: string[][] = Array.isArray(data.values)
+      ? data.values.map((row: unknown[]) => row.map((c) => String(c ?? '')))
+      : [];
+
+    return {
+      mode: 'google_sheets',
+      spreadsheetId,
+      spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+      syncedAt: new Date().toISOString(),
+      tabCount: 1,
+      sheetGids,
+      rotationGid,
+      rotationSheetUrl,
+      pulledRotationRows,
+      pulledTables: { [rotationTabName]: pulledRotationRows },
+    };
+  }
+
+  // Supabase 설정 시 전체 마스터 동기화 경로 재사용
+  if (cfg.isConfigured) {
+    const res = await syncMasterSpreadsheet(params);
+    return {
+      ...res,
+      pulledRotationRows: res.pulledTables?.[rotationTabName],
+    };
+  }
+
+  // 로컬 데모 에디션: 즉시 결과 반환 (내장 시트 그리드 편집기와 연동)
+  const spreadsheetId =
+    params.activeTerm.masterSheetId || `${DEMO_SHEET_ID_PREFIX}${params.activeTerm.id}`;
+  return {
+    mode: 'local_demo',
+    spreadsheetId,
+    spreadsheetUrl:
+      params.activeTerm.masterSheetUrl ||
+      `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+    rotationSheetUrl:
+      params.activeTerm.masterSheetUrl ||
+      `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+    syncedAt: new Date().toISOString(),
+    tabCount: 1,
+    pulledRotationRows: rotationRows,
+    pulledTables: { [rotationTabName]: rotationRows },
   };
 }
 

@@ -4,6 +4,7 @@ import {
   AppSnapshot,
   EventItem,
   FiscalTerm,
+  MeetingEventOpinionKind,
   MeetingNoteScope,
 } from '../types/domain';
 import { getSupabaseEnvConfig } from './DataRepository';
@@ -125,6 +126,61 @@ export interface MeetingAiDraftActionItem {
   dueDate?: string;
 }
 
+export interface ExistingMeetingDraftContext {
+  title?: string;
+  summary?: string;
+  body?: string;
+  etcNotes?: string;
+  agendaItems?: string[];
+  decisions?: string[];
+  eventOpinions?: Array<{
+    eventId: string;
+    eventTitle: string;
+    kind: MeetingEventOpinionKind;
+    opinion: string;
+  }>;
+  roleNotes?: Array<{
+    roleKey: string;
+    roleLabel: string;
+    memo: string;
+    checklist: string[];
+  }>;
+  actionItems?: MeetingAiDraftActionItem[];
+}
+
+export interface MeetingAiEventOpinionSupplement {
+  eventId: string;
+  eventTitle: string;
+  kind: MeetingEventOpinionKind;
+  addition: string;
+}
+
+export interface MeetingAiRoleNoteSupplement {
+  roleKey: string;
+  roleLabel: string;
+  memoAddition?: string;
+  checklistAdditions: string[];
+}
+
+export interface MeetingAiEnrichProposal {
+  summaryAddition?: string;
+  eventOpinionSupplements: MeetingAiEventOpinionSupplement[];
+  etcAddition?: string;
+  roleNoteSupplements: MeetingAiRoleNoteSupplement[];
+  bodyAddition?: string;
+  agendaAdditions: string[];
+  decisionAdditions: string[];
+  actionItemAdditions: MeetingAiDraftActionItem[];
+  attendeeNames: string[];
+  transcript?: string;
+  modelUsed: string;
+  sourceMode:
+    | 'vercel_shared_gemini'
+    | 'supabase_gemini'
+    | 'direct_test_key'
+    | 'local_demo_sim';
+}
+
 export interface MeetingAiDraft {
   title: string;
   summary: string;
@@ -135,6 +191,8 @@ export interface MeetingAiDraft {
   transcript?: string;
   attendeeNames: string[];
   actionItems: MeetingAiDraftActionItem[];
+  /** 기존 초안 대조 보충 모드에서 반환된 누락분 제안 */
+  enrichProposal?: MeetingAiEnrichProposal;
   modelUsed: string;
   sourceMode:
     | 'vercel_shared_gemini'
@@ -154,6 +212,8 @@ export interface GenerateMeetingMinutesParams {
   /** 하위 호환용 단일 파일(미지정 시 audioFiles 사용) */
   audioFile?: File;
   driveFileId?: string;
+  /** 설정 시 기존 작성본과 녹음을 대조해 누락된 부분만 추출하는 하이브리드 보충 모드로 동작 */
+  existingDraft?: ExistingMeetingDraftContext;
   /** 인라인 입력 시 즉시 검증할 부서 접근 코드 오버라이드 */
   accessCodeOverride?: string;
   temporaryTestApiKey?: string;
@@ -329,6 +389,138 @@ function formatAudioFilesSummaryLabel(files: File[]): string {
   return `${files[0].name} 외 ${files.length - 1}건`;
 }
 
+function buildSimulatedEnrichProposal(
+  params: GenerateMeetingMinutesParams
+): MeetingAiEnrichProposal {
+  const { snapshot, activeTerm, scope, event, meetingDate, existingDraft } = params;
+  const files = resolveAudioFileList(params);
+  const audioLabel =
+    files.length > 1
+      ? `${files[0]?.name || '녹음'} 외 ${files.length - 1}개`
+      : files[0]?.name || '회의 녹음';
+  const roster = snapshot.members.map((m) => m.name);
+  const firstMember = roster[0] || '회장';
+  const secondMember = roster[1] || '담당자';
+
+  if (scope === 'MONTHLY') {
+    const existingOpinions = existingDraft?.eventOpinions || [];
+    const targetOp1 =
+      existingOpinions.find((o) => !o.opinion.trim()) || existingOpinions[0];
+    const targetOp2 =
+      existingOpinions.find(
+        (o) => o.eventId !== targetOp1?.eventId && o.kind === 'BRIEFING'
+      ) || existingOpinions[1];
+
+    const eventOpinionSupplements: MeetingAiEventOpinionSupplement[] = [];
+    if (targetOp1) {
+      eventOpinionSupplements.push({
+        eventId: targetOp1.eventId,
+        eventTitle: targetOp1.eventTitle,
+        kind: targetOp1.kind,
+        addition:
+          targetOp1.kind === 'FEEDBACK'
+            ? '참석 인원 집계와 정산 영수증 제출은 다음 주 수요일까지 완료하기로 합의함.'
+            : '사전 홍보 일정과 필요 예산(예비비 포함)을 2주 전까지 확정해 임원단에 공유하기로 함.',
+      });
+    }
+    if (targetOp2) {
+      eventOpinionSupplements.push({
+        eventId: targetOp2.eventId,
+        eventTitle: targetOp2.eventTitle,
+        kind: targetOp2.kind,
+        addition: '현장 진행 인력 2명 추가 지원 요청이 접수되어 차주까지 배정 확정 예정.',
+      });
+    }
+
+    return {
+      summaryAddition:
+        existingDraft?.summary?.trim()
+          ? ''
+          : '행사별 준비 마감과 예산·인력 지원 일정을 확정하고 정기 순번표 전달 체계를 재점검함.',
+      eventOpinionSupplements,
+      etcAddition:
+        '정기 순번표 비가입 목원 차례는 담당 목자에게 3일 전 사전 알림으로 전달하기로 확인함.',
+      roleNoteSupplements: [],
+      bodyAddition: '',
+      agendaAdditions: [],
+      decisionAdditions: [
+        '행사 정산 영수증은 행사 종료 후 7일 이내 회계 제출 기준 재확인',
+      ],
+      actionItemAdditions: [
+        {
+          text: `${targetOp1?.eventTitle || '예정 행사'} 세부 예산안 및 지원 인력 확정`,
+          ownerNameHint: firstMember,
+          dueDate: meetingDate,
+        },
+      ],
+      attendeeNames: roster.slice(0, 6),
+      transcript: `[녹음 전사 요약 · ${audioLabel}]\n${activeTerm.name} 월례회 녹음에서 기존 초안에 빠진 일정·예산·인력 지원 합의를 추출했습니다.`,
+      modelUsed: `${GEMINI_MEETING_MODEL} (보충 체험)`,
+      sourceMode: 'local_demo_sim',
+    };
+  }
+
+  const existingRoles = existingDraft?.roleNotes || [];
+  const primaryRole =
+    existingRoles.find((r) => r.roleKey !== '__common__') || existingRoles[0];
+  const secondaryRole = existingRoles.find(
+    (r) => r.roleKey !== primaryRole?.roleKey && r.roleKey !== '__common__'
+  );
+
+  const roleNoteSupplements: MeetingAiRoleNoteSupplement[] = [];
+  if (primaryRole) {
+    roleNoteSupplements.push({
+      roleKey: primaryRole.roleKey,
+      roleLabel: primaryRole.roleLabel,
+      memoAddition:
+        '리허설 시작 30분 전 음향·동선 최종 점검을 진행하고 변동사항은 단톡방에 즉시 공유하기로 함.',
+      checklistAdditions: [
+        `${event?.title || '행사'} 최종 큐시트 및 준비물 체크`,
+      ],
+    });
+  }
+  if (secondaryRole) {
+    roleNoteSupplements.push({
+      roleKey: secondaryRole.roleKey,
+      roleLabel: secondaryRole.roleLabel,
+      memoAddition: '사전 신청 마감 3일 전 리마인드 공지를 1회 추가 발송하기로 합의.',
+      checklistAdditions: ['사전 신청자 명단 확정 및 안내 발송'],
+    });
+  } else {
+    roleNoteSupplements.push({
+      roleKey: '__common__',
+      roleLabel: '공통 · 기타',
+      memoAddition: '행사 종료 후 7일 이내 영수증 정산 및 사진 자료실 업로드를 마무리하기로 함.',
+      checklistAdditions: ['행사 후 정산 영수증 취합'],
+    });
+  }
+
+  return {
+    summaryAddition: existingDraft?.summary?.trim()
+      ? ''
+      : `${event?.title || 'TF 행사'} 역할별 마감 일정과 현장 리허설 기준을 합의함.`,
+    eventOpinionSupplements: [],
+    etcAddition: '',
+    roleNoteSupplements,
+    bodyAddition: '',
+    agendaAdditions: [],
+    decisionAdditions: [
+      '당일 리허설은 행사 시작 1시간 전 전원 집합으로 확정',
+    ],
+    actionItemAdditions: [
+      {
+        text: `${event?.title || '행사'} 최종 준비물 및 예산 집행 확인`,
+        ownerNameHint: secondMember,
+        dueDate: event?.startDate || meetingDate,
+      },
+    ],
+    attendeeNames: roster.slice(0, 5),
+    transcript: `[녹음 전사 요약 · ${audioLabel}]\n${event?.title || 'TF'} 회의 녹음에서 역할별 누락된 체크 항목과 현장 합의 사항을 추출했습니다.`,
+    modelUsed: `${GEMINI_MEETING_MODEL} (보충 체험)`,
+    sourceMode: 'local_demo_sim',
+  };
+}
+
 function buildSimulatedDemoDraft(
   params: GenerateMeetingMinutesParams
 ): MeetingAiDraft {
@@ -496,6 +688,22 @@ export async function generateMeetingMinutesFromAudio(
     params.onStageChange?.('structuring');
     await new Promise((r) => window.setTimeout(r, 300));
     params.onStageChange?.('done');
+    if (params.existingDraft) {
+      const proposal = buildSimulatedEnrichProposal(params);
+      return {
+        title: params.existingDraft.title || '',
+        summary: '',
+        agendaItems: [],
+        decisions: [],
+        body: '',
+        transcript: proposal.transcript,
+        attendeeNames: proposal.attendeeNames,
+        actionItems: [],
+        enrichProposal: proposal,
+        modelUsed: proposal.modelUsed,
+        sourceMode: 'local_demo_sim',
+      };
+    }
     return buildSimulatedDemoDraft(params);
   }
 
@@ -575,6 +783,59 @@ export async function generateMeetingMinutesFromAudio(
     }
 
     const endpointUrl = resolveAiEndpoint('/api/ai/meeting-minutes');
+    const parseEnrichResponse = (payload: {
+      usedModel?: string;
+      enrichProposal?: Record<string, unknown>;
+    }): MeetingAiDraft => {
+      const ep = payload.enrichProposal || {};
+      const transcript =
+        typeof ep.transcript === 'string' && ep.transcript.trim()
+          ? ep.transcript.trim()
+          : undefined;
+      const proposal: MeetingAiEnrichProposal = {
+        summaryAddition:
+          typeof ep.summaryAddition === 'string' ? ep.summaryAddition.trim() : '',
+        eventOpinionSupplements: Array.isArray(ep.eventOpinionSupplements)
+          ? (ep.eventOpinionSupplements as MeetingAiEventOpinionSupplement[])
+          : [],
+        etcAddition:
+          typeof ep.etcAddition === 'string' ? ep.etcAddition.trim() : '',
+        roleNoteSupplements: Array.isArray(ep.roleNoteSupplements)
+          ? (ep.roleNoteSupplements as MeetingAiRoleNoteSupplement[])
+          : [],
+        bodyAddition:
+          typeof ep.bodyAddition === 'string' ? ep.bodyAddition.trim() : '',
+        agendaAdditions: Array.isArray(ep.agendaAdditions)
+          ? (ep.agendaAdditions as string[])
+          : [],
+        decisionAdditions: Array.isArray(ep.decisionAdditions)
+          ? (ep.decisionAdditions as string[])
+          : [],
+        actionItemAdditions: Array.isArray(ep.actionItemAdditions)
+          ? (ep.actionItemAdditions as MeetingAiDraftActionItem[])
+          : [],
+        attendeeNames: Array.isArray(ep.attendeeNames)
+          ? (ep.attendeeNames as string[])
+          : [],
+        transcript,
+        modelUsed: payload.usedModel || GEMINI_MEETING_MODEL,
+        sourceMode: 'vercel_shared_gemini',
+      };
+      return {
+        title: params.existingDraft?.title || '',
+        summary: '',
+        agendaItems: [],
+        decisions: [],
+        body: '',
+        transcript,
+        attendeeNames: proposal.attendeeNames,
+        actionItems: [],
+        enrichProposal: proposal,
+        modelUsed: proposal.modelUsed,
+        sourceMode: 'vercel_shared_gemini',
+      };
+    };
+
     const parseDraftResponse = (payload: {
       usedModel?: string;
       draft?: Record<string, unknown>;
@@ -746,6 +1007,7 @@ export async function generateMeetingMinutesFromAudio(
           meetingDate: params.meetingDate,
           rosterNames,
           eventTitles,
+          ...(params.existingDraft ? { existingDraft: params.existingDraft } : {}),
         }),
       });
 
@@ -756,13 +1018,21 @@ export async function generateMeetingMinutesFromAudio(
       if (transcribeRes.ok && trIsJson) {
         const trPayload = (await transcribeRes.json()) as {
           ok?: boolean;
-          stage?: 'transcribed' | 'synthesized';
+          stage?: 'transcribed' | 'synthesized' | 'enriched';
           transcript?: string;
           usedModel?: string;
           draft?: Record<string, unknown>;
+          enrichProposal?: Record<string, unknown>;
         };
 
-        // 미지원 코덱 등으로 서버가 즉시 직접 멀티모달 생성을 완료한 경우
+        // 미지원 코덱 등으로 서버가 즉시 직접 멀티모달 보충/생성을 완료한 경우
+        if (trPayload.ok && trPayload.enrichProposal) {
+          params.onStageChange?.('structuring');
+          params.onProgressDetail?.(null);
+          await new Promise((r) => window.setTimeout(r, 150));
+          params.onStageChange?.('done');
+          return parseEnrichResponse(trPayload);
+        }
         if (trPayload.ok && trPayload.draft) {
           params.onStageChange?.('structuring');
           params.onProgressDetail?.(null);
@@ -823,6 +1093,9 @@ export async function generateMeetingMinutesFromAudio(
             meetingDate: params.meetingDate,
             rosterNames,
             eventTitles,
+            ...(params.existingDraft
+              ? { existingDraft: params.existingDraft }
+              : {}),
           }),
         });
 
@@ -835,7 +1108,13 @@ export async function generateMeetingMinutesFromAudio(
             ok?: boolean;
             usedModel?: string;
             draft?: Record<string, unknown>;
+            enrichProposal?: Record<string, unknown>;
           };
+          if (synPayload.ok && synPayload.enrichProposal) {
+            params.onProgressDetail?.(null);
+            params.onStageChange?.('done');
+            return parseEnrichResponse(synPayload);
+          }
           if (synPayload.ok && synPayload.draft) {
             params.onProgressDetail?.(null);
             params.onStageChange?.('done');
@@ -1033,6 +1312,23 @@ export async function generateMeetingMinutesFromAudio(
   params.onStageChange?.('structuring');
   await new Promise((r) => window.setTimeout(r, 380));
   params.onStageChange?.('done');
+
+  if (params.existingDraft) {
+    const proposal = buildSimulatedEnrichProposal(params);
+    return {
+      title: params.existingDraft.title || '',
+      summary: '',
+      agendaItems: [],
+      decisions: [],
+      body: '',
+      transcript: proposal.transcript,
+      attendeeNames: proposal.attendeeNames,
+      actionItems: [],
+      enrichProposal: proposal,
+      modelUsed: proposal.modelUsed,
+      sourceMode: 'local_demo_sim',
+    };
+  }
 
   return buildSimulatedDemoDraft(params);
 }

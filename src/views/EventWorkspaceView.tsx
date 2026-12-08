@@ -16,6 +16,7 @@ import {
   FiscalTerm,
   MeetingActionItem,
   MeetingNote,
+  MeetingRoleChecklistItem,
   Member,
   PlanUpdatePushPayload,
   PushAudienceGroup,
@@ -33,6 +34,7 @@ import {
 } from '../utils/planTagEngine';
 import { ROLE_TERMS } from '../constants/terminology';
 import {
+  canEditMonthlyMeetings,
   canManageEventTasks,
   canSendEventReminders,
   getMemberEffectiveCapabilities,
@@ -133,6 +135,12 @@ interface EventWorkspaceViewProps {
     noteId: string,
     actionItem: MeetingActionItem
   ) => void;
+  onConvertRoleChecklistToTask?: (params: {
+    note: MeetingNote;
+    roleKey: string;
+    roleLabel: string;
+    item: MeetingRoleChecklistItem;
+  }) => string | undefined;
   onCreateTask: (task: TaskItem) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
@@ -198,6 +206,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
   onConvertMeetingActionToTask,
+  onConvertRoleChecklistToTask,
   onCreateTask,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
@@ -559,7 +568,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     : 0;
 
   const canEditTfMeetings =
-    canManage || eventAssignments.some((a) => a.memberId === currentMember.id);
+    canManage ||
+    canEditMonthlyMeetings(snapshot, activeTerm.id, currentMember.id) ||
+    eventAssignments.some((a) => a.memberId === currentMember.id);
 
   const activeEventColorToken = activeEvent
     ? getEventModeColorToken(activeEvent)
@@ -892,6 +903,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               onDeleteNote={onDeleteMeetingNote}
               onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
               onConvertActionToTask={onConvertMeetingActionToTask}
+              onConvertRoleChecklistToTask={onConvertRoleChecklistToTask}
               onOpenTask={onOpenTask}
               onUploadAudioToDrive={onUploadDriveFile}
               onToast={onToast}

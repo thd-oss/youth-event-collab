@@ -1,17 +1,24 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
   CalendarClock,
   Check,
+  Download,
+  ExternalLink,
   ListPlus,
+  Loader2,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
   Send,
+  Table2,
   Trash2,
+  Upload,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   AppSnapshot,
@@ -37,6 +44,7 @@ import {
 import { getQuarterInfo } from '../utils/planTagEngine';
 import { isValidIsoDate, todayPlainDateIso } from '../utils/temporalBridge';
 import { ModalActionBar, TdsModal } from './TdsModal';
+import { RotationSheetDemoModal } from './RotationSheetDemoModal';
 import { ColorTokenPicker, ResponsiveTabStrip } from './UiPrimitives';
 
 interface RotationSchedulePanelProps {
@@ -48,6 +56,12 @@ interface RotationSchedulePanelProps {
     schedule: RotationSchedule,
     slots: RotationSlot[]
   ) => Promise<void>;
+  /** 연동된 Google Sheets의 '5_정기순번표' 탭 바로 열기 (데모 시 'demo_modal' 반환) */
+  onOpenRotationSheet?: () => Promise<'opened' | 'demo_modal' | 'error'>;
+  /** '5_정기순번표' 탭 단독 Push/Pull 동기화 */
+  onSyncRotationSheet?: (direction: 'push' | 'pull') => Promise<void>;
+  /** 데모 시트 편집기에서 수정한 행 데이터를 실제 병합 엔진으로 반영 */
+  onApplyRotationSheetRows?: (rows: string[][]) => void;
   onToast: (message: string) => void;
 }
 
@@ -89,6 +103,9 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
   canEdit,
   onUpdateSnapshot,
   onSendRotationReminders,
+  onOpenRotationSheet,
+  onSyncRotationSheet,
+  onApplyRotationSheetRows,
   onToast,
 }) => {
   const idPrefix = useId();
@@ -141,6 +158,59 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
   const [notifyPreviewOpen, setNotifyPreviewOpen] = useState(false);
   const [notifyTargetSlots, setNotifyTargetSlots] = useState<RotationSlot[]>([]);
   const [sendingNotify, setSendingNotify] = useState(false);
+
+  // 시트 연동 · 더보기 메뉴 상태
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetPullBannerOpen, setSheetPullBannerOpen] = useState(false);
+  const [demoSheetOpen, setDemoSheetOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!moreMenuRef.current?.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreMenuOpen]);
+
+  const handleOpenSheetClick = async () => {
+    if (!onOpenRotationSheet || sheetBusy) return;
+    setSheetBusy(true);
+    try {
+      const outcome = await onOpenRotationSheet();
+      if (outcome === 'demo_modal') {
+        setDemoSheetOpen(true);
+      } else if (outcome === 'opened') {
+        setSheetPullBannerOpen(true);
+      }
+    } finally {
+      setSheetBusy(false);
+    }
+  };
+
+  const handleSyncSheetClick = async (direction: 'push' | 'pull') => {
+    if (!onSyncRotationSheet || sheetBusy) return;
+    setSheetBusy(true);
+    try {
+      await onSyncRotationSheet(direction);
+      if (direction === 'pull') {
+        setSheetPullBannerOpen(false);
+      }
+    } finally {
+      setSheetBusy(false);
+    }
+  };
 
   // 빠른 채우기 실시간 매칭 미리보기 집계
   const bulkLivePreview = useMemo(() => {
@@ -673,42 +743,140 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 <Bell className="h-3.5 w-3.5 shrink-0" />
                 <span>순번 알림</span>
               </button>
+              {canEdit && onOpenRotationSheet && (
+                <button
+                  type="button"
+                  disabled={sheetBusy}
+                  onClick={() => void handleOpenSheetClick()}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D1FAE5] bg-[#ECFDF5] px-3 py-2 text-[12.5px] font-bold text-[#007A52] transition hover:bg-[#D1FAE5] disabled:opacity-50"
+                >
+                  {sheetBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Table2 className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>시트에서 편집</span>
+                  <ExternalLink className="h-3 w-3 shrink-0 opacity-75" />
+                </button>
+              )}
               {canEdit && (
-                <>
+                <div ref={moreMenuRef} className="relative">
                   <button
                     type="button"
-                    onClick={() => {
-                      setBulkText('');
-                      setBulkFallbackLeaderId(snapshot.members[0]?.id || '');
-                      setRoundRobinMemberIds(snapshot.members.map((m) => m.id));
-                      setBulkTab('paste');
-                      setBulkOpen(true);
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                    aria-label="순번표 추가 작업"
+                    aria-expanded={moreMenuOpen}
+                    onClick={() => setMoreMenuOpen((v) => !v)}
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
                   >
-                    <ListPlus className="h-3.5 w-3.5 shrink-0" />
-                    <span>빠른 채우기</span>
+                    <MoreHorizontal className="h-4 w-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateSnapshot((prev) => ({
-                        ...prev,
-                        rotationSchedules: (prev.rotationSchedules || []).filter(
-                          (s) => s.id !== activeSchedule.id
-                        ),
-                      }));
-                      onToast(`"${activeSchedule.title}" 순번표를 삭제했습니다.`);
-                    }}
-                    aria-label={`${activeSchedule.title} 순번표 삭제`}
-                    className="ui-target-btn shrink-0 rounded-xl p-2 text-[#8B95A1] transition hover:bg-[#FFEBEE] hover:text-[#C81E2B]"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </>
+                  {moreMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute top-full right-0 z-30 mt-1.5 w-48 rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-lg"
+                    >
+                      {onSyncRotationSheet && (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={sheetBusy}
+                            onClick={() => {
+                              setMoreMenuOpen(false);
+                              void handleSyncSheetClick('pull');
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                          >
+                            <Download className="h-3.5 w-3.5 text-[#007A52]" />
+                            <span>시트 변경 불러오기</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={sheetBusy}
+                            onClick={() => {
+                              setMoreMenuOpen(false);
+                              void handleSyncSheetClick('push');
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                          >
+                            <Upload className="h-3.5 w-3.5 text-[#3182F6]" />
+                            <span>시트로 내보내기</span>
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setBulkText('');
+                          setBulkFallbackLeaderId(snapshot.members[0]?.id || '');
+                          setRoundRobinMemberIds(snapshot.members.map((m) => m.id));
+                          setBulkTab('paste');
+                          setBulkOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                      >
+                        <ListPlus className="h-3.5 w-3.5 text-[#4E5968]" />
+                        <span>빠른 채우기</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          if (
+                            window.confirm(
+                              `"${activeSchedule.title}" 순번표를 삭제할까요?`
+                            )
+                          ) {
+                            onUpdateSnapshot((prev) => ({
+                              ...prev,
+                              rotationSchedules: (
+                                prev.rotationSchedules || []
+                              ).filter((s) => s.id !== activeSchedule.id),
+                            }));
+                            onToast(`"${activeSchedule.title}" 순번표를 삭제했습니다.`);
+                          }
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#C81E2B] hover:bg-[#FFF0F1]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>이 순번표 삭제</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>
+
+          {/* 시트 편집 복귀 시 1클릭 불러오기 바 */}
+          {sheetPullBannerOpen && onSyncRotationSheet && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#065F46]">
+              <span>시트 편집을 마치셨나요? 변경된 순번을 바로 반영하세요.</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={sheetBusy}
+                  onClick={() => void handleSyncSheetClick('pull')}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#007A52] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#006142] disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${sheetBusy ? 'animate-spin' : ''}`} />
+                  <span>시트 반영</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="배너 닫기"
+                  onClick={() => setSheetPullBannerOpen(false)}
+                  className="rounded-lg p-1 text-[#065F46]/70 hover:bg-[#D1FAE5]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* 분기 필터 + 검색 */}
           <div className="flex flex-col gap-2 border-t border-[#F2F4F6] pt-3 @min-[520px]:flex-row @min-[520px]:items-center @min-[520px]:justify-between">
@@ -830,6 +998,15 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                           ? `→ ${resolved.notifyLeader.name} 목자`
                           : resolved.recipientBadgeText}
                       </p>
+
+                      {slot.note && (
+                        <p
+                          title={slot.note}
+                          className="mt-0.5 truncate text-[10.5px] font-medium text-[#6B7684]"
+                        >
+                          {slot.note}
+                        </p>
+                      )}
                     </>
                   )}
                 </button>
@@ -1353,6 +1530,16 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
           </div>
         )}
       </TdsModal>
+
+      {onApplyRotationSheetRows && (
+        <RotationSheetDemoModal
+          open={demoSheetOpen}
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          onClose={() => setDemoSheetOpen(false)}
+          onApplyRows={onApplyRotationSheetRows}
+        />
+      )}
     </div>
   );
 };

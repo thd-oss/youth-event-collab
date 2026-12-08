@@ -1,4 +1,5 @@
-import { AppSnapshot } from '../types/domain';
+import { AppSnapshot, MeetingNote } from '../types/domain';
+import { mergeMeetingNoteFieldLevel } from './meetingMergeUtils';
 
 interface IdentifiableEntity {
   id: string;
@@ -41,7 +42,8 @@ function pickNewerEntity<T extends IdentifiableEntity>(
 function mergeEntityArrayThreeWay<T extends IdentifiableEntity>(
   baseArr: T[] | undefined,
   localArr: T[] | undefined,
-  remoteArr: T[] | undefined
+  remoteArr: T[] | undefined,
+  conflictResolver?: (base: T | undefined, local: T, remote: T) => T
 ): {
   items: T[];
   mergedRemoteChanges: boolean;
@@ -104,6 +106,11 @@ function mergeEntityArrayThreeWay<T extends IdentifiableEntity>(
       } else if (l && r) {
         if (stableJsonEqual(l, r)) {
           items.push(l);
+        } else if (conflictResolver) {
+          const mergedItem = conflictResolver(undefined, l, r);
+          items.push(mergedItem);
+          if (!stableJsonEqual(mergedItem, l)) mergedRemoteChanges = true;
+          conflictedEntities++;
         } else {
           const { chosen, pickedRemote } = pickNewerEntity(l, r);
           items.push(chosen);
@@ -156,6 +163,11 @@ function mergeEntityArrayThreeWay<T extends IdentifiableEntity>(
         mergedRemoteChanges = true;
       } else if (stableJsonEqual(l, r)) {
         items.push(l);
+      } else if (conflictResolver) {
+        const mergedItem = conflictResolver(b, l, r);
+        items.push(mergedItem);
+        if (!stableJsonEqual(mergedItem, l)) mergedRemoteChanges = true;
+        conflictedEntities++;
       } else {
         const { chosen, pickedRemote } = pickNewerEntity(l, r);
         items.push(chosen);
@@ -353,10 +365,11 @@ export function mergeSnapshotsThreeWay(
     )
   ).items;
   const meetingNotes = track(
-    mergeEntityArrayThreeWay(
+    mergeEntityArrayThreeWay<MeetingNote>(
       base?.meetingNotes,
       local.meetingNotes,
-      remote.meetingNotes
+      remote.meetingNotes,
+      (b, l, r) => mergeMeetingNoteFieldLevel(b, l, r)
     )
   ).items;
 

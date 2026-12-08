@@ -184,6 +184,139 @@ const DETAILED_MEETING_MINUTES_JSON_SCHEMA = {
   ],
 };
 
+const MEETING_ENRICH_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    summaryAddition: {
+      type: 'string',
+      description:
+        '기존 요약에 빠져 있는 핵심 결론이나 중요 수치 보충 (기존 요약이 충분하거나 누락이 없으면 빈 문자열)',
+    },
+    eventOpinionSupplements: {
+      type: 'array',
+      description:
+        '월례회 전용: 각 행사별로 기존 작성 의견에 누락되어 녹음에서만 확인된 의견·수치·합의 내용만 보충 (이미 적힌 내용 반복 금지)',
+      items: {
+        type: 'object',
+        properties: {
+          eventId: {
+            type: 'string',
+            description:
+              '제공된 기존 행사 목록의 eventId (목록에 없는 행사면 빈 문자열)',
+          },
+          eventTitle: {
+            type: 'string',
+            description: '행사명',
+          },
+          kind: {
+            type: 'string',
+            enum: ['FEEDBACK', 'BRIEFING', 'GENERAL'],
+            description: '피드백/브리핑/안건 구분',
+          },
+          addition: {
+            type: 'string',
+            description:
+              '기존 작성 내용에 빠져 있던 보충 의견 (구체적 수치·발언 맥락 포함)',
+          },
+        },
+        required: ['eventId', 'eventTitle', 'kind', 'addition'],
+      },
+    },
+    etcAddition: {
+      type: 'string',
+      description:
+        '월례회 전용: 행사 외 기타 논의사항 중 기존 기타 칸에 누락된 내용 (없으면 빈 문자열)',
+    },
+    roleNoteSupplements: {
+      type: 'array',
+      description:
+        'TF 회의 전용: 각 역할 카드의 기존 메모·체크리스트에 누락되어 녹음에서 확인된 보충 메모와 새 체크리스트 항목',
+      items: {
+        type: 'object',
+        properties: {
+          roleKey: {
+            type: 'string',
+            description:
+              '제공된 역할 목록의 roleKey (어느 역할에도 특정되지 않으면 "__common__")',
+          },
+          roleLabel: {
+            type: 'string',
+            description: '역할명',
+          },
+          memoAddition: {
+            type: 'string',
+            description:
+              '해당 역할 기존 메모에 누락된 추가 논의/수치/유의사항 (없으면 빈 문자열)',
+          },
+          checklistAdditions: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              '해당 역할 기존 체크리스트에 빠진 신규 할 일/확인 항목 목록 (없으면 빈 배열)',
+          },
+        },
+        required: ['roleKey', 'roleLabel', 'memoAddition', 'checklistAdditions'],
+      },
+    },
+    bodyAddition: {
+      type: 'string',
+      description:
+        'TF 회의 자유 본문에 보충할 추가 논의 내용 (역할별 보충으로 충분하면 빈 문자열)',
+    },
+    agendaAdditions: {
+      type: 'array',
+      items: { type: 'string' },
+      description: '기존 안건 목록에 빠져 있던 추가 안건 (없으면 빈 배열)',
+    },
+    decisionAdditions: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        '기존 결정사항에 빠져 있던 확정 합의·수치·기한 목록 (없으면 빈 배열)',
+    },
+    actionItemAdditions: {
+      type: 'array',
+      description: '기존 후속 할 일에 빠져 있던 신규 실행 과제 목록',
+      items: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          ownerNameHint: { type: 'string' },
+          dueDate: { type: 'string' },
+        },
+        required: ['text'],
+      },
+    },
+    attendeeNames: {
+      type: 'array',
+      items: { type: 'string' },
+      description: '녹음에서 추가로 확인된 참석자 실명 목록',
+    },
+  },
+  required: [
+    'summaryAddition',
+    'eventOpinionSupplements',
+    'etcAddition',
+    'roleNoteSupplements',
+    'bodyAddition',
+    'agendaAdditions',
+    'decisionAdditions',
+    'actionItemAdditions',
+    'attendeeNames',
+  ],
+};
+
+const MEETING_ENRICH_SYSTEM_INSTRUCTION = [
+  '당신은 한국 교회 청년부의 전문 서기 검수자입니다.',
+  '사용자가 회의 중 직접 작성한 [기존 회의록 초안]과 실제 [회의 녹취 원문]을 정밀 대조하여, 기존 초안에서 빠졌거나 축약된 핵심 의견·수치·결정사항·체크리스트·후속 할 일만 보충 제안하세요.',
+  '',
+  '[핵심 대조 원칙]',
+  '1. 중복 금지: 기존 초안에 이미 기록된 문장이나 동일한 의미의 항목은 절대 다시 출력하지 마세요.',
+  '2. 원본 존중: 기존 초안을 고쳐 쓰지 말고, 각 행사(`eventId`)·기타(`etcAddition`)·TF 역할(`roleKey`)별로 **덧붙일 누락 내용**만 정확히 매핑해 반환하세요.',
+  '3. 수치·조건 우선 추출: 금액, 날짜, 인원, 장소, 담당자, 보류/우려 의견처럼 회의 중 놓치기 쉬운 구체적 사실을 우선 보충하세요.',
+  '4. 사실 기반(Hallucination 금지): 녹취에 없는 내용을 지어내지 마세요. 누락 사항이 없는 필드는 반드시 빈 문자열 또는 빈 배열로 반환하세요.',
+].join('\n');
+
 const MEETING_MINUTES_SYSTEM_INSTRUCTION = [
   '당신은 한국 교회 청년부의 전문 서기(Minute-taker)입니다.',
   '목표는 참석하지 못한 리더나 후임자도 회의에서 오간 논의 맥락과 근거를 온전히 파악할 수 있도록 **매우 상세하고 정확한 공식 회의록**을 작성하는 것입니다.',
@@ -237,6 +370,167 @@ interface MeetingMinutesRequestBody {
   meetingDate?: unknown;
   rosterNames?: unknown;
   eventTitles?: unknown;
+  existingDraft?: unknown;
+}
+
+interface SanitizedExistingDraft {
+  title: string;
+  summary: string;
+  body: string;
+  etcNotes: string;
+  agendaItems: string[];
+  decisions: string[];
+  eventOpinions: Array<{
+    eventId: string;
+    eventTitle: string;
+    kind: 'FEEDBACK' | 'BRIEFING' | 'GENERAL';
+    opinion: string;
+  }>;
+  roleNotes: Array<{
+    roleKey: string;
+    roleLabel: string;
+    memo: string;
+    checklist: string[];
+  }>;
+  actionItems: Array<{ text: string; ownerNameHint?: string; dueDate?: string }>;
+}
+
+function sanitizeExistingDraft(raw: unknown): SanitizedExistingDraft | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const title = typeof obj.title === 'string' ? obj.title.trim().slice(0, 160) : '';
+  const summary =
+    typeof obj.summary === 'string' ? obj.summary.trim().slice(0, 3000) : '';
+  const body = typeof obj.body === 'string' ? obj.body.trim().slice(0, 12000) : '';
+  const etcNotes =
+    typeof obj.etcNotes === 'string' ? obj.etcNotes.trim().slice(0, 4000) : '';
+  const agendaItems = sanitizeOutputStringList(obj.agendaItems).slice(0, 40);
+  const decisions = sanitizeOutputStringList(obj.decisions).slice(0, 40);
+
+  const eventOpinions = Array.isArray(obj.eventOpinions)
+    ? obj.eventOpinions
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .slice(0, 40)
+        .map((x) => {
+          const kindRaw = String(x.kind || 'GENERAL');
+          const kind: 'FEEDBACK' | 'BRIEFING' | 'GENERAL' =
+            kindRaw === 'FEEDBACK' || kindRaw === 'BRIEFING' ? kindRaw : 'GENERAL';
+          return {
+            eventId: typeof x.eventId === 'string' ? x.eventId.trim().slice(0, 80) : '',
+            eventTitle:
+              typeof x.eventTitle === 'string' ? x.eventTitle.trim().slice(0, 120) : '',
+            kind,
+            opinion:
+              typeof x.opinion === 'string' ? x.opinion.trim().slice(0, 2000) : '',
+          };
+        })
+        .filter((x) => Boolean(x.eventTitle))
+    : [];
+
+  const roleNotes = Array.isArray(obj.roleNotes)
+    ? obj.roleNotes
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .slice(0, 30)
+        .map((x) => ({
+          roleKey:
+            typeof x.roleKey === 'string' ? x.roleKey.trim().slice(0, 80) : '__common__',
+          roleLabel:
+            typeof x.roleLabel === 'string' ? x.roleLabel.trim().slice(0, 80) : '공통',
+          memo: typeof x.memo === 'string' ? x.memo.trim().slice(0, 2000) : '',
+          checklist: sanitizeOutputStringList(x.checklist).slice(0, 40),
+        }))
+        .filter((x) => Boolean(x.roleLabel))
+    : [];
+
+  const actionItems = Array.isArray(obj.actionItems)
+    ? obj.actionItems
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .slice(0, 40)
+        .map((x) => ({
+          text: typeof x.text === 'string' ? x.text.trim().slice(0, 300) : '',
+          ownerNameHint:
+            typeof x.ownerNameHint === 'string'
+              ? x.ownerNameHint.trim().slice(0, 60)
+              : undefined,
+          dueDate:
+            typeof x.dueDate === 'string' ? x.dueDate.trim().slice(0, 20) : undefined,
+        }))
+        .filter((x) => Boolean(x.text))
+    : [];
+
+  const hasContent =
+    Boolean(summary) ||
+    Boolean(body) ||
+    Boolean(etcNotes) ||
+    agendaItems.length > 0 ||
+    decisions.length > 0 ||
+    eventOpinions.some((o) => Boolean(o.opinion)) ||
+    roleNotes.some((r) => Boolean(r.memo) || r.checklist.length > 0) ||
+    actionItems.length > 0;
+
+  if (!hasContent) return null;
+
+  return {
+    title,
+    summary,
+    body,
+    etcNotes,
+    agendaItems,
+    decisions,
+    eventOpinions,
+    roleNotes,
+    actionItems,
+  };
+}
+
+function formatExistingDraftForPrompt(
+  scope: 'EVENT_TF' | 'MONTHLY',
+  draft: SanitizedExistingDraft
+): string {
+  const lines: string[] = ['[기존 회의록 초안]'];
+  if (draft.title) lines.push(`- 제목: ${draft.title}`);
+  if (draft.summary) lines.push(`- 기존 요약: ${draft.summary}`);
+  if (draft.agendaItems.length > 0) {
+    lines.push(`- 기존 안건: ${draft.agendaItems.join(' / ')}`);
+  }
+  if (draft.decisions.length > 0) {
+    lines.push(`- 기존 결정사항: ${draft.decisions.join(' / ')}`);
+  }
+  if (scope === 'MONTHLY') {
+    if (draft.eventOpinions.length > 0) {
+      lines.push('- 행사별 기존 작성 의견:');
+      draft.eventOpinions.forEach((op) => {
+        lines.push(
+          `  • [eventId=${op.eventId} | kind=${op.kind}] ${op.eventTitle}: ${
+            op.opinion || '(아직 비어 있음)'
+          }`
+        );
+      });
+    }
+    lines.push(`- 기존 기타 논의사항: ${draft.etcNotes || '(비어 있음)'}`);
+  } else {
+    if (draft.roleNotes.length > 0) {
+      lines.push('- TF 역할별 기존 체크리스트 및 메모:');
+      draft.roleNotes.forEach((rn) => {
+        lines.push(`  • [roleKey=${rn.roleKey}] ${rn.roleLabel}`);
+        if (rn.checklist.length > 0) {
+          lines.push(`    - 체크리스트: ${rn.checklist.join(' / ')}`);
+        }
+        lines.push(`    - 메모: ${rn.memo || '(비어 있음)'}`);
+      });
+    }
+    if (draft.body) {
+      lines.push(`- 기존 자유 본문:\n${draft.body}`);
+    }
+  }
+  if (draft.actionItems.length > 0) {
+    lines.push(
+      `- 기존 후속 할 일: ${draft.actionItems
+        .map((a) => `${a.text}${a.ownerNameHint ? `(${a.ownerNameHint})` : ''}`)
+        .join(' / ')}`
+    );
+  }
+  return lines.join('\n');
 }
 
 interface DiscussionSectionItem {
@@ -678,6 +972,8 @@ async function callGeminiDeepMeetingMinutes(params: {
   apiKey: string;
   model: string;
   input: string | InteractionInputPart[];
+  systemInstruction?: string;
+  schema?: Record<string, unknown>;
   signal?: AbortSignal;
 }): Promise<Response> {
   return fetch(GEMINI_INTERACTIONS_API_URL, {
@@ -691,7 +987,8 @@ async function callGeminiDeepMeetingMinutes(params: {
     body: JSON.stringify({
       model: params.model,
       store: false,
-      system_instruction: MEETING_MINUTES_SYSTEM_INSTRUCTION,
+      system_instruction:
+        params.systemInstruction || MEETING_MINUTES_SYSTEM_INSTRUCTION,
       input: params.input,
       generation_config: {
         thinking_level: 'medium',
@@ -700,7 +997,7 @@ async function callGeminiDeepMeetingMinutes(params: {
       response_format: {
         type: 'text',
         mime_type: 'application/json',
-        schema: DETAILED_MEETING_MINUTES_JSON_SCHEMA,
+        schema: params.schema || DETAILED_MEETING_MINUTES_JSON_SCHEMA,
       },
     }),
   });
@@ -878,6 +1175,177 @@ function buildMetadataPromptLines(params: {
     `- 주요 행사 목록: ${params.eventTitles.join(', ') || '미지정'}`,
     multiFileGuidance,
   ].filter(Boolean);
+}
+
+async function runDeepMinutesEnrichment(params: {
+  corsOrigin: string | null;
+  apiKey: string;
+  meetingModel: string;
+  scope: 'EVENT_TF' | 'MONTHLY';
+  metadataPromptLines: string[];
+  existingDraft: SanitizedExistingDraft;
+  transcriptText: string | null;
+  fallbackAudioParts?: PreparedAudioPart[];
+  startedAt: number;
+}): Promise<Response> {
+  const existingBlock = formatExistingDraftForPrompt(
+    params.scope,
+    params.existingDraft
+  );
+  const enrichPromptHeader = [
+    ...params.metadataPromptLines,
+    '',
+    existingBlock,
+    '',
+    '위 [기존 회의록 초안]과 아래 회의 녹취(또는 녹음)를 대조해, 기존 초안에 빠진 내용만 항목별로 정밀하게 추출해 JSON으로 반환하세요.',
+  ].join('\n');
+
+  const enrichInput: string | InteractionInputPart[] = params.transcriptText
+    ? [enrichPromptHeader, '', '[회의 녹취 원문]', params.transcriptText].join(
+        '\n'
+      )
+    : buildMultimodalFallbackInput(
+        enrichPromptHeader,
+        params.fallbackAudioParts || []
+      );
+
+  const {
+    response: upstreamRes,
+    usedModel,
+    attemptedModels,
+  } = await executeGeminiWithModelCascade({
+    preferredModel: params.meetingModel,
+    feature: 'meeting',
+    failoverChain: MEETING_GEMINI_FAILOVER_CHAIN,
+    maxRounds: MEETING_CASCADE_MAX_ROUNDS,
+    roundBackoffMs: MEETING_CASCADE_ROUND_BACKOFF_MS,
+    perAttemptTimeoutMs: MEETING_PER_ATTEMPT_TIMEOUT_MS,
+    maxTotalMs: MEETING_MAX_TOTAL_MS,
+    invokeModel: (candidateModel, signal) =>
+      callGeminiDeepMeetingMinutes({
+        apiKey: params.apiKey,
+        model: candidateModel,
+        input: enrichInput,
+        systemInstruction: MEETING_ENRICH_SYSTEM_INSTRUCTION,
+        schema: MEETING_ENRICH_JSON_SCHEMA,
+        signal,
+      }),
+  });
+
+  if (!upstreamRes.ok) {
+    const errJson = (await upstreamRes.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    const isTransient =
+      upstreamRes.status === 429 ||
+      upstreamRes.status === 502 ||
+      upstreamRes.status === 503 ||
+      upstreamRes.status === 504;
+    console.error(
+      `[meeting-minutes] Enrich HTTP ${upstreamRes.status} after [${attemptedModels.join(' -> ')}]:`,
+      errJson?.error?.message || 'unknown'
+    );
+    recordAiMetric('meeting', `enrich_upstream_${upstreamRes.status}`, params.startedAt);
+    return aiJsonResponse(
+      params.corsOrigin,
+      {
+        ok: false,
+        code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
+        retryable: isTransient,
+        message: isTransient
+          ? 'Google AI 서버 요청이 일시적으로 몰리고 있습니다. 원문 녹취록은 확보되었으니 잠시 후 다시 눌러 보충해 주세요.'
+          : '녹음 대조 보충 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+      },
+      502
+    );
+  }
+
+  const data = await upstreamRes.json();
+  const cleanedJson = extractInteractionOutputText(data);
+  if (!cleanedJson) {
+    recordAiMetric('meeting', 'enrich_empty_output', params.startedAt);
+    return aiJsonResponse(
+      params.corsOrigin,
+      {
+        ok: false,
+        code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
+        message: '녹음 대조 결과를 생성하지 못했습니다.',
+      },
+      502
+    );
+  }
+
+  const parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
+  const eventOpinionSupplements = Array.isArray(parsed.eventOpinionSupplements)
+    ? parsed.eventOpinionSupplements
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((x) => {
+          const kindRaw = String(x.kind || 'GENERAL');
+          const kind: 'FEEDBACK' | 'BRIEFING' | 'GENERAL' =
+            kindRaw === 'FEEDBACK' || kindRaw === 'BRIEFING' ? kindRaw : 'GENERAL';
+          return {
+            eventId: typeof x.eventId === 'string' ? x.eventId.trim() : '',
+            eventTitle: typeof x.eventTitle === 'string' ? x.eventTitle.trim() : '',
+            kind,
+            addition: typeof x.addition === 'string' ? x.addition.trim() : '',
+          };
+        })
+        .filter((x) => Boolean(x.eventTitle && x.addition))
+    : [];
+
+  const roleNoteSupplements = Array.isArray(parsed.roleNoteSupplements)
+    ? parsed.roleNoteSupplements
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((x) => ({
+          roleKey:
+            typeof x.roleKey === 'string' && x.roleKey.trim()
+              ? x.roleKey.trim()
+              : '__common__',
+          roleLabel:
+            typeof x.roleLabel === 'string' && x.roleLabel.trim()
+              ? x.roleLabel.trim()
+              : '공통 · 기타',
+          memoAddition:
+            typeof x.memoAddition === 'string' ? x.memoAddition.trim() : '',
+          checklistAdditions: sanitizeOutputStringList(x.checklistAdditions),
+        }))
+        .filter(
+          (x) => Boolean(x.memoAddition) || x.checklistAdditions.length > 0
+        )
+    : [];
+
+  const enrichProposal = {
+    summaryAddition:
+      typeof parsed.summaryAddition === 'string'
+        ? parsed.summaryAddition.trim()
+        : '',
+    eventOpinionSupplements,
+    etcAddition:
+      typeof parsed.etcAddition === 'string' ? parsed.etcAddition.trim() : '',
+    roleNoteSupplements,
+    bodyAddition:
+      typeof parsed.bodyAddition === 'string' ? parsed.bodyAddition.trim() : '',
+    agendaAdditions: sanitizeOutputStringList(parsed.agendaAdditions),
+    decisionAdditions: sanitizeOutputStringList(parsed.decisionAdditions),
+    actionItemAdditions: Array.isArray(parsed.actionItemAdditions)
+      ? parsed.actionItemAdditions
+      : [],
+    attendeeNames: sanitizeOutputStringList(parsed.attendeeNames),
+    transcript: params.transcriptText || undefined,
+  };
+
+  const reportedModel = params.transcriptText
+    ? `${GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
+    : usedModel;
+
+  recordAiMetric('meeting', 'ok_enrich', params.startedAt);
+  return aiJsonResponse(params.corsOrigin, {
+    ok: true,
+    stage: 'enriched',
+    usedModel: reportedModel,
+    transcriptionUsed: Boolean(params.transcriptText),
+    enrichProposal,
+  });
 }
 
 async function runDeepMinutesSynthesis(params: {
@@ -1122,8 +1590,9 @@ export async function POST(request: Request): Promise<Response> {
   );
   const rosterNames = sanitizeStringArray(body.rosterNames, MAX_ROSTER_COUNT);
   const eventTitles = sanitizeStringArray(body.eventTitles, MAX_EVENT_COUNT);
+  const existingDraft = sanitizeExistingDraft(body.existingDraft);
 
-  // Step B-2 (체크포인트 분리): 이미 확보된 원문 녹취록만으로 심층 회의록 구조화 (재업로드·재전사 0%)
+  // Step B-2 (체크포인트 분리): 이미 확보된 원문 녹취록만으로 심층 회의록 구조화 또는 기존 초안 대조 보충
   if (action === 'synthesize') {
     const transcriptText =
       typeof body.transcript === 'string'
@@ -1156,6 +1625,18 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     try {
+      if (existingDraft) {
+        return await runDeepMinutesEnrichment({
+          corsOrigin,
+          apiKey,
+          meetingModel,
+          scope,
+          metadataPromptLines,
+          existingDraft,
+          transcriptText,
+          startedAt,
+        });
+      }
       return await runDeepMinutesSynthesis({
         corsOrigin,
         apiKey,
@@ -1372,7 +1853,20 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
 
-    // Stage 2: 확보된 원문 녹취록(또는 미지원 포맷 시 기 업로드 오디오)으로 심층 회의록 구조화
+    // Stage 2: 확보된 원문 녹취록(또는 미지원 포맷 시 기 업로드 오디오)으로 심층 회의록 구조화 / 기존 초안 대조 보충
+    if (existingDraft) {
+      return await runDeepMinutesEnrichment({
+        corsOrigin,
+        apiKey,
+        meetingModel,
+        scope,
+        metadataPromptLines,
+        existingDraft,
+        transcriptText,
+        fallbackAudioParts: preparedParts,
+        startedAt,
+      });
+    }
     return await runDeepMinutesSynthesis({
       corsOrigin,
       apiKey,

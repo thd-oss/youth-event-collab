@@ -14,6 +14,7 @@ import {
   FiscalTerm,
   MeetingActionItem,
   MeetingNote,
+  MeetingRoleChecklistItem,
   Member,
   MinistryBudgetPolicy,
   PlanUpdatePushPayload,
@@ -104,6 +105,12 @@ interface EventsHubViewProps {
     noteId: string,
     actionItem: MeetingActionItem
   ) => void;
+  onConvertRoleChecklistToTask?: (params: {
+    note: MeetingNote;
+    roleKey: string;
+    roleLabel: string;
+    item: MeetingRoleChecklistItem;
+  }) => string | undefined;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onOpenFinanceMode?: () => void;
@@ -188,6 +195,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
   onConvertMeetingActionToTask,
+  onConvertRoleChecklistToTask,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
   onOpenFinanceMode,
@@ -239,6 +247,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onDeleteMeetingNote={onDeleteMeetingNote}
         onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
         onConvertMeetingActionToTask={onConvertMeetingActionToTask}
+        onConvertRoleChecklistToTask={onConvertRoleChecklistToTask}
         onCreateTask={onCreateTask}
         onToggleTaskDone={onToggleTaskDone}
         onToggleTaskChecklistItem={onToggleTaskChecklistItem}

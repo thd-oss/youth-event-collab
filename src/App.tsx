@@ -46,6 +46,8 @@ import {
   HandoffStatus,
   MeetingActionItem,
   MeetingNote,
+  MeetingNoteScope,
+  MeetingRoleChecklistItem,
   MinistryBudgetPolicy,
   PlanUpdatePushPayload,
   RotationSchedule,
@@ -122,8 +124,15 @@ import {
 import {
   DRIVE_HIERARCHY_SECTIONS,
   mergePulledMasterTables,
+  mergePulledRotationRows,
   syncMasterSpreadsheet,
+  syncRotationSheetOnly,
 } from './utils/sheetsSyncEngine';
+import {
+  broadcastMeetingTaskCreated,
+  subscribeMeetingWindowEvents,
+} from './hooks/useMeetingLiveSync';
+import { MeetingPopoutWindow } from './views/MeetingPopoutWindow';
 import { OnboardingView } from './views/OnboardingView';
 import { MyHubView } from './views/MyHubView';
 import { EventsHubView } from './views/EventsHubView';
@@ -180,6 +189,8 @@ function hasMeetingNoteContentChanged(
     (prev.etcNotes || '') !== (next.etcNotes || '') ||
     JSON.stringify(prev.eventOpinions || []) !==
       JSON.stringify(next.eventOpinions || []) ||
+    JSON.stringify(prev.roleNotes || []) !==
+      JSON.stringify(next.roleNotes || []) ||
     (prev.transcript || '') !== (next.transcript || '') ||
     JSON.stringify(prev.agendaItems) !== JSON.stringify(next.agendaItems) ||
     JSON.stringify(prev.decisions) !== JSON.stringify(next.decisions) ||
@@ -2398,6 +2409,245 @@ export default function App() {
     showToast(`"${actionItem.text}" 항목을 행사 업무 스텝으로 등록했습니다.`);
   };
 
+  const handleConvertRoleChecklistToTask = (params: {
+    note: MeetingNote;
+    roleKey: string;
+    roleLabel: string;
+    item: MeetingRoleChecklistItem;
+  }): string | undefined => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !params.note.eventId) return undefined;
+    const event = latest.events.find((e) => e.id === params.note.eventId);
+    if (!event) return undefined;
+
+    const firstPhase = latest.phases
+      .filter((p) => p.termId === activeTerm.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+    const matchedTfRole = latest.tfRoles.find(
+      (r) =>
+        r.termId === activeTerm.id &&
+        (r.id === params.roleKey || r.name === params.roleLabel)
+    );
+    const roleNote = (params.note.roleNotes || []).find(
+      (rn) => rn.roleKey === params.roleKey
+    );
+    const assignees = roleNote?.assigneeMemberIds || [];
+
+    const nowIso = new Date().toISOString();
+    const newTaskId = createId('task');
+    const dueDate = event.startDate;
+    const eventTaskCount = latest.tasks.filter(
+      (t) => t.eventId === event.id
+    ).length;
+
+    const newTask: TaskItem = {
+      id: newTaskId,
+      eventId: event.id,
+      phaseId: firstPhase?.id || '',
+      title: params.item.text,
+      description: `[TF 회의록 · ${params.roleLabel}] ${params.note.title} (${params.note.meetingDate})`,
+      ownerKind: matchedTfRole
+        ? 'TF_ROLE'
+        : assignees.length > 0
+        ? 'INDIVIDUAL'
+        : 'TF_ROLE',
+      targetTfRoleId: matchedTfRole?.id,
+      assigneeMemberId: assignees[0],
+      assigneeMemberIds: assignees.length > 0 ? assignees : undefined,
+      offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
+      dueDate,
+      isDatePinned: false,
+      status: params.item.done ? 'DONE' : 'TODO',
+      requiresHandoff: false,
+      handoffStatus: 'NONE',
+      checklist: [],
+      attachments: [],
+      sortOrder: eventTaskCount + 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    commitSnapshot((prev) => {
+      const existsNote = (prev.meetingNotes || []).some(
+        (n) => n.id === params.note.id
+      );
+      const updatedNote: MeetingNote = {
+        ...params.note,
+        roleNotes: (params.note.roleNotes || []).map((rn) =>
+          rn.roleKey === params.roleKey
+            ? {
+                ...rn,
+                checklist: rn.checklist.map((c) =>
+                  c.id === params.item.id
+                    ? { ...c, convertedTaskId: newTaskId, updatedAt: nowIso }
+                    : c
+                ),
+                updatedAt: nowIso,
+              }
+            : rn
+        ),
+        updatedAt: nowIso,
+      };
+      return {
+        ...prev,
+        tasks: [...prev.tasks, newTask],
+        meetingNotes: existsNote
+          ? (prev.meetingNotes || []).map((n) =>
+              n.id === params.note.id ? updatedNote : n
+            )
+          : [updatedNote, ...(prev.meetingNotes || [])],
+      };
+    });
+
+    broadcastMeetingTaskCreated({
+      noteId: params.note.id,
+      task: newTask,
+      checklistItemId: params.item.id,
+      roleKey: params.roleKey,
+    });
+    showToast(`"${params.item.text}" 항목을 행사 업무 스텝으로 등록했습니다.`);
+    return newTaskId;
+  };
+
+  const handleOpenRotationSheet = async (): Promise<
+    'opened' | 'demo_modal' | 'error'
+  > => {
+    await flushPendingCloudSave();
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm) return 'error';
+    try {
+      const result = await syncRotationSheetOnly({
+        direction: 'push',
+        snapshot: latest,
+        activeTerm,
+      });
+      if (result.mode === 'local_demo') {
+        return 'demo_modal';
+      }
+      await commitSnapshot((prev) => ({
+        ...prev,
+        terms: prev.terms.map((t) =>
+          t.id === activeTerm.id
+            ? {
+                ...t,
+                masterSheetId: result.spreadsheetId,
+                masterSheetUrl: result.spreadsheetUrl,
+                masterSheetRotationGid:
+                  result.rotationGid ?? t.masterSheetRotationGid,
+                lastSheetSyncAt: result.syncedAt,
+              }
+            : t
+        ),
+      }));
+      const targetUrl = result.rotationSheetUrl || result.spreadsheetUrl;
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      showToast('연동된 Google Sheets 정기순번표 탭을 열었습니다.');
+      return 'opened';
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : '순번표 시트를 열지 못했습니다.'
+      );
+      return 'error';
+    }
+  };
+
+  const handleSyncRotationSheet = async (direction: 'push' | 'pull') => {
+    await flushPendingCloudSave();
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm) return;
+    try {
+      const result = await syncRotationSheetOnly({
+        direction,
+        snapshot: latest,
+        activeTerm,
+      });
+      if (direction === 'pull' && result.pulledRotationRows) {
+        const previewMerge = mergePulledRotationRows(
+          latest,
+          activeTerm.id,
+          result.pulledRotationRows
+        );
+        await commitSnapshot((prev) => {
+          const merged = mergePulledRotationRows(
+            prev,
+            activeTerm.id,
+            result.pulledRotationRows!
+          );
+          return {
+            ...prev,
+            rotationSchedules: merged.nextRotationSchedules,
+            terms: prev.terms.map((t) =>
+              t.id === activeTerm.id
+                ? {
+                    ...t,
+                    masterSheetId: result.spreadsheetId,
+                    masterSheetUrl: result.spreadsheetUrl,
+                    masterSheetRotationGid:
+                      result.rotationGid ?? t.masterSheetRotationGid,
+                    lastSheetSyncAt: result.syncedAt,
+                  }
+                : t
+            ),
+          };
+        });
+        showToast(
+          previewMerge.updatedCount > 0
+            ? `시트 변경 사항 ${previewMerge.updatedCount}건을 순번표에 반영했습니다.`
+            : '시트와 앱 순번표가 이미 최신 상태입니다.'
+        );
+        return;
+      }
+
+      await commitSnapshot((prev) => ({
+        ...prev,
+        terms: prev.terms.map((t) =>
+          t.id === activeTerm.id
+            ? {
+                ...t,
+                masterSheetId: result.spreadsheetId,
+                masterSheetUrl: result.spreadsheetUrl,
+                masterSheetRotationGid:
+                  result.rotationGid ?? t.masterSheetRotationGid,
+                lastSheetSyncAt: result.syncedAt,
+              }
+            : t
+        ),
+      }));
+      showToast('최신 순번표를 Google Sheets에 반영했습니다.');
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : '순번표 시트 동기화에 실패했습니다.'
+      );
+    }
+  };
+
+  const handleApplyDemoRotationSheetRows = (rows: string[][]) => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm) return;
+    const preview = mergePulledRotationRows(latest, activeTerm.id, rows);
+    void commitSnapshot((prev) => {
+      const merged = mergePulledRotationRows(prev, activeTerm.id, rows);
+      return {
+        ...prev,
+        rotationSchedules: merged.nextRotationSchedules,
+        terms: prev.terms.map((t) =>
+          t.id === activeTerm.id
+            ? { ...t, lastSheetSyncAt: new Date().toISOString() }
+            : t
+        ),
+      };
+    });
+    showToast(
+      preview.updatedCount > 0
+        ? `시트 편집 내용 ${preview.updatedCount}건을 순번표에 반영했습니다.`
+        : '변경된 항목이 없습니다.'
+    );
+  };
+
   const handleSyncMasterSheet = async (direction: 'push' | 'pull') => {
     await flushPendingCloudSave();
     const latest = snapshotRef.current || snapshot;
@@ -2411,9 +2661,17 @@ export default function App() {
       });
 
       if (direction === 'pull' && result.pulledTables) {
-        const merged = mergePulledMasterTables(latest, result.pulledTables);
+        const merged = mergePulledMasterTables(
+          latest,
+          result.pulledTables,
+          activeTerm.id
+        );
         await commitSnapshot((prev) => {
-          const mergedLatest = mergePulledMasterTables(prev, result.pulledTables!);
+          const mergedLatest = mergePulledMasterTables(
+            prev,
+            result.pulledTables!,
+            activeTerm.id
+          );
           return {
             ...mergedLatest.nextSnapshot,
             terms: mergedLatest.nextSnapshot.terms.map((t) =>
@@ -2422,6 +2680,8 @@ export default function App() {
                     ...t,
                     masterSheetId: result.spreadsheetId,
                     masterSheetUrl: result.spreadsheetUrl,
+                    masterSheetRotationGid:
+                      result.rotationGid ?? t.masterSheetRotationGid,
                     lastSheetSyncAt: result.syncedAt,
                   }
                 : t
@@ -2712,6 +2972,54 @@ export default function App() {
     };
   }, [session?.memberId, openTaskInWorkspace, openEventWorkspace]);
 
+  // 별도 팝아웃 회의록 창에서 저장/업무 등록 시 메인 창 스냅샷에 즉시 반영
+  useEffect(() => {
+    return subscribeMeetingWindowEvents({
+      onCommitNote: (committedNote) => {
+        void commitSnapshot((prev) => {
+          const exists = (prev.meetingNotes || []).some(
+            (n) => n.id === committedNote.id
+          );
+          return {
+            ...prev,
+            meetingNotes: exists
+              ? (prev.meetingNotes || []).map((n) =>
+                  n.id === committedNote.id ? committedNote : n
+                )
+              : [committedNote, ...(prev.meetingNotes || [])],
+          };
+        });
+      },
+      onCreateTask: ({ noteId, task, checklistItemId, roleKey }) => {
+        void commitSnapshot((prev) => ({
+          ...prev,
+          tasks: prev.tasks.some((t) => t.id === task.id)
+            ? prev.tasks
+            : [...prev.tasks, task],
+          meetingNotes: (prev.meetingNotes || []).map((n) =>
+            n.id === noteId && roleKey && checklistItemId
+              ? {
+                  ...n,
+                  roleNotes: (n.roleNotes || []).map((rn) =>
+                    rn.roleKey === roleKey
+                      ? {
+                          ...rn,
+                          checklist: rn.checklist.map((c) =>
+                            c.id === checklistItemId
+                              ? { ...c, convertedTaskId: task.id }
+                              : c
+                          ),
+                        }
+                      : rn
+                  ),
+                }
+              : n
+          ),
+        }));
+      },
+    });
+  }, [commitSnapshot]);
+
   const handleSendRotationReminders = async (
     schedule: RotationSchedule,
     slots: RotationSlot[]
@@ -2909,6 +3217,43 @@ export default function App() {
           repo.mode === 'local_demo' ? handleDemoSwitchMember : undefined
         }
       />
+    );
+  }
+
+  // 별도 창 팝아웃 회의록 모드 (`?popout=meeting&noteId=...`)
+  const popoutParams =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search)
+      : null;
+  if (popoutParams?.get('popout') === 'meeting') {
+    const popoutNoteId = popoutParams.get('noteId') || createId('mnote');
+    const popoutScope: MeetingNoteScope =
+      popoutParams.get('scope') === 'EVENT_TF' ? 'EVENT_TF' : 'MONTHLY';
+    const popoutEventId = popoutParams.get('eventId') || undefined;
+    return (
+      <>
+        <MeetingPopoutWindow
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          currentMember={currentMember}
+          noteId={popoutNoteId}
+          scope={popoutScope}
+          eventId={popoutEventId}
+          onSaveNote={handleSaveMeetingNote}
+          onConvertChecklistToTask={handleConvertRoleChecklistToTask}
+          onUploadAudioToDrive={handleUploadDriveFile}
+          onToast={showToast}
+        />
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-full bg-[#191F28] px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg"
+          >
+            {toast}
+          </div>
+        )}
+      </>
     );
   }
 
@@ -3561,6 +3906,7 @@ export default function App() {
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
+              onConvertRoleChecklistToTask={handleConvertRoleChecklistToTask}
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
               onSaveOrgChartBundle={handleSaveOrgChartBundle}
               onOpenFinanceMode={
@@ -3623,6 +3969,9 @@ export default function App() {
               onChangeSubTab={setDepartmentSubTab}
               onUpdateSnapshot={commitSnapshot}
               onSendRotationReminders={handleSendRotationReminders}
+              onOpenRotationSheet={handleOpenRotationSheet}
+              onSyncRotationSheet={handleSyncRotationSheet}
+              onApplyRotationSheetRows={handleApplyDemoRotationSheetRows}
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
               onSaveOrgChartBundle={handleSaveOrgChartBundle}
               onOpenFinanceMode={

@@ -61,6 +61,8 @@ export interface FiscalTerm {
   masterSheetId?: string;
   /** 회기 통합 마스터 Google Sheets URL */
   masterSheetUrl?: string;
+  /** 마스터 Google Sheets 내 '5_정기순번표' 탭 gid (딥링크 직행용) */
+  masterSheetRotationGid?: number;
   /** 마지막 Google Sheets 동기화 시각 (ISO) */
   lastSheetSyncAt?: string;
   isActive: boolean;
@@ -496,6 +498,32 @@ export interface MeetingEventOpinion {
   opinion: string;
 }
 
+/** TF 회의록 내 역할별 체크리스트 항목 (실시간 다중 편집 충돌 방지용 항목 단위 updatedAt 보유) */
+export interface MeetingRoleChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+  updatedAt: string;
+  updatedByMemberId?: string;
+  /** 행사 작업실 스텝(TaskItem)으로 승격된 경우 연결된 TaskItem ID */
+  convertedTaskId?: string;
+}
+
+/** TF 회의록 내 역할별 협업 카드 (체크리스트 + 메모) */
+export interface MeetingRoleNote {
+  /** 결정적 식별자: `rnote_${roleKey}` */
+  id: string;
+  /** tfRoleId, 정규화된 커스텀 역할 키, 또는 공통('__common__') */
+  roleKey: string;
+  roleLabel: string;
+  assigneeMemberIds: string[];
+  memo: string;
+  memoUpdatedAt: string;
+  memoAuthorMemberId?: string;
+  checklist: MeetingRoleChecklistItem[];
+  updatedAt: string;
+}
+
 /** 월례회 전체 회의록 · TF 내부 회의록 통합 모델 */
 export interface MeetingNote {
   id: string;
@@ -517,6 +545,8 @@ export interface MeetingNote {
   eventOpinions?: MeetingEventOpinion[];
   /** 행사 외 기타 논의사항 ('기타' 칸) */
   etcNotes?: string;
+  /** TF 회의록 역할별 체크리스트·메모 카드 (실시간 협업 단위) */
+  roleNotes?: MeetingRoleNote[];
   /** AI 정밀 전사 원문 녹취록 (상세 보기 하단 접힘 영역 보관) */
   transcript?: string;
   decisions: string[];

@@ -319,6 +319,43 @@ export function buildMeetingNoteDocumentHtml(
     ${decisionRows}
 
     ${
+      note.roleNotes &&
+      note.roleNotes.some((r) => r.memo.trim() || r.checklist.length > 0)
+        ? `<h2>역할별 체크리스트 및 메모</h2>
+    <table class="action-table">
+      <thead>
+        <tr>
+          <th style="width:130px">역할</th>
+          <th style="width:260px">체크리스트</th>
+          <th>메모</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${note.roleNotes
+          .filter((r) => r.memo.trim() || r.checklist.length > 0)
+          .map((rn) => {
+            const chkHtml =
+              rn.checklist.length > 0
+                ? `<ul style="margin:0;padding-left:16px">${rn.checklist
+                    .map(
+                      (c) =>
+                        `<li>${c.done ? '[완료] ' : '[예정] '}${escapeHtml(c.text)}</li>`
+                    )
+                    .join('')}</ul>`
+                : '<span class="muted">-</span>';
+            return `<tr>
+              <td style="font-weight:700">${escapeHtml(rn.roleLabel)}</td>
+              <td>${chkHtml}</td>
+              <td style="white-space:pre-line">${escapeHtml(rn.memo.trim() || '-')}</td>
+            </tr>`;
+          })
+          .join('')}
+      </tbody>
+    </table>`
+        : ''
+    }
+
+    ${
       note.eventOpinions && note.eventOpinions.length > 0
         ? `<h2>행사별 의견</h2>
     <table class="action-table">
@@ -444,6 +481,24 @@ export function buildMeetingNoteMarkdown(
       ...note.decisions.map((d) => `- ${d}`),
       ''
     );
+  }
+  if (
+    note.roleNotes &&
+    note.roleNotes.some((r) => r.memo.trim() || r.checklist.length > 0)
+  ) {
+    lines.push('## 역할별 체크리스트 및 메모', '');
+    note.roleNotes
+      .filter((r) => r.memo.trim() || r.checklist.length > 0)
+      .forEach((rn) => {
+        lines.push(`### ${rn.roleLabel}`, '');
+        rn.checklist.forEach((c) => {
+          lines.push(`- [${c.done ? 'x' : ' '}] ${c.text}`);
+        });
+        if (rn.memo.trim()) {
+          lines.push('', rn.memo.trim());
+        }
+        lines.push('');
+      });
   }
   if (note.eventOpinions && note.eventOpinions.length > 0) {
     lines.push(

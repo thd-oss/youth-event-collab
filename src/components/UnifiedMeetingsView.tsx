@@ -4,7 +4,6 @@ import {
   Calendar,
   FileText,
   FolderKanban,
-  Mic,
   Plus,
   Search,
   Users,
@@ -85,7 +84,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   const [monthlyDraft, setMonthlyDraft] = useState<MeetingDraftPrefill | null>(
     null
   );
-  const [openMonthlyAiNonce, setOpenMonthlyAiNonce] = useState(0);
+  const [isMonthlyEditing, setIsMonthlyEditing] = useState(false);
   const [tfEventPickerOpen, setTfEventPickerOpen] = useState(false);
 
   // 전역 미니 녹음 바 완료 시 해당 맥락으로 자동 전환
@@ -223,24 +222,14 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
 
           <div className="flex shrink-0 items-center gap-1.5">
             {activeMeetingTab === 'monthly' && canEditMonthly && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setOpenMonthlyAiNonce((n) => n + 1)}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F2F4F6]"
-                >
-                  <Mic className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                  <span>AI 녹음</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleQuickCreateMonthly}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
-                >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span>월례회 작성</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={handleQuickCreateMonthly}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>월례회 작성</span>
+              </button>
             )}
 
             {activeMeetingTab === 'tf' && termEvents.length > 0 && (
@@ -283,15 +272,17 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
 
       {activeMeetingTab === 'monthly' ? (
         <div className="space-y-2.5 md:space-y-4">
-          <MonthlyMeetingBriefingCard
-            snapshot={snapshot}
-            activeTerm={activeTerm}
-            canEditMonthly={canEditMonthly}
-            onSelectEvent={(evtId) => onSelectEvent(evtId, 'tasks')}
-            onDraftMonthlyNote={(draft) =>
-              setMonthlyDraft({ ...draft, nonce: Date.now() })
-            }
-          />
+          {!isMonthlyEditing && (
+            <MonthlyMeetingBriefingCard
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              canEditMonthly={canEditMonthly}
+              onSelectEvent={(evtId) => onSelectEvent(evtId, 'tasks')}
+              onDraftMonthlyNote={(draft) =>
+                setMonthlyDraft({ ...draft, nonce: Date.now() })
+              }
+            />
+          )}
 
           <MeetingNotesPanel
             snapshot={snapshot}
@@ -303,8 +294,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             onDeleteNote={onDeleteMeetingNote}
             onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
             externalDraftRequest={monthlyDraft}
-            externalOpenAiNonce={openMonthlyAiNonce}
             hideHeaderCreateActions
+            onEditingChange={setIsMonthlyEditing}
             onToast={onToast}
           />
         </div>

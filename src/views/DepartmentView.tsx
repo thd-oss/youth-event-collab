@@ -9,7 +9,10 @@ import {
   RotationSchedule,
   RotationSlot,
 } from '../types/domain';
-import { getMemberEffectiveCapabilities } from '../utils/permissions';
+import {
+  canEditMonthlyMeetings,
+  getMemberEffectiveCapabilities,
+} from '../utils/permissions';
 import { OrgChartPanel, OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
 import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
@@ -26,6 +29,9 @@ interface DepartmentViewProps {
     schedule: RotationSchedule,
     slots: RotationSlot[]
   ) => Promise<void>;
+  onOpenRotationSheet?: () => Promise<'opened' | 'demo_modal' | 'error'>;
+  onSyncRotationSheet?: (direction: 'push' | 'pull') => Promise<void>;
+  onApplyRotationSheetRows?: (rows: string[][]) => void;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onOpenFinanceMode?: () => void;
@@ -44,6 +50,9 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
   onChangeSubTab,
   onUpdateSnapshot,
   onSendRotationReminders,
+  onOpenRotationSheet,
+  onSyncRotationSheet,
+  onApplyRotationSheetRows,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
   onOpenFinanceMode,
@@ -55,6 +64,9 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
     currentMember.id
   );
   const canEditDept = caps.canManageAllEvents || caps.canManageTerm;
+  const canEditRotations =
+    canEditDept ||
+    canEditMonthlyMeetings(snapshot, activeTerm.id, currentMember.id);
 
   return (
     <div className="space-y-2 md:space-y-4">
@@ -115,9 +127,12 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
         <RotationSchedulePanel
           snapshot={snapshot}
           activeTerm={activeTerm}
-          canEdit={canEditDept}
+          canEdit={canEditRotations}
           onUpdateSnapshot={onUpdateSnapshot}
           onSendRotationReminders={onSendRotationReminders}
+          onOpenRotationSheet={onOpenRotationSheet}
+          onSyncRotationSheet={onSyncRotationSheet}
+          onApplyRotationSheetRows={onApplyRotationSheetRows}
           onToast={onToast}
         />
       )}
