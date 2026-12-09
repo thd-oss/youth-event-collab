@@ -3680,11 +3680,9 @@ export default function App() {
                 <AppBrandMark
                   variant="symbol"
                   isSplashAnchor
-                  className={`${
-                    isFinanceMode
-                      ? 'hidden h-7 w-auto shrink-0 sm:block'
-                      : 'h-[26px] w-auto shrink-0 sm:h-7'
-                  } ${launchSplashVisible ? 'opacity-0' : 'opacity-100'}`}
+                  className={`h-[26px] w-auto shrink-0 sm:h-7 ${
+                    launchSplashVisible ? 'opacity-0' : 'opacity-100'
+                  }`}
                 />
                 <AppModeSwitch
                   mode={isFinanceMode ? 'finance' : 'collab'}

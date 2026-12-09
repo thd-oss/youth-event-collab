@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AppBrandMark } from '../components/AppBrandMark';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -2715,6 +2716,10 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           <div className="border-b border-[#F2F4F6] bg-[#FAFBFD]">
             <div className="mx-auto flex max-w-[980px] items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
               <div className="flex min-w-0 items-center gap-2">
+                <AppBrandMark
+                  variant="symbol"
+                  className="h-[24px] w-auto shrink-0 sm:h-7"
+                />
                 <button
                   type="button"
                   onClick={onExitToCollab}
