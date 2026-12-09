@@ -1,6 +1,9 @@
 import { AppSnapshot, CalendarScope, EventItem, TaskItem } from '../types/domain';
 import { addDaysIso } from './temporalBridge';
-import { getTaskOwnerLabel, resolveTaskOwnerMembers } from './scheduleEngine';
+import {
+  getTaskOwnerLabel,
+  resolveTaskAndChecklistOwnerMembers,
+} from './scheduleEngine';
 
 function escapeIcsText(raw: string): string {
   return raw
@@ -115,7 +118,9 @@ export function generateIcsContent(
     snapshot.tasks
       .filter((t) => eventMap.has(t.eventId))
       .filter((t) =>
-        resolveTaskOwnerMembers(snapshot, termId, t).some((m) => m.id === memberId)
+        resolveTaskAndChecklistOwnerMembers(snapshot, termId, t).some(
+          (m) => m.id === memberId
+        )
       )
       .forEach((t) => appendTaskVEvent(t, eventMap.get(t.eventId)!));
   }

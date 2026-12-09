@@ -388,7 +388,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
             )}
           </div>
         ) : (
-          filteredList.map(({ member, roleSummary, isPresident }) => {
+          filteredList.map(({ member, roleSummary }) => {
             const checked = selectedSet.has(member.id);
             const checkboxId = `${uid}-member-${member.id}`;
             return (
@@ -435,25 +435,18 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                         />
                       }
                       trailing={
-                        <div className="flex shrink-0 items-center gap-1">
-                          {isScoped && isPresident && (
-                            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[0.6875rem] font-bold text-[#1B64DA]">
-                              대표 창구
-                            </span>
-                          )}
-                          {showPushBadge && member.pushEnabled && (
-                            <span
-                              aria-label="웹 푸시 수신 가능"
-                              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#007A52]"
-                            >
-                              <BellRing
-                                className="h-2.5 w-2.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span>푸시</span>
-                            </span>
-                          )}
-                        </div>
+                        showPushBadge && member.pushEnabled ? (
+                          <span
+                            aria-label="웹 푸시 수신 가능"
+                            className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#007A52]"
+                          >
+                            <BellRing
+                              className="h-2.5 w-2.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>푸시</span>
+                          </span>
+                        ) : undefined
                       }
                     />
                     {!compact && (

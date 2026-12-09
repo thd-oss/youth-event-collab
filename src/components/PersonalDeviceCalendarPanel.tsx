@@ -21,7 +21,7 @@ import {
   downloadIcsFile,
   generateIcsContent,
 } from '../utils/icalGenerator';
-import { resolveTaskOwnerMembers } from '../utils/scheduleEngine';
+import { resolveTaskAndChecklistOwnerMembers } from '../utils/scheduleEngine';
 import { triggerLocalTestNotification } from '../utils/webPushClient';
 import { RolePill } from './UiPrimitives';
 
@@ -86,7 +86,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
     const myTasksCount = snapshot.tasks.filter(
       (t) =>
         eventIdSet.has(t.eventId) &&
-        resolveTaskOwnerMembers(snapshot, activeTerm.id, t).some(
+        resolveTaskAndChecklistOwnerMembers(snapshot, activeTerm.id, t).some(
           (m) => m.id === currentMember.id
         )
     ).length;

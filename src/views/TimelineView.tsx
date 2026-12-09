@@ -22,7 +22,7 @@ import {
   getEventDetailedSpan,
   getEventProgress,
   getTaskOwnerLabel,
-  resolveTaskOwnerMembers,
+  resolveTaskAndChecklistOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
   addDaysIso,
@@ -181,9 +181,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const taskMatchesFilter = (task: TaskItem): boolean => {
     if (filterKind === 'all') return true;
     if (filterKind === 'mine') {
-      return resolveTaskOwnerMembers(snapshot, activeTerm.id, task).some(
-        (m) => m.id === currentMember.id
-      );
+      return resolveTaskAndChecklistOwnerMembers(
+        snapshot,
+        activeTerm.id,
+        task
+      ).some((m) => m.id === currentMember.id);
     }
     if (filterKind === 'standing' && selectedStandingRoleId) {
       return (
@@ -192,9 +194,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       );
     }
     if (filterKind === 'member' && selectedMemberId) {
-      return resolveTaskOwnerMembers(snapshot, activeTerm.id, task).some(
-        (m) => m.id === selectedMemberId
-      );
+      return resolveTaskAndChecklistOwnerMembers(
+        snapshot,
+        activeTerm.id,
+        task
+      ).some((m) => m.id === selectedMemberId);
     }
     return true;
   };
