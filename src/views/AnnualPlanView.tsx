@@ -5,13 +5,12 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  ChevronDown,
+  ChevronRight,
   Copy,
   Edit3,
   FileSpreadsheet,
   FileText,
   LayoutGrid,
-  MapPin,
   MoreHorizontal,
   Plus,
   Printer,
@@ -335,7 +334,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   }, [requestedSection, onlyEventsMode]);
   const [desktopViewMode, setDesktopViewMode] = useState<DesktopViewMode>('board');
   const effectiveDesktopViewMode = controlledDesktopViewMode ?? desktopViewMode;
-  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
@@ -1646,37 +1644,28 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               {mg.events.map((evt) => {
                                 const modeColor = getEventModeColorToken(evt);
                                 const pal = COLOR_PALETTE[modeColor];
-                                const expanded = expandedEventId === evt.id;
                                 const isDone = evt.status === 'COMPLETED';
                                 const ownerInfo = getEventOwnerChipNames(
                                   snapshot,
                                   activeTerm.id,
                                   evt
                                 );
-                                const tags = allEventTagsMap.get(evt.id) || [];
 
                                 return (
                                   <article
                                     key={evt.id}
                                     className={`rounded-2xl p-3.5 transition-colors duration-150 ${
-                                      expanded
-                                        ? 'bg-white ring-1 ring-[#3182F6]/35 shadow-[0_6px_20px_rgba(15,23,42,0.06)]'
-                                        : isDone
+                                      isDone
                                         ? 'bg-[#FAFBFD] active:bg-[#F2F5FA]'
                                         : 'bg-[#F6F8FB] active:bg-[#EDF2F9]'
                                     }`}
                                   >
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        setExpandedEventId((prev) =>
-                                          prev === evt.id ? null : evt.id
-                                        )
-                                      }
-                                      aria-expanded={expanded}
-                                      className="block w-full text-left touch-manipulation"
+                                      onClick={() => onSelectEvent(evt.id)}
+                                      className="group block w-full text-left touch-manipulation"
                                     >
-                                      {/* L2: 행사명 (최상단 1행) */}
+                                      {/* L2: 행사명 (최상단 1행 — 1탭 즉시 상세 진입) */}
                                       <div className="flex items-start justify-between gap-2">
                                         <div className="flex min-w-0 flex-1 items-start gap-2">
                                           {isDone ? (
@@ -1689,7 +1678,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                             />
                                           )}
                                           <span
-                                            className={`text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug tracking-tight ${
+                                            className={`text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug tracking-tight transition-colors group-hover:text-[#1B64DA] ${
                                               isDone
                                                 ? 'text-[#6B7684]'
                                                 : 'text-[#191F28]'
@@ -1698,11 +1687,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                             {evt.title}
                                           </span>
                                         </div>
-                                        <ChevronDown
+                                        <ChevronRight
                                           aria-hidden="true"
-                                          className={`mt-0.5 h-4 w-4 shrink-0 text-[#9CA3AF] transition-transform duration-150 ${
-                                            expanded ? 'rotate-180 text-[#3182F6]' : ''
-                                          }`}
+                                          className="mt-0.5 h-4 w-4 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
                                         />
                                       </div>
 
@@ -1722,7 +1709,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                       </div>
                                     </button>
 
-                                    {/* L4: 담당자 (2+겹침 '외 n인' 네임칩, 카드 토글과 독립) */}
+                                    {/* L4: 담당자 (2+겹침 '외 n인' 네임칩, 카드 클릭과 독립) */}
                                     <div
                                       onClick={(e) => e.stopPropagation()}
                                       className="mt-2 pl-4"
@@ -1731,78 +1718,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                         names={ownerInfo.names}
                                         emptyText={ownerInfo.emptyText}
                                         size="xs"
-                                        surface={expanded ? 'white' : 'tinted'}
+                                        surface="tinted"
                                       />
                                     </div>
-
-                                    {/* B안: 탭 시 펼쳐지는 개별 행사 상세 프리뷰 (본인 행사 예산 포함) */}
-                                    {expanded && (
-                                      <div className="mt-3 space-y-2.5 pl-4">
-                                        {(evt.planMeta?.purpose || evt.description) && (
-                                          <p className="text-ko-wrap text-[12.5px] leading-relaxed text-[#4E5968]">
-                                            {evt.planMeta?.purpose || evt.description}
-                                          </p>
-                                        )}
-                                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#6B7684] tabular-nums">
-                                          {evt.location && (
-                                            <span className="inline-flex min-w-0 items-center gap-1">
-                                              <MapPin className="h-3 w-3 shrink-0 text-[#8B95A1]" />
-                                              <span className="text-ko-wrap">
-                                                {evt.location}
-                                              </span>
-                                            </span>
-                                          )}
-                                          {evt.planMeta?.expectedHeadcount ? (
-                                            <span className="whitespace-nowrap">
-                                              약 {evt.planMeta.expectedHeadcount}명
-                                            </span>
-                                          ) : null}
-                                          {evt.planMeta?.estimatedBudgetKrw ? (
-                                            <span className="whitespace-nowrap font-semibold text-[#333D4B]">
-                                              예산{' '}
-                                              {formatKrw(
-                                                evt.planMeta.estimatedBudgetKrw
-                                              )}
-                                            </span>
-                                          ) : null}
-                                        </div>
-                                        {tags.some(
-                                          (t) =>
-                                            t.kind === 'custom' ||
-                                            t.kind === 'tf_status'
-                                        ) && (
-                                          <div className="flex flex-wrap gap-1">
-                                            {tags
-                                              .filter(
-                                                (t) =>
-                                                  t.kind === 'custom' ||
-                                                  t.kind === 'tf_status'
-                                              )
-                                              .slice(0, 4)
-                                              .map((tag) => renderTagPill(tag))}
-                                          </div>
-                                        )}
-                                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                          <button
-                                            type="button"
-                                            onClick={() => onSelectEvent(evt.id)}
-                                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#EDF4FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DFEBFB]"
-                                          >
-                                            <span>작업실 열기</span>
-                                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                                          </button>
-                                          {canEditPlan && (
-                                            <button
-                                              type="button"
-                                              onClick={() => openEditPlanModal(evt)}
-                                              className="whitespace-nowrap rounded-xl bg-[#F2F4F6] px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB]"
-                                            >
-                                              계획 수정
-                                            </button>
-                                          )}
-                                        </div>
-                                      </div>
-                                    )}
                                   </article>
                                 );
                               })}
@@ -1933,41 +1851,27 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                     const modeColor = getEventModeColorToken(evt);
                                     const pal = COLOR_PALETTE[modeColor];
                                     const isDone = evt.status === 'COMPLETED';
-                                    const expanded =
-                                      isFocusedSingle || expandedEventId === evt.id;
                                     const ownerInfo = getEventOwnerChipNames(
                                       snapshot,
                                       activeTerm.id,
                                       evt
                                     );
-                                    const tags = allEventTagsMap.get(evt.id) || [];
 
                                     return (
                                       <article
                                         key={evt.id}
                                         className={`@container/ecard rounded-2xl p-3 transition-colors duration-150 ${
-                                          expanded && !isFocusedSingle
-                                            ? 'bg-white ring-1 ring-[#3182F6]/35 shadow-[0_6px_20px_rgba(15,23,42,0.06)]'
-                                            : isDone
+                                          isDone
                                             ? 'bg-[#FAFBFD] hover:bg-[#F2F5FA]'
                                             : 'bg-[#F6F8FB] hover:bg-[#EDF2F9]'
                                         }`}
                                       >
                                         <button
                                           type="button"
-                                          onClick={() => {
-                                            if (isFocusedSingle) {
-                                              onSelectEvent(evt.id);
-                                            } else {
-                                              setExpandedEventId((prev) =>
-                                                prev === evt.id ? null : evt.id
-                                              );
-                                            }
-                                          }}
-                                          aria-expanded={expanded}
-                                          className="block w-full text-left"
+                                          onClick={() => onSelectEvent(evt.id)}
+                                          className="group block w-full text-left"
                                         >
-                                          {/* L2: 행사명 (최상단 1행 — 반복 TF/임원 배지 삭제) */}
+                                          {/* L2: 행사명 (최상단 1행 — 1탭 즉시 상세 진입) */}
                                           <div className="flex items-start justify-between gap-1.5">
                                             <div className="flex min-w-0 flex-1 items-start gap-2">
                                               {isDone ? (
@@ -1980,7 +1884,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                                 />
                                               )}
                                               <h5
-                                                className={`text-ko-wrap min-w-0 flex-1 text-[14px] font-bold leading-snug tracking-tight ${
+                                                className={`text-ko-wrap min-w-0 flex-1 text-[14px] font-bold leading-snug tracking-tight transition-colors group-hover:text-[#1B64DA] ${
                                                   isDone
                                                     ? 'text-[#6B7684]'
                                                     : 'text-[#191F28]'
@@ -1989,16 +1893,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                                 {evt.title}
                                               </h5>
                                             </div>
-                                            {!isFocusedSingle && (
-                                              <ChevronDown
-                                                aria-hidden="true"
-                                                className={`mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9CA3AF] transition-transform duration-150 ${
-                                                  expanded
-                                                    ? 'rotate-180 text-[#3182F6]'
-                                                    : ''
-                                                }`}
-                                              />
-                                            )}
+                                            <ChevronRight
+                                              aria-hidden="true"
+                                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
+                                            />
                                           </div>
 
                                           {/* L3: 날짜 (월 중복 생략 + 예정 행사 D-Day) */}
@@ -2026,84 +1924,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                             names={ownerInfo.names}
                                             emptyText={ownerInfo.emptyText}
                                             size="xs"
-                                            surface={
-                                              expanded && !isFocusedSingle
-                                                ? 'white'
-                                                : 'tinted'
-                                            }
+                                            surface="tinted"
                                           />
                                         </div>
-
-                                        {/* B안: 클릭 시 펼쳐지는 상세 요약 + 작업실 이동 (개별 예산 포함) */}
-                                        {expanded && (
-                                          <div className="mt-3 space-y-2.5 pl-4">
-                                            {(evt.planMeta?.purpose ||
-                                              evt.description) && (
-                                              <p className="text-ko-wrap text-[12px] leading-relaxed text-[#4E5968]">
-                                                {evt.planMeta?.purpose ||
-                                                  evt.description}
-                                              </p>
-                                            )}
-                                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#6B7684] tabular-nums">
-                                              {evt.location && (
-                                                <span className="inline-flex min-w-0 items-center gap-0.5">
-                                                  <MapPin className="h-3 w-3 shrink-0 text-[#8B95A1]" />
-                                                  <span className="text-ko-wrap">
-                                                    {evt.location}
-                                                  </span>
-                                                </span>
-                                              )}
-                                              {evt.planMeta?.expectedHeadcount ? (
-                                                <span className="whitespace-nowrap">
-                                                  약 {evt.planMeta.expectedHeadcount}명
-                                                </span>
-                                              ) : null}
-                                              {evt.planMeta?.estimatedBudgetKrw ? (
-                                                <span className="whitespace-nowrap font-semibold text-[#333D4B]">
-                                                  예산{' '}
-                                                  {formatKrw(
-                                                    evt.planMeta.estimatedBudgetKrw
-                                                  )}
-                                                </span>
-                                              ) : null}
-                                            </div>
-                                            {tags.some(
-                                              (t) =>
-                                                t.kind === 'custom' ||
-                                                t.kind === 'tf_status'
-                                            ) && (
-                                              <div className="flex flex-wrap gap-1">
-                                                {tags
-                                                  .filter(
-                                                    (t) =>
-                                                      t.kind === 'custom' ||
-                                                      t.kind === 'tf_status'
-                                                  )
-                                                  .slice(0, 4)
-                                                  .map((tag) => renderTagPill(tag))}
-                                              </div>
-                                            )}
-                                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                              <button
-                                                type="button"
-                                                onClick={() => onSelectEvent(evt.id)}
-                                                className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-xl bg-[#EDF4FF] px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] transition hover:bg-[#DFEBFB]"
-                                              >
-                                                <span>작업실 열기</span>
-                                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                                              </button>
-                                              {canEditPlan && (
-                                                <button
-                                                  type="button"
-                                                  onClick={() => openEditPlanModal(evt)}
-                                                  className="whitespace-nowrap rounded-xl bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB]"
-                                                >
-                                                  계획 수정
-                                                </button>
-                                              )}
-                                            </div>
-                                          </div>
-                                        )}
                                       </article>
                                     );
                                   })}
@@ -2275,7 +2098,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                           onClick={() => onSelectEvent(evt.id)}
                                           className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11.5px] font-semibold text-[#3182F6] hover:underline"
                                         >
-                                          <span>작업실</span>
+                                          <span>상세</span>
                                           <ArrowUpRight className="h-3 w-3 shrink-0" />
                                         </button>
                                       </div>
@@ -2709,7 +2532,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     }}
                     className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
                   >
-                    <span>작업실 열기</span>
+                    <span>행사 상세</span>
                     <ArrowUpRight className="h-4 w-4 shrink-0" />
                   </button>
                 </div>
@@ -3297,9 +3120,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           setDeleteConfirmOpen(false);
           setEventModalOpen(false);
           setEditingEvent(null);
-          if (expandedEventId === eventId) {
-            setExpandedEventId(null);
-          }
           onDeleteEvent?.(eventId);
         }}
       />

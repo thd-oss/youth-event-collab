@@ -784,16 +784,24 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       {/* Zone 1 (Chrome): 캔버스 일체형 회의록 타이틀 + 검색 컨트롤 레일 */}
       {notes.length > 0 && (
         <section className="@container flex flex-col gap-2.5 px-4 py-0.5 @min-[540px]:flex-row @min-[540px]:items-center @min-[540px]:justify-between md:px-0.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="type-zone-title text-ko-wrap">
-              {scopeTitle}
-            </h3>
-            <span className="shrink-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-bold text-[#4E5968] ring-1 ring-[#E2E7EE] tabular-nums">
-              {notes.length}건
-            </span>
-          </div>
+          {!(hideHeaderCreateActions && scope === 'EVENT_TF') && (
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="type-zone-title text-ko-wrap">
+                {scopeTitle}
+              </h3>
+              <span className="shrink-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-bold text-[#4E5968] ring-1 ring-[#E2E7EE] tabular-nums">
+                {notes.length}건
+              </span>
+            </div>
+          )}
 
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2 @min-[540px]:max-w-md">
+          <div
+            className={`flex min-w-0 flex-1 items-center justify-end gap-2 ${
+              hideHeaderCreateActions && scope === 'EVENT_TF'
+                ? 'w-full'
+                : '@min-[540px]:max-w-md'
+            }`}
+          >
             <div className="relative min-w-0 flex-1">
               <label htmlFor={searchInputId} className="sr-only">
                 회의록 검색
@@ -863,7 +871,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 >
                   검색 초기화
                 </button>
-              ) : canEdit ? (
+              ) : canEdit && !hideHeaderCreateActions ? (
                 <button
                   type="button"
                   onClick={() => openCreateEditor()}
@@ -1380,7 +1388,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                           className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
                                         >
                                           <Plus className="h-3 w-3 shrink-0" />
-                                          <span>업무 스텝 등록</span>
+                                          <span>업무 등록</span>
                                         </button>
                                       )
                                     )}

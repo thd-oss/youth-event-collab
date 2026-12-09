@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Calendar, Plus, Trash2 } from 'lucide-react';
+import { Calendar, CheckCircle2, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
@@ -37,6 +37,7 @@ import {
   canEditMonthlyMeetings,
   canManageEventTasks,
   canSendEventReminders,
+  getEffectiveDriveFolderAccess,
   getMemberEffectiveCapabilities,
 } from '../utils/permissions';
 import {
@@ -62,7 +63,10 @@ import {
   ManualReminderModal,
   ManualReminderPayload,
 } from '../components/ManualReminderModal';
-import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
+import {
+  MeetingDraftPrefill,
+  MeetingNotesPanel,
+} from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import {
   TaskAssigneeField,
@@ -286,14 +290,26 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     }
   }, [initialSubTab, subTabNonce]);
   const [scopeFilter, setScopeFilter] = useState<WorkspaceScopeFilter>('all');
+  const [mineOnly, setMineOnly] = useState(false);
+  const [incompleteOnly, setIncompleteOnly] = useState(false);
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
-  // 체크리스트가 있는 스텝은 기본 펼침(접힌 스텝 ID만 추적)
+  // 체크리스트가 있는 업무는 기본 펼침(접힌 업무 ID만 추적)
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<string[]>([]);
+  // 단계별 수동 접힘/펼침 오버라이드 (완료 단계는 기본 자동 접힘)
+  const [phaseOpenOverrides, setPhaseOpenOverrides] = useState<
+    Record<string, boolean>
+  >({});
 
-  // 단계 내 빠른 인라인 스텝 입력 상태
+  // 헤더 탭별 단일 Primary CTA -> 각 탭 패널 연결 시그널
+  const [meetingDraftRequest, setMeetingDraftRequest] =
+    useState<MeetingDraftPrefill | null>(null);
+  const [driveUploadSignal, setDriveUploadSignal] = useState(0);
+  const [memberAssignToggleSignal, setMemberAssignToggleSignal] = useState(0);
+
+  // 단계 내 빠른 인라인 업무 입력 상태
   const [quickAddPhaseId, setQuickAddPhaseId] = useState<string | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState('');
   const [quickAddDue, setQuickAddDue] = useState('');
@@ -312,7 +328,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setSelectedPhaseId(null);
     setSelectedExecRoleId(null);
     setScopeFilter('all');
+    setMineOnly(false);
+    setIncompleteOnly(false);
     setCollapsedTaskIds([]);
+    setPhaseOpenOverrides({});
+    setQuickAddPhaseId(null);
   }, [activeEvent?.id]);
 
   const [newEvtTitle, setNewEvtTitle] = useState('');
@@ -425,9 +445,36 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
   }, [standingRoles, allEventTasks]);
 
+  const myTasksCount = useMemo(
+    () =>
+      allEventTasks.filter((t) =>
+        resolveTaskOwnerMembers(snapshot, activeTerm.id, t).some(
+          (m) => m.id === currentMember.id
+        )
+      ).length,
+    [allEventTasks, snapshot, activeTerm.id, currentMember.id]
+  );
+
+  const incompleteTasksCount = useMemo(
+    () => allEventTasks.filter((t) => t.status !== 'DONE').length,
+    [allEventTasks]
+  );
+
+  const allPhasesComplete =
+    allEventTasks.length > 0 && incompleteTasksCount === 0;
+
   const filteredTasks = useMemo(() => {
     return allEventTasks.filter((t) => {
       if (selectedPhaseId && t.phaseId !== selectedPhaseId) return false;
+      if (incompleteOnly && t.status === 'DONE') return false;
+      if (
+        mineOnly &&
+        !resolveTaskOwnerMembers(snapshot, activeTerm.id, t).some(
+          (m) => m.id === currentMember.id
+        )
+      ) {
+        return false;
+      }
       if (selectedExecRoleId) {
         return (
           t.ownerKind === 'STANDING_ROLE' &&
@@ -441,7 +488,17 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         return t.requiresHandoff && t.handoffStatus !== 'COMPLETED';
       return true;
     });
-  }, [allEventTasks, selectedPhaseId, selectedExecRoleId, scopeFilter]);
+  }, [
+    allEventTasks,
+    selectedPhaseId,
+    incompleteOnly,
+    mineOnly,
+    snapshot,
+    activeTerm.id,
+    currentMember.id,
+    selectedExecRoleId,
+    scopeFilter,
+  ]);
 
   const openEditEventModal = () => {
     if (!activeEvent) return;
@@ -576,11 +633,21 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     canEditMonthlyMeetings(snapshot, activeTerm.id, currentMember.id) ||
     eventAssignments.some((a) => a.memberId === currentMember.id);
 
+  const canWriteFiles = useMemo(() => {
+    if (!activeEvent) return false;
+    return (
+      getEffectiveDriveFolderAccess(
+        snapshot,
+        activeTerm.id,
+        activeEvent.id,
+        currentMember.id
+      ).role === 'writer'
+    );
+  }, [snapshot, activeTerm.id, activeEvent, currentMember.id]);
+
   const activeEventColorToken = activeEvent
     ? getEventModeColorToken(activeEvent)
     : 'blue';
-  const activeEventPalette =
-    COLOR_PALETTE[activeEventColorToken] || COLOR_PALETTE.blue;
 
   const activeEventProgress = activeEvent
     ? getEventProgress(snapshot, activeEvent.id)
@@ -633,19 +700,70 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     [eventAssignments, snapshot.members]
   );
 
-  const activeFilterCount =
-    (selectedPhaseId ? 1 : 0) +
-    (selectedExecRoleId ? 1 : 0) +
-    (scopeFilter !== 'all' ? 1 : 0);
+  // 임원 주관(EXEC_ONLY) 행사 담당 임원 목록 (헤더 네임칩 및 탭 카운트용)
+  const execOwnerMembers = useMemo(() => {
+    if (!activeEvent || activeEventMode !== 'EXEC_ONLY') return [];
+    const leadRoleIds = activeEvent.planMeta?.leadStandingRoleIds || [];
+    const targetRoleSet = new Set(
+      leadRoleIds.length > 0 ? leadRoleIds : standingRoles.map((r) => r.id)
+    );
+    const seen = new Set<string>();
+    const result: Member[] = [];
+    snapshot.memberStandingRoles
+      .filter(
+        (msr) =>
+          msr.termId === activeTerm.id && targetRoleSet.has(msr.standingRoleId)
+      )
+      .forEach((msr) => {
+        if (seen.has(msr.memberId)) return;
+        const m = snapshot.members.find((mem) => mem.id === msr.memberId);
+        if (m) {
+          seen.add(m.id);
+          result.push(m);
+        }
+      });
+    return result;
+  }, [
+    activeEvent,
+    activeEventMode,
+    standingRoles,
+    snapshot.memberStandingRoles,
+    snapshot.members,
+    activeTerm.id,
+  ]);
+
+  const isMeAssigned = eventAssignments.some(
+    (a) => a.memberId === currentMember.id
+  );
 
   const selectedExecRoleObj = selectedExecRoleId
     ? standingRoles.find((r) => r.id === selectedExecRoleId)
     : null;
 
   const canCreateEvent = caps.canManageAllEvents || caps.canManageTerm;
+  const canDeleteActiveEvent =
+    Boolean(onDeleteEvent) && (caps.canManageAllEvents || caps.canManageTerm);
+
+  const hasAnyActiveTaskFilter =
+    mineOnly ||
+    incompleteOnly ||
+    Boolean(selectedPhaseId) ||
+    Boolean(selectedExecRoleId) ||
+    scopeFilter !== 'all';
+
+  const resetAllTaskFilters = () => {
+    setMineOnly(false);
+    setIncompleteOnly(false);
+    setSelectedPhaseId(null);
+    setSelectedExecRoleId(null);
+    setScopeFilter('all');
+  };
+
+  void onSelectEvent;
+  void onOpenAnnualPlan;
 
   return (
-    <div className="@container space-y-2 md:space-y-3.5">
+    <div className="@container space-y-2.5 md:space-y-4">
       {!activeEvent ? (
         <div className="bg-white p-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6">
           <EmptyStateCard
@@ -676,28 +794,54 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             activeEventMode={activeEventMode}
             activeEventProgress={activeEventProgress}
             tfMembers={tfMembers}
+            execOwnerNames={execOwnerMembers.map((m) => m.name)}
             today={today}
             subTab={subTab}
             onChangeSubTab={setSubTab}
             allEventTasksCount={allEventTasks.length}
             eventMeetingNotesCount={eventMeetingNotesCount}
             eventFilesCount={eventFilesCount}
-            activeFilterCount={activeFilterCount}
+            memberTabCount={
+              activeEventMode === 'EXEC_ONLY'
+                ? execOwnerMembers.length
+                : tfMembers.length
+            }
             canManage={canManage}
-            canCreateEvent={canCreateEvent}
+            canDeleteEvent={canDeleteActiveEvent}
+            canEditMeetings={canEditTfMeetings}
+            canWriteFiles={canWriteFiles}
             canRemind={canRemind}
+            isMeAssigned={isMeAssigned}
             backLabel={backLabel}
             onBack={onBack}
             onOpenEventSwitcher={onOpenEventSwitcher}
-            onOpenCreateEvent={() => {
-              setNewEvtTemplateId(templates[0]?.id || '');
-              setCreateEventOpen(true);
-            }}
             onOpenCreateTask={() => openCreateTaskModal()}
+            onOpenCreateMeeting={() =>
+              setMeetingDraftRequest({
+                nonce: Date.now(),
+                title:
+                  activeEventMode === 'EXEC_ONLY'
+                    ? `${activeEvent.title} 회의록`
+                    : '',
+              })
+            }
+            onOpenUploadFile={() => setDriveUploadSignal((n) => n + 1)}
+            onOpenAssignMember={() => setMemberAssignToggleSignal((n) => n + 1)}
+            onSelfJoinTf={
+              onAssignTf && tfRoles[0]
+                ? () =>
+                    onAssignTf({
+                      eventId: activeEvent.id,
+                      memberId: currentMember.id,
+                      tfRoleId:
+                        tfRoles[tfRoles.length - 1]?.id || tfRoles[0].id,
+                      mode: 'SELF_VOLUNTEER',
+                    })
+                : undefined
+            }
             onOpenEditEvent={openEditEventModal}
+            onOpenDeleteEvent={() => setDeleteConfirmOpen(true)}
             onOpenReminder={() => setReminderModalOpen(true)}
-            onOpenAnnualPlan={onOpenAnnualPlan}
-            onOpenFilterSheet={() => setFilterSheetOpen(true)}
           />
 
           {subTab === 'tasks' ? (
@@ -705,195 +849,281 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               <WorkspaceFilterBar
                 phases={phases}
                 allEventTasks={allEventTasks}
+                myTasksCount={myTasksCount}
+                incompleteTasksCount={incompleteTasksCount}
+                mineOnly={mineOnly}
+                incompleteOnly={incompleteOnly}
                 selectedPhaseId={selectedPhaseId}
                 selectedExecRoleName={selectedExecRoleObj?.name ?? null}
                 scopeFilter={scopeFilter}
-                activeFilterCount={activeFilterCount}
                 expandableChecklistCount={expandableChecklistTaskIds.length}
                 hasAnyExpandedChecklist={hasAnyExpandedChecklist}
+                onToggleMineOnly={() => setMineOnly((v) => !v)}
+                onToggleIncompleteOnly={() => setIncompleteOnly((v) => !v)}
                 onSelectPhase={setSelectedPhaseId}
                 onClearExecRole={() => setSelectedExecRoleId(null)}
                 onClearScope={() => setScopeFilter('all')}
-                onResetAllFilters={() => {
-                  setSelectedPhaseId(null);
-                  setSelectedExecRoleId(null);
-                  setScopeFilter('all');
-                }}
                 onOpenFilterSheet={() => setFilterSheetOpen(true)}
                 onToggleAllChecklists={handleToggleAllChecklists}
               />
 
-              {/* 단계별 업무 리스트 (단계 간 여백 20px 확보 + 헤더 틴트 분리) */}
-              <div className="space-y-2.5 md:space-y-5">
-                {phases
-                  .filter((p) => !selectedPhaseId || p.id === selectedPhaseId)
-                  .map((phase) => {
-                    const phaseTasks = filteredTasks.filter(
-                      (t) => t.phaseId === phase.id
-                    );
-                    if (
-                      (scopeFilter !== 'all' || selectedExecRoleId) &&
-                      phaseTasks.length === 0
-                    ) {
-                      return null;
+              {filteredTasks.length === 0 && hasAnyActiveTaskFilter ? (
+                <div className="bg-white p-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6">
+                  <EmptyStateCard
+                    compact
+                    icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
+                    title={
+                      mineOnly && incompleteOnly
+                        ? '남은 내 업무가 없어요'
+                        : mineOnly
+                        ? '담당으로 배정된 업무가 없어요'
+                        : incompleteOnly
+                        ? '미완료 업무가 없어요'
+                        : '조건에 맞는 업무가 없어요'
                     }
-                    const phasePal =
-                      COLOR_PALETTE[phase.colorToken] || COLOR_PALETTE.blue;
-                    const phaseProgress = getTasksProgress(phaseTasks);
-
-                    return (
-                      <section
-                        key={phase.id}
-                        className="overflow-hidden border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
+                    action={
+                      <button
+                        type="button"
+                        onClick={resetAllTaskFilters}
+                        className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
                       >
-                        <div className="flex items-center justify-between gap-2 border-b border-[#EAEFF4] bg-[#F7F9FC] px-4 py-2.5 sm:px-5">
-                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: phasePal.bg }}
-                            />
-                            <h3 className="text-ko-wrap truncate text-[14.5px] font-bold tracking-tight text-[#191F28]">
-                              {phase.name}
-                            </h3>
-                            <span className="type-meta shrink-0 whitespace-nowrap">
-                              {phaseTasks.length}건
-                            </span>
-                            {phaseTasks.length > 0 && (
-                              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold ring-1 ring-[#E6EAF0] tabular-nums">
-                                <span
-                                  className={
-                                    phaseProgress.percent === 100
-                                      ? 'text-[#007A52]'
-                                      : 'text-[#1B64DA]'
-                                  }
-                                >
-                                  {phaseProgress.percent}%
-                                </span>
-                                <span
-                                  aria-hidden="true"
-                                  className="h-[3px] w-10 overflow-hidden rounded-full bg-[#E5E9F0]"
-                                >
-                                  <span
-                                    className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
-                                      phaseProgress.percent === 100
-                                        ? 'bg-[#00A870]'
-                                        : 'bg-[#3182F6]'
-                                    }`}
-                                    style={{
-                                      transform: `scaleX(${
-                                        phaseProgress.percent / 100
-                                      })`,
-                                    }}
-                                  />
-                                </span>
-                              </span>
-                            )}
-                          </div>
-                          {canManage && (
+                        전체 업무 보기
+                      </button>
+                    }
+                  />
+                </div>
+              ) : (
+                /* 단계별 업무 리스트 (완료 100% 단계 기본 자동 접힘 + 터치 시 펼침) */
+                <div className="space-y-2.5 md:space-y-4">
+                  {phases
+                    .filter((p) => !selectedPhaseId || p.id === selectedPhaseId)
+                    .map((phase) => {
+                      const phaseTasks = filteredTasks.filter(
+                        (t) => t.phaseId === phase.id
+                      );
+                      if (hasAnyActiveTaskFilter && phaseTasks.length === 0) {
+                        return null;
+                      }
+                      const phasePal =
+                        COLOR_PALETTE[phase.colorToken] || COLOR_PALETTE.blue;
+                      const phaseProgress = getTasksProgress(phaseTasks);
+                      const isPhaseDone =
+                        phaseTasks.length > 0 && phaseProgress.percent === 100;
+                      const defaultOpen =
+                        !isPhaseDone ||
+                        allPhasesComplete ||
+                        Boolean(selectedPhaseId) ||
+                        incompleteOnly ||
+                        quickAddPhaseId === phase.id;
+                      const isPhaseOpen =
+                        phaseOpenOverrides[phase.id] ?? defaultOpen;
+
+                      return (
+                        <section
+                          key={phase.id}
+                          className="overflow-hidden border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
+                        >
+                          <div className="flex items-center justify-between gap-2 bg-[#F7F9FC] px-4 py-2.5 sm:px-5">
                             <button
                               type="button"
-                              onClick={() => {
-                                if (quickAddPhaseId === phase.id) {
-                                  setQuickAddPhaseId(null);
-                                } else {
-                                  setQuickAddPhaseId(phase.id);
-                                  setQuickAddTitle('');
-                                  setQuickAddDue(addDaysIso(activeEvent.startDate, -7));
-                                }
-                              }}
-                              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap px-1.5 py-1 text-[12px] font-semibold text-[#6B7684] transition hover:text-[#3182F6]"
+                              aria-expanded={isPhaseOpen}
+                              onClick={() =>
+                                setPhaseOpenOverrides((prev) => ({
+                                  ...prev,
+                                  [phase.id]: !isPhaseOpen,
+                                }))
+                              }
+                              className="group flex min-w-0 flex-1 items-center gap-2 text-left touch-manipulation"
                             >
-                              <Plus className="h-3.5 w-3.5 shrink-0" />
-                              <span>스텝 추가</span>
-                            </button>
-                          )}
-                        </div>
-
-                        {phaseTasks.length === 0 ? (
-                          quickAddPhaseId !== phase.id && (
-                            <p className="px-4 py-3 text-[12px] font-medium text-[#8B95A1] sm:px-5">
-                              등록된 스텝이 없어요
-                            </p>
-                          )
-                        ) : (
-                          <div className="divide-y divide-[#F2F4F6]">
-                            {phaseTasks.map((task) => {
-                              const owner = getTaskOwnerLabel(snapshot, task);
-                              const members = resolveTaskOwnerMembers(
-                                snapshot,
-                                activeTerm.id,
-                                task
-                              );
-                              const ruleCount = snapshot.notificationRules.filter(
-                                (r) => r.taskId === task.id && r.isEnabled
-                              ).length;
-
-                              return (
-                                <WorkspaceTaskRow
-                                  key={task.id}
-                                  task={task}
-                                  ownerLabel={owner.label}
-                                  ownerColorToken={owner.colorToken}
-                                  members={members}
-                                  ruleCount={ruleCount}
-                                  today={today}
-                                  isExpanded={!collapsedTaskIds.includes(task.id)}
-                                  onToggleExpand={handleToggleTaskChecklistExpand}
-                                  onToggleTaskDone={onToggleTaskDone}
-                                  onToggleChecklistItem={onToggleTaskChecklistItem}
-                                  onOpenTask={onOpenTask}
-                                />
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* 단계 내 빠른 인라인 스텝 입력 */}
-                        {canManage && quickAddPhaseId === phase.id && (
-                          <form
-                            onSubmit={(e) => handleQuickAddSubmit(e, phase.id)}
-                            className="border-t border-[#F2F4F6] bg-[#FAFBFD] px-4 py-3 sm:px-5"
-                          >
-                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                              <input
-                                type="text"
-                                aria-label={`${phase.name} 단계 스텝 제목`}
-                                required
-                                autoFocus
-                                value={quickAddTitle}
-                                onChange={(e) => setQuickAddTitle(e.target.value)}
-                                placeholder={`${phase.name} 스텝 제목`}
-                                className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13.5px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
+                              <span
+                                aria-hidden="true"
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{
+                                  backgroundColor: isPhaseDone
+                                    ? '#00A870'
+                                    : phasePal.bg,
+                                }}
                               />
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="date"
-                                  aria-label="마감일"
-                                  value={quickAddDue}
-                                  onChange={(e) => setQuickAddDue(e.target.value)}
-                                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[12.5px] font-semibold tabular-nums text-[#333D4B] sm:w-auto sm:flex-none"
-                                />
-                                <button
-                                  type="submit"
-                                  className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white"
+                              <h3 className="text-ko-wrap truncate text-[14.5px] font-bold tracking-tight text-[#191F28] group-hover:text-[#1B64DA]">
+                                {phase.name}
+                              </h3>
+                              <span className="type-meta shrink-0 whitespace-nowrap tabular-nums">
+                                {phaseTasks.length}건
+                              </span>
+                              {phaseTasks.length > 0 && (
+                                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold ring-1 ring-[#E6EAF0] tabular-nums">
+                                  <span
+                                    className={
+                                      isPhaseDone
+                                        ? 'text-[#007A52]'
+                                        : 'text-[#1B64DA]'
+                                    }
+                                  >
+                                    {isPhaseDone
+                                      ? '완료'
+                                      : `${phaseProgress.percent}%`}
+                                  </span>
+                                  {!isPhaseDone && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="h-[3px] w-9 overflow-hidden rounded-full bg-[#E5E9F0]"
+                                    >
+                                      <span
+                                        className="block h-full w-full origin-left rounded-full bg-[#3182F6] transition-transform duration-200"
+                                        style={{
+                                          transform: `scaleX(${
+                                            phaseProgress.percent / 100
+                                          })`,
+                                        }}
+                                      />
+                                    </span>
+                                  )}
+                                </span>
+                              )}
+                              <ChevronDown
+                                aria-hidden="true"
+                                className={`ml-auto h-4 w-4 shrink-0 text-[#8B95A1] transition-transform duration-150 ${
+                                  isPhaseOpen ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+
+                            {canManage && (
+                              <button
+                                type="button"
+                                aria-label={`${phase.name} 단계 업무 빠른 추가`}
+                                title={`${phase.name} 업무 빠른 추가`}
+                                onClick={() => {
+                                  if (quickAddPhaseId === phase.id) {
+                                    setQuickAddPhaseId(null);
+                                  } else {
+                                    setPhaseOpenOverrides((prev) => ({
+                                      ...prev,
+                                      [phase.id]: true,
+                                    }));
+                                    setQuickAddPhaseId(phase.id);
+                                    setQuickAddTitle('');
+                                    setQuickAddDue(
+                                      addDaysIso(activeEvent.startDate, -7)
+                                    );
+                                  }
+                                }}
+                                className={`ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 ${
+                                  quickAddPhaseId === phase.id
+                                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                    : 'text-[#6B7684] hover:bg-white hover:text-[#1B64DA]'
+                                }`}
+                              >
+                                <Plus className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+
+                          {isPhaseOpen && (
+                            <div className="border-t border-[#EAEFF4]">
+                              {phaseTasks.length === 0 ? (
+                                quickAddPhaseId !== phase.id && (
+                                  <p className="px-4 py-3 text-[12px] font-medium text-[#8B95A1] sm:px-5">
+                                    등록된 업무가 없어요
+                                  </p>
+                                )
+                              ) : (
+                                <div className="divide-y divide-[#F2F4F6]">
+                                  {phaseTasks.map((task) => {
+                                    const owner = getTaskOwnerLabel(snapshot, task);
+                                    const members = resolveTaskOwnerMembers(
+                                      snapshot,
+                                      activeTerm.id,
+                                      task
+                                    );
+                                    const ruleCount =
+                                      snapshot.notificationRules.filter(
+                                        (r) => r.taskId === task.id && r.isEnabled
+                                      ).length;
+
+                                    return (
+                                      <WorkspaceTaskRow
+                                        key={task.id}
+                                        task={task}
+                                        ownerLabel={owner.label}
+                                        ownerColorToken={owner.colorToken}
+                                        members={members}
+                                        ruleCount={ruleCount}
+                                        today={today}
+                                        isExpanded={
+                                          !collapsedTaskIds.includes(task.id)
+                                        }
+                                        onToggleExpand={
+                                          handleToggleTaskChecklistExpand
+                                        }
+                                        onToggleTaskDone={onToggleTaskDone}
+                                        onToggleChecklistItem={
+                                          onToggleTaskChecklistItem
+                                        }
+                                        onOpenTask={onOpenTask}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {/* 단계 내 빠른 인라인 업무 입력 */}
+                              {canManage && quickAddPhaseId === phase.id && (
+                                <form
+                                  onSubmit={(e) =>
+                                    handleQuickAddSubmit(e, phase.id)
+                                  }
+                                  className="border-t border-[#F2F4F6] bg-[#FAFBFD] px-4 py-3 sm:px-5"
                                 >
-                                  기록
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openCreateTaskModal(phase.id)}
-                                  className="shrink-0 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[12px] font-semibold text-[#6B7684]"
-                                >
-                                  상세
-                                </button>
-                              </div>
+                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                    <input
+                                      type="text"
+                                      aria-label={`${phase.name} 단계 업무 제목`}
+                                      required
+                                      autoFocus
+                                      value={quickAddTitle}
+                                      onChange={(e) =>
+                                        setQuickAddTitle(e.target.value)
+                                      }
+                                      placeholder={`${phase.name} 업무 제목`}
+                                      className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:text-[13.5px]"
+                                    />
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="date"
+                                        aria-label="마감일"
+                                        value={quickAddDue}
+                                        onChange={(e) =>
+                                          setQuickAddDue(e.target.value)
+                                        }
+                                        className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[14px] font-semibold tabular-nums text-[#333D4B] sm:w-auto sm:flex-none sm:text-[12.5px]"
+                                      />
+                                      <button
+                                        type="submit"
+                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white"
+                                      >
+                                        추가
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openCreateTaskModal(phase.id)
+                                        }
+                                        className="shrink-0 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[12px] font-semibold text-[#6B7684]"
+                                      >
+                                        상세
+                                      </button>
+                                    </div>
+                                  </div>
+                                </form>
+                              )}
                             </div>
-                          </form>
-                        )}
-                      </section>
-                    );
-                  })}
-              </div>
+                          )}
+                        </section>
+                      );
+                    })}
+                </div>
+              )}
             </div>
           ) : subTab === 'meetings' ? (
             <MeetingNotesPanel
@@ -903,6 +1133,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               scope="EVENT_TF"
               event={activeEvent}
               canEdit={canEditTfMeetings}
+              externalDraftRequest={meetingDraftRequest}
+              hideHeaderCreateActions
               onSaveNote={onSaveMeetingNote}
               onDeleteNote={onDeleteMeetingNote}
               onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
@@ -920,6 +1152,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               currentMember={currentMember}
               canManageTf={canManage}
               canRemind={canRemind}
+              externalAddToggleSignal={memberAssignToggleSignal}
+              hideHeaderPrimaryCta
               onAssignTf={onAssignTf}
               onRemoveTf={onRemoveTf}
               onOpenReminder={() => setReminderModalOpen(true)}
@@ -933,6 +1167,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               currentMember={currentMember}
               quota={driveQuota}
               canDeleteAny={canManage}
+              externalUploadSignal={driveUploadSignal}
+              hideUploadPrimaryCta
               onUploadFile={onUploadDriveFile}
               onCreateSubfolder={onCreateDriveSubfolder}
               onSyncFolderContents={onSyncDriveFolderContents}
@@ -1690,11 +1926,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             secondary={
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedPhaseId(null);
-                  setSelectedExecRoleId(null);
-                  setScopeFilter('all');
-                }}
+                onClick={resetAllTaskFilters}
                 className="whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#4E5968]"
               >
                 초기화

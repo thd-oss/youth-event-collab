@@ -673,7 +673,12 @@ export type ActiveTab =
 export type EventsHubSubTab = 'list' | 'calendar' | 'tf_apply';
 export type DepartmentSubTab = 'org' | 'rotations' | 'budget';
 export type AdminOperationsSubTab = 'requests' | 'notify' | 'members' | 'term';
-export type WorkspaceReturnOrigin = 'hub' | 'events';
+export type WorkspaceReturnOrigin =
+  | 'hub'
+  | 'events'
+  | 'meetings'
+  | 'notifications'
+  | 'admin';
 
 /** 앱 전체 상태 스냅샷 (LocalDemo & Supabase 어댑터 공통 계약) */
 export interface AppSnapshot {

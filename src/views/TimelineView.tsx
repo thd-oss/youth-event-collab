@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Calendar as CalendarIcon,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   GanttChart,
@@ -50,7 +49,6 @@ import {
 import {
   EmptyStateCard,
   HandoffStatusBadge,
-  RolePill,
   SectionHeader,
 } from '../components/UiPrimitives';
 
@@ -140,7 +138,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const [mobileQuarter, setMobileQuarter] = useState<string>('all');
   const [inProgressOnly, setInProgressOnly] = useState(false);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
-  const [expandedMobileEventId, setExpandedMobileEventId] = useState<string | null>(null);
 
   const [filterKind, setFilterKind] = useState<'all' | 'mine' | 'standing' | 'member'>('all');
   const [selectedStandingRoleId, setSelectedStandingRoleId] = useState<string>('');
@@ -698,7 +695,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         const pal = COLOR_PALETTE[modeColor];
                         const progress = getEventProgress(snapshot, evt.id);
                         const stageInfo = stageByEventId.get(evt.id);
-                        const expanded = expandedMobileEventId === evt.id;
 
                         const outerGeo = computeClampedBarGeometry(
                           span.prepStart,
@@ -717,15 +713,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           <div key={evt.id} className="px-4 py-2.5">
                             <button
                               type="button"
-                              onClick={() =>
-                                setExpandedMobileEventId((prev) =>
-                                  prev === evt.id ? null : evt.id
-                                )
-                              }
-                              aria-expanded={expanded}
-                              className="block w-full text-left"
+                              onClick={() => onSelectEvent(evt.id)}
+                              className="group block w-full text-left touch-manipulation"
                             >
-                              {/* 1단: 2색 도트 + 행사명(최대 2줄) + 상태 배지 + 펼침 화살표 */}
+                              {/* 1단: 2색 도트 + 행사명(최대 2줄) + 상태 배지 + 진입 화살표 */}
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex min-w-0 flex-1 items-start gap-1.5">
                                   <span
@@ -733,7 +724,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                     className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
                                     style={{ backgroundColor: pal.bg }}
                                   />
-                                  <span className="text-ko-wrap line-clamp-2 min-w-0 text-[13.5px] font-bold leading-snug text-[#191F28]">
+                                  <span className="text-ko-wrap line-clamp-2 min-w-0 text-[13.5px] font-bold leading-snug text-[#191F28] group-active:text-[#1B64DA]">
                                     {evt.title}
                                   </span>
                                 </div>
@@ -751,10 +742,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                       {stageInfo.shortLabel}
                                     </span>
                                   )}
-                                  <ChevronDown
-                                    className={`h-3.5 w-3.5 shrink-0 text-[#B0B8C1] transition-transform ${
-                                      expanded ? 'rotate-180' : ''
-                                    }`}
+                                  <ChevronRight
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
                                   />
                                 </div>
                               </div>
@@ -819,67 +809,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                 )}
                               </div>
                             </button>
-
-                            {/* 탭 시 펼쳐지는 중첩 상세 & 작업실 바로가기 */}
-                            {expanded && (
-                              <div className="@container mt-2 space-y-2 rounded-2xl bg-[#FAFBFD] p-2.5 text-[12px]">
-                                <div className="grid grid-cols-1 gap-2 text-[11.5px] tabular-nums @min-[300px]:grid-cols-2">
-                                  <div className="min-w-0">
-                                    <span className="text-[#8B95A1]">
-                                      준비 시작 ({span.prepLeadDays}일)
-                                    </span>
-                                    <p className="font-bold text-[#191F28]">
-                                      {formatKoreanShortDate(span.prepStart)}
-                                    </p>
-                                  </div>
-                                  <div className="min-w-0">
-                                    <span className="text-[#8B95A1]">
-                                      본 행사 · 정산 ({span.postSettleDays}일)
-                                    </span>
-                                    <p className="font-bold text-[#191F28]">
-                                      {formatCompactSpan(span.eventStart, span.postEnd)} (
-                                      {span.totalSpanDays}일)
-                                    </p>
-                                  </div>
-                                </div>
-
-                                {canEditEvents && onUpdateEventSpan && (
-                                  <div className="border-t border-[#E5E8EB] pt-2">
-                                    <EventPrepPostFields
-                                      compact
-                                      startDate={evt.startDate}
-                                      endDate={evt.endDate}
-                                      prepLeadDays={span.prepLeadDays}
-                                      postSettleDays={span.postSettleDays}
-                                      onChangePrepDays={(d) =>
-                                        onUpdateEventSpan(evt.id, d, span.postSettleDays)
-                                      }
-                                      onChangePostDays={(d) =>
-                                        onUpdateEventSpan(evt.id, span.prepLeadDays, d)
-                                      }
-                                    />
-                                  </div>
-                                )}
-
-                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E8EB] pt-2">
-                                  <RolePill
-                                    label={
-                                      OPERATION_MODE_META[getEventOperationMode(evt)]
-                                        .shortLabel
-                                    }
-                                    colorToken={modeColor}
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => onSelectEvent(evt.id)}
-                                    className="inline-flex items-center gap-0.5 whitespace-nowrap text-[12px] font-bold text-[#3182F6]"
-                                  >
-                                    <span>행사 작업실 열기</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
                           </div>
                         );
                       })}
@@ -1076,8 +1005,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onSelectEvent(evt.id)}
-                                  title={`${evt.title} 작업실 열기`}
-                                  aria-label={`${evt.title} 작업실 열기`}
+                                  title={`${evt.title} 상세 열기`}
+                                  aria-label={`${evt.title} 상세 열기`}
                                   className="ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#8B95A1] opacity-100 transition hover:bg-[#E8F3FF] hover:text-[#1B64DA] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                                 >
                                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1128,7 +1057,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onSelectEvent(evt.id)}
-                                  title={`${evt.title} 본 행사 (${span.eventStart} ~ ${span.eventEnd}) · 클릭 시 작업실 열기`}
+                                  title={`${evt.title} 본 행사 (${span.eventStart} ~ ${span.eventEnd}) · 클릭 시 상세 열기`}
                                   className="absolute z-10 h-[18px] rounded-md shadow-2xs transition hover:brightness-110"
                                   style={{
                                     left: `${coreGeo.leftPct}%`,
@@ -1253,7 +1182,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           onClick={() => onSelectEvent(focusedEvent.id)}
                           className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[11.5px] font-bold text-white transition hover:bg-[#1B64DA]"
                         >
-                          <span>작업실 열기</span>
+                          <span>상세 열기</span>
                           <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                         </button>
                         <button

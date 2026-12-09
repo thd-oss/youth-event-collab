@@ -55,6 +55,7 @@ import { ManualReminderModal, ManualReminderPayload } from './ManualReminderModa
 import { TaskAssigneeField, TaskAssigneeValue } from './TaskAssigneeField';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import {
+  ExpandableMemberChips,
   FilenameTruncate,
   HandoffStatusBadge,
   MemberAvatar,
@@ -551,12 +552,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 value={task.description}
                 onChange={(e) => patchTask({ description: e.target.value })}
                 placeholder="메모 입력"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
               />
             </div>
 
             {/* 업무별 자동 알림 규칙 */}
-            <section className="rounded-2xl border border-[#E5E8EB] p-3.5 sm:p-4">
+            <section className="rounded-2xl bg-[#F7F9FC] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="flex items-center gap-1.5 text-[13px] font-bold text-[#191F28] tabular-nums">
                   <Bell className="h-4 w-4 shrink-0 text-[#F59E0B]" />
@@ -822,7 +823,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
            * 기본 실행 · 기록 뷰 (읽기·체크·파일·코멘트 집중)
            * ============================ */
           <div className="space-y-4">
-            {/* 요약 메타 스트립 (단계 + 역할 + 개별 담당자 칩 + 알림 수) */}
+            {/* 요약 메타 스트립 (단계 + 역할 + 2+겹침 담당자 네임칩 + 알림 수) */}
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[12px]">
               {phase && (
                 <RolePill label={phase.name} colorToken={phase.colorToken} />
@@ -834,13 +835,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   prefixDot={task.ownerKind === 'STANDING_ROLE'}
                 />
               )}
-              {resolvedOwners.map((m) => (
-                <RolePill
-                  key={m.id}
-                  label={m.name}
-                  colorToken={m.avatarColor}
+              {resolvedOwners.length > 0 && (
+                <ExpandableMemberChips
+                  names={resolvedOwners.map((m) => m.name)}
+                  size="xs"
+                  surface="white"
                 />
-              ))}
+              )}
               {activeRuleCount > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] tabular-nums">
                   <Bell className="h-3 w-3 shrink-0" />
@@ -1000,7 +1001,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </p>
             )}
 
-            {/* 1. 세부 스텝 · 체크리스트 */}
+            {/* 1. 세부 업무 · 체크리스트 */}
             <section className="space-y-2.5 border-t border-[#F2F4F6] pt-3.5">
               {(() => {
                 const chkTotal = task.checklist.length;
@@ -1110,7 +1111,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     }
                   }}
                   placeholder="할 일 추가"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
                 />
                 <button
                   type="button"

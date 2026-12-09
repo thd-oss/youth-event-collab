@@ -237,6 +237,17 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   }, [subTab]);
 
   if (isWorkspaceOpen) {
+    const returnBackLabel =
+      workspaceReturnOrigin === 'hub'
+        ? '홈'
+        : workspaceReturnOrigin === 'meetings'
+        ? '회의록'
+        : workspaceReturnOrigin === 'notifications'
+        ? '알림'
+        : workspaceReturnOrigin === 'admin'
+        ? '운영'
+        : '행사';
+
     return (
       <EventWorkspaceView
         snapshot={snapshot}
@@ -246,7 +257,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         openCreateSignal={openCreateEventSignal}
         initialSubTab={workspaceInitialSubTab}
         subTabNonce={workspaceSubTabNonce}
-        backLabel={workspaceReturnOrigin === 'hub' ? '홈' : '행사 목록'}
+        backLabel={returnBackLabel}
         onBack={onExitEventWorkspace}
         onSelectEvent={onSelectEventInWorkspace}
         onOpenEventSwitcher={onOpenEventSwitcher}

@@ -15,7 +15,11 @@ import {
   formatDDayLabel,
   formatKoreanShortDate,
 } from '../utils/temporalBridge';
-import { HandoffStatusBadge, RolePill } from './UiPrimitives';
+import {
+  ExpandableMemberChips,
+  HandoffStatusBadge,
+  RolePill,
+} from './UiPrimitives';
 
 interface WorkspaceTaskRowProps {
   task: TaskItem;
@@ -32,9 +36,9 @@ interface WorkspaceTaskRowProps {
 }
 
 /**
- * 작업실 단계 내 단일 스텝 행 + 인라인 체크리스트 펼침 영역.
- * - 체크리스트가 있는 스텝은 기본 펼침 상태로 미완료 항목만 표시한다.
- * - 완료된 체크리스트 항목은 숨겨지며 스텝을 눌러 상세 모달에서 확인할 수 있다.
+ * 행사 상세 [업무] 단계 내 단일 업무 행 + 인라인 체크리스트 펼침 영역.
+ * - 정보 위계(L1 제목·마감·핸드오프 → L2 역할·담당자 2+겹침 네임칩·첨부/알림 → L3 체크리스트)를
+ *   모바일·데스크톱 공통으로 일관되게 정렬한다.
  */
 export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   task,
@@ -67,184 +71,169 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
     pendingItems.length > 0 &&
     isExpanded;
 
-  const isOverdue =
-    task.status !== 'DONE' && diffCalendarDays(today, task.dueDate) < 0;
+  const diff = diffCalendarDays(today, task.dueDate);
+  const isOverdue = task.status !== 'DONE' && diff < 0;
+  const isSoon = task.status !== 'DONE' && diff >= 0 && diff <= 3;
   const shortDate = formatKoreanShortDate(task.dueDate).replace(/\s*\(.+\)/, '');
+  const dDay = formatDDayLabel(task.dueDate, today);
+
+  const memberNames = useMemo(
+    () => members.map((m) => m.name),
+    [members]
+  );
+  const showRolePill = task.ownerKind !== 'INDIVIDUAL' || members.length === 0;
 
   return (
-    <div className="transition-colors duration-150 hover:bg-[#F9FAFB]/80">
-      {/* 메인 스텝 행 */}
-      <div className="flex items-start justify-between gap-2.5 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+    <div className="transition-colors duration-150 [@media(hover:hover)]:hover:bg-[#F9FAFB]/85">
+      {/* 메인 업무 행 */}
+      <div className="flex items-start gap-2.5 px-4 py-3 sm:px-5 sm:py-3.5">
+        <button
+          type="button"
+          onClick={() => onToggleTaskDone(task.id)}
+          aria-label={`${task.title} 완료 전환`}
+          className={`ui-target-btn mt-0.5 shrink-0 touch-manipulation select-none transition-colors duration-150 ${
+            isOverdue
+              ? 'text-[#F04452] hover:text-[#D92D20]'
+              : 'text-[#B0B8C1] hover:text-[#3182F6]'
+          }`}
+        >
+          {task.status === 'DONE' ? (
+            <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
+          ) : (
+            <Circle className="h-[19px] w-[19px]" />
+          )}
+        </button>
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {/* L1: 제목 + 핸드오프 배지 + 마감일 */}
           <button
             type="button"
-            onClick={() => onToggleTaskDone(task.id)}
-            aria-label={`${task.title} 완료 전환`}
-            className={`ui-target-btn mt-0.5 shrink-0 touch-manipulation select-none transition-colors duration-150 ${
-              isOverdue
-                ? 'text-[#F04452] hover:text-[#D92D20]'
-                : 'text-[#B0B8C1] hover:text-[#3182F6]'
-            }`}
+            onClick={() => onOpenTask(task.id)}
+            className="group flex w-full min-w-0 items-start justify-between gap-2.5 text-left touch-manipulation"
           >
-            {task.status === 'DONE' ? (
-              <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
-            ) : (
-              <Circle className="h-[19px] w-[19px]" />
-            )}
-          </button>
-
-          <div className="min-w-0 flex-1">
-            {/* 제목 · 기본 메타 (상세 모달 진입점 — 체크리스트 토글과 중첩 금지) */}
-            <button
-              type="button"
-              onClick={() => onOpenTask(task.id)}
-              className="block w-full min-w-0 text-left"
+            <p
+              className={`text-ko-wrap line-clamp-2 min-w-0 flex-1 text-[14.5px] font-semibold leading-snug sm:text-[14px] ${
+                task.status === 'DONE'
+                  ? 'text-[#8B95A1] line-through'
+                  : 'text-[#191F28] group-hover:text-[#1B64DA]'
+              }`}
             >
-              <p
-                className={`text-ko-wrap line-clamp-2 text-[14.5px] font-semibold leading-snug sm:text-[14px] ${
-                  task.status === 'DONE'
-                    ? 'text-[#8B95A1] line-through'
-                    : 'text-[#191F28] hover:text-[#1B64DA]'
+              {task.title}
+            </p>
+
+            <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+              <span className="sm:hidden">
+                <HandoffStatusBadge status={task.handoffStatus} compact />
+              </span>
+              <span className="hidden sm:inline-flex">
+                <HandoffStatusBadge status={task.handoffStatus} />
+              </span>
+              <span
+                className={`shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums sm:text-[12px] ${
+                  isOverdue
+                    ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
+                    : isSoon
+                    ? 'font-bold text-[#B45309]'
+                    : 'text-[#6B7684]'
                 }`}
               >
-                {task.title}
-              </p>
+                <span className="hidden sm:inline">{shortDate} · </span>
+                {dDay}
+              </span>
+            </div>
+          </button>
 
-              {/* 모바일 메타 */}
-              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684] sm:hidden">
-                <span className="shrink-0 whitespace-nowrap font-medium text-[#4E5968]">
-                  {ownerLabel}
-                </span>
-                {task.ownerKind !== 'INDIVIDUAL' && members.length > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-[#D1D6DB]">
-                      ·
-                    </span>
-                    <span className="whitespace-nowrap">
-                      {members[0].name}
-                      {members.length > 1 ? ` 외 ${members.length - 1}` : ''}
-                    </span>
-                  </>
-                )}
-                <span aria-hidden="true" className="text-[#D1D6DB]">
-                  ·
-                </span>
-                <span
-                  className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${
-                    isOverdue
-                      ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 text-[11px] font-bold text-[#D92D20]'
-                      : 'text-[#6B7684]'
-                  }`}
-                >
-                  {shortDate} ({formatDDayLabel(task.dueDate, today)})
-                </span>
+          {/* L2: 역할 + 담당자 2+겹침 네임칩 + 첨부·알림 수 (네임칩 클릭은 행 진입과 분리) */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {showRolePill && (
+              <RolePill
+                label={ownerLabel}
+                colorToken={ownerColorToken}
+                size="xs"
+                prefixDot={task.ownerKind === 'STANDING_ROLE'}
+              />
+            )}
+
+            {memberNames.length > 0 && (
+              <div onClick={(e) => e.stopPropagation()}>
+                <ExpandableMemberChips
+                  names={memberNames}
+                  size="xs"
+                  surface="white"
+                />
               </div>
+            )}
 
-              {/* 데스크톱 부가 메타 */}
-              {(members.length > 0 ||
-                task.attachments.length > 0 ||
-                ruleCount > 0) && (
-                <div className="mt-1 hidden flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-[#8B95A1] sm:flex">
-                  {members.length > 0 && (
-                    <span className="truncate">
-                      {members.map((m) => m.name).join(', ')}
-                    </span>
-                  )}
-                  {task.attachments.length > 0 && (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[#3182F6] tabular-nums">
-                      <Paperclip className="h-3 w-3 shrink-0" />
-                      {task.attachments.length}
-                    </span>
-                  )}
-                  {ruleCount > 0 && (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[#D97706] tabular-nums">
-                      <Bell className="h-3 w-3 shrink-0" />
-                      {ruleCount}
-                    </span>
-                  )}
-                </div>
-              )}
-            </button>
-
-            {/* 체크리스트 진행률 요약 칩 + 펼치기/접기 토글 (모바일·데스크톱 공통) */}
-            {hasChecklist && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                {allChecklistDone ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenTask(task.id)}
-                    aria-label={`${task.title} 완료된 체크리스트 상세 보기`}
-                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#007A52] touch-manipulation select-none transition-colors duration-150 hover:bg-[#D1F4E5] tabular-nums sm:min-h-[28px] sm:px-2"
-                  >
-                    <CheckSquare className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {pendingItems.length === 0
-                        ? `${progress.checklistDone}/${progress.checklistTotal} · 100%`
-                        : `완료 · 체크리스트 ${progress.checklistTotal}건`}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onToggleExpand(task.id)}
-                    aria-expanded={showInlineChecklist}
-                    aria-label={`${task.title} 하위 체크리스트 ${
-                      showInlineChecklist ? '접기' : '펼치기'
-                    }`}
-                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#333D4B] touch-manipulation select-none transition-colors duration-150 hover:bg-[#E5E8EB] tabular-nums sm:min-h-[28px] sm:px-2"
-                  >
-                    <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                    <span>
-                      {progress.checklistDone}/{progress.checklistTotal}
-                    </span>
-                    <span className="text-[#1B64DA]">{checklistPercent}%</span>
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-10 overflow-hidden rounded-full bg-[#DCE1E7]"
-                    >
-                      <span
-                        className="block h-full w-full origin-left rounded-full bg-[#3182F6] transition-transform duration-200"
-                        style={{
-                          transform: `scaleX(${checklistPercent / 100})`,
-                        }}
-                      />
-                    </span>
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 shrink-0 text-[#6B7684] transition-transform duration-150 ${
-                        showInlineChecklist ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
+            {(task.attachments.length > 0 || ruleCount > 0) && (
+              <div className="flex shrink-0 items-center gap-2 text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
+                {task.attachments.length > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[#3182F6]">
+                    <Paperclip className="h-3 w-3 shrink-0" />
+                    {task.attachments.length}
+                  </span>
+                )}
+                {ruleCount > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[#D97706]">
+                    <Bell className="h-3 w-3 shrink-0" />
+                    {ruleCount}
+                  </span>
                 )}
               </div>
             )}
           </div>
-        </div>
 
-        {/* 우측 메타: 모바일 compact 배지 / 데스크톱 역할+상태+마감일 */}
-        <div className="flex shrink-0 items-center gap-2 pt-0.5">
-          <div className="hidden items-center gap-1.5 sm:flex">
-            <RolePill
-              label={ownerLabel}
-              colorToken={ownerColorToken}
-              prefixDot={task.ownerKind === 'STANDING_ROLE'}
-            />
-          </div>
-          <span className="sm:hidden">
-            <HandoffStatusBadge status={task.handoffStatus} compact />
-          </span>
-          <span className="hidden sm:inline-flex">
-            <HandoffStatusBadge status={task.handoffStatus} />
-          </span>
-          <span
-            className={`hidden shrink-0 whitespace-nowrap text-right text-[12px] font-semibold tabular-nums sm:inline ${
-              isOverdue
-                ? 'rounded-md bg-[#FFF0F1] px-2 py-0.5 font-bold text-[#D92D20]'
-                : 'min-w-[84px] text-[#6B7684]'
-            }`}
-          >
-            {shortDate} · {formatDDayLabel(task.dueDate, today)}
-          </span>
+          {/* L3: 체크리스트 진행률 요약 칩 + 펼치기/접기 토글 */}
+          {hasChecklist && (
+            <div className="pt-0.5">
+              {allChecklistDone ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenTask(task.id)}
+                  aria-label={`${task.title} 완료된 체크리스트 상세 보기`}
+                  className="inline-flex min-h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#007A52] touch-manipulation select-none transition-colors duration-150 hover:bg-[#D1F4E5] tabular-nums sm:min-h-[28px] sm:px-2"
+                >
+                  <CheckSquare className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {pendingItems.length === 0
+                      ? `${progress.checklistDone}/${progress.checklistTotal} · 100%`
+                      : `완료 · 체크리스트 ${progress.checklistTotal}건`}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onToggleExpand(task.id)}
+                  aria-expanded={showInlineChecklist}
+                  aria-label={`${task.title} 하위 체크리스트 ${
+                    showInlineChecklist ? '접기' : '펼치기'
+                  }`}
+                  className="inline-flex min-h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#333D4B] touch-manipulation select-none transition-colors duration-150 hover:bg-[#E5E8EB] tabular-nums sm:min-h-[28px] sm:px-2"
+                >
+                  <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                  <span>
+                    {progress.checklistDone}/{progress.checklistTotal}
+                  </span>
+                  <span className="text-[#1B64DA]">{checklistPercent}%</span>
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-10 overflow-hidden rounded-full bg-[#DCE1E7]"
+                  >
+                    <span
+                      className="block h-full w-full origin-left rounded-full bg-[#3182F6] transition-transform duration-200"
+                      style={{
+                        transform: `scaleX(${checklistPercent / 100})`,
+                      }}
+                    />
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 text-[#6B7684] transition-transform duration-150 ${
+                      showInlineChecklist ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

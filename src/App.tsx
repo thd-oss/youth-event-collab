@@ -23,8 +23,10 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Shield,
   Users,
+  X,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -417,6 +419,7 @@ export default function App() {
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [termSwitcherOpen, setTermSwitcherOpen] = useState(false);
   const [eventSwitcherOpen, setEventSwitcherOpen] = useState(false);
+  const [eventSwitcherQuery, setEventSwitcherQuery] = useState('');
   const [createEventSignal, setCreateEventSignal] = useState(0);
   const [headerContextSlot, setHeaderContextSlot] =
     useState<HTMLDivElement | null>(null);
@@ -816,8 +819,13 @@ export default function App() {
 
   const exitEventWorkspace = useCallback(() => {
     setIsEventWorkspaceOpen(false);
-    if (workspaceReturnOrigin === 'hub') {
-      setActiveTab('hub');
+    if (
+      workspaceReturnOrigin === 'hub' ||
+      workspaceReturnOrigin === 'meetings' ||
+      workspaceReturnOrigin === 'notifications' ||
+      workspaceReturnOrigin === 'admin'
+    ) {
+      setActiveTab(workspaceReturnOrigin);
     } else {
       setActiveTab('events');
     }
@@ -833,7 +841,14 @@ export default function App() {
       }
       setWorkspaceInitialSubTab('tasks');
       setWorkspaceSubTabNonce((n) => n + 1);
-      setWorkspaceReturnOrigin(activeTab === 'hub' ? 'hub' : 'events');
+      const resolvedOrigin: WorkspaceReturnOrigin =
+        activeTab === 'hub' ||
+        activeTab === 'meetings' ||
+        activeTab === 'notifications' ||
+        activeTab === 'admin'
+          ? activeTab
+          : 'events';
+      setWorkspaceReturnOrigin(resolvedOrigin);
       setIsEventWorkspaceOpen(true);
       setActiveTab('events');
       setOpenTaskId(taskId);
@@ -4454,7 +4469,7 @@ export default function App() {
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onSelectEvent={(evtId, subTab) =>
-                openEventWorkspace(evtId, subTab || 'tasks', 'events')
+                openEventWorkspace(evtId, subTab || 'tasks', 'meetings')
               }
               onOpenTfApply={() => {
                 setIsEventWorkspaceOpen(false);
@@ -4496,7 +4511,7 @@ export default function App() {
               subTab={adminSubTab}
               onChangeSubTab={setAdminSubTab}
               onSelectEvent={(evtId) =>
-                openEventWorkspace(evtId, 'tasks', 'events')
+                openEventWorkspace(evtId, 'tasks', 'admin')
               }
               onOpenTask={(tId) => openTaskInWorkspace(tId)}
               onQuickHandoffAction={handleQuickHandoffFromHub}
@@ -4609,7 +4624,7 @@ export default function App() {
                 if (taskId) {
                   openTaskInWorkspace(taskId, eventId);
                 } else if (eventId) {
-                  openEventWorkspace(eventId, 'tasks', 'events');
+                  openEventWorkspace(eventId, 'tasks', 'notifications');
                 } else {
                   setDepartmentSubTab('rotations');
                   setActiveTab('department');
@@ -4924,11 +4939,14 @@ export default function App() {
         </div>
       </TdsModal>
 
-      {/* 공용 행사 전환 시트 (데스크톱 모달 / 모바일 바텀시트) */}
+      {/* 공용 행사 전환 시트 (내 참여 TF 상단 고정 + 검색 + 다가오는 행사 우선) */}
       <TdsModal
         open={eventSwitcherOpen}
-        onClose={() => setEventSwitcherOpen(false)}
-        title="행사 선택"
+        onClose={() => {
+          setEventSwitcherOpen(false);
+          setEventSwitcherQuery('');
+        }}
+        title="행사 전환"
         contextMeta={
           <>
             <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
@@ -4939,33 +4957,44 @@ export default function App() {
             </span>
           </>
         }
-        footer={
-          capabilities.canManageAllEvents || capabilities.canManageTerm ? (
-            <ModalActionBar
-              primary={
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEventSwitcherOpen(false);
-                    setIsEventWorkspaceOpen(true);
-                    setActiveTab('events');
-                    setCreateEventSignal((n) => n + 1);
-                  }}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#3182F6] px-4 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
-                >
-                  <Plus className="h-4 w-4 shrink-0" />
-                  <span>새 행사 만들기</span>
-                </button>
-              }
-            />
-          ) : undefined
-        }
       >
         {termEvents.length === 0 ? (
           <EmptyStateCard compact title="등록된 행사가 없어요" />
         ) : (
-          <div className="divide-y divide-[#F2F4F6]">
-            {termEvents.map((evt) => {
+          (() => {
+            const myTfEventIdSet = new Set(
+              snapshot.tfAssignments
+                .filter((a) => a.memberId === currentMember.id)
+                .map((a) => a.eventId)
+            );
+            const cleanQuery = eventSwitcherQuery.trim().toLowerCase();
+            const matched = cleanQuery
+              ? termEvents.filter(
+                  (evt) =>
+                    evt.title.toLowerCase().includes(cleanQuery) ||
+                    (evt.location || '').toLowerCase().includes(cleanQuery)
+                )
+              : termEvents;
+
+            const sortEvents = (list: typeof termEvents) =>
+              [...list].sort((a, b) => {
+                const aDone = a.status === 'COMPLETED' ? 1 : 0;
+                const bDone = b.status === 'COMPLETED' ? 1 : 0;
+                if (aDone !== bDone) return aDone - bDone;
+                const aPast = compareIsoDates(a.endDate, todayIso) < 0 ? 1 : 0;
+                const bPast = compareIsoDates(b.endDate, todayIso) < 0 ? 1 : 0;
+                if (aPast !== bPast) return aPast - bPast;
+                return compareIsoDates(a.startDate, b.startDate);
+              });
+
+            const myEvents = sortEvents(
+              matched.filter((e) => myTfEventIdSet.has(e.id))
+            );
+            const otherEvents = sortEvents(
+              matched.filter((e) => !myTfEventIdSet.has(e.id))
+            );
+
+            const renderSwitcherItem = (evt: (typeof termEvents)[number]) => {
               const selected = activeWorkspaceEvent?.id === evt.id;
               const palette =
                 COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
@@ -4977,8 +5006,9 @@ export default function App() {
                   onClick={() => {
                     setSelectedEventId(evt.id);
                     setEventSwitcherOpen(false);
+                    setEventSwitcherQuery('');
                   }}
-                  className="flex w-full min-w-0 items-center justify-between gap-3 py-3.5 text-left transition active:bg-[#F9FAFB]"
+                  className="flex min-h-[54px] w-full min-w-0 items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-left touch-manipulation transition-colors duration-150 hover:bg-[#F7F9FC] active:bg-[#EEF2F7]"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
@@ -4988,7 +5018,7 @@ export default function App() {
                     />
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`text-ko-wrap line-clamp-2 text-[15px] leading-snug ${
+                        className={`text-ko-wrap line-clamp-2 text-[14.5px] leading-snug ${
                           selected
                             ? 'font-bold text-[#191F28]'
                             : 'font-semibold text-[#333D4B]'
@@ -5014,8 +5044,66 @@ export default function App() {
                   )}
                 </button>
               );
-            })}
-          </div>
+            };
+
+            return (
+              <div className="space-y-3">
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8B95A1]"
+                  />
+                  <input
+                    type="text"
+                    aria-label="행사 검색"
+                    value={eventSwitcherQuery}
+                    onChange={(e) => setEventSwitcherQuery(e.target.value)}
+                    placeholder="행사명·장소 검색"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F7F9FC] py-2.5 pr-9 pl-9 text-[16px] font-medium text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+                  />
+                  {eventSwitcherQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setEventSwitcherQuery('')}
+                      aria-label="검색어 지우기"
+                      className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-1 text-[#8B95A1] hover:text-[#191F28]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {matched.length === 0 ? (
+                  <EmptyStateCard compact title="일치하는 행사가 없어요" />
+                ) : (
+                  <div className="space-y-3">
+                    {myEvents.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="px-2 text-[11.5px] font-bold text-[#1B64DA]">
+                          내 참여 TF ({myEvents.length})
+                        </p>
+                        <div className="divide-y divide-[#F2F4F6]">
+                          {myEvents.map(renderSwitcherItem)}
+                        </div>
+                      </div>
+                    )}
+                    {otherEvents.length > 0 && (
+                      <div className="space-y-1">
+                        {myEvents.length > 0 && (
+                          <p className="px-2 text-[11.5px] font-bold text-[#8B95A1]">
+                            전체 행사 ({otherEvents.length})
+                          </p>
+                        )}
+                        <div className="divide-y divide-[#F2F4F6]">
+                          {otherEvents.map(renderSwitcherItem)}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()
         )}
       </TdsModal>
 

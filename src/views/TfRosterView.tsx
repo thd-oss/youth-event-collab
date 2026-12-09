@@ -1,6 +1,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import {
   Check,
+  ChevronRight,
   Crown,
   Grid3X3,
   HandHeart,
@@ -428,11 +429,15 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectEvent(evt.id)}
-                          className="min-w-0 text-left"
+                          className="group inline-flex min-w-0 items-center gap-1 text-left touch-manipulation"
                         >
-                          <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28] active:text-[#1B64DA]">
+                          <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28] group-active:text-[#1B64DA]">
                             {evt.title}
                           </h3>
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
+                          />
                         </button>
                       ) : (
                         <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28]">
@@ -599,11 +604,15 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectEvent(evt.id)}
-                        className="mt-3 block text-left"
+                        className="group mt-3 inline-flex max-w-full items-center gap-1 text-left"
                       >
-                        <h3 className="text-ko-wrap text-[16px] font-extrabold tracking-tight text-[#191F28] transition-colors hover:text-[#1B64DA]">
+                        <h3 className="text-ko-wrap text-[16px] font-extrabold tracking-tight text-[#191F28] transition-colors group-hover:text-[#1B64DA]">
                           {evt.title}
                         </h3>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
+                        />
                       </button>
                     ) : (
                       <h3 className="text-ko-wrap mt-3 text-[16px] font-extrabold tracking-tight text-[#191F28]">

@@ -47,6 +47,8 @@ import {
 } from '../utils/permissions';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import {
+  ActionOverflowMenu,
+  ActionOverflowMenuItem,
   EmptyStateCard,
   ExpandableMemberChips,
   FilenameTruncate,
@@ -72,6 +74,10 @@ interface DriveFilesPanelProps {
   currentMember: Member;
   quota: DriveQuotaInfo | null;
   canDeleteAny: boolean;
+  /** 상위 통합 헤더의 단일 '파일 업로드' CTA 클릭 시 파일 선택기를 여는 트리거 시그널 */
+  externalUploadSignal?: number;
+  /** 상위 통합 헤더에 업로드 Primary CTA가 이미 있을 때 본문 중복 파란 CTA를 숨김 */
+  hideUploadPrimaryCta?: boolean;
   onUploadFile: (params: {
     eventId: string;
     folderId?: string;
@@ -151,6 +157,8 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   currentMember,
   quota,
   canDeleteAny,
+  externalUploadSignal = 0,
+  hideUploadPrimaryCta = false,
   onUploadFile,
   onCreateSubfolder,
   onSyncFolderContents,
@@ -163,7 +171,6 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   onToast,
 }) => {
   const uid = useId().replace(/:/g, '');
-  const shareSwitchId = `${uid}-share-default`;
   const searchInputId = `${uid}-file-search`;
   const sortSelectId = `${uid}-file-sort`;
   const accessSearchId = `${uid}-access-search`;
@@ -198,6 +205,18 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
     setNewFolderOpen(false);
     setNewFolderName('');
   }, [event.id]);
+
+  // 상위 통합 헤더의 '파일 업로드' CTA 트리거 수신
+  const handledUploadSignalRef = useRef(0);
+  useEffect(() => {
+    if (
+      externalUploadSignal > 0 &&
+      externalUploadSignal !== handledUploadSignalRef.current
+    ) {
+      handledUploadSignalRef.current = externalUploadSignal;
+      fileInputRef.current?.click();
+    }
+  }, [externalUploadSignal]);
 
   // 현재 사용자의 이 행사 폴더 접근 권한 (SSOT)
   const myAccess = useMemo(
@@ -557,198 +576,176 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
         }}
       />
 
-      {/* 상단 자료실 헤더 + 권한 상태 + 액션 툴바 (@container 기준 분기) */}
-      <div className="flex flex-col gap-3 border-b border-[#F2F4F6] pb-4 @min-[720px]:flex-row @min-[720px]:items-center @min-[720px]:justify-between">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-          <Cloud
-            aria-hidden="true"
-            className="mt-0.5 h-5 w-5 shrink-0 text-[#3182F6]"
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="text-ko-wrap text-[0.9375rem] font-bold leading-snug text-[#191F28]">
-                자료실
-              </h3>
+      {/* 상단 상태 메타 + 보조 액션 수납(⋯) */}
+      {(() => {
+        const driveOverflowItems: ActionOverflowMenuItem[] = [];
+        if (canManageAccess) {
+          driveOverflowItems.push({
+            id: 'access',
+            label: `권한 관리 (${accessSummary.allowed}명)`,
+            icon: <ShieldCheck className="h-4 w-4 text-[#1B64DA]" />,
+            onClick: () => setAccessModalOpen(true),
+          });
+        }
+        const driveHref = currentFolder?.webViewLink || event.driveFolderUrl;
+        if (driveHref) {
+          driveOverflowItems.push({
+            id: 'open_drive',
+            label: 'Google Drive에서 열기',
+            icon: <FolderOpen className="h-4 w-4 text-[#3182F6]" />,
+            onClick: () => {
+              window.open(driveHref, '_blank', 'noopener,noreferrer');
+            },
+          });
+        }
+        driveOverflowItems.push({
+          id: 'sync',
+          label: syncing ? '동기화 중...' : '폴더 새로고침',
+          icon: (
+            <RefreshCw
+              className={`h-4 w-4 text-[#4E5968] ${syncing ? 'animate-spin' : ''}`}
+            />
+          ),
+          onClick: () => {
+            void handleSync();
+          },
+        });
+        if (canWrite) {
+          driveOverflowItems.push({
+            id: 'toggle_share',
+            label: shareByDefault
+              ? '외부 링크 공유: 켜짐 (끄기)'
+              : '외부 링크 공유: 꺼짐 (켜기)',
+            icon: shareByDefault ? (
+              <Globe className="h-4 w-4 text-[#007A52]" />
+            ) : (
+              <Lock className="h-4 w-4 text-[#8B95A1]" />
+            ),
+            onClick: () => setShareByDefault((v) => !v),
+          });
+        }
+
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {quota?.source === 'google_drive' && (
-                <RolePill label="Drive 연결" colorToken="emerald" />
+                <RolePill label="Drive 연결" colorToken="emerald" size="xs" />
               )}
               <RolePill
                 label={canWrite ? '편집 가능' : '보기 전용'}
-                colorToken={canWrite ? 'emerald' : 'amber'}
+                colorToken={canWrite ? 'blue' : 'amber'}
+                size="xs"
+              />
+              {quota && (
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-[#6B7684] tabular-nums">
+                  <span>
+                    {formatFileSize(quota.usedBytes)} /{' '}
+                    {formatFileSize(quota.limitBytes)}
+                  </span>
+                  <span
+                    className={
+                      usedPct >= 85
+                        ? 'font-bold text-[#D92D20]'
+                        : 'text-[#8B95A1]'
+                    }
+                  >
+                    ({usedPct}%)
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {canWrite && !hideUploadPrimaryCta && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                >
+                  <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>파일 업로드</span>
+                </button>
+              )}
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => setNewFolderOpen((v) => !v)}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
+                >
+                  <FolderPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>새 폴더</span>
+                </button>
+              )}
+              <ActionOverflowMenu
+                label="자료실 추가 메뉴"
+                items={driveOverflowItems}
               />
             </div>
-            {quota && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <div className="w-24 shrink-0 @min-[420px]:w-28">
-                  <progress
-                    max={100}
-                    value={usedPct}
-                    aria-label="청년부 공용 드라이브 사용 용량"
-                    className="tds-progress"
-                    style={
-                      {
-                        '--progress-bar-fill':
-                          usedPct >= 85
-                            ? '#F04452'
-                            : usedPct >= 65
-                            ? '#F59E0B'
-                            : '#3182F6',
-                      } as React.CSSProperties
-                    }
-                  />
-                </div>
-                <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-medium text-[#6B7684] tabular-nums">
-                  {formatFileSize(quota.usedBytes)} / {formatFileSize(quota.limitBytes)} ({usedPct}%)
-                </span>
-                <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#4E5968] tabular-nums">
-                  접근 {accessSummary.allowed}명
-                </span>
-              </div>
-            )}
           </div>
-        </div>
+        );
+      })()}
 
-        <div className="flex flex-wrap items-center gap-1.5 @min-[720px]:shrink-0">
-          {canWrite && (
-            <label
-              htmlFor={shareSwitchId}
-              className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#4E5968]"
-            >
-              {shareByDefault ? (
-                <Globe className="h-3.5 w-3.5 shrink-0 text-[#007A52]" aria-hidden="true" />
-              ) : (
-                <Lock className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" aria-hidden="true" />
-              )}
-              <span>외부 공유</span>
-              <input
-                id={shareSwitchId}
-                type="checkbox"
-                role="switch"
-                {...({ switch: '' } as Record<string, unknown>)}
-                checked={shareByDefault}
-                onChange={(e) => setShareByDefault(e.target.checked)}
-              />
-            </label>
-          )}
-          {canManageAccess && (
-            <button
-              type="button"
-              onClick={() => setAccessModalOpen(true)}
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[0.78125rem] font-bold text-[#1B64DA] tabular-nums transition hover:bg-[#DCEBFF]"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>권한 ({accessSummary.allowed})</span>
-            </button>
-          )}
-          {(currentFolder?.webViewLink || event.driveFolderUrl) && (
-            <a
-              href={currentFolder?.webViewLink || event.driveFolderUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[0.78125rem] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-            >
-              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
-              <span>Drive</span>
-            </a>
-          )}
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[0.78125rem] font-bold text-white transition hover:bg-[#1B64DA]"
-            >
-              <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>파일 업로드</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 폴더 탐색기 바: 브레드크럼 경로 + 새 폴더 + Drive 동기화 */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] px-3 py-2">
-        <nav
-          aria-label="드라이브 폴더 경로"
-          className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[0.78125rem]"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setCurrentFolderId(null);
-              setSearchQuery('');
-            }}
-            className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 transition focus-visible:outline-offset-[-2px] ${
-              !currentFolderId && !isSearching
-                ? 'bg-white font-bold text-[#191F28] shadow-2xs'
-                : 'font-medium text-[#6B7684] hover:bg-white hover:text-[#191F28]'
-            }`}
+      {/* 폴더 경로 브레드크럼 (하위 폴더 또는 검색 시 표시) */}
+      {(breadcrumbs.length > 0 || isSearching) && (
+        <div className="flex items-center rounded-2xl bg-[#F7F9FC] px-3 py-1.5">
+          <nav
+            aria-label="드라이브 폴더 경로"
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[12.5px]"
           >
-            행사 루트
-          </button>
-          {breadcrumbs.map((crumb, idx) => {
-            const isLast = idx === breadcrumbs.length - 1;
-            return (
-              <React.Fragment key={crumb.id}>
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentFolderId(null);
+                setSearchQuery('');
+              }}
+              className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 transition focus-visible:outline-offset-[-2px] ${
+                !currentFolderId && !isSearching
+                  ? 'bg-white font-bold text-[#191F28] shadow-2xs'
+                  : 'font-medium text-[#6B7684] hover:bg-white hover:text-[#191F28]'
+              }`}
+            >
+              전체 자료
+            </button>
+            {breadcrumbs.map((crumb, idx) => {
+              const isLast = idx === breadcrumbs.length - 1;
+              return (
+                <React.Fragment key={crumb.id}>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1]"
+                  />
+                  <button
+                    type="button"
+                    title={crumb.name}
+                    onClick={() => {
+                      setCurrentFolderId(crumb.id);
+                      setSearchQuery('');
+                    }}
+                    className={`max-w-[9rem] shrink-0 truncate whitespace-nowrap rounded-lg px-2 py-1 transition focus-visible:outline-offset-[-2px] ${
+                      isLast && !isSearching
+                        ? 'bg-white font-bold text-[#191F28] shadow-2xs'
+                        : 'font-medium text-[#6B7684] hover:bg-white hover:text-[#191F28]'
+                    }`}
+                  >
+                    {crumb.name}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+            {isSearching && (
+              <>
                 <ChevronRight
                   aria-hidden="true"
                   className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1]"
                 />
-                <button
-                  type="button"
-                  title={crumb.name}
-                  onClick={() => {
-                    setCurrentFolderId(crumb.id);
-                    setSearchQuery('');
-                  }}
-                  className={`max-w-[9rem] shrink-0 truncate whitespace-nowrap rounded-lg px-2 py-1 transition focus-visible:outline-offset-[-2px] ${
-                    isLast && !isSearching
-                      ? 'bg-white font-bold text-[#191F28] shadow-2xs'
-                      : 'font-medium text-[#6B7684] hover:bg-white hover:text-[#191F28]'
-                  }`}
-                >
-                  {crumb.name}
-                </button>
-              </React.Fragment>
-            );
-          })}
-          {isSearching && (
-            <>
-              <ChevronRight
-                aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0 text-[#B0B8C1]"
-              />
-              <span className="shrink-0 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 font-bold text-[#1B64DA]">
-                전체 검색
-              </span>
-            </>
-          )}
-        </nav>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setNewFolderOpen((v) => !v)}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
-            >
-              <FolderPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>새 폴더</span>
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={() => void handleSync()}
-            aria-label="Drive 폴더 새로고침"
-            className="ui-target-btn inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-60"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={`h-3.5 w-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`}
-            />
-            <span className="hidden @min-[460px]:inline">동기화</span>
-          </button>
+                <span className="shrink-0 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 font-bold text-[#1B64DA]">
+                  전체 검색
+                </span>
+              </>
+            )}
+          </nav>
         </div>
-      </div>
+      )}
 
       {/* 새 하위 폴더 인라인 생성 폼 */}
       {newFolderOpen && canWrite && (
@@ -848,7 +845,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="폴더 · 파일 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[0.8125rem] text-[#191F28] transition focus:border-[#3182F6] focus:bg-white"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[16px] text-[#191F28] transition focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
             />
             {searchQuery && (
               <button
@@ -928,15 +925,15 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[0.78125rem] font-bold text-white"
+                className="whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-bold text-white"
               >
                 검색 초기화
               </button>
-            ) : canWrite ? (
+            ) : canWrite && !hideUploadPrimaryCta ? (
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[0.78125rem] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
               >
                 <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>파일 업로드</span>
@@ -944,11 +941,11 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             ) : undefined
           }
           secondaryAction={
-            !isSearching && canWrite ? (
+            !isSearching && canWrite && !hideUploadPrimaryCta ? (
               <button
                 type="button"
                 onClick={() => setNewFolderOpen(true)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[0.78125rem] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
               >
                 <FolderPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>새 폴더</span>
