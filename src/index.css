@@ -819,4 +819,54 @@ details.tds-details:not([open])::details-content {
   }
 }
 
+/* 앱 진입 모션그래픽 전용 GPU 합성 키프레임 (transform · opacity 전용) */
+@keyframes yhSplashHalo {
+  0%, 100% {
+    transform: scale(0.94) translate3d(0, 0, 0);
+    opacity: 0.68;
+  }
+  50% {
+    transform: scale(1.08) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes yhSplashShimmer {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  58%, 100% {
+    transform: translate3d(1320px, 0, 0);
+  }
+}
+
+@keyframes yhSplashSymbolGlow {
+  0%, 100% {
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.78));
+  }
+}
+
+.yh-splash-halo {
+  animation: yhSplashHalo 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.yh-splash-shimmer {
+  animation: yhSplashShimmer 2s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+
+.yh-splash-symbol-glow {
+  animation: yhSplashSymbolGlow 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yh-splash-halo,
+  .yh-splash-shimmer,
+  .yh-splash-symbol-glow {
+    animation: none !important;
+  }
+}
+
 

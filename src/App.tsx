@@ -2,6 +2,7 @@ import React, {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -128,6 +129,10 @@ import type { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
 import { AppModeSwitch } from './components/AppModeSwitch';
 import { AppBrandMark } from './components/AppBrandMark';
+import {
+  AppLaunchSplash,
+  shouldShowLaunchSplash,
+} from './components/AppLaunchSplash';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
@@ -337,6 +342,10 @@ export default function App() {
   const fileHub = fileHubRef.current;
 
   const [loading, setLoading] = useState(() => !initialBootstrap);
+  const [launchSplashVisible, setLaunchSplashVisible] = useState<boolean>(() =>
+    shouldShowLaunchSplash()
+  );
+  const prevWorkspaceReadyRef = useRef<boolean>(false);
   const [session, setSession] = useState<AuthSession | null>(
     () => initialBootstrap?.session ?? null
   );
@@ -3476,32 +3485,77 @@ export default function App() {
     }).length;
   }, [snapshot, activeTerm, capabilities]);
 
+  const isPopoutMeeting =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('popout') === 'meeting';
+
+  const isWorkspaceRendered = Boolean(
+    !loading &&
+      snapshot &&
+      activeTerm &&
+      session &&
+      currentMember &&
+      capabilities &&
+      !isPopoutMeeting
+  );
+
+  // 온보딩/데모 로그인 직후 세션 첫 워크스페이스 진입 시 페인트 전(0-frame) 비행 모션 활성화
+  useLayoutEffect(() => {
+    const wasReady = prevWorkspaceReadyRef.current;
+    prevWorkspaceReadyRef.current = isWorkspaceRendered;
+    if (!wasReady && isWorkspaceRendered && shouldShowLaunchSplash()) {
+      setLaunchSplashVisible(true);
+    }
+  }, [isWorkspaceRendered]);
+
+  const handleLaunchSplashComplete = useCallback(() => {
+    setLaunchSplashVisible(false);
+  }, []);
+
+  const splashOverlay = launchSplashVisible ? (
+    <AppLaunchSplash
+      isLoading={loading || !snapshot || !activeTerm}
+      hasWorkspaceHeader={isWorkspaceRendered}
+      onComplete={handleLaunchSplashComplete}
+    />
+  ) : null;
+
   if (loading || !snapshot || !activeTerm) {
-    return <ShellLoadingFallback />;
+    return (
+      <>
+        {!launchSplashVisible && <ShellLoadingFallback />}
+        {splashOverlay}
+      </>
+    );
   }
 
   if (!session || !currentMember || !capabilities) {
     return (
-      <Suspense fallback={<ShellLoadingFallback />}>
-        <OnboardingView
-          mode={repo.mode}
-          snapshot={snapshot}
-          activeTermId={activeTerm.id}
-          pendingGoogleProfile={pendingGoogleProfile}
-          pendingAccessState={pendingAccessState}
-          onGoogleLogin={handleGoogleLogin}
-          onJoinInvite={handleJoinInvite}
-          onRefreshAccessStatus={
-            repo.mode === 'google_direct' ? handleRefreshAccessStatus : undefined
-          }
-          onSignOutGoogle={
-            repo.mode === 'google_direct' ? handleSignOut : undefined
-          }
-          onDemoEnterAsMember={
-            repo.mode === 'local_demo' ? handleDemoSwitchMember : undefined
-          }
-        />
-      </Suspense>
+      <>
+        <Suspense fallback={<ShellLoadingFallback />}>
+          <OnboardingView
+            mode={repo.mode}
+            snapshot={snapshot}
+            activeTermId={activeTerm.id}
+            pendingGoogleProfile={pendingGoogleProfile}
+            pendingAccessState={pendingAccessState}
+            onGoogleLogin={handleGoogleLogin}
+            onJoinInvite={handleJoinInvite}
+            onRefreshAccessStatus={
+              repo.mode === 'google_direct'
+                ? handleRefreshAccessStatus
+                : undefined
+            }
+            onSignOutGoogle={
+              repo.mode === 'google_direct' ? handleSignOut : undefined
+            }
+            onDemoEnterAsMember={
+              repo.mode === 'local_demo' ? handleDemoSwitchMember : undefined
+            }
+          />
+        </Suspense>
+        {splashOverlay}
+      </>
     );
   }
 
@@ -3614,7 +3668,8 @@ export default function App() {
   const isCloudConflict = cloudStatus?.syncState === 'conflict';
 
   return (
-    <div className="min-h-dvh bg-[#F2F4F6]">
+    <>
+      <div className="min-h-dvh bg-[#F2F4F6]">
       {/* 최상위 단일 영속 헤더 (모드 전환 시 언마운트 0회 · AppModeSwitch 위치 0px 고정) */}
       <header className="no-print sticky top-0 z-30 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md safe-area-top">
         <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-1.5 px-3 sm:gap-2.5 sm:px-5 lg:px-6">
@@ -3624,11 +3679,12 @@ export default function App() {
               <>
                 <AppBrandMark
                   variant="symbol"
-                  className={
+                  isSplashAnchor
+                  className={`${
                     isFinanceMode
                       ? 'hidden h-7 w-auto shrink-0 sm:block'
                       : 'h-[26px] w-auto shrink-0 sm:h-7'
-                  }
+                  } ${launchSplashVisible ? 'opacity-0' : 'opacity-100'}`}
                 />
                 <AppModeSwitch
                   mode={isFinanceMode ? 'finance' : 'collab'}
@@ -3697,7 +3753,10 @@ export default function App() {
                   ) : (
                     <AppBrandMark
                       variant="symbol"
-                      className="h-[26px] w-auto shrink-0 sm:h-7"
+                      isSplashAnchor
+                      className={`h-[26px] w-auto shrink-0 sm:h-7 ${
+                        launchSplashVisible ? 'opacity-0' : 'opacity-100'
+                      }`}
                     />
                   )}
                   <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
@@ -3708,7 +3767,13 @@ export default function App() {
 
                 {/* 비권한자 데스크톱(>=1024px) 좌측 */}
                 <div className="hidden min-w-0 flex-1 items-center gap-2.5 lg:flex">
-                  <AppBrandMark variant="symbol" className="h-7 w-auto shrink-0" />
+                  <AppBrandMark
+                    variant="symbol"
+                    isSplashAnchor
+                    className={`h-7 w-auto shrink-0 ${
+                      launchSplashVisible ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  />
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
                       {snapshot.workspace.name}
@@ -4908,7 +4973,7 @@ export default function App() {
 
       {/* 가입 직후 · 미등록 기기 접속 시 필수 웹 푸시 등록 안내 모달 */}
       <PushOnboardingModal
-        open={shouldOpenPushOnboarding}
+        open={shouldOpenPushOnboarding && !launchSplashVisible}
         onDismissForThisVisit={() => setPushOnboardingDismissedThisVisit(true)}
         pushDevice={pushDevice}
         onToast={showToast}
@@ -4926,6 +4991,8 @@ export default function App() {
         }}
         onToast={showToast}
       />
-    </div>
+      </div>
+      {splashOverlay}
+    </>
   );
 }

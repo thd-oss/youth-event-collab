@@ -4,17 +4,20 @@ export interface AppBrandMarkProps {
   /** 'symbol'(기본): 앱 내부 헤더용 배경 없는 순수 등주교회 심볼 / 'app-icon': 런처·배지용 풀 캘린더 아이콘 */
   variant?: 'symbol' | 'app-icon';
   className?: string;
+  /** Shared-element 스플래시 비행 착지 타겟 표시용 */
+  isSplashAnchor?: boolean;
 }
 
-const DEUNGJU_MAIN_PATH =
+export const DEUNGJU_MAIN_PATH =
   'M 478,430 L 514,430 Q 518,430 518,434 L 518,488 L 574,488 Q 578,488 578,492 L 578,528 Q 578,532 574,532 L 518,532 L 518,758 L 600,758 L 600,704 L 546,650 L 546,556 L 590,587 L 590,632 L 644,686 L 644,798 Q 644,802 640,802 L 478,802 Q 474,802 474,798 L 474,532 L 418,532 Q 414,532 414,528 L 414,492 Q 414,488 418,488 L 474,488 L 474,434 Q 474,430 478,430 Z';
 
-const DEUNGJU_WING_PATH =
+export const DEUNGJU_WING_PATH =
   'M 400,686 L 444,646 L 444,798 Q 444,802 440,802 L 404,802 Q 400,802 400,798 Z';
 
 export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
   variant = 'symbol',
   className,
+  isSplashAnchor = false,
 }) => {
   const uid = useId().replace(/:/g, '');
 
@@ -26,6 +29,7 @@ export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
         viewBox="388 418 268 396"
         fill="none"
         aria-hidden="true"
+        data-brand-mark-anchor={isSplashAnchor ? 'true' : undefined}
         className={className ?? 'h-6 w-auto shrink-0 sm:h-7'}
       >
         <defs>
@@ -134,15 +138,15 @@ export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
         </linearGradient>
         <linearGradient
           id={deungjuId}
-          x1="414"
+          x1="400"
           y1="430"
           x2="644"
           y2="802"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#A61160" />
-          <stop offset="48%" stopColor="#8A004B" />
-          <stop offset="100%" stopColor="#650037" />
+          <stop offset="0%" stopColor="#3B8BF8" />
+          <stop offset="52%" stopColor="#3182F6" />
+          <stop offset="100%" stopColor="#1B64DA" />
         </linearGradient>
         <filter
           id={cardShadowId}
@@ -188,8 +192,8 @@ export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
             dx="0"
             dy="5"
             stdDeviation="5"
-            floodColor="#58002E"
-            floodOpacity="0.14"
+            floodColor="#0B3280"
+            floodOpacity="0.16"
           />
         </filter>
         <linearGradient

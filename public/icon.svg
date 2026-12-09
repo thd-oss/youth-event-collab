@@ -42,11 +42,11 @@
       <stop offset="100%" stop-color="#CFE2FC"/>
     </linearGradient>
 
-    <!-- Official Deungju Church Burgundy architectural emblem gradient (#8A004B core) -->
-    <linearGradient id="deungju-burgundy" x1="414" y1="430" x2="644" y2="802" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A61160"/>
-      <stop offset="48%" stop-color="#8A004B"/>
-      <stop offset="100%" stop-color="#650037"/>
+    <!-- Signature Toss Blue Deungju Church architectural emblem gradient -->
+    <linearGradient id="deungju-blue" x1="400" y1="430" x2="644" y2="802" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B8BF8"/>
+      <stop offset="52%" stop-color="#3182F6"/>
+      <stop offset="100%" stop-color="#1B64DA"/>
     </linearGradient>
 
     <!-- Full-canvas userSpaceOnUse elevation shadows -->
@@ -57,7 +57,7 @@
       <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#0A2B72" flood-opacity="0.34"/>
     </filter>
     <filter id="emblem-shadow" filterUnits="userSpaceOnUse" x="340" y="390" width="364" height="456">
-      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#58002E" flood-opacity="0.14"/>
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0B3280" flood-opacity="0.16"/>
     </filter>
 
     <!-- Inner tile rim -->
@@ -96,9 +96,9 @@
     <!-- Iconic Deungju Church Cross + Stepped Chapel Architectural Mark -->
     <g filter="url(#emblem-shadow)">
       <!-- Tall symmetric cross descending into enclosed stepped-gable sanctuary -->
-      <path d="M 478,430 L 514,430 Q 518,430 518,434 L 518,488 L 574,488 Q 578,488 578,492 L 578,528 Q 578,532 574,532 L 518,532 L 518,758 L 600,758 L 600,704 L 546,650 L 546,556 L 590,587 L 590,632 L 644,686 L 644,798 Q 644,802 640,802 L 478,802 Q 474,802 474,798 L 474,532 L 418,532 Q 414,532 414,528 L 414,492 Q 414,488 418,488 L 474,488 L 474,434 Q 474,430 478,430 Z" fill="url(#deungju-burgundy)"/>
+      <path d="M 478,430 L 514,430 Q 518,430 518,434 L 518,488 L 574,488 Q 578,488 578,492 L 578,528 Q 578,532 574,532 L 518,532 L 518,758 L 600,758 L 600,704 L 546,650 L 546,556 L 590,587 L 590,632 L 644,686 L 644,798 Q 644,802 640,802 L 478,802 Q 474,802 474,798 L 474,532 L 418,532 Q 414,532 414,528 L 414,492 Q 414,488 418,488 L 474,488 L 474,434 Q 474,430 478,430 Z" fill="url(#deungju-blue)"/>
       <!-- Left sloped sanctuary wing -->
-      <path d="M 400,686 L 444,646 L 444,798 Q 444,802 440,802 L 404,802 Q 400,802 400,798 Z" fill="url(#deungju-burgundy)"/>
+      <path d="M 400,686 L 444,646 L 444,798 Q 444,802 440,802 L 404,802 Q 400,802 400,798 Z" fill="url(#deungju-blue)"/>
     </g>
 
     <!-- Subtle inner squircle rim -->
