@@ -23,7 +23,7 @@ import {
 } from '../utils/icalGenerator';
 import { resolveTaskAndChecklistOwnerMembers } from '../utils/scheduleEngine';
 import { triggerLocalTestNotification } from '../utils/webPushClient';
-import { IosShareSymbol } from './IosShareSymbol';
+import { IosSafariMenuSymbol, IosShareSymbol } from './IosShareSymbol';
 import { RolePill } from './UiPrimitives';
 
 interface PersonalDeviceCalendarPanelProps {
@@ -187,7 +187,12 @@ export const PersonalDeviceCalendarPanel: React.FC<
 
         {iosNonStandalone && (
           <p className="text-ko-wrap rounded-xl bg-[#FFF8EB] px-3 py-2 text-[11.5px] leading-relaxed text-[#92400E]">
-            iOS Safari:{' '}
+            iOS Safari: 주소창 왼쪽{' '}
+            <span className="inline-flex items-center gap-0.5 align-text-bottom font-bold text-[#191F28]">
+              <IosSafariMenuSymbol className="h-3.5 w-3.5" />
+              <span>메뉴</span>
+            </span>{' '}
+            →{' '}
             <span className="inline-flex items-center gap-0.5 align-text-bottom font-bold text-[#007AFF]">
               <IosShareSymbol className="h-3.5 w-3.5" />
               <span>공유</span>

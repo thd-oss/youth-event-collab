@@ -29,6 +29,29 @@ export const IosShareSymbol: React.FC<SymbolIconProps> = ({
 );
 
 /**
+ * 최신 iOS / iPadOS Safari 주소창 왼쪽 페이지 메뉴 심볼.
+ */
+export const IosSafariMenuSymbol: React.FC<SymbolIconProps> = ({
+  className = 'h-5 w-5',
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.9}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={`shrink-0 ${className}`}
+  >
+    <rect x="4" y="4.5" width="16" height="6.5" rx="2" />
+    <path d="M4.5 15H19.5" />
+    <path d="M4.5 19.25H14.5" />
+  </svg>
+);
+
+/**
  * Apple iOS / iPadOS Safari 공유 시트의 '홈 화면에 추가' 심볼 (SF Symbols: plus.app).
  */
 export const IosAddToHomeSymbol: React.FC<SymbolIconProps> = ({
@@ -49,6 +72,14 @@ export const IosAddToHomeSymbol: React.FC<SymbolIconProps> = ({
     <path d="M12 8.25V15.75" />
     <path d="M8.25 12H15.75" />
   </svg>
+);
+
+/** 문장 내부 인라인 삽입용 iOS Safari 주소창 왼쪽 메뉴 버튼 칩 */
+export const IosSafariMenuInlineBadge: React.FC = () => (
+  <span className="mx-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#191F28] ring-1 ring-[#E5E8EB]">
+    <IosSafariMenuSymbol className="h-[15px] w-[15px] text-[#333D4B]" />
+    <span>메뉴</span>
+  </span>
 );
 
 /** 문장 내부 인라인 삽입용 iOS 공유 버튼 칩 (Safari 블루 실제 심볼 포함) */

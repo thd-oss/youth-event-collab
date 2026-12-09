@@ -24,7 +24,7 @@ const IOS_INSTALL_STEPS = [
   {
     step: '1',
     icon: IosShareSymbol,
-    text: 'Safari의 공유 버튼을 눌러 주세요.',
+    text: 'Safari 주소창 왼쪽 메뉴에서 공유를 눌러 주세요.',
   },
   {
     step: '2',

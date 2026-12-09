@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Check,
   CheckCircle2,
   Copy,
@@ -21,8 +19,8 @@ import {
 import { AppBrandMark } from './AppBrandMark';
 import {
   IosAddToHomeInlineBadge,
+  IosSafariMenuInlineBadge,
   IosShareInlineBadge,
-  IosShareSymbol,
 } from './IosShareSymbol';
 
 const GATE_THEME_COLOR = '#F2F4F6';
@@ -133,26 +131,10 @@ export const MobilePwaInstallGate: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="pwa-gate-title"
-      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-between bg-[#F2F4F6] px-4 pt-[max(24px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]"
+      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center bg-[#F2F4F6] px-4 pt-[max(24px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]"
     >
-      {/* iPad Safari 상단 공유 위치 힌트 */}
-      {!isInstalled && ctx.scenario === 'ios_safari' && ctx.isIpad ? (
-        <div className="flex w-full max-w-[440px] items-center justify-end pb-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[12px] font-bold text-[#007AFF] shadow-[0_2px_10px_rgba(15,23,42,0.06)] ring-1 ring-[#007AFF]/15">
-            <IosShareSymbol className="h-4 w-4" />
-            <span>상단 주소창 옆 공유 버튼</span>
-            <ArrowUp
-              aria-hidden="true"
-              className="h-3.5 w-3.5 animate-bounce motion-reduce:animate-none"
-            />
-          </div>
-        </div>
-      ) : (
-        <div aria-hidden="true" className="h-2 shrink-0" />
-      )}
-
       {/* 중앙 단일 안내 카드 (중첩 테두리 없음, 60/30/10 톤) */}
-      <main className="my-auto w-full max-w-[440px] py-4">
+      <main className="w-full max-w-[440px] py-2">
         <section className="rounded-[28px] bg-white px-6 py-7 shadow-[0_10px_34px_rgba(15,23,42,0.07)] ring-1 ring-black/[0.06] sm:px-7 sm:py-8">
           {/* 브랜드 아이콘 + 핵심 헤드라인 */}
           <div className="flex flex-col items-center text-center">
@@ -245,8 +227,9 @@ export const MobilePwaInstallGate: React.FC = () => {
                     주세요.
                   </StepItem>
                   <StepItem step={2}>
-                    Safari {ctx.isIpad ? '상단' : '하단'}의 <IosShareInlineBadge />{' '}
-                    버튼을 누른 뒤 <IosAddToHomeInlineBadge />를 선택해 주세요.
+                    Safari 주소창 왼쪽 <IosSafariMenuInlineBadge /> 버튼을 눌러{' '}
+                    <IosShareInlineBadge /> → <IosAddToHomeInlineBadge />를 선택해
+                    주세요.
                   </StepItem>
                   <StepItem step={3}>
                     홈 화면에 생긴 <AppHomeIconChip /> 아이콘을 눌러 열어 주세요.
@@ -299,8 +282,11 @@ export const MobilePwaInstallGate: React.FC = () => {
             ) : ctx.scenario === 'ios_safari' ? (
               <ol className="space-y-3.5 rounded-[20px] bg-[#F7F9FC] p-4">
                 <StepItem step={1}>
-                  Safari {ctx.isIpad ? '상단 주소창 옆' : '하단 중앙'}의{' '}
-                  <IosShareInlineBadge /> 버튼을 눌러 주세요.
+                  Safari 주소창 왼쪽의 <IosSafariMenuInlineBadge /> 버튼을 눌러{' '}
+                  <IosShareInlineBadge /> 항목을 선택해 주세요.
+                  <span className="mt-1 block text-[12.5px] font-medium text-[#6B7684]">
+                    툴바에 공유 버튼이 바로 보이면 바로 눌러도 돼요.
+                  </span>
                 </StepItem>
                 <StepItem step={2}>
                   메뉴를 올려 <IosAddToHomeInlineBadge />를 누른 뒤 우측 상단{' '}
@@ -380,22 +366,6 @@ export const MobilePwaInstallGate: React.FC = () => {
           )}
         </section>
       </main>
-
-      {/* iPhone Safari 하단 공유 버튼 가리킴 앵커 */}
-      {!isInstalled && ctx.scenario === 'ios_safari' && !ctx.isIpad ? (
-        <div className="flex flex-col items-center gap-1 pt-2 text-[#007AFF]">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-bold shadow-[0_2px_12px_rgba(15,23,42,0.08)] ring-1 ring-[#007AFF]/15">
-            <IosShareSymbol className="h-4 w-4" />
-            <span>아래 Safari 공유 버튼을 눌러 주세요</span>
-          </div>
-          <ArrowDown
-            aria-hidden="true"
-            className="h-4 w-4 animate-bounce motion-reduce:animate-none"
-          />
-        </div>
-      ) : (
-        <div aria-hidden="true" className="h-2 shrink-0" />
-      )}
     </div>
   );
 };
