@@ -8,10 +8,9 @@ import {
 import {
   EVENT_CATEGORY_META,
   generateEventTags,
-  getEventOperationMode,
   getEventOwnerSummaryText,
   getQuarterInfo,
-  OPERATION_MODE_META,
+  hasEventLeadOrExecOwner,
 } from './planTagEngine';
 import {
   compareIsoDates,
@@ -34,12 +33,11 @@ export function formatDateRangeShort(startDate: string, endDate: string): string
 
 export interface AnnualPlanStats {
   totalEvents: number;
-  tfLedCount: number;
-  execOnlyCount: number;
+  assignedCount: number;
+  missingLeadCount: number;
+  recruitingTfCount: number;
   totalBudgetKrw: number;
   totalHeadcount: number;
-  missingLeadTfCount: number;
-  recruitingTfCount: number;
 }
 
 export function buildAnnualPlanStats(
@@ -47,29 +45,21 @@ export function buildAnnualPlanStats(
   activeTermId: string,
   events: EventItem[]
 ): AnnualPlanStats {
-  const leadRoleIds = new Set(
-    snapshot.tfRoles
-      .filter((r) => r.termId === activeTermId && r.capabilities.canManageEventTasks)
-      .map((r) => r.id)
-  );
-
-  let tfLedCount = 0;
-  let execOnlyCount = 0;
+  let assignedCount = 0;
+  let missingLeadCount = 0;
+  let recruitingTfCount = 0;
   let totalBudgetKrw = 0;
   let totalHeadcount = 0;
-  let missingLeadTfCount = 0;
-  let recruitingTfCount = 0;
 
   events.forEach((evt) => {
-    const mode = getEventOperationMode(evt);
-    if (mode === 'EXEC_ONLY') {
-      execOnlyCount += 1;
+    const hasLead = hasEventLeadOrExecOwner(snapshot, activeTermId, evt);
+    if (hasLead) {
+      assignedCount += 1;
     } else {
-      tfLedCount += 1;
-      const assigns = snapshot.tfAssignments.filter((a) => a.eventId === evt.id);
-      const hasLead = assigns.some((a) => leadRoleIds.has(a.tfRoleId));
-      if (!hasLead) missingLeadTfCount += 1;
-      if (evt.isRecruitingTf) recruitingTfCount += 1;
+      missingLeadCount += 1;
+    }
+    if (evt.isRecruitingTf) {
+      recruitingTfCount += 1;
     }
     totalBudgetKrw += evt.planMeta?.estimatedBudgetKrw || 0;
     totalHeadcount += evt.planMeta?.expectedHeadcount || 0;
@@ -77,12 +67,11 @@ export function buildAnnualPlanStats(
 
   return {
     totalEvents: events.length,
-    tfLedCount,
-    execOnlyCount,
+    assignedCount,
+    missingLeadCount,
+    recruitingTfCount,
     totalBudgetKrw,
     totalHeadcount,
-    missingLeadTfCount,
-    recruitingTfCount,
   };
 }
 
@@ -113,7 +102,9 @@ export function formatAnnualPlanText(
       lines.push(`목표: ${activeTerm.annualGoal}`);
     }
     lines.push(
-      `총 ${stats.totalEvents}개 행사 (TF 운영 ${stats.tfLedCount}건 · 임원 주관 ${stats.execOnlyCount}건)${
+      `총 ${stats.totalEvents}개 행사 (담당 확정 ${stats.assignedCount}건${
+        stats.recruitingTfCount > 0 ? ` · TF 모집 중 ${stats.recruitingTfCount}건` : ''
+      })${
         stats.totalBudgetKrw > 0 ? ` · 총 예상 예산 ${formatKrw(stats.totalBudgetKrw)}` : ''
       }`
     );
@@ -129,15 +120,13 @@ export function formatAnnualPlanText(
         currentQuarterKey = qKey;
       }
 
-      const mode = getEventOperationMode(evt);
-      const modeLabel = OPERATION_MODE_META[mode].shortLabel;
       const catLabel = evt.planMeta?.category
         ? EVENT_CATEGORY_META[evt.planMeta.category].label
         : '행사';
       const tags = generateEventTags(snapshot, activeTerm.id, evt);
       const dateText = formatDateRangeShort(evt.startDate, evt.endDate);
 
-      lines.push(`• [${q.monthLabel}] ${evt.title} (${catLabel} · ${modeLabel})`);
+      lines.push(`• [${q.monthLabel}] ${evt.title} (${catLabel})`);
       lines.push(
         `  - 일시/장소: ${dateText}${evt.location ? ` / ${evt.location}` : ''}`
       );
@@ -197,17 +186,16 @@ export function formatAnnualPlanText(
     `- **작성**: ${author} · **회기 기간**: ${activeTerm.startDate} ~ ${activeTerm.endDate}`
   );
   lines.push(
-    `- **행사 구성**: 총 ${stats.totalEvents}건 (TF 운영 ${stats.tfLedCount}건 / 임원 주관 ${stats.execOnlyCount}건) · **총 예상 예산**: ${formatKrw(
-      stats.totalBudgetKrw
-    )}`
+    `- **행사 구성**: 총 ${stats.totalEvents}건 (담당 확정 ${stats.assignedCount}건${
+      stats.recruitingTfCount > 0 ? ` / TF 모집 중 ${stats.recruitingTfCount}건` : ''
+    }) · **총 예상 예산**: ${formatKrw(stats.totalBudgetKrw)}`
   );
   lines.push('');
-  lines.push('| 분기 | 일정 | 행사명 | 분류 | 운영 방식 | 장소 | 대상(인원) | 예상 예산 | 담당/주관 | 자동 생성 태그 |');
-  lines.push('| :--- | :--- | :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- |');
+  lines.push('| 분기 | 일정 | 행사명 | 분류 | 장소 | 대상(인원) | 예상 예산 | 담당 멤버 | 태그 |');
+  lines.push('| :--- | :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- |');
 
   sorted.forEach((evt) => {
     const q = getQuarterInfo(evt.startDate);
-    const mode = getEventOperationMode(evt);
     const cat = evt.planMeta?.category
       ? EVENT_CATEGORY_META[evt.planMeta.category].label
       : '-';
@@ -227,7 +215,6 @@ export function formatAnnualPlanText(
       formatDateRangeShort(evt.startDate, evt.endDate),
       `**${evt.title}**`,
       cat,
-      OPERATION_MODE_META[mode].shortLabel,
       evt.location || '-',
       audience,
       formatKrw(evt.planMeta?.estimatedBudgetKrw),
@@ -242,14 +229,14 @@ export function formatAnnualPlanText(
   lines.push('## 행사별 세부 목적 및 비고');
   lines.push('');
   sorted.forEach((evt, idx) => {
-    const mode = getEventOperationMode(evt);
+    const cat = evt.planMeta?.category
+      ? EVENT_CATEGORY_META[evt.planMeta.category].label
+      : '행사';
     const tags = generateEventTags(snapshot, activeTerm.id, evt)
       .map((t) => t.label)
       .join(' ');
     lines.push(
-      `### ${idx + 1}. ${evt.title} (${formatDateRangeShort(evt.startDate, evt.endDate)} · ${
-        OPERATION_MODE_META[mode].shortLabel
-      })`
+      `### ${idx + 1}. ${evt.title} (${formatDateRangeShort(evt.startDate, evt.endDate)} · ${cat})`
     );
     lines.push(`- **목적**: ${evt.planMeta?.purpose || evt.description || '-'}`);
     if (evt.planMeta?.notes) {
@@ -309,13 +296,13 @@ export function generateAnnualPlanCsv(
     '종료일',
     '행사명',
     '분류',
-    '운영방식',
+    'TF모집',
     '장소',
     '대상',
     '예상인원(명)',
     '예상예산(원)',
     '목적 및 주요내용',
-    '담당 TF/임원',
+    '담당 멤버',
     '자동생성 태그',
     '진척률(%)',
     '비고',
@@ -323,7 +310,6 @@ export function generateAnnualPlanCsv(
 
   const rows = sorted.map((evt) => {
     const q = getQuarterInfo(evt.startDate);
-    const mode = getEventOperationMode(evt);
     const cat = evt.planMeta?.category
       ? EVENT_CATEGORY_META[evt.planMeta.category].label
       : '기타 사역';
@@ -340,7 +326,7 @@ export function generateAnnualPlanCsv(
       evt.endDate,
       evt.title,
       cat,
-      OPERATION_MODE_META[mode].shortLabel,
+      evt.isRecruitingTf ? '모집중' : '-',
       evt.location || '',
       evt.planMeta?.targetAudience || '',
       evt.planMeta?.expectedHeadcount ?? '',
@@ -401,12 +387,10 @@ export function buildPrintableAnnualPlanHtml(
   const rowsHtml = sorted
     .map((evt, idx) => {
       const q = getQuarterInfo(evt.startDate);
-      const mode = getEventOperationMode(evt);
       const cat = evt.planMeta?.category
         ? EVENT_CATEGORY_META[evt.planMeta.category].label
         : '기타 사역';
       const tags = generateEventTags(snapshot, activeTerm.id, evt);
-      const modeBadgeClass = mode === 'EXEC_ONLY' ? 'badge-exec' : 'badge-tf';
       const dateText = formatDateRangeShort(evt.startDate, evt.endDate);
       const purpose = evt.planMeta?.purpose || evt.description || '-';
       const notes = evt.planMeta?.notes ? `<div class="note">※ ${escapeHtml(evt.planMeta.notes)}</div>` : '';
@@ -414,7 +398,7 @@ export function buildPrintableAnnualPlanHtml(
       const tagsHtml = tags
         .map(
           (t) =>
-            `<span class="tag ${t.kind === 'operation' ? 'tag-exec' : t.kind === 'tf_status' ? 'tag-status' : ''}">${escapeHtml(
+            `<span class="tag ${t.kind === 'tf_status' ? 'tag-status' : ''}">${escapeHtml(
               t.label
             )}</span>`
         )
@@ -437,10 +421,7 @@ export function buildPrintableAnnualPlanHtml(
             ${notes}
           </td>
           <td class="c nowrap">
-            <span class="badge ${modeBadgeClass}">${escapeHtml(
-              OPERATION_MODE_META[mode].shortLabel
-            )}</span>
-            <div class="muted" style="margin-top:3px;">${escapeHtml(cat)}</div>
+            <span class="badge badge-tf">${escapeHtml(cat)}</span>
           </td>
           <td class="c">
             <div>${escapeHtml(evt.planMeta?.targetAudience || '청년부 전체')}</div>
@@ -679,7 +660,7 @@ export function buildPrintableAnnualPlanHtml(
     <section class="summary-bar">
       <div class="summary-box">
         <div class="k">총 연간 행사</div>
-        <div class="v">${stats.totalEvents}건 (TF ${stats.tfLedCount} · 임원 ${stats.execOnlyCount})</div>
+        <div class="v">${stats.totalEvents}건 (담당 확정 ${stats.assignedCount}건)</div>
       </div>
       <div class="summary-box">
         <div class="k">총 예상 예산</div>
@@ -702,10 +683,10 @@ export function buildPrintableAnnualPlanHtml(
           <th style="width:52px;">시기</th>
           <th style="width:130px;">일정 · 장소</th>
           <th>행사명 · 목적 및 주요 내용</th>
-          <th style="width:74px;">운영 · 분류</th>
+          <th style="width:74px;">분류</th>
           <th style="width:92px;">대상 · 인원</th>
           <th style="width:82px;">예상 예산</th>
-          <th style="width:190px;">TF · 임원 연동 태그</th>
+          <th style="width:190px;">담당 멤버 · 태그</th>
         </tr>
       </thead>
       <tbody>
@@ -719,7 +700,9 @@ export function buildPrintableAnnualPlanHtml(
           <td colspan="5" class="c">합계 (${stats.totalEvents}개 행사)</td>
           <td class="c num">${stats.totalHeadcount > 0 ? `${stats.totalHeadcount.toLocaleString('ko-KR')}명` : '-'}</td>
           <td class="r num">${escapeHtml(formatKrw(stats.totalBudgetKrw))}</td>
-          <td class="muted">TF 운영 ${stats.tfLedCount}건 · 임원 주관 ${stats.execOnlyCount}건</td>
+          <td class="muted">담당 확정 ${stats.assignedCount}건${
+            stats.missingLeadCount > 0 ? ` · 미배정 ${stats.missingLeadCount}건` : ''
+          }</td>
         </tr>
       </tfoot>
     </table>

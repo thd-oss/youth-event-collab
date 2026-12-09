@@ -8,7 +8,6 @@ import {
   DriveFolderPermission,
   EventCategory,
   EventItem,
-  EventOperationMode,
   FiscalTerm,
   MeetingNote,
   Member,
@@ -31,7 +30,7 @@ import {
   buildMonthlyRotationSlots,
   buildWeeklySundaySlots,
 } from '../utils/rotationEngine';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { getEventColorToken } from '../utils/planTagEngine';
 
 interface TestEventBlueprint {
   id: string;
@@ -41,7 +40,7 @@ interface TestEventBlueprint {
   colorToken: ColorToken;
   startDate: string;
   endDate: string;
-  operationMode: EventOperationMode;
+  operationMode?: 'TF_LED' | 'EXEC_ONLY';
   isRecruitingTf: boolean;
   status: EventItem['status'];
   category: EventCategory;
@@ -59,7 +58,7 @@ interface TestEventBlueprint {
 /**
  * 등주교회 청년부 2026 회기 실제 월례회·연간계획·TF팀 문서 기반 테스트 버전 초기 시드.
  * - 실제 리더십 19명 (임원 4 · 목자 10 · 부목자 3 · 팀장·부팀장 2)
- * - 1~12월 2026 연간 사역 18건 (TF 운영 13건 · 임원 주관 5건, 예상 예산 1,765만원)
+ * - 1~12월 2026 연간 사역 18건 (단일 담당 멤버 배정 완료, 예상 예산 1,765만원)
  * - 실제 TF팀 배정 28건 (전 행사 TF장 배정 완료)
  * - 정기 순번표 3종 (월말 기도회 12개월 · 주일 대표기도 52주 · 주일 간증 52주 + 비가입 목원 목자 전달)
  */
@@ -562,25 +561,17 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
   const notificationRules: NotificationRule[] = [];
 
   eventBlueprints.forEach((bp) => {
-    const leadStandingRoleIds =
-      bp.operationMode === 'EXEC_ONLY' && bp.leadStandingRoleNames
-        ? bp.leadStandingRoleNames
-            .map((name) => standingByName.get(name)?.id)
-            .filter((id): id is string => Boolean(id))
-        : undefined;
-
     const evt: EventItem = {
       id: bp.id,
       termId,
       title: bp.title,
       description: bp.description,
       location: bp.location,
-      colorToken: getEventModeColorToken(bp.operationMode),
+      colorToken: getEventColorToken(bp.category),
       startDate: bp.startDate,
       endDate: bp.endDate,
       prepLeadDays: DEFAULT_EVENT_PREP_DAYS,
       postSettleDays: DEFAULT_EVENT_POST_DAYS,
-      operationMode: bp.operationMode,
       isRecruitingTf: bp.isRecruitingTf,
       planMeta: {
         category: bp.category,
@@ -590,7 +581,6 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
         estimatedBudgetKrw: bp.estimatedBudgetKrw,
         notes: bp.notes,
         customTags: bp.customTags,
-        leadStandingRoleIds,
       },
       status: bp.status,
       driveFolderId: `demo-folder-${bp.id}`,
@@ -600,18 +590,56 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
     };
     events.push(evt);
 
+    const assignedMemberIds = new Set<string>();
     bp.tf.forEach((assign) => {
       const role = tfRoleByName.get(assign.roleName) || tfRoles[0];
-      if (!role) return;
+      if (!role || assignedMemberIds.has(assign.memberId)) return;
+      assignedMemberIds.add(assign.memberId);
       tfAssignments.push({
         id: createId('tfa'),
         eventId: evt.id,
         memberId: assign.memberId,
         tfRoleId: role.id,
+        customRoleLabel: assign.roleName,
+        isTfLead: role.capabilities.canManageEventTasks,
         assignedByMode: 'ADMIN_ASSIGNED',
         joinedAt: nowIso,
       });
     });
+
+    // 임원 중심 행사도 단일 담당 멤버(tfAssignments)에 직책명과 함께 직접 배정
+    if (bp.leadStandingRoleNames && bp.leadStandingRoleNames.length > 0) {
+      const leadRoleFallback =
+        tfRoles.find((r) => r.capabilities.canManageEventTasks) || tfRoles[0];
+      const memberRoleFallback =
+        tfRoles.find((r) => !r.capabilities.canManageEventTasks) || leadRoleFallback;
+      let leadAssigned = tfAssignments.some(
+        (a) => a.eventId === evt.id && a.isTfLead
+      );
+      bp.leadStandingRoleNames.forEach((roleName) => {
+        const standingRole = standingByName.get(roleName);
+        if (!standingRole) return;
+        const holders = memberStandingRoles.filter(
+          (msr) => msr.termId === termId && msr.standingRoleId === standingRole.id
+        );
+        holders.forEach((msr) => {
+          if (assignedMemberIds.has(msr.memberId)) return;
+          assignedMemberIds.add(msr.memberId);
+          const isLead = !leadAssigned;
+          if (isLead) leadAssigned = true;
+          tfAssignments.push({
+            id: createId('tfa'),
+            eventId: evt.id,
+            memberId: msr.memberId,
+            tfRoleId: (isLead ? leadRoleFallback : memberRoleFallback)?.id || tfRoles[0].id,
+            customRoleLabel: standingRole.name,
+            isTfLead: isLead,
+            assignedByMode: 'ADMIN_ASSIGNED',
+            joinedAt: nowIso,
+          });
+        });
+      });
+    }
 
     const tpl =
       bp.templateKind === 'large'

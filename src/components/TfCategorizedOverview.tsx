@@ -26,9 +26,7 @@ import {
 import {
   EVENT_CATEGORY_LIST,
   EVENT_CATEGORY_META,
-  generateEventTags,
-  getEventModeColorToken,
-  getEventOperationMode,
+  hasEventLeadOrExecOwner,
 } from '../utils/planTagEngine';
 import {
   compareIsoDates,
@@ -80,17 +78,18 @@ function getEventQuarter(startDate: string): number {
 
 function getStaffingBucketKey(
   snapshot: AppSnapshot,
+  activeTermId: string,
   evt: EventItem
-): 'missing_lead' | 'recruiting' | 'full' | 'exec_only' {
-  if (getEventOperationMode(evt) === 'EXEC_ONLY') return 'exec_only';
-  const assigns = snapshot.tfAssignments.filter((a) => a.eventId === evt.id);
-  const hasLead = assigns.some((a) => isAssignmentTfLead(snapshot, a));
+): 'missing_lead' | 'recruiting' | 'assigned' {
+  const hasLead = hasEventLeadOrExecOwner(snapshot, activeTermId, evt);
   if (!hasLead) return 'missing_lead';
+  const assigns = snapshot.tfAssignments.filter((a) => a.eventId === evt.id);
   const isFull =
     typeof evt.advisoryTfCapacity === 'number' &&
     evt.advisoryTfCapacity > 0 &&
     assigns.length >= evt.advisoryTfCapacity;
-  return isFull ? 'full' : 'recruiting';
+  if (evt.isRecruitingTf && !isFull) return 'recruiting';
+  return 'assigned';
 }
 
 export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
@@ -168,34 +167,28 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
 
     // staffing: 충원 상태별
     const buckets: Array<{
-      id: 'missing_lead' | 'recruiting' | 'full' | 'exec_only';
+      id: 'missing_lead' | 'recruiting' | 'assigned';
       label: string;
       sublabel: string;
       colorToken: ColorToken;
     }> = [
       {
         id: 'missing_lead',
-        label: 'TF장 미정 (우선 배정)',
-        sublabel: 'TF장 지정 필요',
+        label: '담당 · 리더 필요',
+        sublabel: '우선 배정 필요',
         colorToken: 'rose',
       },
       {
         id: 'recruiting',
-        label: '인원 모집 중',
+        label: 'TF 모집 중',
         sublabel: '추가 자원 가능',
         colorToken: 'blue',
       },
       {
-        id: 'full',
-        label: '충원 완료',
-        sublabel: '권장 인원 달성',
+        id: 'assigned',
+        label: '담당 구성 완료',
+        sublabel: '배정 완료',
         colorToken: 'emerald',
-      },
-      {
-        id: 'exec_only',
-        label: '임원 직접 주관',
-        sublabel: '별도 TF 미모집',
-        colorToken: 'violet',
       },
     ];
 
@@ -203,11 +196,11 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
       .map((b) => ({
         ...b,
         events: filteredEvents.filter(
-          (e) => getStaffingBucketKey(snapshot, e) === b.id
+          (e) => getStaffingBucketKey(snapshot, activeTerm.id, e) === b.id
         ),
       }))
       .filter((g) => g.events.length > 0);
-  }, [groupBy, filteredEvents, snapshot]);
+  }, [groupBy, filteredEvents, snapshot, activeTerm.id]);
 
   const handleCopyKakaoOverview = async () => {
     const modeLabel =
@@ -218,19 +211,14 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
         : '충원 상태별';
 
     const lines: string[] = [
-      `📋 [${activeTerm.name}] TF별 참여자 현황 (${modeLabel})`,
+      `📋 [${activeTerm.name}] 행사별 담당 멤버 현황 (${modeLabel})`,
       '',
     ];
 
     groups.forEach((group) => {
       lines.push(`■ ${group.label} (${group.events.length}건)`);
       group.events.forEach((evt) => {
-        const mode = getEventOperationMode(evt);
         const dateStr = formatKoreanShortDate(evt.startDate).replace(/\s*\(.+\)/, '');
-        if (mode === 'EXEC_ONLY') {
-          lines.push(`• ${evt.title} (${dateStr}) — 임원 직접 주관`);
-          return;
-        }
         const assigns = snapshot.tfAssignments
           .filter((a) => a.eventId === evt.id)
           .sort((a, b) => Number(isAssignmentTfLead(snapshot, b)) - Number(isAssignmentTfLead(snapshot, a)));
@@ -255,7 +243,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
 
     try {
       await navigator.clipboard.writeText(lines.join('\n').trim());
-      onToast?.('유목화된 TF별 참여자 현황을 클립보드에 복사했습니다.');
+      onToast?.('행사별 담당 멤버 현황을 클립보드에 복사했습니다.');
     } catch {
       onToast?.('클립보드 복사에 실패했습니다.');
     }
@@ -269,7 +257,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
           <div className="min-w-0">
             <h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#191F28]">
               <FolderKanban className="h-4 w-4 shrink-0 text-[#3182F6]" aria-hidden="true" />
-              <span>TF 참여자</span>
+              <span>행사별 담당 멤버</span>
             </h3>
           </div>
 
@@ -398,7 +386,6 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                 {/* 그룹 내 행사 카드 그리드 */}
                 <div className="grid grid-cols-1 gap-2.5 @min-[640px]:grid-cols-2">
                   {group.events.map((evt) => {
-                    const mode = getEventOperationMode(evt);
                     const assigns = snapshot.tfAssignments
                       .filter((a) => a.eventId === evt.id)
                       .sort(
@@ -406,7 +393,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                           Number(isAssignmentTfLead(snapshot, b)) -
                           Number(isAssignmentTfLead(snapshot, a))
                       );
-                    const hasLead = assigns.some((a) => isAssignmentTfLead(snapshot, a));
+                    const hasLead = hasEventLeadOrExecOwner(snapshot, activeTerm.id, evt);
                     const isMyJoined = assigns.some((a) => a.memberId === currentMember.id);
                     const catMeta =
                       EVENT_CATEGORY_META[evt.planMeta?.category || 'ETC'] ||
@@ -425,6 +412,9 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                                   label={catMeta.label}
                                   colorToken={catMeta.colorToken}
                                 />
+                                {evt.isRecruitingTf && (
+                                  <RolePill label="모집중" colorToken="blue" />
+                                )}
                                 <span className="text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
                                   {formatKoreanShortDate(evt.startDate).replace(/\s*\(.+\)/, '')}{' '}
                                   · {formatDDayLabel(evt.startDate, today)}
@@ -453,82 +443,59 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                               </div>
                             </div>
 
-                            {mode === 'TF_LED' ? (
-                              <div className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
-                                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB]">
-                                  {assigns.length}명
-                                  {evt.advisoryTfCapacity ? `/${evt.advisoryTfCapacity}` : ''}
+                            <div className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
+                              <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB]">
+                                {assigns.length}명
+                                {evt.advisoryTfCapacity ? `/${evt.advisoryTfCapacity}` : ''}
+                              </span>
+                              {!hasLead && (
+                                <span className="rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[10.5px] font-bold text-[#C81E2B]">
+                                  {assigns.length === 0 ? '담당 미정' : '리더 필요'}
                                 </span>
-                                {!hasLead && (
-                                  <span className="rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[10.5px] font-bold text-[#C81E2B]">
-                                    TF장 미정
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <RolePill
-                                label="임원 주관"
-                                colorToken={getEventModeColorToken(evt)}
-                                prefixDot
-                              />
-                            )}
+                              )}
+                            </div>
                           </div>
 
-                          {/* 참여자 칩 목록 (최대 2명 + 겹침 넛지 '외 n인' + 터치 팬아웃) */}
-                          {mode === 'TF_LED' ? (
-                            <div className="pt-0.5">
-                              <ExpandableMemberChips
-                                emptyText="배정 인원 없음"
-                                size="xs"
-                                items={assigns
-                                  .map((a): ExpandableMemberChipItem | null => {
-                                    const m = memberById.get(a.memberId);
-                                    if (!m) return null;
-                                    const isLead = isAssignmentTfLead(snapshot, a);
-                                    const roleLabel = getAssignmentRoleLabel(snapshot, a);
-                                    const isMe = m.id === currentMember.id;
-                                    const canEditChip = canManageAllEvents || isMe;
-                                    return {
-                                      id: a.id,
-                                      label: m.name,
-                                      sublabel: roleLabel,
-                                      tone: isLead ? 'lead' : isMe ? 'me' : 'default',
-                                      leadingIcon: isLead ? (
-                                        <Crown
-                                          className="h-3 w-3 shrink-0 text-[#1B64DA]"
-                                          aria-hidden="true"
-                                        />
-                                      ) : undefined,
-                                      title: canEditChip ? '역할 수정' : undefined,
-                                      onClick: canEditChip
-                                        ? () => onEditAssignment(evt.id, m.id)
-                                        : undefined,
-                                    };
-                                  })
-                                  .filter(
-                                    (item): item is ExpandableMemberChipItem =>
-                                      item !== null
-                                  )}
-                              />
-                            </div>
-                          ) : (
-                            <div className="flex flex-wrap gap-1 pt-0.5">
-                              {generateEventTags(snapshot, activeTerm.id, evt)
-                                .filter((t) => t.kind === 'exec_lead')
-                                .map((tag) => (
-                                  <span
-                                    key={tag.id}
-                                    className="rounded-full bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#5B21B6] ring-1 ring-[#DDD6FE]"
-                                  >
-                                    {tag.plainText.replace('_', ' ')}
-                                  </span>
-                                ))}
-                            </div>
-                          )}
+                          {/* 담당 멤버 칩 목록 (최대 2명 + 겹침 넛지 '외 n인' + 터치 팬아웃) */}
+                          <div className="pt-0.5">
+                            <ExpandableMemberChips
+                              emptyText="배정 인원 없음"
+                              size="xs"
+                              items={assigns
+                                .map((a): ExpandableMemberChipItem | null => {
+                                  const m = memberById.get(a.memberId);
+                                  if (!m) return null;
+                                  const isLead = isAssignmentTfLead(snapshot, a);
+                                  const roleLabel = getAssignmentRoleLabel(snapshot, a);
+                                  const isMe = m.id === currentMember.id;
+                                  const canEditChip = canManageAllEvents || isMe;
+                                  return {
+                                    id: a.id,
+                                    label: m.name,
+                                    sublabel: roleLabel,
+                                    tone: isLead ? 'lead' : isMe ? 'me' : 'default',
+                                    leadingIcon: isLead ? (
+                                      <Crown
+                                        className="h-3 w-3 shrink-0 text-[#1B64DA]"
+                                        aria-hidden="true"
+                                      />
+                                    ) : undefined,
+                                    title: canEditChip ? '역할 수정' : undefined,
+                                    onClick: canEditChip
+                                      ? () => onEditAssignment(evt.id, m.id)
+                                      : undefined,
+                                  };
+                                })
+                                .filter(
+                                  (item): item is ExpandableMemberChipItem =>
+                                    item !== null
+                                )}
+                            />
+                          </div>
                         </div>
 
                         {/* 하단 빠른 액션 */}
-                        {mode === 'TF_LED' && (canManageAllEvents || (!isMyJoined && evt.isRecruitingTf)) && (
+                        {(canManageAllEvents || (!isMyJoined && evt.isRecruitingTf)) && (
                           <div className="flex items-center justify-end gap-1.5 border-t border-[#ECEFF2] pt-2.5">
                             {canManageAllEvents ? (
                               <button
@@ -537,7 +504,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE] transition hover:bg-[#EEF5FF]"
                               >
                                 <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span>인원 추가·역할 배정</span>
+                                <span>담당 추가·역할 배정</span>
                               </button>
                             ) : (
                               <button

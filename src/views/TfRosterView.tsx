@@ -26,8 +26,8 @@ import {
 } from '../utils/permissions';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
 import {
-  getEventModeColorToken,
-  getEventOperationMode,
+  getEventColorToken,
+  hasEventLeadOrExecOwner,
 } from '../utils/planTagEngine';
 import {
   compareIsoDates,
@@ -37,6 +37,7 @@ import {
 } from '../utils/temporalBridge';
 import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import {
+  EmptyStateCard,
   ExpandableMemberChipItem,
   ExpandableMemberChips,
   MemberAvatar,
@@ -122,9 +123,23 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     [snapshot.events, activeTerm.id]
   );
 
-  const tfLedEvents = useMemo(
-    () => termEvents.filter((e) => getEventOperationMode(e) === 'TF_LED'),
-    [termEvents]
+  const myTfEvents = useMemo(
+    () => getMemberTermTfEvents(snapshot, activeTerm.id, currentMember.id),
+    [snapshot, activeTerm.id, currentMember.id]
+  );
+
+  const myTfEventIdSet = useMemo(
+    () => new Set(myTfEvents.map((item) => item.event.id)),
+    [myTfEvents]
+  );
+
+  // 자원 신청 보드에는 모집 중인 행사 또는 내가 이미 참여 중인 행사만 표시
+  const volunteerEvents = useMemo(
+    () =>
+      termEvents.filter(
+        (e) => e.isRecruitingTf || myTfEventIdSet.has(e.id)
+      ),
+    [termEvents, myTfEventIdSet]
   );
 
   const tfRoles = useMemo(
@@ -146,11 +161,6 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
       tfRoles[0]?.id ||
       '',
     [tfRoles]
-  );
-
-  const myTfEvents = useMemo(
-    () => getMemberTermTfEvents(snapshot, activeTerm.id, currentMember.id),
-    [snapshot, activeTerm.id, currentMember.id]
   );
 
   // 교역자·부장집사 계정은 TF 배정 권장 대상(미배정 경고)에서 제외
@@ -179,11 +189,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
       if (cnt === 0) zeroCount += 1;
       if (cnt >= activeTerm.advisoryTfCount) metCount += 1;
     });
-    const missingLeadEvents = tfLedEvents.filter(
-      (evt) =>
-        !snapshot.tfAssignments.some(
-          (a) => a.eventId === evt.id && isAssignmentTfLead(snapshot, a)
-        )
+    const missingLeadEvents = termEvents.filter(
+      (evt) => !hasEventLeadOrExecOwner(snapshot, activeTerm.id, evt)
     ).length;
 
     return {
@@ -197,7 +204,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
     tfEligibleMembers,
     activeTerm.id,
     activeTerm.advisoryTfCount,
-    tfLedEvents,
+    termEvents,
   ]);
 
   const filteredMembers = useMemo(() => {
@@ -370,10 +377,19 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
       </section>
 
       {effectiveViewMode === 'volunteer' ? (
+        volunteerEvents.length === 0 ? (
+          <div className="bg-white p-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6">
+            <EmptyStateCard
+              compact
+              icon={<HandHeart className="h-5 w-5 text-[#3182F6]" />}
+              title="현재 열려 있는 TF 자원 모집 행사가 없어요"
+            />
+          </div>
+        ) : (
         <div className="space-y-2 md:space-y-4">
-          {/* 모바일: 풀블리드 ListRow 자원 목록 (TF 운영 행사만 자원 대상) */}
+          {/* 모바일: 풀블리드 ListRow 자원 목록 (모집 열림 또는 내 참여 행사) */}
           <section className="divide-y divide-[#F2F4F6] bg-white md:hidden">
-            {tfLedEvents.map((evt) => {
+            {volunteerEvents.map((evt) => {
               const eventMembers = snapshot.tfAssignments.filter(
                 (a) => a.eventId === evt.id
               );
@@ -386,11 +402,9 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               const myIsLead = myAssignment
                 ? isAssignmentTfLead(snapshot, myAssignment)
                 : false;
-              const hasLead = eventMembers.some((a) =>
-                isAssignmentTfLead(snapshot, a)
-              );
+              const hasLead = hasEventLeadOrExecOwner(snapshot, activeTerm.id, evt);
               const pal =
-                COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
+                COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue;
               const mobileChipItems: ExpandableMemberChipItem[] = eventMembers
                 .map((a): ExpandableMemberChipItem | null => {
                   const m = snapshot.members.find((x) => x.id === a.memberId);
@@ -514,16 +528,14 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
 
           {/* 데스크톱: 리더십 직접 자원 카드 뷰 (자유 역할 입력 + 추천 칩 + TF장 체크) */}
           <div className="hidden gap-3.5 md:grid md:grid-cols-1 @min-[620px]:grid-cols-2">
-            {tfLedEvents.map((evt) => {
+            {volunteerEvents.map((evt) => {
               const eventMembers = snapshot.tfAssignments.filter(
                 (a) => a.eventId === evt.id
               );
               const myAssignment = eventMembers.find(
                 (a) => a.memberId === currentMember.id
               );
-              const hasLead = eventMembers.some((a) =>
-                isAssignmentTfLead(snapshot, a)
-              );
+              const hasLead = hasEventLeadOrExecOwner(snapshot, activeTerm.id, evt);
               const suggestedRoles = getSuggestedRoleChips(evt, tfRoles);
 
               const existingRoleLabel = myAssignment
@@ -579,7 +591,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                           evt.startDate,
                           today
                         )}`}
-                        colorToken={getEventModeColorToken(evt)}
+                        colorToken={getEventColorToken(evt)}
                         prefixDot
                       />
                       <div className="flex shrink-0 flex-wrap items-center gap-1.5 whitespace-nowrap text-[11.5px] font-bold tabular-nums">
@@ -781,6 +793,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
           </div>
 
         </div>
+        )
       ) : (
         /* 임원 전용 전체 매칭 매트릭스 테이블 */
         <section className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
@@ -827,12 +840,14 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                     <span className="sm:hidden">리더</span>
                     <span className="hidden sm:inline">리더십 · 참여 수</span>
                   </th>
-                  {tfLedEvents.map((evt) => {
+                  {termEvents.map((evt) => {
                     const evtAssigns = snapshot.tfAssignments.filter(
                       (a) => a.eventId === evt.id
                     );
-                    const hasLead = evtAssigns.some((a) =>
-                      isAssignmentTfLead(snapshot, a)
+                    const hasLead = hasEventLeadOrExecOwner(
+                      snapshot,
+                      activeTerm.id,
+                      evt
                     );
                     return (
                       <th
@@ -859,7 +874,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                             }`}
                           >
                             <Crown className="h-2.5 w-2.5 shrink-0" />
-                            <span>{hasLead ? 'TF장' : '미정'}</span>
+                            <span>{hasLead ? '확정' : '미정'}</span>
                           </span>
                         </div>
                       </th>
@@ -940,7 +955,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         </div>
                       </th>
 
-                      {tfLedEvents.map((evt) => {
+                      {termEvents.map((evt) => {
                         const assign = snapshot.tfAssignments.find(
                           (a) => a.eventId === evt.id && a.memberId === member.id
                         );

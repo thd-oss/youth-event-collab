@@ -16,7 +16,6 @@ import {
   COLOR_PALETTE,
   ColorToken,
   EventItem,
-  EventOperationMode,
   Member,
 } from '../types/domain';
 import { ProgressSummary } from '../utils/scheduleEngine';
@@ -46,11 +45,8 @@ function formatBudgetShort(amount?: number): string | null {
 interface WorkspaceCompactHeaderProps {
   activeEvent: EventItem;
   activeEventColorToken: ColorToken;
-  activeEventMode: EventOperationMode;
   activeEventProgress: ProgressSummary;
   tfMembers: Member[];
-  /** 임원 주관(EXEC_ONLY) 행사의 담당자 표시 이름 목록 */
-  execOwnerNames?: string[];
   today: string;
   subTab: WorkspaceSubTab;
   onChangeSubTab: (tab: WorkspaceSubTab) => void;
@@ -77,10 +73,8 @@ interface WorkspaceCompactHeaderProps {
 export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   activeEvent,
   activeEventColorToken,
-  activeEventMode,
   activeEventProgress,
   tfMembers,
-  execOwnerNames = [],
   today,
   subTab,
   onChangeSubTab,
@@ -100,7 +94,6 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
 }) => {
   const [overviewOpen, setOverviewOpen] = useState(false);
 
-  const isExecOnly = activeEventMode === 'EXEC_ONLY';
   const palette = COLOR_PALETTE[activeEventColorToken] || COLOR_PALETTE.blue;
   const dDayLabel = formatDDayLabel(activeEvent.startDate, today);
 
@@ -113,9 +106,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   const headcount = activeEvent.planMeta?.expectedHeadcount || 0;
   const hasOverviewDetails = Boolean(purposeText || budgetText || headcount > 0);
 
-  const ownerChipNames = isExecOnly
-    ? execOwnerNames
-    : tfMembers.map((mem) => mem.name);
+  const ownerChipNames = tfMembers.map((mem) => mem.name);
   const resolvedMemberCount = memberTabCount ?? tfMembers.length;
 
   const overflowItems: ActionOverflowMenuItem[] = [];
@@ -183,8 +174,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
 
           <div className="hidden shrink-0 items-center gap-1.5 @min-[600px]:flex">
             <RolePill label={dDayLabel} colorToken={activeEventColorToken} />
-            {isExecOnly && <RolePill label="임원 주관" colorToken="violet" />}
-            {!isExecOnly && activeEvent.isRecruitingTf && (
+            {activeEvent.isRecruitingTf && (
               <RolePill label="TF 모집중" colorToken="slate" />
             )}
           </div>
@@ -251,7 +241,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           {ownerChipNames.length > 0 && (
             <ExpandableMemberChips
               names={ownerChipNames}
-              emptyText={isExecOnly ? '임원단' : '미배정'}
+              emptyText="미배정"
               size="xs"
               surface="white"
             />
@@ -308,7 +298,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           },
           {
             id: 'meetings',
-            label: isExecOnly ? '회의록' : 'TF 회의록',
+            label: '회의록',
             shortLabel: '회의록',
             count: eventMeetingNotesCount,
             icon: (
@@ -325,8 +315,8 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           },
           {
             id: 'members',
-            label: isExecOnly ? '담당 임원' : 'TF 멤버',
-            shortLabel: isExecOnly ? '담당' : '멤버',
+            label: '담당 멤버',
+            shortLabel: '멤버',
             count: resolvedMemberCount,
             icon: (
               <Users className="hidden h-3.5 w-3.5 text-[#00A870] sm:block" />

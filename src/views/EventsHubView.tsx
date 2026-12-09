@@ -13,7 +13,6 @@ import {
   DriveFolderItem,
   DriveQuotaInfo,
   EventItem,
-  EventOperationMode,
   EventPlanMeta,
   EventsHubSubTab,
   FiscalTerm,
@@ -75,7 +74,6 @@ interface EventsHubViewProps {
     prepLeadDays?: number;
     postSettleDays?: number;
     colorToken?: ColorToken;
-    operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
     customTfRoleSuggestions?: string[];

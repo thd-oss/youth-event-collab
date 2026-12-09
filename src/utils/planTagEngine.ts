@@ -3,18 +3,19 @@ import {
   ColorToken,
   EventCategory,
   EventItem,
-  EventOperationMode,
+  TfAssignment,
 } from '../types/domain';
 import { getYearMonthOf } from './temporalBridge';
-import { getAssignmentRoleLabel, isAssignmentTfLead } from './permissions';
-import { ROLE_TERMS } from '../constants/terminology';
+import {
+  getAssignmentRoleLabel,
+  getMemberEffectiveCapabilities,
+  isAssignmentTfLead,
+} from './permissions';
 
 export type EventTagKind =
-  | 'operation'
   | 'tf_lead'
   | 'tf_member'
   | 'tf_status'
-  | 'exec_lead'
   | 'custom';
 
 export interface GeneratedEventTag {
@@ -43,46 +44,163 @@ export const EVENT_CATEGORY_META: Record<
 
 export const EVENT_CATEGORY_LIST = Object.keys(EVENT_CATEGORY_META) as EventCategory[];
 
-export const OPERATION_MODE_META: Record<
-  EventOperationMode,
-  {
-    label: string;
-    shortLabel: string;
-    description: string;
-    colorToken: ColorToken;
+/**
+ * 행사 색깔 토큰 단일 소스(SSOT):
+ * - 행사 분류(EventCategory)가 지정되어 있으면 해당 분류 컬러를 우선 사용한다.
+ * - 분류 미지정 시 행사에 저장된 colorToken → 기본 'blue'로 폴백한다.
+ */
+export function getEventColorToken(
+  eventOrCategory:
+    | Pick<EventItem, 'colorToken' | 'planMeta'>
+    | EventCategory
+    | undefined
+): ColorToken {
+  if (!eventOrCategory) return 'blue';
+  if (typeof eventOrCategory === 'string') {
+    return EVENT_CATEGORY_META[eventOrCategory]?.colorToken || 'blue';
   }
-> = {
-  TF_LED: {
-    label: 'TF 주관 · 협업',
-    shortLabel: 'TF 주관',
-    description: `리더십 TF를 모집·구성하고 ${ROLE_TERMS.standingGroup}과 협업해 준비합니다.`,
-    colorToken: 'blue',
-  },
-  EXEC_ONLY: {
-    label: '임원 주관 (직접 운영)',
-    shortLabel: '임원 주관',
-    description: `별도 TF를 모집하지 않고 ${ROLE_TERMS.standingGroup}끼리 직접 준비·진행합니다.`,
-    colorToken: 'violet',
-  },
-};
-
-export function getEventOperationMode(event: EventItem): EventOperationMode {
-  return event.operationMode || 'TF_LED';
+  const cat = eventOrCategory.planMeta?.category;
+  if (cat && EVENT_CATEGORY_META[cat]) {
+    return EVENT_CATEGORY_META[cat].colorToken;
+  }
+  return eventOrCategory.colorToken || 'blue';
 }
 
 /**
- * 행사 색깔 태그 단일 소스(SSOT):
- * - TF 주관(TF_LED) → 블루('blue')
- * - 임원 주관(EXEC_ONLY) → 바이올렛('violet')
+ * 행사에 총괄 담당자(리더 권한 배정자 또는 자체 운영 행사의 상시 관리 임원)가 확보되었는지 판별한다.
+ * - 담당자가 0명이면 false
+ * - isTfLead === true 배정자가 1명 이상이면 true
+ * - 공개 모집이 꺼진(!isRecruitingTf) 행사에 전 행사 관리 권한 임원이 배정되어 있으면 true
  */
-export function getEventModeColorToken(
-  eventOrMode: Pick<EventItem, 'operationMode'> | EventOperationMode
-): ColorToken {
-  const mode: EventOperationMode =
-    typeof eventOrMode === 'string'
-      ? eventOrMode
-      : eventOrMode.operationMode || 'TF_LED';
-  return OPERATION_MODE_META[mode].colorToken;
+export function hasEventLeadOrExecOwner(
+  snapshot: AppSnapshot,
+  activeTermId: string,
+  event: EventItem
+): boolean {
+  const assignments = snapshot.tfAssignments.filter((a) => a.eventId === event.id);
+  if (assignments.length === 0) return false;
+  if (assignments.some((a) => isAssignmentTfLead(snapshot, a))) return true;
+  if (!event.isRecruitingTf) {
+    return assignments.some(
+      (a) =>
+        getMemberEffectiveCapabilities(snapshot, activeTermId, a.memberId)
+          .canManageAllEvents
+    );
+  }
+  return false;
+}
+
+/**
+ * 레거시 EXEC_ONLY(임원 주관) 행사를 단일 담당 멤버(tfAssignments) 모델로 무손실 정규화한다.
+ * - 멱등성 보장: 이미 tfAssignments가 있거나 EXEC_ONLY가 아닌 행사는 배정을 건드리지 않는다.
+ * - 행사 색상은 분류(EventCategory) 기반 SSOT로 정규화한다.
+ */
+export function normalizeLegacyExecEvents(snapshot: AppSnapshot): AppSnapshot {
+  if (!snapshot || !Array.isArray(snapshot.events)) return snapshot;
+
+  const existingAssignments = Array.isArray(snapshot.tfAssignments)
+    ? snapshot.tfAssignments
+    : [];
+  const addedAssignments: TfAssignment[] = [];
+  const validMemberIds = new Set((snapshot.members || []).map((m) => m.id));
+  const assignedKeySet = new Set(
+    existingAssignments.map((a) => `${a.eventId}::${a.memberId}`)
+  );
+
+  let changed = false;
+
+  const nextEvents: EventItem[] = snapshot.events.map((evt) => {
+    const resolvedColor = getEventColorToken(evt);
+    const eventAssignments = existingAssignments.filter((a) => a.eventId === evt.id);
+
+    if (evt.operationMode === 'EXEC_ONLY' && eventAssignments.length === 0) {
+      const termStandingRoles = (snapshot.standingRoles || [])
+        .filter((r) => r.termId === evt.termId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      const standingRoleMap = new Map(termStandingRoles.map((r) => [r.id, r]));
+
+      const configuredIds = (evt.planMeta?.leadStandingRoleIds || []).filter((id) =>
+        standingRoleMap.has(id)
+      );
+      const targetRoleIds =
+        configuredIds.length > 0
+          ? configuredIds
+          : termStandingRoles.map((r) => r.id);
+
+      const termTfRoles = (snapshot.tfRoles || [])
+        .filter((r) => r.termId === evt.termId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      const leadTfRoleId =
+        termTfRoles.find((r) => r.capabilities.canManageEventTasks)?.id ||
+        termTfRoles[0]?.id ||
+        'tf_role_default';
+      const memberTfRoleId =
+        termTfRoles.find((r) => !r.capabilities.canManageEventTasks)?.id ||
+        leadTfRoleId;
+
+      let orderIdx = 0;
+      targetRoleIds.forEach((roleId) => {
+        const roleDef = standingRoleMap.get(roleId);
+        const holders = (snapshot.memberStandingRoles || []).filter(
+          (msr) =>
+            msr.termId === evt.termId &&
+            msr.standingRoleId === roleId &&
+            validMemberIds.has(msr.memberId)
+        );
+        holders.forEach((msr) => {
+          const key = `${evt.id}::${msr.memberId}`;
+          if (assignedKeySet.has(key)) return;
+          assignedKeySet.add(key);
+          const isLead = orderIdx === 0;
+          orderIdx += 1;
+          addedAssignments.push({
+            id: `tfa_mig_${evt.id}_${msr.memberId}`,
+            eventId: evt.id,
+            memberId: msr.memberId,
+            tfRoleId: isLead ? leadTfRoleId : memberTfRoleId,
+            customRoleLabel: roleDef?.name || '임원',
+            isTfLead: isLead,
+            assignedByMode: 'ADMIN_ASSIGNED',
+            joinedAt: evt.createdAt || new Date().toISOString(),
+          });
+        });
+      });
+      changed = true;
+    }
+
+    const hasLegacyFields =
+      evt.operationMode !== undefined ||
+      evt.planMeta?.leadStandingRoleIds !== undefined ||
+      evt.colorToken !== resolvedColor;
+
+    if (!hasLegacyFields) return evt;
+    changed = true;
+
+    const nextPlanMeta = evt.planMeta ? { ...evt.planMeta } : undefined;
+    if (nextPlanMeta && 'leadStandingRoleIds' in nextPlanMeta) {
+      delete nextPlanMeta.leadStandingRoleIds;
+    }
+
+    const { operationMode: _legacyMode, ...restEvt } = evt;
+    return {
+      ...restEvt,
+      colorToken: resolvedColor,
+      planMeta: nextPlanMeta,
+    };
+  });
+
+  if (!changed && addedAssignments.length === 0) {
+    return snapshot;
+  }
+
+  return {
+    ...snapshot,
+    events: nextEvents,
+    tfAssignments:
+      addedAssignments.length > 0
+        ? [...existingAssignments, ...addedAssignments]
+        : existingAssignments,
+  };
 }
 
 export function normalizeTagToken(raw: string): string {
@@ -111,7 +229,7 @@ export function getQuarterInfo(isoDate: string): {
 }
 
 /**
- * TF 배정(TfAssignment) · 상시 직책(StandingRoleDef) · 운영 방식(TF_LED / EXEC_ONLY)에서
+ * 단일 담당 멤버 배정(TfAssignment)과 모집 상태(isRecruitingTf)에서
  * 행사 태그를 실시간 파생 생성합니다. (SSOT 기반 자동 동기화)
  */
 export function generateEventTags(
@@ -134,159 +252,82 @@ export function generateEventTags(
     });
   };
 
-  const mode = getEventOperationMode(event);
-  const termStandingRoles = snapshot.standingRoles
-    .filter((r) => r.termId === activeTermId)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
   const termTfRoles = snapshot.tfRoles
     .filter((r) => r.termId === activeTermId)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
-  if (mode === 'EXEC_ONLY') {
-    pushUnique({
-      label: '#임원주관',
-      plainText: '임원주관',
-      kind: 'operation',
-      colorToken: 'violet',
-      isAuto: true,
+  const roleOrderMap = new Map(termTfRoles.map((r) => [r.id, r.sortOrder]));
+  const assignments = snapshot.tfAssignments
+    .filter((a) => a.eventId === event.id)
+    .sort((a, b) => {
+      const aLead = isAssignmentTfLead(snapshot, a) ? 0 : 1;
+      const bLead = isAssignmentTfLead(snapshot, b) ? 0 : 1;
+      if (aLead !== bLead) return aLead - bLead;
+      return (
+        (roleOrderMap.get(a.tfRoleId) ?? 99) -
+        (roleOrderMap.get(b.tfRoleId) ?? 99)
+      );
     });
 
-    const configuredRoleIds = event.planMeta?.leadStandingRoleIds?.filter(Boolean) || [];
-    const inferredRoleIds =
-      configuredRoleIds.length > 0
-        ? configuredRoleIds
-        : Array.from(
-            new Set(
-              snapshot.tasks
-                .filter(
-                  (t) =>
-                    t.eventId === event.id &&
-                    t.ownerKind === 'STANDING_ROLE' &&
-                    t.targetStandingRoleId
-                )
-                .map((t) => t.targetStandingRoleId!)
-            )
-          );
+  assignments.forEach((assign) => {
+    const role = termTfRoles.find((r) => r.id === assign.tfRoleId);
+    const member = snapshot.members.find((m) => m.id === assign.memberId);
+    if (!member) return;
 
-    const matchedRoles = termStandingRoles.filter((r) =>
-      inferredRoleIds.includes(r.id)
-    );
-
-    if (matchedRoles.length === 0) {
-      pushUnique({
-        label: '#임원단전체',
-        plainText: '임원단전체',
-        kind: 'exec_lead',
-        colorToken: 'slate',
-        isAuto: true,
-      });
-    } else {
-      matchedRoles.forEach((role) => {
-        const roleMembers = snapshot.memberStandingRoles
-          .filter(
-            (msr) => msr.termId === activeTermId && msr.standingRoleId === role.id
-          )
-          .map((msr) => snapshot.members.find((m) => m.id === msr.memberId))
-          .filter((m): m is NonNullable<typeof m> => Boolean(m));
-
-        const cleanRole = role.name.replace(/\s+/g, '');
-        if (roleMembers.length === 0) {
-          pushUnique({
-            label: `#임원_${cleanRole}`,
-            plainText: `임원_${cleanRole}`,
-            kind: 'exec_lead',
-            colorToken: 'slate',
-            roleId: role.id,
-            isAuto: true,
-          });
-        } else {
-          roleMembers.forEach((mem) => {
-            pushUnique({
-              label: `#${cleanRole}_${mem.name}`,
-              plainText: `${cleanRole}_${mem.name}`,
-              kind: 'exec_lead',
-              colorToken: 'slate',
-              memberId: mem.id,
-              roleId: role.id,
-              isAuto: true,
-            });
-          });
-        }
-      });
-    }
-  } else {
-    // TF_LED: #TF주관(블루) + TF 배정 역할/멤버(차분한 뉴트럴) 및 충원 상태 자동 연동
+    const isLead = isAssignmentTfLead(snapshot, assign);
+    const roleLabel = getAssignmentRoleLabel(snapshot, assign);
+    const roleName = roleLabel.replace(/\s+/g, '');
     pushUnique({
-      label: '#TF주관',
-      plainText: 'TF주관',
-      kind: 'operation',
+      label: `#${roleName}_${member.name}`,
+      plainText: `${roleName}_${member.name}`,
+      kind: isLead ? 'tf_lead' : 'tf_member',
+      colorToken: 'slate',
+      memberId: member.id,
+      roleId: role?.id,
+      isAuto: true,
+    });
+  });
+
+  const hasLead = hasEventLeadOrExecOwner(snapshot, activeTermId, event);
+  const isFull =
+    typeof event.advisoryTfCapacity === 'number' &&
+    event.advisoryTfCapacity > 0 &&
+    assignments.length >= event.advisoryTfCapacity;
+
+  if (assignments.length === 0 && !event.isRecruitingTf) {
+    pushUnique({
+      label: '#담당미정',
+      plainText: '담당미정',
+      kind: 'tf_status',
+      colorToken: 'rose',
+      isAuto: true,
+    });
+  } else if (!hasLead) {
+    pushUnique({
+      label: '#리더필요',
+      plainText: '리더필요',
+      kind: 'tf_status',
+      colorToken: 'rose',
+      isAuto: true,
+    });
+  }
+
+  if (isFull) {
+    pushUnique({
+      label: '#충원완료',
+      plainText: '충원완료',
+      kind: 'tf_status',
+      colorToken: 'slate',
+      isAuto: true,
+    });
+  } else if (event.isRecruitingTf) {
+    pushUnique({
+      label: '#TF모집중',
+      plainText: 'TF모집중',
+      kind: 'tf_status',
       colorToken: 'blue',
       isAuto: true,
     });
-
-    const roleOrderMap = new Map(termTfRoles.map((r) => [r.id, r.sortOrder]));
-    const assignments = snapshot.tfAssignments
-      .filter((a) => a.eventId === event.id)
-      .sort(
-        (a, b) =>
-          (roleOrderMap.get(a.tfRoleId) ?? 99) - (roleOrderMap.get(b.tfRoleId) ?? 99)
-      );
-
-    let hasLead = false;
-
-    assignments.forEach((assign) => {
-      const role = termTfRoles.find((r) => r.id === assign.tfRoleId);
-      const member = snapshot.members.find((m) => m.id === assign.memberId);
-      if (!member) return;
-
-      const isLead = isAssignmentTfLead(snapshot, assign);
-      if (isLead) hasLead = true;
-
-      const roleLabel = getAssignmentRoleLabel(snapshot, assign);
-      const roleName = roleLabel.replace(/\s+/g, '');
-      pushUnique({
-        label: `#${roleName}_${member.name}`,
-        plainText: `${roleName}_${member.name}`,
-        kind: isLead ? 'tf_lead' : 'tf_member',
-        colorToken: 'slate',
-        memberId: member.id,
-        roleId: role?.id,
-        isAuto: true,
-      });
-    });
-
-    if (!hasLead) {
-      pushUnique({
-        label: '#TF장필요',
-        plainText: 'TF장필요',
-        kind: 'tf_status',
-        colorToken: 'rose',
-        isAuto: true,
-      });
-    }
-
-    const isFull =
-      typeof event.advisoryTfCapacity === 'number' &&
-      event.advisoryTfCapacity > 0 &&
-      assignments.length >= event.advisoryTfCapacity;
-
-    if (isFull) {
-      pushUnique({
-        label: '#충원완료',
-        plainText: '충원완료',
-        kind: 'tf_status',
-        colorToken: 'slate',
-        isAuto: true,
-      });
-    } else if (event.isRecruitingTf) {
-      pushUnique({
-        label: '#모집중',
-        plainText: '모집중',
-        kind: 'tf_status',
-        colorToken: 'slate',
-        isAuto: true,
-      });
-    }
   }
 
   // 사용자 수동 보조 태그
@@ -305,31 +346,27 @@ export function generateEventTags(
   return tags;
 }
 
-/** 공문서 표 · CSV의 '담당 / 주관' 셀용 요약 텍스트 생성 */
+/** 공문서 표 · CSV의 '담당 멤버' 셀용 요약 텍스트 생성 */
 export function getEventOwnerSummaryText(
   snapshot: AppSnapshot,
   activeTermId: string,
   event: EventItem
 ): string {
-  const mode = getEventOperationMode(event);
-  if (mode === 'EXEC_ONLY') {
-    const tags = generateEventTags(snapshot, activeTermId, event).filter(
-      (t) => t.kind === 'exec_lead'
-    );
-    if (tags.length === 0) return '임원단 전체';
-    return `임원 주관 (${tags.map((t) => t.plainText.replace('_', ' ')).join(', ')})`;
-  }
-
   const tfRoles = snapshot.tfRoles
     .filter((r) => r.termId === activeTermId)
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const roleOrder = new Map(tfRoles.map((r) => [r.id, r.sortOrder]));
   const assigns = snapshot.tfAssignments
     .filter((a) => a.eventId === event.id)
-    .sort((a, b) => (roleOrder.get(a.tfRoleId) ?? 99) - (roleOrder.get(b.tfRoleId) ?? 99));
+    .sort((a, b) => {
+      const aLead = isAssignmentTfLead(snapshot, a) ? 0 : 1;
+      const bLead = isAssignmentTfLead(snapshot, b) ? 0 : 1;
+      if (aLead !== bLead) return aLead - bLead;
+      return (roleOrder.get(a.tfRoleId) ?? 99) - (roleOrder.get(b.tfRoleId) ?? 99);
+    });
 
   if (assigns.length === 0) {
-    return event.isRecruitingTf ? 'TF 모집 중 (미배정)' : 'TF 미배정';
+    return event.isRecruitingTf ? 'TF 모집 중 (미배정)' : '담당 미배정';
   }
 
   const parts = assigns
@@ -341,7 +378,7 @@ export function getEventOwnerSummaryText(
     })
     .filter((x): x is string => Boolean(x));
 
-  return `TF ${assigns.length}명 (${parts.join(', ')})`;
+  return `담당 ${assigns.length}명 (${parts.join(', ')})`;
 }
 
 /** 회기 전체 행사에서 생성된 태그를 집계해 필터용 태그 목록 반환 */
@@ -386,12 +423,10 @@ export function collectTermTagCloud(
   });
 
   const priority: Record<EventTagKind, number> = {
-    operation: 1,
-    tf_status: 2,
-    tf_lead: 3,
-    exec_lead: 4,
-    tf_member: 5,
-    custom: 6,
+    tf_status: 1,
+    tf_lead: 2,
+    tf_member: 3,
+    custom: 4,
   };
 
   return Array.from(map.values()).sort((a, b) => {

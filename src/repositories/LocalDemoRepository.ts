@@ -1,6 +1,6 @@
 import { AppSnapshot, COLOR_TOKENS, Member, NotificationLog } from '../types/domain';
 import { createDeungju2026TestSnapshot } from '../presets/deungju2026TestPreset';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { normalizeLegacyExecEvents } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import {
   AuthSession,
@@ -27,12 +27,7 @@ export class LocalDemoRepository implements DataRepository {
               driveRootFolderName:
                 parsed.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
             },
-            events: Array.isArray(parsed.events)
-              ? parsed.events.map((evt) => ({
-                  ...evt,
-                  colorToken: getEventModeColorToken(evt),
-                }))
-              : [],
+            events: Array.isArray(parsed.events) ? parsed.events : [],
             driveFiles: Array.isArray(parsed.driveFiles) ? parsed.driveFiles : [],
             driveFolders: Array.isArray(parsed.driveFolders)
               ? parsed.driveFolders
@@ -48,14 +43,13 @@ export class LocalDemoRepository implements DataRepository {
               : [],
           };
 
-          // 기존 데모 캐시에 연간계획 메타데이터(planMeta)와 임원 주관 샘플 행사가 없으면 비파괴 보강
+          // 기존 데모 캐시에 연간계획 메타데이터(planMeta)가 없으면 비파괴 보강
           if (
             hydrated.workspace.id === 'ws_youth_demo' &&
             hydrated.events.every((e) => !e.planMeta)
           ) {
             const freshSeed = createDeungju2026TestSnapshot();
             const seedEventMap = new Map(freshSeed.events.map((e) => [e.id, e]));
-            const primaryTerm = hydrated.terms[0];
             const seedTerm = freshSeed.terms[0];
 
             hydrated = {
@@ -75,65 +69,18 @@ export class LocalDemoRepository implements DataRepository {
                 if (!seedEvt) return evt;
                 return {
                   ...evt,
-                  operationMode: evt.operationMode || seedEvt.operationMode,
                   planMeta: evt.planMeta || seedEvt.planMeta,
                 };
               }),
             };
-
-            const seedWorkshop = seedEventMap.get('evt_exec_workshop');
-            if (
-              seedWorkshop &&
-              primaryTerm &&
-              !hydrated.events.some((e) => e.id === seedWorkshop.id)
-            ) {
-              const termRoles = hydrated.standingRoles.filter(
-                (r) => r.termId === primaryTerm.id
-              );
-              const matchedLeadIds = ['회장', '부회장', '서기']
-                .map((name) => termRoles.find((r) => r.name === name)?.id)
-                .filter((id): id is string => Boolean(id));
-              const seedPhase = hydrated.phases.find(
-                (p) => p.termId === primaryTerm.id
-              );
-
-              hydrated = {
-                ...hydrated,
-                events: [
-                  ...hydrated.events,
-                  {
-                    ...seedWorkshop,
-                    termId: primaryTerm.id,
-                    planMeta: seedWorkshop.planMeta
-                      ? {
-                          ...seedWorkshop.planMeta,
-                          leadStandingRoleIds:
-                            matchedLeadIds.length > 0
-                              ? matchedLeadIds
-                              : termRoles.slice(0, 2).map((r) => r.id),
-                        }
-                      : undefined,
-                  },
-                ],
-                tasks: [
-                  ...hydrated.tasks,
-                  ...freshSeed.tasks
-                    .filter((t) => t.eventId === seedWorkshop.id)
-                    .map((t, idx) => ({
-                      ...t,
-                      phaseId: seedPhase?.id || t.phaseId,
-                      targetStandingRoleId:
-                        matchedLeadIds[idx === 0 ? 0 : matchedLeadIds.length - 1] ||
-                        termRoles[0]?.id,
-                    })),
-                ],
-              };
-            }
-
-            this.writeSnapshotSync(hydrated);
           }
 
-          return hydrated;
+          const normalized = normalizeLegacyExecEvents(hydrated);
+          if (normalized !== hydrated) {
+            this.writeSnapshotSync(normalized);
+          }
+
+          return normalized;
         }
       }
     } catch {

@@ -18,7 +18,7 @@ import {
 } from '../types/domain';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { canEditMonthlyMeetings } from '../utils/permissions';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { getEventColorToken } from '../utils/planTagEngine';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
 import {
   compareIsoDates,
@@ -393,7 +393,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 {filteredTfNotes.map((note) => {
                   const evt = note.eventId ? eventMap.get(note.eventId) : undefined;
                   const palette = evt
-                    ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
+                    ? COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue
                     : COLOR_PALETTE.slate;
                   const authorName = memberNameById.get(note.authorMemberId);
 

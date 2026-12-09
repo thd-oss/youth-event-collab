@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppSnapshot, Member } from '../types/domain';
 import { createDemoSnapshot } from '../presets/defaultTermPreset';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { normalizeLegacyExecEvents } from '../utils/planTagEngine';
 import {
   AuthSession,
   DataRepository,
@@ -114,19 +114,14 @@ export class SupabaseRepository implements DataRepository {
       return createDemoSnapshot();
     }
     const raw = data as AppSnapshot;
-    return {
+    return normalizeLegacyExecEvents({
       ...raw,
       workspace: {
         ...raw.workspace,
         driveRootFolderName:
           raw.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
       },
-      events: Array.isArray(raw.events)
-        ? raw.events.map((evt) => ({
-            ...evt,
-            colorToken: getEventModeColorToken(evt),
-          }))
-        : [],
+      events: Array.isArray(raw.events) ? raw.events : [],
       driveFiles: Array.isArray(raw.driveFiles) ? raw.driveFiles : [],
       driveFolders: Array.isArray(raw.driveFolders) ? raw.driveFolders : [],
       driveFolderPermissions: Array.isArray(raw.driveFolderPermissions)
@@ -136,7 +131,7 @@ export class SupabaseRepository implements DataRepository {
         ? raw.rotationSchedules
         : [],
       meetingNotes: Array.isArray(raw.meetingNotes) ? raw.meetingNotes : [],
-    };
+    });
   }
 
   async saveSnapshot(snapshot: AppSnapshot): Promise<void> {

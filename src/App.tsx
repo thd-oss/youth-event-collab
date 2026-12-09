@@ -42,7 +42,6 @@ import {
   DriveFolderItem,
   DriveQuotaInfo,
   EventItem,
-  EventOperationMode,
   EventPlanMeta,
   EventsHubSubTab,
   MeetingActionItem,
@@ -101,10 +100,7 @@ import {
   DRIVE_ACCESS_ROLE_LABELS,
   NAV_LABELS,
 } from './constants/terminology';
-import {
-  getEventModeColorToken,
-  getEventOperationMode,
-} from './utils/planTagEngine';
+import { getEventColorToken } from './utils/planTagEngine';
 import { buildRotationNotificationContent } from './utils/rotationEngine';
 import {
   buildDefaultTermPreset,
@@ -2148,8 +2144,7 @@ export default function App() {
       base &&
       activeTerm &&
       currentMember &&
-      event &&
-      getEventOperationMode(event) === 'TF_LED'
+      event
         ? (() => {
             const owners = new Set(
               resolveTaskAndChecklistOwnerMembers(base, activeTerm.id, newTask).map(
@@ -2322,7 +2317,6 @@ export default function App() {
     prepLeadDays?: number;
     postSettleDays?: number;
     colorToken?: ColorToken;
-    operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
     customTfRoleSuggestions?: string[];
@@ -2331,8 +2325,6 @@ export default function App() {
     stayOnCurrentTab?: boolean;
   }) => {
     if (!snapshot || !activeTerm || !currentMember) return;
-    const operationMode: EventOperationMode = params.operationMode || 'TF_LED';
-    const isExecOnly = operationMode === 'EXEC_ONLY';
 
     const newEvent: EventItem = {
       id: createId('evt'),
@@ -2340,16 +2332,18 @@ export default function App() {
       title: params.title,
       description: params.description,
       location: params.location,
-      colorToken: getEventModeColorToken(operationMode),
+      colorToken: getEventColorToken({
+        colorToken: params.colorToken || 'blue',
+        planMeta: params.planMeta,
+      }),
       startDate: params.startDate,
       endDate: params.endDate,
       prepLeadDays: params.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS,
       postSettleDays: params.postSettleDays ?? DEFAULT_EVENT_POST_DAYS,
-      operationMode,
-      isRecruitingTf: isExecOnly ? false : params.isRecruitingTf,
-      advisoryTfCapacity: isExecOnly ? undefined : params.advisoryTfCapacity,
+      isRecruitingTf: params.isRecruitingTf,
+      advisoryTfCapacity: params.advisoryTfCapacity,
       customTfRoleSuggestions:
-        !isExecOnly && params.customTfRoleSuggestions && params.customTfRoleSuggestions.length > 0
+        params.customTfRoleSuggestions && params.customTfRoleSuggestions.length > 0
           ? params.customTfRoleSuggestions
           : undefined,
       planMeta: params.planMeta,
@@ -2358,10 +2352,9 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
 
-    const template =
-      !isExecOnly && params.templateId
-        ? snapshot.eventTemplates.find((t) => t.id === params.templateId)
-        : undefined;
+    const template = params.templateId
+      ? snapshot.eventTemplates.find((t) => t.id === params.templateId)
+      : undefined;
     const fallbackPhase =
       snapshot.phases.find((p) => p.termId === activeTerm.id)?.id || '';
     const instantiated = template
@@ -2382,8 +2375,6 @@ export default function App() {
     showToast(
       template
         ? `"${newEvent.title}" 행사와 표준 업무 ${instantiated.tasks.length}건을 생성했습니다.`
-        : isExecOnly
-        ? `"${newEvent.title}" 임원 주관 행사를 등록했습니다.`
         : `"${newEvent.title}" 행사를 생성했습니다.`
     );
   };
@@ -2406,7 +2397,7 @@ export default function App() {
   ) => {
     const normalizedEvent: EventItem = {
       ...updated,
-      colorToken: getEventModeColorToken(updated),
+      colorToken: getEventColorToken(updated),
     };
     commitSnapshot(
       (prev) => {
@@ -5227,7 +5218,7 @@ export default function App() {
             const renderSwitcherItem = (evt: (typeof termEvents)[number]) => {
               const selected = activeWorkspaceEvent?.id === evt.id;
               const palette =
-                COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
+                COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue;
               const prog = getEventProgress(snapshot, evt.id);
               return (
                 <button

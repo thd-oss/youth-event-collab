@@ -16,7 +16,7 @@ import {
 } from '../types/domain';
 import { addDaysIso, todayPlainDateIso } from '../utils/temporalBridge';
 import { createId, instantiateFromTemplate } from '../utils/scheduleEngine';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { getEventColorToken } from '../utils/planTagEngine';
 
 export interface TermBlueprintBundle {
   standingRoles: StandingRoleDef[];
@@ -611,7 +611,7 @@ export function createDemoSnapshot(): AppSnapshot {
     },
   ];
 
-  // TF 운영 행사 4건 + 임원단 직접 주관 행사 1건 구성
+  // 연간 주요 사역 5건 (모집 오픈 4건 + 임원 직접 담당 1건)
   const evtChristmas: EventItem = {
     id: 'evt_christmas',
     termId,
@@ -621,7 +621,6 @@ export function createDemoSnapshot(): AppSnapshot {
     colorToken: 'rose',
     startDate: addDaysIso(today, 24),
     endDate: addDaysIso(today, 24),
-    operationMode: 'TF_LED',
     isRecruitingTf: true,
     advisoryTfCapacity: 4,
     planMeta: {
@@ -642,21 +641,19 @@ export function createDemoSnapshot(): AppSnapshot {
     id: 'evt_exec_workshop',
     termId,
     title: '신년 임원 · 리더십 비전 워크숍',
-    description: 'TF 모집 없이 임원단이 직접 준비하는 신년 사역 방향 공유 및 목장 편성 워크숍',
+    description: '신년 사역 방향 공유 및 목장 편성 워크숍',
     location: '교육관 3층 소예배실',
     colorToken: 'violet',
     startDate: addDaysIso(today, 38),
     endDate: addDaysIso(today, 38),
-    operationMode: 'EXEC_ONLY',
     isRecruitingTf: false,
     planMeta: {
       category: 'LEADERSHIP',
-      purpose: '2027 회기 표어·연간 사역안 공유, 목장 리더십 임명 및 상반기 TF 일정 확정',
+      purpose: '2027 회기 표어·연간 사역안 공유, 목장 리더십 임명 및 상반기 일정 확정',
       targetAudience: '임원단 및 목장 리더십',
       expectedHeadcount: 25,
       estimatedBudgetKrw: 350_000,
-      notes: '별도 TF 모집 없이 임원단 직접 기획·진행',
-      leadStandingRoleIds: [srPresident.id, srVice.id, srSecretary.id],
+      notes: '임원단 중심으로 기획·진행',
     },
     status: 'PLANNING',
     createdByMemberId: 'mem_minsu',
@@ -672,7 +669,6 @@ export function createDemoSnapshot(): AppSnapshot {
     colorToken: 'blue',
     startDate: addDaysIso(today, 52),
     endDate: addDaysIso(today, 54),
-    operationMode: 'TF_LED',
     isRecruitingTf: true,
     advisoryTfCapacity: 5,
     planMeta: {
@@ -698,7 +694,6 @@ export function createDemoSnapshot(): AppSnapshot {
     colorToken: 'emerald',
     startDate: addDaysIso(today, 76),
     endDate: addDaysIso(today, 76),
-    operationMode: 'TF_LED',
     isRecruitingTf: true,
     advisoryTfCapacity: 4,
     planMeta: {
@@ -720,10 +715,9 @@ export function createDemoSnapshot(): AppSnapshot {
     title: '봄 야외예배 & 한강 소풍',
     description: '목장별 교제와 야외 찬양이 함께하는 봄 소풍 행사',
     location: '여의도 한강공원',
-    colorToken: 'amber',
+    colorToken: 'emerald',
     startDate: addDaysIso(today, 118),
     endDate: addDaysIso(today, 118),
-    operationMode: 'TF_LED',
     isRecruitingTf: true,
     advisoryTfCapacity: 4,
     planMeta: {
@@ -747,23 +741,27 @@ export function createDemoSnapshot(): AppSnapshot {
     evtPicnic,
   ].map((evt) => ({
     ...evt,
-    colorToken: getEventModeColorToken(evt),
+    colorToken: getEventColorToken(evt),
   }));
 
-  // 비차단 하이브리드 TF 배정 예시: 1개 참여(강현우), 2개 참여(한유진), 3개 참여(오수빈) 모두 자연스럽게 표현
+  // 단일 담당 멤버 배정 (임원 단독·혼합·자원 참여 모두 동일 모델로 관리)
   const tfAssignments: TfAssignment[] = [
-    // 성탄 찬양제 TF
+    // 성탄 찬양제
     { id: createId('tfa'), eventId: evtChristmas.id, memberId: 'mem_yujin', tfRoleId: tfLead.id, assignedByMode: 'SELF_VOLUNTEER', joinedAt: nowIso },
     { id: createId('tfa'), eventId: evtChristmas.id, memberId: 'mem_subin', tfRoleId: tfPr.id, assignedByMode: 'SELF_VOLUNTEER', joinedAt: nowIso },
     { id: createId('tfa'), eventId: evtChristmas.id, memberId: 'mem_hyunwoo', tfRoleId: tfMedia.id, assignedByMode: 'ADMIN_ASSIGNED', joinedAt: nowIso },
-    // 겨울 수련회 TF
+    // 신년 임원·리더십 비전 워크숍 (임원 담당)
+    { id: createId('tfa'), eventId: evtExecWorkshop.id, memberId: 'mem_minsu', tfRoleId: tfLead.id, customRoleLabel: '회장', isTfLead: true, assignedByMode: 'ADMIN_ASSIGNED', joinedAt: nowIso },
+    { id: createId('tfa'), eventId: evtExecWorkshop.id, memberId: 'mem_jiyeon', tfRoleId: tfMember.id, customRoleLabel: '부회장', isTfLead: false, assignedByMode: 'ADMIN_ASSIGNED', joinedAt: nowIso },
+    { id: createId('tfa'), eventId: evtExecWorkshop.id, memberId: 'mem_haeun', tfRoleId: tfMember.id, customRoleLabel: '서기', isTfLead: false, assignedByMode: 'ADMIN_ASSIGNED', joinedAt: nowIso },
+    // 겨울 수련회
     { id: createId('tfa'), eventId: evtWinterRetreat.id, memberId: 'mem_subin', tfRoleId: tfLead.id, assignedByMode: 'SELF_VOLUNTEER', joinedAt: nowIso },
     { id: createId('tfa'), eventId: evtWinterRetreat.id, memberId: 'mem_yujin', tfRoleId: tfPlan.id, assignedByMode: 'SELF_VOLUNTEER', joinedAt: nowIso },
     { id: createId('tfa'), eventId: evtWinterRetreat.id, memberId: 'mem_jiyeon', tfRoleId: tfOps.id, assignedByMode: 'ADMIN_ASSIGNED', joinedAt: nowIso },
-    // 새가족 환영회 TF
+    // 새가족 환영회
     { id: createId('tfa'), eventId: evtWelcome.id, memberId: 'mem_subin', tfRoleId: tfPlan.id, assignedByMode: 'SELF_VOLUNTEER', joinedAt: nowIso },
     { id: createId('tfa'), eventId: evtWelcome.id, memberId: 'mem_haeun', tfRoleId: tfPr.id, assignedByMode: 'SELF_VOLUNTEER', joinedAt: nowIso },
-    // 봄 야외예배 TF
+    // 봄 야외예배
     { id: createId('tfa'), eventId: evtPicnic.id, memberId: 'mem_minsu', tfRoleId: tfMember.id, assignedByMode: 'SELF_VOLUNTEER', joinedAt: nowIso },
   ];
 

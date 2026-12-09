@@ -16,7 +16,6 @@ import {
   getPrimaryTfContactStandingRole,
   isAssignmentTfLead,
 } from './permissions';
-import { getEventOperationMode } from './planTagEngine';
 
 export function createId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -70,40 +69,16 @@ export function getPrimaryContactMemberIds(
 }
 
 /**
- * 특정 행사의 실제 담당자(행사 표기용) 회원 ID 목록.
- * - TF 주관 행사: 해당 행사에 직접 TF로 참여한 멤버만 반환 (회장이 지원하지 않았으면 미포함).
- * - 임원 주관(EXEC_ONLY) 행사: 주관 상시 직책 보유 임원 반환.
+ * 특정 행사의 실제 담당 멤버 회원 ID 목록 (단일 SSOT: tfAssignments).
  */
 export function getEventOwnerMemberIds(
   snapshot: AppSnapshot,
-  termId: string,
+  _termId: string,
   eventId: string
 ): string[] {
   const event = snapshot.events.find((e) => e.id === eventId);
   if (!event) return [];
   const validIds = new Set(snapshot.members.map((m) => m.id));
-
-  if (getEventOperationMode(event) === 'EXEC_ONLY') {
-    const leadRoleIds = event.planMeta?.leadStandingRoleIds || [];
-    const termStandingRoleIds = snapshot.standingRoles
-      .filter((r) => r.termId === termId)
-      .map((r) => r.id);
-    const targetRoleSet = new Set(
-      leadRoleIds.length > 0 ? leadRoleIds : termStandingRoleIds
-    );
-    return Array.from(
-      new Set(
-        snapshot.memberStandingRoles
-          .filter(
-            (msr) =>
-              msr.termId === termId &&
-              targetRoleSet.has(msr.standingRoleId) &&
-              validIds.has(msr.memberId)
-          )
-          .map((msr) => msr.memberId)
-      )
-    );
-  }
 
   return Array.from(
     new Set(

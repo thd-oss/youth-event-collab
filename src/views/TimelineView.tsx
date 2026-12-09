@@ -41,10 +41,8 @@ import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { ROLE_TERMS } from '../constants/terminology';
 import {
-  getEventModeColorToken,
-  getEventOperationMode,
+  getEventColorToken,
   getQuarterInfo,
-  OPERATION_MODE_META,
 } from '../utils/planTagEngine';
 import {
   EmptyStateCard,
@@ -622,11 +620,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                 <span className="h-2 w-2.5 shrink-0 rounded-xs bg-[#3182F6]" />
-                <span>TF 주관</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="h-2 w-2.5 shrink-0 rounded-xs bg-[#7C3AED]" />
-                <span>임원 주관</span>
+                <span>행사 당일</span>
               </span>
             </div>
 
@@ -694,7 +688,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       {sec.events.map((evt) => {
                         const span = spanByEventId.get(evt.id);
                         if (!span) return null;
-                        const modeColor = getEventModeColorToken(evt);
+                        const modeColor = getEventColorToken(evt);
                         const pal = COLOR_PALETTE[modeColor];
                         const progress = getEventProgress(snapshot, evt.id);
                         const stageInfo = stageByEventId.get(evt.id);
@@ -914,7 +908,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       {visibleDesktopEvents.map((evt) => {
                         const span = spanByEventId.get(evt.id);
                         if (!span) return null;
-                        const modeColor = getEventModeColorToken(evt);
+                        const modeColor = getEventColorToken(evt);
                         const palette = COLOR_PALETTE[modeColor] || COLOR_PALETTE.blue;
                         const progress = getEventProgress(snapshot, evt.id);
                         const stageInfo = stageByEventId.get(evt.id);
@@ -1294,7 +1288,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 {panelTasks.map((task) => {
                   const evt = eventMap.get(task.eventId);
                   const evtPal = evt
-                    ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
+                    ? COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue
                     : COLOR_PALETTE.slate;
                   const owner = getTaskOwnerLabel(snapshot, task);
                   const ownerPal =
@@ -1434,7 +1428,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     <div className="mt-1 flex w-full flex-col gap-0.5 px-0.5 @min-[580px]/cal:hidden">
                       {dayEvents.slice(0, 2).map((evt) => {
                         const p =
-                          COLOR_PALETTE[getEventModeColorToken(evt)] ||
+                          COLOR_PALETTE[getEventColorToken(evt)] ||
                           COLOR_PALETTE.blue;
                         return (
                           <span
@@ -1474,7 +1468,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     <div className="mt-1 hidden w-full min-w-0 flex-col gap-0.5 @min-[580px]/cal:flex">
                       {dayEvents.slice(0, 2).map((evt) => {
                         const p =
-                          COLOR_PALETTE[getEventModeColorToken(evt)] ||
+                          COLOR_PALETTE[getEventColorToken(evt)] ||
                           COLOR_PALETTE.blue;
                         return (
                           <span
@@ -1537,7 +1531,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             <div className="mt-3 divide-y divide-[#F2F4F6] @min-[700px]/main:mt-3.5 @min-[700px]/main:space-y-2.5 @min-[700px]/main:divide-y-0">
               {selectedDayEvents.map((evt) => {
                 const evtPal =
-                  COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
+                  COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue;
                 return (
                   <button
                     key={evt.id}
@@ -1569,7 +1563,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               {selectedDayTasks.map((task) => {
                 const evt = eventMap.get(task.eventId);
                 const evtPal = evt
-                  ? COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue
+                  ? COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue
                   : COLOR_PALETTE.slate;
                 const owner = getTaskOwnerLabel(snapshot, task);
                 return (

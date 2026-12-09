@@ -29,9 +29,8 @@ import {
   googleAuthorizedFetch,
 } from './googleAuthSession';
 import {
-  getEventOperationMode,
+  EVENT_CATEGORY_META,
   getQuarterInfo,
-  OPERATION_MODE_META,
 } from './planTagEngine';
 import { getMemberStandingRoles } from './permissions';
 import { matchMemberByNameToken } from './rotationEngine';
@@ -340,7 +339,7 @@ export function buildMasterSheetTables(
       '행사ID',
       '분기',
       '행사명',
-      '주관',
+      '분류',
       '시작일',
       '종료일',
       '준비기간(일)',
@@ -354,12 +353,13 @@ export function buildMasterSheetTables(
     ],
     ...termEvents.map((evt) => {
       const q = getQuarterInfo(evt.startDate);
-      const mode = getEventOperationMode(evt);
+      const catLabel =
+        EVENT_CATEGORY_META[evt.planMeta?.category || 'ETC']?.label || '기타 사역';
       return [
         evt.id,
         q.quarterLabel,
         evt.title,
-        OPERATION_MODE_META[mode].shortLabel,
+        catLabel,
         evt.startDate,
         evt.endDate,
         String(evt.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS),

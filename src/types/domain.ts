@@ -133,7 +133,7 @@ export interface MemberStandingRole {
 
 export type EventStatus = 'PLANNING' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
 
-/** 행사 운영 방식: TF 모집·협업형 vs 별도 TF 없이 임원단 직접 주관형 */
+/** @deprecated 단일 담당 멤버 모델 전환 후 레거시 스냅샷 호환용으로만 유지 */
 export type EventOperationMode = 'TF_LED' | 'EXEC_ONLY';
 
 /** 연간계획안 행사 분류 */
@@ -156,7 +156,7 @@ export interface EventPlanMeta {
   notes?: string;
   /** 사용자가 추가한 보조 태그 (# 없이 저장) */
   customTags?: string[];
-  /** EXEC_ONLY(임원 주관) 행사일 때 주관 상시 직책 ID 목록 */
+  /** @deprecated 레거시 임원 주관 행사 마이그레이션 전용 */
   leadStandingRoleIds?: string[];
 }
 
@@ -178,9 +178,9 @@ export interface EventItem {
   prepLeadDays?: number;
   /** 사후 정산·정리기간 일수 (미설정 시 기본 7일 적용) */
   postSettleDays?: number;
-  /** 행사 운영 방식 (기본값: 'TF_LED') */
+  /** @deprecated 레거시 스냅샷 마이그레이션 전용 (신규 행사는 단일 담당 멤버 모델 사용) */
   operationMode?: EventOperationMode;
-  /** 리더십 직접 자원 신청 오픈 여부 (TF_LED 행사에서 사용) */
+  /** TF 자원 신청 보드 노출 여부 (기본값: false) */
   isRecruitingTf: boolean;
   /** 선택적 권장 TF 인원 수 (소프트 가이드, 차단 없음) */
   advisoryTfCapacity?: number;

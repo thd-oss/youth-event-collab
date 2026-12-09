@@ -10,7 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AppSnapshot, COLOR_PALETTE, EventItem, FiscalTerm } from '../types/domain';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { getEventColorToken } from '../utils/planTagEngine';
 import { getEventProgress } from '../utils/scheduleEngine';
 import {
   formatDDayLabel,
@@ -121,7 +121,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
     const prog = getEventProgress(snapshot, evt.id);
     const tfCnt = tfCountByEventId.get(evt.id) || 0;
     const palette =
-      COLOR_PALETTE[getEventModeColorToken(evt)] || COLOR_PALETTE.blue;
+      COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue;
 
     return (
       <button

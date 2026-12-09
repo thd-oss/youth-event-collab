@@ -14,7 +14,7 @@ import {
   Member,
   TaskItem,
 } from '../types/domain';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { getEventColorToken } from '../utils/planTagEngine';
 import {
   getEventProgress,
   getMemberTermTfEvents,
@@ -372,7 +372,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                 {eventTodoGroups.map(
                   ({ event, tasks, roleLabel, isTfLead, progressPercent }) => {
                     const palette =
-                      COLOR_PALETTE[getEventModeColorToken(event)] ||
+                      COLOR_PALETTE[getEventColorToken(event)] ||
                       COLOR_PALETTE.blue;
                     const displayRole = roleLabel
                       ? isTfLead && !roleLabel.includes('TF장')

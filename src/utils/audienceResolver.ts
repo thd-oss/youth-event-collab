@@ -6,7 +6,6 @@ import {
   Member,
   PushAudienceGroup,
 } from '../types/domain';
-import { getEventOperationMode, OPERATION_MODE_META } from './planTagEngine';
 import { getPrimaryTfContactStandingRole } from './permissions';
 
 export interface PushAudienceOptionMeta {
@@ -191,11 +190,9 @@ export function summarizeEventChanges(before: EventItem, after: EventItem): stri
     diffs.push(`장소: ${before.location || '미정'} → ${after.location || '미정'}`);
   }
 
-  const beforeMode = getEventOperationMode(before);
-  const afterMode = getEventOperationMode(after);
-  if (beforeMode !== afterMode) {
+  if (before.isRecruitingTf !== after.isRecruitingTf) {
     diffs.push(
-      `운영방식: ${OPERATION_MODE_META[beforeMode].shortLabel} → ${OPERATION_MODE_META[afterMode].shortLabel}`
+      `TF 자원 모집: ${before.isRecruitingTf ? '열림' : '닫힘'} → ${after.isRecruitingTf ? '열림' : '닫힘'}`
     );
   }
 

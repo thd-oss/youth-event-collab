@@ -10,8 +10,8 @@ import {
   DriveFolderAccessRole,
   DriveFolderItem,
   DriveQuotaInfo,
+  EventCategory,
   EventItem,
-  EventOperationMode,
   EventPlanMeta,
   FiscalTerm,
   MeetingActionItem,
@@ -29,11 +29,10 @@ import {
   summarizeEventChanges,
 } from '../utils/audienceResolver';
 import {
-  getEventModeColorToken,
-  getEventOperationMode,
-  OPERATION_MODE_META,
+  EVENT_CATEGORY_LIST,
+  EVENT_CATEGORY_META,
+  getEventColorToken,
 } from '../utils/planTagEngine';
-import { ROLE_TERMS } from '../constants/terminology';
 import {
   canEditMonthlyMeetings,
   canManageEventTasks,
@@ -116,7 +115,6 @@ interface EventWorkspaceViewProps {
     prepLeadDays?: number;
     postSettleDays?: number;
     colorToken?: ColorToken;
-    operationMode?: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
     customTfRoleSuggestions?: string[];
@@ -433,25 +431,21 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [newEvtPostDays, setNewEvtPostDays] = useState<number>(
     DEFAULT_EVENT_POST_DAYS
   );
-  const [newEvtOperationMode, setNewEvtOperationMode] =
-    useState<EventOperationMode>('TF_LED');
-  const [newEvtLeadStandingIds, setNewEvtLeadStandingIds] = useState<string[]>([]);
-  const [newEvtRecruit, setNewEvtRecruit] = useState(true);
+  const [newEvtCategory, setNewEvtCategory] = useState<EventCategory>('ETC');
+  const [newEvtRecruit, setNewEvtRecruit] = useState(false);
   const [newEvtTemplateId, setNewEvtTemplateId] = useState<string>(templates[0]?.id || '');
 
   // 행사 정보/D-Day 수정 모달 상태
   const [editEventOpen, setEditEventOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [editTitle, setEditTitle] = useState('');
+  const [editCategory, setEditCategory] = useState<EventCategory>('ETC');
   const [editLocation, setEditLocation] = useState('');
   const [editStart, setEditStart] = useState('');
   const [editEnd, setEditEnd] = useState('');
   const [editPrepDays, setEditPrepDays] = useState<number>(DEFAULT_EVENT_PREP_DAYS);
   const [editPostDays, setEditPostDays] = useState<number>(DEFAULT_EVENT_POST_DAYS);
-  const [editOperationMode, setEditOperationMode] =
-    useState<EventOperationMode>('TF_LED');
-  const [editLeadStandingIds, setEditLeadStandingIds] = useState<string[]>([]);
-  const [editRecruit, setEditRecruit] = useState(true);
+  const [editRecruit, setEditRecruit] = useState(false);
   const [editSuggestedRolesText, setEditSuggestedRolesText] = useState('');
   const [cascadeDates, setCascadeDates] = useState(true);
   const [editPushEnabled, setEditPushEnabled] = useState(false);
@@ -602,16 +596,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   const openEditEventModal = () => {
     if (!activeEvent) return;
-    const mode = getEventOperationMode(activeEvent);
     setEditTitle(activeEvent.title);
+    setEditCategory(activeEvent.planMeta?.category || 'ETC');
     setEditLocation(activeEvent.location);
     setEditStart(activeEvent.startDate);
     setEditEnd(activeEvent.endDate);
     setEditPrepDays(activeEvent.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS);
     setEditPostDays(activeEvent.postSettleDays ?? DEFAULT_EVENT_POST_DAYS);
-    setEditOperationMode(mode);
-    setEditLeadStandingIds(activeEvent.planMeta?.leadStandingRoleIds || []);
-    setEditRecruit(mode === 'TF_LED' ? activeEvent.isRecruitingTf : false);
+    setEditRecruit(activeEvent.isRecruitingTf);
     setEditSuggestedRolesText((activeEvent.customTfRoleSuggestions || []).join(', '));
     setCascadeDates(true);
     setEditPushEnabled(false);
@@ -683,9 +675,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     if (!activeEvent || !quickAddTitle.trim()) return;
     const nowIso = new Date().toISOString();
     const due = quickAddDue || addDaysIso(activeEvent.startDate, -7);
-    const isExecOnly = getEventOperationMode(activeEvent) === 'EXEC_ONLY';
-    const leadSrId =
-      activeEvent.planMeta?.leadStandingRoleIds?.[0] || standingRoles[0]?.id;
 
     const task: TaskItem = {
       id: createId('task'),
@@ -693,9 +682,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       phaseId,
       title: quickAddTitle.trim(),
       description: '',
-      ownerKind: isExecOnly ? 'STANDING_ROLE' : 'TF_ROLE',
-      targetStandingRoleId: isExecOnly ? leadSrId : undefined,
-      targetTfRoleId: isExecOnly ? undefined : tfRoles[0]?.id,
+      ownerKind: 'TF_ROLE',
+      targetStandingRoleId: undefined,
+      targetTfRoleId: tfRoles[0]?.id,
       offsetDaysFromEvent: diffCalendarDays(activeEvent.startDate, due),
       dueDate: due,
       isDatePinned: false,
@@ -731,7 +720,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     eventAssignments.some((a) => a.memberId === currentMember.id);
 
   const activeEventColorToken = activeEvent
-    ? getEventModeColorToken(activeEvent)
+    ? getEventColorToken(activeEvent)
     : 'blue';
 
   const activeEventProgress = activeEvent
@@ -782,10 +771,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     }
   };
 
-  const activeEventMode: EventOperationMode = activeEvent
-    ? getEventOperationMode(activeEvent)
-    : 'TF_LED';
-
   const tfMembers = useMemo(
     () =>
       eventAssignments
@@ -793,38 +778,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         .filter((m): m is Member => Boolean(m)),
     [eventAssignments, snapshot.members]
   );
-
-  // 임원 주관(EXEC_ONLY) 행사 담당 임원 목록 (헤더 네임칩 및 탭 카운트용)
-  const execOwnerMembers = useMemo(() => {
-    if (!activeEvent || activeEventMode !== 'EXEC_ONLY') return [];
-    const leadRoleIds = activeEvent.planMeta?.leadStandingRoleIds || [];
-    const targetRoleSet = new Set(
-      leadRoleIds.length > 0 ? leadRoleIds : standingRoles.map((r) => r.id)
-    );
-    const seen = new Set<string>();
-    const result: Member[] = [];
-    snapshot.memberStandingRoles
-      .filter(
-        (msr) =>
-          msr.termId === activeTerm.id && targetRoleSet.has(msr.standingRoleId)
-      )
-      .forEach((msr) => {
-        if (seen.has(msr.memberId)) return;
-        const m = snapshot.members.find((mem) => mem.id === msr.memberId);
-        if (m) {
-          seen.add(m.id);
-          result.push(m);
-        }
-      });
-    return result;
-  }, [
-    activeEvent,
-    activeEventMode,
-    standingRoles,
-    snapshot.memberStandingRoles,
-    snapshot.members,
-    activeTerm.id,
-  ]);
 
   const canCreateEvent = caps.canManageAllEvents || caps.canManageTerm;
   const canDeleteActiveEvent =
@@ -879,21 +832,15 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           <WorkspaceCompactHeader
             activeEvent={activeEvent}
             activeEventColorToken={activeEventColorToken}
-            activeEventMode={activeEventMode}
             activeEventProgress={activeEventProgress}
             tfMembers={tfMembers}
-            execOwnerNames={execOwnerMembers.map((m) => m.name)}
             today={today}
             subTab={subTab}
             onChangeSubTab={setSubTab}
             allEventTasksCount={allEventTasks.length}
             eventMeetingNotesCount={eventMeetingNotesCount}
             eventFilesCount={eventFilesCount}
-            memberTabCount={
-              activeEventMode === 'EXEC_ONLY'
-                ? execOwnerMembers.length
-                : tfMembers.length
-            }
+            memberTabCount={tfMembers.length}
             canManage={canManage}
             canDeleteEvent={canDeleteActiveEvent}
             canRemind={canRemind}
@@ -1393,87 +1340,64 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 compareIsoDates(newEvtEnd, newEvtStart) < 0 ? newEvtStart : newEvtEnd,
               prepLeadDays: newEvtPrepDays,
               postSettleDays: newEvtPostDays,
-              colorToken: getEventModeColorToken(newEvtOperationMode),
-              operationMode: newEvtOperationMode,
-              isRecruitingTf:
-                newEvtOperationMode === 'EXEC_ONLY' ? false : newEvtRecruit,
-              planMeta:
-                newEvtOperationMode === 'EXEC_ONLY'
-                  ? {
-                      category: 'LEADERSHIP',
-                      purpose: newEvtDesc.trim(),
-                      targetAudience: '청년부',
-                      leadStandingRoleIds: newEvtLeadStandingIds,
-                    }
-                  : undefined,
-              templateId:
-                newEvtOperationMode === 'TF_LED'
-                  ? newEvtTemplateId || undefined
-                  : undefined,
+              colorToken: getEventColorToken(newEvtCategory),
+              isRecruitingTf: newEvtRecruit,
+              planMeta: {
+                category: newEvtCategory,
+                purpose: newEvtDesc.trim(),
+                targetAudience: '청년부 전체',
+              },
+              templateId: newEvtTemplateId || undefined,
             });
             setNewEvtTitle('');
             setNewEvtDesc('');
             setNewEvtLocation('');
+            setNewEvtCategory('ETC');
             setNewEvtPrepDays(DEFAULT_EVENT_PREP_DAYS);
             setNewEvtPostDays(DEFAULT_EVENT_POST_DAYS);
-            setNewEvtOperationMode('TF_LED');
-            setNewEvtLeadStandingIds([]);
+            setNewEvtRecruit(false);
             setCreateEventOpen(false);
           }}
           className="space-y-4"
         >
-          <div>
-            <span className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
-              운영 방식
-            </span>
-            <div className="grid grid-cols-1 gap-2 @min-[300px]:grid-cols-2">
-              {(['TF_LED', 'EXEC_ONLY'] as const).map((mode) => {
-                const meta = OPERATION_MODE_META[mode];
-                const pal = COLOR_PALETTE[meta.colorToken] || COLOR_PALETTE.blue;
-                const active = newEvtOperationMode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      setNewEvtOperationMode(mode);
-                      if (mode === 'EXEC_ONLY') setNewEvtRecruit(false);
-                      else setNewEvtRecruit(true);
-                    }}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[12.5px] font-bold transition ${
-                      active
-                        ? 'border-[#3182F6] bg-[#F4F8FF] text-[#1B64DA]'
-                        : 'border-[#E5E8EB] bg-white text-[#4E5968]'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: pal.dot }}
-                    />
-                    <span className="text-ko-wrap min-w-0">{meta.label}</span>
-                  </button>
-                );
-              })}
+          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-new-evt-title`}
+                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                행사 이름
+              </label>
+              <input
+                id={`${idPrefix}-new-evt-title`}
+                type="text"
+                required
+                value={newEvtTitle}
+                onChange={(e) => setNewEvtTitle(e.target.value)}
+                placeholder="예: 여름 수련회"
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold outline-none focus:border-[#3182F6] focus:bg-white"
+              />
             </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor={`${idPrefix}-new-evt-title`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-            >
-              행사 이름
-            </label>
-            <input
-              id={`${idPrefix}-new-evt-title`}
-              type="text"
-              required
-              value={newEvtTitle}
-              onChange={(e) => setNewEvtTitle(e.target.value)}
-              placeholder="예: 여름 수련회"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold outline-none focus:border-[#3182F6] focus:bg-white"
-            />
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-new-evt-cat`}
+                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                행사 분류
+              </label>
+              <select
+                id={`${idPrefix}-new-evt-cat`}
+                value={newEvtCategory}
+                onChange={(e) => setNewEvtCategory(e.target.value as EventCategory)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
+              >
+                {EVENT_CATEGORY_LIST.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {EVENT_CATEGORY_META[cat].label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
@@ -1547,79 +1471,33 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             />
           </div>
 
-          {newEvtOperationMode === 'TF_LED' ? (
-            <>
-              <div>
-                <label
-                  htmlFor={`${idPrefix}-new-evt-tpl`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  플레이북 템플릿
-                </label>
-                <select
-                  id={`${idPrefix}-new-evt-tpl`}
-                  value={newEvtTemplateId}
-                  onChange={(e) => setNewEvtTemplateId(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
-                >
-                  <option value="">빈 행사로 시작</option>
-                  {templates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.name} (업무 {tpl.tasks.length}건)
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <TdsSwitch
-                id={`${idPrefix}-new-evt-recruit`}
-                checked={newEvtRecruit}
-                onChange={setNewEvtRecruit}
-                label="TF 자원 모집 열기"
-              />
-            </>
-          ) : (
-            <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
-              <span className="block text-[12px] font-bold text-[#191F28]">
-                주관 {ROLE_TERMS.standingPosition}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setNewEvtLeadStandingIds([])}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                    newEvtLeadStandingIds.length === 0
-                      ? 'bg-[#6D28D9] text-white'
-                      : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
-                  }`}
-                >
-                  전체 {ROLE_TERMS.standingGroup}
-                </button>
-                {standingRoles.map((role) => {
-                  const sel = newEvtLeadStandingIds.includes(role.id);
-                  return (
-                    <button
-                      key={role.id}
-                      type="button"
-                      onClick={() =>
-                        setNewEvtLeadStandingIds((prev) =>
-                          prev.includes(role.id)
-                            ? prev.filter((id) => id !== role.id)
-                            : [...prev, role.id]
-                        )
-                      }
-                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                        sel
-                          ? 'bg-[#6D28D9] text-white'
-                          : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
-                      }`}
-                    >
-                      {role.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <div>
+            <label
+              htmlFor={`${idPrefix}-new-evt-tpl`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              플레이북 템플릿
+            </label>
+            <select
+              id={`${idPrefix}-new-evt-tpl`}
+              value={newEvtTemplateId}
+              onChange={(e) => setNewEvtTemplateId(e.target.value)}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
+            >
+              <option value="">빈 행사로 시작</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name} (업무 {tpl.tasks.length}건)
+                </option>
+              ))}
+            </select>
+          </div>
+          <TdsSwitch
+            id={`${idPrefix}-new-evt-recruit`}
+            checked={newEvtRecruit}
+            onChange={setNewEvtRecruit}
+            label="TF 자원 모집 열기"
+          />
         </form>
       </TdsModal>
 
@@ -1674,36 +1552,25 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
                 prepLeadDays: editPrepDays,
                 postSettleDays: editPostDays,
-                colorToken: getEventModeColorToken(editOperationMode),
-                operationMode: editOperationMode,
-                isRecruitingTf:
-                  editOperationMode === 'EXEC_ONLY' ? false : editRecruit,
-                customTfRoleSuggestions:
-                  editOperationMode === 'TF_LED'
-                    ? (() => {
-                        const list = Array.from(
-                          new Set(
-                            editSuggestedRolesText
-                              .split(',')
-                              .map((s) => s.trim())
-                              .filter(Boolean)
-                          )
-                        );
-                        return list.length > 0 ? list : undefined;
-                      })()
-                    : undefined,
-                planMeta:
-                  editOperationMode === 'EXEC_ONLY'
-                    ? {
-                        category: activeEvent.planMeta?.category || 'LEADERSHIP',
-                        purpose:
-                          activeEvent.planMeta?.purpose || activeEvent.description,
-                        targetAudience:
-                          activeEvent.planMeta?.targetAudience || '청년부',
-                        ...activeEvent.planMeta,
-                        leadStandingRoleIds: editLeadStandingIds,
-                      }
-                    : activeEvent.planMeta,
+                colorToken: getEventColorToken(editCategory),
+                isRecruitingTf: editRecruit,
+                customTfRoleSuggestions: (() => {
+                  const list = Array.from(
+                    new Set(
+                      editSuggestedRolesText
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                    )
+                  );
+                  return list.length > 0 ? list : undefined;
+                })(),
+                planMeta: {
+                  purpose: activeEvent.planMeta?.purpose || activeEvent.description,
+                  targetAudience: activeEvent.planMeta?.targetAudience || '청년부 전체',
+                  ...activeEvent.planMeta,
+                  category: editCategory,
+                },
               };
 
               let pushPayload: PlanUpdatePushPayload | undefined;
@@ -1743,55 +1610,42 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             }}
             className="space-y-4"
           >
-            <div>
-              <span className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
-                운영 방식
-              </span>
-              <div className="grid grid-cols-1 gap-2 @min-[300px]:grid-cols-2">
-                {(['TF_LED', 'EXEC_ONLY'] as const).map((mode) => {
-                  const meta = OPERATION_MODE_META[mode];
-                  const pal = COLOR_PALETTE[meta.colorToken] || COLOR_PALETTE.blue;
-                  const active = editOperationMode === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => {
-                        setEditOperationMode(mode);
-                        if (mode === 'EXEC_ONLY') setEditRecruit(false);
-                      }}
-                      className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[12.5px] font-bold transition ${
-                        active
-                          ? 'border-[#3182F6] bg-[#F4F8FF] text-[#1B64DA]'
-                          : 'border-[#E5E8EB] bg-white text-[#4E5968]'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: pal.dot }}
-                      />
-                      <span className="text-ko-wrap min-w-0">{meta.label}</span>
-                    </button>
-                  );
-                })}
+            <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
+              <div className="min-w-0">
+                <label
+                  htmlFor={`${idPrefix}-edit-evt-title`}
+                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                >
+                  행사 이름
+                </label>
+                <input
+                  id={`${idPrefix}-edit-evt-title`}
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold"
+                />
               </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-edit-evt-title`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                행사 이름
-              </label>
-              <input
-                id={`${idPrefix}-edit-evt-title`}
-                type="text"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold"
-              />
+              <div className="min-w-0">
+                <label
+                  htmlFor={`${idPrefix}-edit-evt-cat`}
+                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                >
+                  행사 분류
+                </label>
+                <select
+                  id={`${idPrefix}-edit-evt-cat`}
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value as EventCategory)}
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
+                >
+                  {EVENT_CATEGORY_LIST.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {EVENT_CATEGORY_META[cat].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
               <div className="min-w-0">
@@ -1870,17 +1724,17 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               }
             />
 
-            {editOperationMode === 'TF_LED' ? (
-              <div className="space-y-2.5">
-                <TdsSwitch
-                  id={`${idPrefix}-edit-recruit`}
-                  checked={editRecruit}
-                  onChange={setEditRecruit}
-                  label="TF 자원 모집 열기"
-                />
+            <div className="space-y-2.5">
+              <TdsSwitch
+                id={`${idPrefix}-edit-recruit`}
+                checked={editRecruit}
+                onChange={setEditRecruit}
+                label="TF 자원 모집 열기"
+              />
+              {(editRecruit || editSuggestedRolesText.trim().length > 0) && (
                 <div className="min-w-0">
                   <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                    추천 모집 역할 칩 (쉼표 구분, 자유 추가·수정)
+                    추천 모집 역할 칩 (쉼표 구분)
                   </label>
                   <input
                     type="text"
@@ -1890,50 +1744,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[12.5px] focus:border-[#3182F6] focus:bg-white focus:outline-none"
                   />
                 </div>
-              </div>
-            ) : (
-              <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
-                <span className="block text-[12px] font-bold text-[#191F28]">
-                  주관 {ROLE_TERMS.standingPosition}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setEditLeadStandingIds([])}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                      editLeadStandingIds.length === 0
-                        ? 'bg-[#6D28D9] text-white'
-                        : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
-                    }`}
-                  >
-                    전체 {ROLE_TERMS.standingGroup}
-                  </button>
-                  {standingRoles.map((role) => {
-                    const sel = editLeadStandingIds.includes(role.id);
-                    return (
-                      <button
-                        key={role.id}
-                        type="button"
-                        onClick={() =>
-                          setEditLeadStandingIds((prev) =>
-                            prev.includes(role.id)
-                              ? prev.filter((id) => id !== role.id)
-                              : [...prev, role.id]
-                          )
-                        }
-                        className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                          sel
-                            ? 'bg-[#6D28D9] text-white'
-                            : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
-                        }`}
-                      >
-                        {role.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
 
             <ChangePushComposer
               snapshot={snapshot}
@@ -1960,7 +1772,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
                 prepLeadDays: editPrepDays,
                 postSettleDays: editPostDays,
-                operationMode: editOperationMode,
               })}
             />
           </form>

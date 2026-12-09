@@ -46,7 +46,7 @@ import {
   escapeDriveQueryLiteral,
 } from '../utils/driveHierarchyProvisioner';
 import { getMemberEffectiveCapabilities } from '../utils/permissions';
-import { getEventModeColorToken } from '../utils/planTagEngine';
+import { normalizeLegacyExecEvents } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import { mergeSnapshotsThreeWay } from '../utils/snapshotMergeEngine';
 import {
@@ -248,7 +248,7 @@ function hydrateSnapshot(
       : clean;
   }
 
-  return {
+  return normalizeLegacyExecEvents({
     workspace: {
       ...raw.workspace,
       driveRootFolderName:
@@ -264,12 +264,7 @@ function hydrateSnapshot(
     memberStandingRoles: Array.isArray(raw.memberStandingRoles)
       ? raw.memberStandingRoles
       : [],
-    events: Array.isArray(raw.events)
-      ? raw.events.map((evt) => ({
-          ...evt,
-          colorToken: getEventModeColorToken(evt),
-        }))
-      : [],
+    events: Array.isArray(raw.events) ? raw.events : [],
     tfAssignments: Array.isArray(raw.tfAssignments) ? raw.tfAssignments : [],
     tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
     taskComments: Array.isArray(raw.taskComments) ? raw.taskComments : [],
@@ -289,7 +284,7 @@ function hydrateSnapshot(
     meetingNotes: Array.isArray(raw.meetingNotes) ? raw.meetingNotes : [],
     ministryBudgetPolicy: raw.ministryBudgetPolicy,
     orgChart: raw.orgChart,
-  };
+  });
 }
 
 /**

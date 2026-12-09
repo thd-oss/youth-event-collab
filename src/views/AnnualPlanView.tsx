@@ -3,7 +3,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
-  Check,
   CheckCircle2,
   ChevronRight,
   Copy,
@@ -29,7 +28,6 @@ import {
   DEFAULT_EVENT_PREP_DAYS,
   EventCategory,
   EventItem,
-  EventOperationMode,
   EventPlanMeta,
   FiscalTerm,
   MeetingNote,
@@ -48,7 +46,6 @@ import {
   getMemberEffectiveCapabilities,
   isAssignmentTfLead,
 } from '../utils/permissions';
-import { ROLE_TERMS } from '../constants/terminology';
 import {
   addDaysIso,
   compareIsoDates,
@@ -62,11 +59,10 @@ import {
   EVENT_CATEGORY_LIST,
   EVENT_CATEGORY_META,
   generateEventTags,
-  getEventModeColorToken,
-  getEventOperationMode,
+  getEventColorToken,
   getQuarterInfo,
+  hasEventLeadOrExecOwner,
   normalizeTagToken,
-  OPERATION_MODE_META,
 } from '../utils/planTagEngine';
 import {
   buildAnnualPlanStats,
@@ -127,7 +123,6 @@ interface AnnualPlanViewProps {
     prepLeadDays?: number;
     postSettleDays?: number;
     colorToken?: ColorToken;
-    operationMode: EventOperationMode;
     isRecruitingTf: boolean;
     advisoryTfCapacity?: number;
     customTfRoleSuggestions?: string[];
@@ -212,53 +207,15 @@ function formatDateRangeInMonth(startDate: string, endDate: string): string {
 }
 
 /**
- * 행사 담당 인원을 전역 2+겹침 '외 n인' 네임칩용 실명 배열로 변환.
- * - TF 주관: TF장 우선 → 역할 순 실명 목록
- * - 임원 주관: 담당 상임 직책 보유 실명 목록 (미배정 시 직책명 폴백)
+ * 행사 담당 멤버를 전역 2+겹침 '외 n인' 네임칩용 실명 배열로 변환.
+ * - 단일 tfAssignments SSOT 기준: 총괄 리더 우선 → 역할 순 실명 목록.
  */
 function getEventOwnerChipNames(
   snapshot: AppSnapshot,
   activeTermId: string,
   event: EventItem
 ): { names: string[]; emptyText: string } {
-  const mode = getEventOperationMode(event);
   const memberMap = new Map(snapshot.members.map((m) => [m.id, m]));
-
-  if (mode === 'EXEC_ONLY') {
-    const roleIds = event.planMeta?.leadStandingRoleIds || [];
-    const targetRoles = snapshot.standingRoles
-      .filter(
-        (r) =>
-          r.termId === activeTermId &&
-          (roleIds.length === 0 || roleIds.includes(r.id))
-      )
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-
-    const seenMemberIds = new Set<string>();
-    const holderNames: string[] = [];
-    targetRoles.forEach((role) => {
-      snapshot.memberStandingRoles
-        .filter(
-          (msr) => msr.termId === activeTermId && msr.standingRoleId === role.id
-        )
-        .forEach((msr) => {
-          if (seenMemberIds.has(msr.memberId)) return;
-          const member = memberMap.get(msr.memberId);
-          if (member) {
-            seenMemberIds.add(msr.memberId);
-            holderNames.push(member.name);
-          }
-        });
-    });
-
-    if (holderNames.length > 0) {
-      return { names: holderNames, emptyText: '임원단' };
-    }
-    if (roleIds.length > 0 && targetRoles.length > 0) {
-      return { names: targetRoles.map((r) => r.name), emptyText: '임원단' };
-    }
-    return { names: [], emptyText: '임원단' };
-  }
 
   const tfRoles = snapshot.tfRoles
     .filter((r) => r.termId === activeTermId)
@@ -372,14 +329,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   );
   const canEditPlan = caps.canManageAllEvents || caps.canManageTerm;
 
-  const standingRoles = useMemo(
-    () =>
-      snapshot.standingRoles
-        .filter((r) => r.termId === activeTerm.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [snapshot.standingRoles, activeTerm.id]
-  );
-
   const templates = useMemo(
     () => snapshot.eventTemplates.filter((t) => t.termId === activeTerm.id),
     [snapshot.eventTemplates, activeTerm.id]
@@ -394,7 +343,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   );
 
   // 필터 상태
-  const [modeFilter, setModeFilter] = useState<'all' | EventOperationMode>('all');
+  const [staffingFilter, setStaffingFilter] = useState<
+    'all' | 'missing_lead' | 'recruiting'
+  >('all');
   const [quarterFilter, setQuarterFilter] = useState<string>('all');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -415,7 +366,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
   const [fTitle, setFTitle] = useState('');
   const [fCategory, setFCategory] = useState<EventCategory>('WORSHIP');
-  const [fOperationMode, setFOperationMode] = useState<EventOperationMode>('TF_LED');
   const [fStartDate, setFStartDate] = useState(addDaysIso(today, 30));
   const [fEndDate, setFEndDate] = useState(addDaysIso(today, 30));
   const [fPrepDays, setFPrepDays] = useState<number>(DEFAULT_EVENT_PREP_DAYS);
@@ -426,10 +376,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [fBudget, setFBudget] = useState<string>('');
   const [fPurpose, setFPurpose] = useState('');
   const [fNotes, setFNotes] = useState('');
-  const [fRecruitTf, setFRecruitTf] = useState(true);
-  const [fCapacity, setFCapacity] = useState<string>('4');
+  const [fRecruitTf, setFRecruitTf] = useState(false);
+  const [fCapacity, setFCapacity] = useState<string>('');
   const [fSuggestedRolesText, setFSuggestedRolesText] = useState<string>('');
-  const [fLeadStandingIds, setFLeadStandingIds] = useState<string[]>([]);
   const [fCustomTagsText, setFCustomTagsText] = useState('');
   const [fTemplateId, setFTemplateId] = useState<string>('');
   const [fCascadeDates, setFCascadeDates] = useState(true);
@@ -461,8 +410,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const preQuarterFilteredEvents = useMemo(() => {
     const qLower = searchQuery.trim().toLowerCase();
     return termEvents.filter((evt) => {
-      const mode = getEventOperationMode(evt);
-      if (modeFilter !== 'all' && mode !== modeFilter) return false;
+      if (
+        staffingFilter === 'missing_lead' &&
+        hasEventLeadOrExecOwner(snapshot, activeTerm.id, evt)
+      ) {
+        return false;
+      }
+      if (staffingFilter === 'recruiting' && !evt.isRecruitingTf) {
+        return false;
+      }
       const tags = allEventTagsMap.get(evt.id) || [];
       if (selectedTag && !tags.some((t) => t.plainText === selectedTag)) {
         return false;
@@ -483,7 +439,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       }
       return true;
     });
-  }, [termEvents, modeFilter, selectedTag, searchQuery, allEventTagsMap]);
+  }, [
+    termEvents,
+    staffingFilter,
+    selectedTag,
+    searchQuery,
+    allEventTagsMap,
+    snapshot,
+    activeTerm.id,
+  ]);
 
   const filteredEvents = useMemo(() => {
     if (quarterFilter === 'all') return preQuarterFilteredEvents;
@@ -526,10 +490,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         const q = getQuarterInfo(evt.startDate);
         return q.year === year && q.quarter === quarter;
       });
-      const tfCount = items.filter((e) => getEventOperationMode(e) === 'TF_LED').length;
-      const execCount = items.filter(
-        (e) => getEventOperationMode(e) === 'EXEC_ONLY'
+      const assignedCount = items.filter((e) =>
+        hasEventLeadOrExecOwner(snapshot, activeTerm.id, e)
       ).length;
+      const missingCount = items.length - assignedCount;
+      const recruitingCount = items.filter((e) => e.isRecruitingTf).length;
       const budgetKrw = items.reduce(
         (sum, e) => sum + (e.planMeta?.estimatedBudgetKrw || 0),
         0
@@ -566,12 +531,21 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         totalTermCount: allTermQuarterItems.length,
         items,
         monthGroups,
-        tfCount,
-        execCount,
+        assignedCount,
+        missingCount,
+        recruitingCount,
         budgetKrw,
       };
     });
-  }, [activeTerm.startDate, todayQuarter.year, todayQuarterKey, termEvents, preQuarterFilteredEvents]);
+  }, [
+    activeTerm.startDate,
+    activeTerm.id,
+    todayQuarter.year,
+    todayQuarterKey,
+    termEvents,
+    preQuarterFilteredEvents,
+    snapshot,
+  ]);
 
   const visibleQuarters = useMemo(() => {
     if (quarterFilter === 'all') return quarterlyBuckets;
@@ -581,14 +555,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const fullStats = useMemo(
     () => buildAnnualPlanStats(snapshot, activeTerm.id, termEvents),
     [snapshot, activeTerm.id, termEvents]
-  );
-
-  const execBudgetKrw = useMemo(
-    () =>
-      termEvents
-        .filter((e) => getEventOperationMode(e) === 'EXEC_ONLY')
-        .reduce((sum, e) => sum + (e.planMeta?.estimatedBudgetKrw || 0), 0),
-    [termEvents]
   );
 
   const sectionTabItems = useMemo(
@@ -631,7 +597,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   );
 
   const hasActiveFilters =
-    modeFilter !== 'all' ||
+    staffingFilter !== 'all' ||
     quarterFilter !== 'all' ||
     Boolean(selectedTag) ||
     Boolean(searchQuery.trim());
@@ -666,7 +632,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setEditingEvent(null);
     setFTitle('');
     setFCategory('WORSHIP');
-    setFOperationMode('TF_LED');
     if (presetQuarter && isValidIsoDate(activeTerm.startDate)) {
       const baseYear = getYearMonthOf(activeTerm.startDate).year;
       const startMonth = String((presetQuarter - 1) * 3 + 1).padStart(2, '0');
@@ -685,10 +650,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setFBudget('');
     setFPurpose('');
     setFNotes('');
-    setFRecruitTf(true);
-    setFCapacity('4');
+    setFRecruitTf(false);
+    setFCapacity('');
     setFSuggestedRolesText('');
-    setFLeadStandingIds(standingRoles.slice(0, 2).map((r) => r.id));
     setFCustomTagsText('');
     setFTemplateId(templates[0]?.id || '');
     setFCascadeDates(true);
@@ -696,11 +660,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   };
 
   const openEditPlanModal = (evt: EventItem) => {
-    const mode = getEventOperationMode(evt);
     setEditingEvent(evt);
     setFTitle(evt.title);
     setFCategory(evt.planMeta?.category || 'ETC');
-    setFOperationMode(mode);
     setFStartDate(evt.startDate);
     setFEndDate(evt.endDate);
     setFPrepDays(evt.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS);
@@ -715,10 +677,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     );
     setFPurpose(evt.planMeta?.purpose || evt.description || '');
     setFNotes(evt.planMeta?.notes || '');
-    setFRecruitTf(mode === 'TF_LED' ? evt.isRecruitingTf : false);
+    setFRecruitTf(evt.isRecruitingTf);
     setFCapacity(evt.advisoryTfCapacity ? String(evt.advisoryTfCapacity) : '');
     setFSuggestedRolesText((evt.customTfRoleSuggestions || []).join(', '));
-    setFLeadStandingIds(evt.planMeta?.leadStandingRoleIds || []);
     setFCustomTagsText((evt.planMeta?.customTags || []).join(', '));
     setFTemplateId('');
     setFCascadeDates(true);
@@ -744,21 +705,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       title: fTitle || '새 행사',
       description: fPurpose,
       location: fLocation,
-      colorToken: getEventModeColorToken(fOperationMode),
+      colorToken: getEventColorToken(fCategory),
       startDate: fStartDate,
       endDate: fEndDate,
-      operationMode: fOperationMode,
-      isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
-      advisoryTfCapacity:
-        fOperationMode === 'TF_LED' && Number(fCapacity) > 0
-          ? Number(fCapacity)
-          : undefined,
+      isRecruitingTf: fRecruitTf,
+      advisoryTfCapacity: Number(fCapacity) > 0 ? Number(fCapacity) : undefined,
       planMeta: {
         category: fCategory,
         purpose: fPurpose,
         targetAudience: fTargetAudience,
         customTags,
-        leadStandingRoleIds: fOperationMode === 'EXEC_ONLY' ? fLeadStandingIds : undefined,
       },
       status: editingEvent?.status || 'PLANNING',
       createdByMemberId: currentMember.id,
@@ -774,12 +730,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     fLocation,
     fStartDate,
     fEndDate,
-    fOperationMode,
     fRecruitTf,
     fCapacity,
     fCategory,
     fTargetAudience,
-    fLeadStandingIds,
     fCustomTagsText,
     currentMember.id,
     snapshot,
@@ -819,11 +773,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       estimatedBudgetKrw: parsedBudget > 0 ? parsedBudget : undefined,
       notes: fNotes.trim() || undefined,
       customTags: customTags.length > 0 ? customTags : undefined,
-      leadStandingRoleIds:
-        fOperationMode === 'EXEC_ONLY' ? fLeadStandingIds : undefined,
     };
 
-    const derivedColor = getEventModeColorToken(fOperationMode);
+    const derivedColor = getEventColorToken(fCategory);
 
     if (editingEvent) {
       const updatedEvent: EventItem = {
@@ -836,16 +788,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         endDate: safeEnd,
         prepLeadDays: fPrepDays,
         postSettleDays: fPostDays,
-        operationMode: fOperationMode,
-        isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
-        advisoryTfCapacity:
-          fOperationMode === 'TF_LED' && parsedCapacity > 0
-            ? parsedCapacity
-            : undefined,
+        isRecruitingTf: fRecruitTf,
+        advisoryTfCapacity: parsedCapacity > 0 ? parsedCapacity : undefined,
         customTfRoleSuggestions:
-          fOperationMode === 'TF_LED' && customTfRoleSuggestions.length > 0
-            ? customTfRoleSuggestions
-            : undefined,
+          customTfRoleSuggestions.length > 0 ? customTfRoleSuggestions : undefined,
         planMeta,
       };
 
@@ -886,19 +832,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         prepLeadDays: fPrepDays,
         postSettleDays: fPostDays,
         colorToken: derivedColor,
-        operationMode: fOperationMode,
-        isRecruitingTf: fOperationMode === 'TF_LED' ? fRecruitTf : false,
-        advisoryTfCapacity:
-          fOperationMode === 'TF_LED' && parsedCapacity > 0
-            ? parsedCapacity
-            : undefined,
+        isRecruitingTf: fRecruitTf,
+        advisoryTfCapacity: parsedCapacity > 0 ? parsedCapacity : undefined,
         customTfRoleSuggestions:
-          fOperationMode === 'TF_LED' && customTfRoleSuggestions.length > 0
-            ? customTfRoleSuggestions
-            : undefined,
+          customTfRoleSuggestions.length > 0 ? customTfRoleSuggestions : undefined,
         planMeta,
-        templateId:
-          fOperationMode === 'TF_LED' ? fTemplateId || undefined : undefined,
+        templateId: fTemplateId || undefined,
         stayOnCurrentTab: true,
       });
     }
@@ -952,7 +891,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   };
 
   const resetAllFilters = () => {
-    setModeFilter('all');
+    setStaffingFilter('all');
     setQuarterFilter('all');
     setSelectedTag(null);
     setSearchQuery('');
@@ -1013,14 +952,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             </div>
             <div className="min-w-0 px-2 text-center">
               <p className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
-                TF · 임원
+                담당 확정
               </p>
-              <p className="mt-0.5 flex items-center justify-center gap-1.5 whitespace-nowrap text-[14px] font-bold tabular-nums">
-                <span className="text-[#1B64DA]">{fullStats.tfLedCount}</span>
+              <p className="mt-0.5 flex items-center justify-center gap-1 whitespace-nowrap text-[14px] font-bold tabular-nums">
+                <span className="text-[#1B64DA]">{fullStats.assignedCount}</span>
                 <span aria-hidden="true" className="text-[#D1D6DB]">
-                  ·
+                  /
                 </span>
-                <span className="text-[#6D28D9]">{fullStats.execOnlyCount}</span>
+                <span className="text-[#4E5968]">{fullStats.totalEvents}</span>
               </p>
             </div>
             <div className="min-w-0 px-2 text-center">
@@ -1121,10 +1060,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           <KpiTile
             label="전체 연간 행사"
             value={`${fullStats.totalEvents}건`}
-            sublabel={`TF ${fullStats.tfLedCount} · 임원 ${fullStats.execOnlyCount}`}
+            sublabel={`담당 확정 ${fullStats.assignedCount}건`}
             tone="default"
-            active={modeFilter === 'all'}
-            onClick={() => setModeFilter('all')}
+            active={staffingFilter === 'all'}
+            onClick={() => setStaffingFilter('all')}
           />
           <KpiTile
             label="총 예상 예산"
@@ -1137,35 +1076,37 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             tone="default"
           />
           <KpiTile
-            label="TF 주관"
-            value={`${fullStats.tfLedCount}건`}
-            sublabel={
-              fullStats.missingLeadTfCount > 0
-                ? `TF장 필요 ${fullStats.missingLeadTfCount}건`
-                : 'TF장 배정 완료'
+            label="담당 배정"
+            value={
+              fullStats.missingLeadCount > 0
+                ? `${fullStats.missingLeadCount}건 필요`
+                : '배정 완료'
             }
-            tone={fullStats.missingLeadTfCount > 0 ? 'rose' : 'blue'}
-            active={modeFilter === 'TF_LED'}
+            sublabel={
+              fullStats.missingLeadCount > 0
+                ? `확정 ${fullStats.assignedCount}/${fullStats.totalEvents}건`
+                : `${fullStats.assignedCount}건 모두 확정`
+            }
+            tone={fullStats.missingLeadCount > 0 ? 'rose' : 'emerald'}
+            active={staffingFilter === 'missing_lead'}
             onClick={() =>
-              setModeFilter((prev) => (prev === 'TF_LED' ? 'all' : 'TF_LED'))
+              setStaffingFilter((prev) =>
+                prev === 'missing_lead' ? 'all' : 'missing_lead'
+              )
             }
           />
           <KpiTile
-            label="임원 주관"
-            value={`${fullStats.execOnlyCount}건`}
+            label="TF 자원 모집"
+            value={`${fullStats.recruitingTfCount}건`}
             sublabel={
-              execBudgetKrw > 0
-                ? `예산 ${formatBudgetCompact(execBudgetKrw)}`
-                : `전체의 ${
-                    fullStats.totalEvents > 0
-                      ? Math.round((fullStats.execOnlyCount / fullStats.totalEvents) * 100)
-                      : 0
-                  }%`
+              fullStats.recruitingTfCount > 0 ? '자원 보드 노출 중' : '모집 중인 행사 없음'
             }
-            tone="violet"
-            active={modeFilter === 'EXEC_ONLY'}
+            tone="blue"
+            active={staffingFilter === 'recruiting'}
             onClick={() =>
-              setModeFilter((prev) => (prev === 'EXEC_ONLY' ? 'all' : 'EXEC_ONLY'))
+              setStaffingFilter((prev) =>
+                prev === 'recruiting' ? 'all' : 'recruiting'
+              )
             }
           />
         </div>
@@ -1250,8 +1191,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   {quarterlyBuckets.map((bucket, idx) => {
                     const selected = quarterFilter === bucket.key;
                     const total = bucket.items.length;
-                    const tfPct = total > 0 ? Math.round((bucket.tfCount / total) * 100) : 0;
-                    const execPct = total > 0 ? 100 - tfPct : 0;
+                    const assignedPct =
+                      total > 0 ? Math.round((bucket.assignedCount / total) * 100) : 0;
+                    const missingPct = total > 0 ? 100 - assignedPct : 0;
 
                     return (
                       <div key={bucket.key} className="relative flex min-w-0 items-stretch">
@@ -1303,16 +1245,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                           <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E8EB]/70">
                             {total > 0 && (
                               <>
-                                {bucket.tfCount > 0 && (
+                                {bucket.assignedCount > 0 && (
                                   <div
                                     className="h-full bg-[#3182F6]"
-                                    style={{ width: `${tfPct}%` }}
+                                    style={{ width: `${assignedPct}%` }}
                                   />
                                 )}
-                                {bucket.execCount > 0 && (
+                                {bucket.missingCount > 0 && (
                                   <div
-                                    className="h-full bg-[#7C3AED]"
-                                    style={{ width: `${execPct}%` }}
+                                    className="h-full bg-[#F04452]"
+                                    style={{ width: `${missingPct}%` }}
                                   />
                                 )}
                               </>
@@ -1326,14 +1268,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               }`}
                             >
                               {total}건
-                              <span
-                                className={`hidden font-medium @min-[190px]/qcard:inline ${
-                                  selected ? 'text-white/75' : 'text-[#8B95A1]'
-                                }`}
-                              >
-                                {' '}
-                                (TF {bucket.tfCount}·임원 {bucket.execCount})
-                              </span>
+                              {bucket.missingCount > 0 && (
+                                <span
+                                  className={`hidden font-medium @min-[190px]/qcard:inline ${
+                                    selected ? 'text-white/75' : 'text-[#C81E2B]'
+                                  }`}
+                                >
+                                  {' '}
+                                  · 미배정 {bucket.missingCount}
+                                </span>
+                              )}
                             </span>
                             <span
                               className={`shrink-0 whitespace-nowrap font-semibold ${
@@ -1361,7 +1305,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             {/* 공용 1줄 슬림 컨트롤 바 (@container/ctrl 기준 반응형, 모든 조건 칩은 '필터'로 수납) */}
             {(() => {
               const activeConditionCount =
-                (modeFilter !== 'all' ? 1 : 0) +
+                (staffingFilter !== 'all' ? 1 : 0) +
                 (quarterFilter !== 'all' ? 1 : 0) +
                 (selectedTag ? 1 : 0);
 
@@ -1620,15 +1564,13 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[11.5px] font-semibold tabular-nums">
-                          <span className="inline-flex items-center gap-1 text-[#1B64DA]">
-                            <span className="h-1.5 w-1.5 rounded-full bg-[#3182F6]" />
-                            TF {bucket.tfCount}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[#6D28D9]">
-                            <span className="h-1.5 w-1.5 rounded-full bg-[#7C3AED]" />
-                            임원 {bucket.execCount}
-                          </span>
+                        <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[11.5px] font-semibold tabular-nums">
+                          <span className="text-[#4E5968]">{bucket.items.length}건</span>
+                          {bucket.missingCount > 0 && (
+                            <span className="rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[10.5px] font-bold text-[#C81E2B]">
+                              담당 필요 {bucket.missingCount}
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -1642,8 +1584,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
                             <div className="space-y-2">
                               {mg.events.map((evt) => {
-                                const modeColor = getEventModeColorToken(evt);
-                                const pal = COLOR_PALETTE[modeColor];
+                                const eventColor = getEventColorToken(evt);
+                                const pal = COLOR_PALETTE[eventColor];
                                 const isDone = evt.status === 'COMPLETED';
                                 const ownerInfo = getEventOwnerChipNames(
                                   snapshot,
@@ -1801,15 +1743,20 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             )}
                           </div>
 
-                          <div className="mt-1.5 flex items-center gap-2.5 whitespace-nowrap text-[11.5px] font-semibold tabular-nums">
-                            <span className="inline-flex items-center gap-1 text-[#1B64DA]">
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3182F6]" />
-                              TF {bucket.tfCount}
+                          <div className="mt-1.5 flex items-center gap-2 whitespace-nowrap text-[11.5px] font-semibold tabular-nums">
+                            <span className="text-[#4E5968]">
+                              행사 {bucket.items.length}건
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[#6D28D9]">
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#7C3AED]" />
-                              임원 {bucket.execCount}
-                            </span>
+                            {bucket.missingCount > 0 && (
+                              <span className="rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[10.5px] font-bold text-[#C81E2B]">
+                                담당 필요 {bucket.missingCount}
+                              </span>
+                            )}
+                            {bucket.recruitingCount > 0 && (
+                              <span className="rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                                모집 {bucket.recruitingCount}
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -1848,8 +1795,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                   }
                                 >
                                   {mg.events.map((evt) => {
-                                    const modeColor = getEventModeColorToken(evt);
-                                    const pal = COLOR_PALETTE[modeColor];
+                                    const eventColor = getEventColorToken(evt);
+                                    const pal = COLOR_PALETTE[eventColor];
                                     const isDone = evt.status === 'COMPLETED';
                                     const ownerInfo = getEventOwnerChipNames(
                                       snapshot,
@@ -1985,8 +1932,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                         {bucket.fullLabel}
                                       </span>
                                       <span className="whitespace-nowrap font-semibold text-[#6B7684] tabular-nums">
-                                        {bucket.items.length}건 · TF {bucket.tfCount} · 임원{' '}
-                                        {bucket.execCount}
+                                        {bucket.items.length}건 · 확정 {bucket.assignedCount}
+                                        {bucket.missingCount > 0
+                                          ? ` · 담당 필요 ${bucket.missingCount}`
+                                          : ''}
                                       </span>
                                     </div>
                                     <span className="whitespace-nowrap font-bold text-[#1B64DA] tabular-nums">
@@ -1997,8 +1946,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               </tr>
                               {bucket.items.map((evt) => {
                                 const q = getQuarterInfo(evt.startDate);
-                                const modeColor = getEventModeColorToken(evt);
-                                const pal = COLOR_PALETTE[modeColor];
+                                const eventColor = getEventColorToken(evt);
+                                const pal = COLOR_PALETTE[eventColor];
                                 const ownerInfo = getEventOwnerChipNames(
                                   snapshot,
                                   activeTerm.id,
@@ -2112,9 +2061,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       <tfoot>
                         <tr className="border-t border-[#E5E8EB] bg-[#FAFBFD] text-[12px] font-bold text-[#191F28]">
                           <td colSpan={4} className="px-3.5 py-3 tabular-nums">
-                            합계 · {filteredStats.totalEvents}건 (TF{' '}
-                            {filteredStats.tfLedCount} · 임원{' '}
-                            {filteredStats.execOnlyCount})
+                            합계 · {filteredStats.totalEvents}건 (담당 확정{' '}
+                            {filteredStats.assignedCount}건
+                            {filteredStats.missingLeadCount > 0
+                              ? ` · 담당 필요 ${filteredStats.missingLeadCount}건`
+                              : ''}
+                            )
                           </td>
                           <td className="px-2.5 py-3 tabular-nums whitespace-nowrap">
                             <div className="text-[#1B64DA]">
@@ -2361,13 +2313,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       <tr className="border-b border-[#E5E8EB] bg-white text-[#8B95A1]">
                         <th className="px-3 py-2 whitespace-nowrap">일정</th>
                         <th className="px-3 py-2 whitespace-nowrap">행사명</th>
-                        <th className="px-3 py-2 whitespace-nowrap">주관</th>
+                        <th className="px-3 py-2 whitespace-nowrap">분류</th>
                         <th className="px-3 py-2 text-right whitespace-nowrap">예산</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2F4F6] bg-white/70">
                       {exportTargetEvents.slice(0, 3).map((evt) => {
-                        const m = getEventOperationMode(evt);
+                        const catMeta =
+                          EVENT_CATEGORY_META[evt.planMeta?.category || 'ETC'] ||
+                          EVENT_CATEGORY_META.ETC;
                         return (
                           <tr key={evt.id}>
                             <td className="px-3 py-2 whitespace-nowrap text-[#6B7684] tabular-nums">
@@ -2377,7 +2331,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               {evt.title}
                             </td>
                             <td className="px-3 py-2 whitespace-nowrap text-[#4E5968]">
-                              {OPERATION_MODE_META[m].shortLabel}
+                              {catMeta.label}
                             </td>
                             <td className="px-3 py-2 text-right whitespace-nowrap font-semibold text-[#191F28] tabular-nums">
                               {formatBudgetCompact(evt.planMeta?.estimatedBudgetKrw)}
@@ -2502,8 +2456,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               {activeTerm.name}
             </span>
             <RolePill
-              label={OPERATION_MODE_META[fOperationMode].shortLabel}
-              colorToken={OPERATION_MODE_META[fOperationMode].colorToken}
+              label={EVENT_CATEGORY_META[fCategory].label}
+              colorToken={EVENT_CATEGORY_META[fCategory].colorToken}
               prefixDot
             />
           </>
@@ -2555,68 +2509,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         }
       >
         <form id="annual-event-form" onSubmit={handleSaveEventPlan} className="space-y-4">
-          {/* 운영 방식 2분할 선택 */}
-          <div className="min-w-0">
-            <label className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
-              운영 방식
-            </label>
-            <div className="grid grid-cols-1 gap-2 @min-[340px]:grid-cols-2">
-              {(['TF_LED', 'EXEC_ONLY'] as const).map((mode) => {
-                const meta = OPERATION_MODE_META[mode];
-                const pal = COLOR_PALETTE[meta.colorToken];
-                const active = fOperationMode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      setFOperationMode(mode);
-                      if (mode === 'EXEC_ONLY') {
-                        setFRecruitTf(false);
-                      } else {
-                        setFRecruitTf(true);
-                      }
-                    }}
-                    className={`min-w-0 rounded-2xl border p-3 text-left transition ${
-                      active
-                        ? 'bg-white shadow-2xs'
-                        : 'border-[#E5E8EB] bg-white hover:bg-[#F9FAFB]'
-                    }`}
-                    style={
-                      active
-                        ? {
-                            borderColor: pal.bg,
-                            backgroundColor: pal.softBg,
-                          }
-                        : undefined
-                    }
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13.5px] font-bold"
-                        style={{ color: active ? pal.text : '#191F28' }}
-                      >
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: pal.dot }}
-                        />
-                        <span>{meta.shortLabel}</span>
-                      </span>
-                      {active && (
-                        <Check className="h-4 w-4 shrink-0" style={{ color: pal.bg }} />
-                      )}
-                    </div>
-                    <p className="text-ko-wrap mt-1 text-[11.5px] leading-snug text-[#6B7684]">
-                      {mode === 'TF_LED'
-                        ? '별도 TF 모집 · 역할 분담'
-                        : '임원단 직접 준비 · 운영'}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <div className="grid grid-cols-1 gap-3 @min-[420px]:grid-cols-[minmax(0,1fr)_9.5rem]">
             <div className="min-w-0">
               <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
@@ -2761,55 +2653,39 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             />
           </div>
 
-          {/* 운영 방식별 세부 설정 */}
-          {fOperationMode === 'EXEC_ONLY' ? (
-            <div className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-              <p className="text-[12.5px] font-bold text-[#191F28]">
-                주관 {ROLE_TERMS.standing}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setFLeadStandingIds([])}
-                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
-                    fLeadStandingIds.length === 0
-                      ? 'bg-[#6D28D9] text-white'
-                      : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
-                  }`}
+          {/* 플레이북 템플릿 · TF 자원 모집 설정 */}
+          <div className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
+            {!editingEvent && (
+              <div className="min-w-0">
+                <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+                  플레이북 템플릿 (선택)
+                </label>
+                <select
+                  value={fTemplateId}
+                  onChange={(e) => setFTemplateId(e.target.value)}
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold"
                 >
-                  전체 {ROLE_TERMS.standingGroup}
-                </button>
-                {standingRoles.map((role) => {
-                  const selected = fLeadStandingIds.includes(role.id);
-                  return (
-                    <button
-                      key={role.id}
-                      type="button"
-                      onClick={() =>
-                        setFLeadStandingIds((prev) =>
-                          prev.includes(role.id)
-                            ? prev.filter((id) => id !== role.id)
-                            : [...prev, role.id]
-                        )
-                      }
-                      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
-                        selected
-                          ? 'bg-[#6D28D9] text-white'
-                          : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
-                      }`}
-                    >
-                      {role.name}
-                    </button>
-                  );
-                })}
+                  <option value="">빈 행사로 시작</option>
+                  {templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name} ({tpl.tasks.length}건)
+                    </option>
+                  ))}
+                </select>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-              <div className="grid grid-cols-1 gap-3 @min-[440px]:grid-cols-2">
+            )}
+
+            <TdsSwitch
+              checked={fRecruitTf}
+              onChange={setFRecruitTf}
+              label="TF 자원 모집 열기"
+            />
+
+            {(fRecruitTf || fCapacity.trim() !== '' || fSuggestedRolesText.trim() !== '') && (
+              <div className="grid grid-cols-1 gap-3 border-t border-[#ECEFF2] pt-3 @min-[440px]:grid-cols-[8.5rem_minmax(0,1fr)]">
                 <div className="min-w-0">
                   <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                    권장 TF 인원 (선택)
+                    권장 인원 (선택)
                   </label>
                   <input
                     type="number"
@@ -2821,50 +2697,21 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] tabular-nums"
                   />
                 </div>
-                {!editingEvent && (
-                  <div className="min-w-0">
-                    <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                      플레이북 템플릿 (선택)
-                    </label>
-                    <select
-                      value={fTemplateId}
-                      onChange={(e) => setFTemplateId(e.target.value)}
-                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold"
-                    >
-                      <option value="">빈 행사로 시작</option>
-                      {templates.map((tpl) => (
-                        <option key={tpl.id} value={tpl.id}>
-                          {tpl.name} ({tpl.tasks.length}건)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div className="min-w-0">
+                  <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+                    추천 모집 역할 칩 (쉼표 구분)
+                  </label>
+                  <input
+                    type="text"
+                    value={fSuggestedRolesText}
+                    onChange={(e) => setFSuggestedRolesText(e.target.value)}
+                    placeholder="예: TF장, 예배·찬양, 차량·음향, 디자인·홍보"
+                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px]"
+                  />
+                </div>
               </div>
-              <TdsSwitch
-                checked={fRecruitTf}
-                onChange={setFRecruitTf}
-                label="TF 자원 모집 받기"
-                meta={
-                  <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-[#4E5968] ring-1 ring-[#E5E8EB]">
-                    TF 자원 보드 노출
-                  </span>
-                }
-              />
-              <div className="min-w-0">
-                <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                  추천 모집 역할 칩 (쉼표 구분, 자유 추가·수정)
-                </label>
-                <input
-                  type="text"
-                  value={fSuggestedRolesText}
-                  onChange={(e) => setFSuggestedRolesText(e.target.value)}
-                  placeholder="예: TF장, 예배·찬양, 차량·음향, 숙소·식사, 디자인·홍보"
-                  className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px]"
-                />
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="grid grid-cols-1 gap-3 @min-[440px]:grid-cols-2">
             <div className="min-w-0">
@@ -2933,7 +2780,6 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     compareIsoDates(fEndDate, fStartDate) < 0 ? fStartDate : fEndDate,
                   prepLeadDays: fPrepDays,
                   postSettleDays: fPostDays,
-                  operationMode: fOperationMode,
                   planMeta: {
                     ...editingEvent.planMeta,
                     category: fCategory,
@@ -2979,24 +2825,24 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         }
       >
         <div className="space-y-5">
-          {/* 운영 방식 */}
+          {/* 배정 · 모집 상태 */}
           <div className="space-y-2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">운영 방식</p>
+            <p className="text-[12px] font-semibold text-[#8B95A1]">배정 · 모집 상태</p>
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
                   ['all', '전체'],
-                  ['TF_LED', 'TF 주관'],
-                  ['EXEC_ONLY', '임원 주관'],
+                  ['missing_lead', '담당 필요'],
+                  ['recruiting', 'TF 모집 중'],
                 ] as const
               ).map(([key, label]) => {
-                const active = modeFilter === key;
+                const active = staffingFilter === key;
                 return (
                   <button
                     key={key}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setModeFilter(key)}
+                    onClick={() => setStaffingFilter(key)}
                     className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
                       active
                         ? 'bg-[#191F28] text-white'
@@ -3065,13 +2911,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             </div>
           </div>
 
-          {/* 태그 (운영 방식 섹션과 중복되는 operation 태그는 제외) */}
-          {tagCloud.filter((t) => t.kind !== 'operation').length > 0 && (
+          {/* 태그 */}
+          {tagCloud.length > 0 && (
             <div className="space-y-2">
               <p className="text-[12px] font-semibold text-[#8B95A1]">태그</p>
               <div className="flex flex-wrap gap-1.5">
                 {tagCloud
-                  .filter((t) => t.kind !== 'operation')
                   .slice(0, 20)
                   .map((tag) => {
                   const active = selectedTag === tag.plainText;
