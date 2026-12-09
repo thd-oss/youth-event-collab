@@ -3652,16 +3652,10 @@ function AppShell() {
     setPushOnboardingDismissedThisVisit(false);
   }, [currentMemberId]);
 
-  const needsPushSetup =
-    pushDevice.iosNonStandalone ||
-    pushDevice.pushStatus.permission === 'denied' ||
-    (pushDevice.pushStatus.supported && !pushDevice.isDevicePushConnected);
-
   const shouldOpenPushOnboarding =
     repo.mode !== 'local_demo' &&
     Boolean(session && currentMember) &&
-    pushDevice.hasChecked &&
-    needsPushSetup &&
+    pushDevice.needsAutoOnboardingPrompt &&
     !pushOnboardingDismissedThisVisit;
 
   // 푸시 배너 클릭 딥링크(?eventId=...&taskId=... 또는 ?tab=notifications) 처리

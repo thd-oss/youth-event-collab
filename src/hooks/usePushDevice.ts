@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RepositoryMode } from '../repositories/DataRepository';
 import { loadStoredGoogleSession } from '../utils/googleAuthSession';
+import { isMobileOrTabletDevice } from '../utils/pwaInstallGate';
 import {
   fetchPushDeviceStatusFromServer,
   getCurrentPushEndpoint,
@@ -19,9 +20,12 @@ const INITIAL_PUSH_PROBE_IDLE_TIMEOUT_MS = 2000;
 export interface PushDeviceState {
   pushStatus: PushSupportStatus;
   serverPushStatus: ServerPushDeviceStatus | null;
+  isMobileDevice: boolean;
   iosNonStandalone: boolean;
   needsDeviceReregister: boolean;
   isDevicePushConnected: boolean;
+  /** 모바일/태블릿 환경에서 자동 푸시 안내 모달 노출이 필요한지 여부 (데스크톱 웹은 항상 false) */
+  needsAutoOnboardingPrompt: boolean;
   hasChecked: boolean;
   pushBusy: boolean;
   lastError: string | null;
@@ -62,6 +66,7 @@ export function usePushDevice({
   const [pushBusy, setPushBusy] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
 
+  const isMobileDevice = useMemo(() => isMobileOrTabletDevice(), []);
   const iosNonStandalone = useMemo(() => isIosNonStandalone(), []);
   const syncedMemberRef = useRef<string | null>(null);
   const onSilentSyncRef = useRef(onSilentSyncSubscription);
@@ -218,6 +223,13 @@ export function usePushDevice({
   const isDevicePushConnected =
     pushStatus.permission === 'granted' && !needsDeviceReregister;
 
+  const needsAutoOnboardingPrompt =
+    isMobileDevice &&
+    hasChecked &&
+    (iosNonStandalone ||
+      pushStatus.permission === 'denied' ||
+      (pushStatus.supported && !isDevicePushConnected));
+
   const enablePush = useCallback(async (): Promise<{
     ok: boolean;
     message: string;
@@ -253,9 +265,11 @@ export function usePushDevice({
   return {
     pushStatus,
     serverPushStatus,
+    isMobileDevice,
     iosNonStandalone,
     needsDeviceReregister,
     isDevicePushConnected,
+    needsAutoOnboardingPrompt,
     hasChecked,
     pushBusy,
     lastError,
