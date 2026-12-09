@@ -9,6 +9,7 @@ import {
   FileText,
   Info,
   MapPin,
+  Send,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -29,7 +30,12 @@ import {
   RolePill,
 } from './UiPrimitives';
 
-export type WorkspaceSubTab = 'tasks' | 'meetings' | 'files' | 'members';
+export type WorkspaceSubTab =
+  | 'tasks'
+  | 'requests'
+  | 'meetings'
+  | 'files'
+  | 'members';
 
 function formatBudgetShort(amount?: number): string | null {
   if (!amount || amount <= 0) return null;
@@ -51,6 +57,7 @@ interface WorkspaceCompactHeaderProps {
   subTab: WorkspaceSubTab;
   onChangeSubTab: (tab: WorkspaceSubTab) => void;
   allEventTasksCount: number;
+  eventExecRequestsCount?: number;
   eventMeetingNotesCount: number;
   eventFilesCount: number;
   memberTabCount?: number;
@@ -81,6 +88,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   subTab,
   onChangeSubTab,
   allEventTasksCount,
+  eventExecRequestsCount = 0,
   eventMeetingNotesCount,
   eventFilesCount,
   memberTabCount,
@@ -289,7 +297,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
         </div>
       )}
 
-      {/* 3행: 4탭 세그먼트 스트립 (임원 주관 행사 자동 적응) */}
+      {/* 3행: 세그먼트 스트립 (TF 주관 행사는 단독 [요청] 탭 포함, 임원 주관은 자동 숨김) */}
       <ResponsiveTabStrip
         variant="segment"
         equalWidth
@@ -302,25 +310,44 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
             label: '업무',
             count: allEventTasksCount,
           },
+          ...(!isExecOnly || eventExecRequestsCount > 0
+            ? [
+                {
+                  id: 'requests' as const,
+                  label: '임원 요청',
+                  shortLabel: '요청',
+                  count: eventExecRequestsCount,
+                  icon: (
+                    <Send className="hidden h-3.5 w-3.5 text-[#3182F6] sm:block" />
+                  ),
+                },
+              ]
+            : []),
           {
             id: 'meetings',
             label: isExecOnly ? '회의록' : 'TF 회의록',
             shortLabel: '회의록',
             count: eventMeetingNotesCount,
-            icon: <FileText className="h-3.5 w-3.5 text-[#7C3AED]" />,
+            icon: (
+              <FileText className="hidden h-3.5 w-3.5 text-[#7C3AED] sm:block" />
+            ),
           },
           {
             id: 'files',
             label: '자료',
             count: eventFilesCount,
-            icon: <Cloud className="h-3.5 w-3.5 text-[#3182F6]" />,
+            icon: (
+              <Cloud className="hidden h-3.5 w-3.5 text-[#3182F6] sm:block" />
+            ),
           },
           {
             id: 'members',
             label: isExecOnly ? '담당 임원' : 'TF 멤버',
             shortLabel: isExecOnly ? '담당' : '멤버',
             count: resolvedMemberCount,
-            icon: <Users className="h-3.5 w-3.5 text-[#00A870]" />,
+            icon: (
+              <Users className="hidden h-3.5 w-3.5 text-[#00A870] sm:block" />
+            ),
           },
         ]}
       />

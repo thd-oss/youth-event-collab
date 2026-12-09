@@ -28,6 +28,7 @@ import {
 import { MeetingDraftPrefill, MeetingNotesPanel } from './MeetingNotesPanel';
 import { buildDefaultMonthlyEventOpinions } from './MeetingEventOpinionsEditor';
 import { MonthlyMeetingBriefingCard } from './MonthlyMeetingBriefingCard';
+import type { WorkspaceSubTab } from './WorkspaceCompactHeader';
 import { TdsModal } from './TdsModal';
 import {
   ContentZone,
@@ -62,10 +63,7 @@ interface UnifiedMeetingsViewProps {
   /** 연결된 업무를 작업실에서 바로 열기 */
   onOpenTask?: (taskId: string, eventId?: string) => void;
   /** 행사 작업실의 특정 서브탭(기본 'tasks', TF 회의록 클릭 시 'meetings')으로 진입 */
-  onSelectEvent: (
-    eventId: string,
-    subTab?: 'tasks' | 'meetings' | 'files' | 'members'
-  ) => void;
+  onSelectEvent: (eventId: string, subTab?: WorkspaceSubTab) => void;
   onOpenTfApply: () => void;
   onToast: (message: string) => void;
 }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckSquare, RotateCcw, SlidersHorizontal } from 'lucide-react';
 
-export type WorkspaceScopeFilter = 'all' | 'tf' | 'standing' | 'handoff';
+export type WorkspaceScopeFilter = 'all' | 'tf' | 'standing';
 
 interface WorkspaceFilterBarProps {
   activeFilterCount: number;

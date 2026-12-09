@@ -17,6 +17,7 @@ import {
   EventPlanMeta,
   EventsHubSubTab,
   FiscalTerm,
+  HandoffStatus,
   MeetingActionItem,
   MeetingNote,
   MeetingRoleChecklistItem,
@@ -33,6 +34,7 @@ import {
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { ManualReminderPayload } from '../components/ManualReminderModal';
+import type { CreateExecRequestParams } from '../components/EventExecRequestsPanel';
 import { WorkspaceSubTab } from '../components/WorkspaceCompactHeader';
 import { PageHeaderChrome, ResponsiveTabStrip } from '../components/UiPrimitives';
 import { AnnualPlanView } from './AnnualPlanView';
@@ -128,6 +130,9 @@ interface EventsHubViewProps {
   onOpenFinanceMode?: () => void;
   onCreateTask: (task: TaskItem) => void;
   onDeleteTask: (taskId: string) => void;
+  onCreateExecRequest?: (params: CreateExecRequestParams) => Promise<void> | void;
+  onHandoffTransition?: (task: TaskItem, nextStatus: HandoffStatus) => void;
+  onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
   onAddTaskChecklistItem: (taskId: string, text: string) => void;
@@ -220,6 +225,9 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onOpenFinanceMode,
   onCreateTask,
   onDeleteTask,
+  onCreateExecRequest,
+  onHandoffTransition,
+  onDelegateHandoff,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onAddTaskChecklistItem,
@@ -298,6 +306,9 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onSendMeetingActionToWorkspace={onSendMeetingActionToWorkspace}
         onCreateTask={onCreateTask}
         onDeleteTask={onDeleteTask}
+        onCreateExecRequest={onCreateExecRequest}
+        onHandoffTransition={onHandoffTransition}
+        onDelegateHandoff={onDelegateHandoff}
         onToggleTaskDone={onToggleTaskDone}
         onToggleTaskChecklistItem={onToggleTaskChecklistItem}
         onAddTaskChecklistItem={onAddTaskChecklistItem}

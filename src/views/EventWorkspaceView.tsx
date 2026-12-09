@@ -14,6 +14,7 @@ import {
   EventOperationMode,
   EventPlanMeta,
   FiscalTerm,
+  HandoffStatus,
   MeetingActionItem,
   MeetingNote,
   MeetingRoleChecklistItem,
@@ -42,7 +43,6 @@ import {
 } from '../utils/permissions';
 import {
   createId,
-  getEventProgress,
   getTaskOwnerLabel,
   getTasksProgress,
   pickDefaultWorkspaceEvent,
@@ -79,6 +79,10 @@ import {
   WorkspaceScopeFilter,
 } from '../components/WorkspaceFilterBar';
 import { WorkspaceTaskRow } from '../components/WorkspaceTaskRow';
+import {
+  CreateExecRequestParams,
+  EventExecRequestsPanel,
+} from '../components/EventExecRequestsPanel';
 import { EventTfMembersPanel } from '../components/EventTfMembersPanel';
 import { EmptyStateCard, TdsSwitch } from '../components/UiPrimitives';
 
@@ -150,6 +154,9 @@ interface EventWorkspaceViewProps {
   ) => void;
   onCreateTask: (task: TaskItem) => void;
   onDeleteTask?: (taskId: string) => void;
+  onCreateExecRequest?: (params: CreateExecRequestParams) => Promise<void> | void;
+  onHandoffTransition?: (task: TaskItem, nextStatus: HandoffStatus) => void;
+  onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
   onAddTaskChecklistItem?: (taskId: string, text: string) => void;
@@ -223,6 +230,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onSendMeetingActionToWorkspace,
   onCreateTask,
   onDeleteTask,
+  onCreateExecRequest,
+  onHandoffTransition,
+  onDelegateHandoff,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onAddTaskChecklistItem,
@@ -384,13 +394,23 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setHighlightedTaskId(null);
   }, [activeEvent?.id]);
 
-  // 회의록 등에서 특정 업무·체크목록 링크로 진입 시 해당 단계와 체크리스트를 자동 펼치고 스크롤 포커스
+  // 회의록·운영 탭 등에서 특정 업무·요청 링크로 진입 시 해당 탭/단계/체크리스트 자동 펼침 및 스크롤 포커스
   useEffect(() => {
     if (!focusedTaskSignal || !activeEvent) return;
     const target = snapshot.tasks.find(
       (t) => t.id === focusedTaskSignal.taskId && t.eventId === activeEvent.id
     );
     if (!target) return;
+    if (target.requiresHandoff) {
+      setSubTab('requests');
+      const scrollTimer = window.setTimeout(() => {
+        const el = document.querySelector(
+          `[data-exec-request-id="${target.id}"]`
+        ) as HTMLElement | null;
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+      return () => window.clearTimeout(scrollTimer);
+    }
     setSubTab('tasks');
     setSelectedPhaseId(null);
     setMineOnly(false);
@@ -481,12 +501,23 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     return snapshot.tfAssignments.filter((a) => a.eventId === activeEvent.id);
   }, [snapshot.tfAssignments, activeEvent]);
 
-  const allEventTasks = useMemo(() => {
+  const allEventRawTasks = useMemo(() => {
     if (!activeEvent) return [];
     return snapshot.tasks
       .filter((t) => t.eventId === activeEvent.id)
       .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate));
   }, [snapshot.tasks, activeEvent]);
+
+  // 단독 [임원 요청] 항목과 순수 [업무] 항목을 완전히 분리
+  const eventExecRequests = useMemo(
+    () => allEventRawTasks.filter((t) => Boolean(t.requiresHandoff)),
+    [allEventRawTasks]
+  );
+
+  const allEventTasks = useMemo(
+    () => allEventRawTasks.filter((t) => !t.requiresHandoff),
+    [allEventRawTasks]
+  );
 
   // D-Day 변경 시 이동/고정 영향 건수 동적 집계
   const cascadeImpact = useMemo(() => {
@@ -495,12 +526,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     }
     let movable = 0;
     let pinned = 0;
-    allEventTasks.forEach((t) => {
+    allEventRawTasks.forEach((t) => {
       if (t.isDatePinned || t.offsetDaysFromEvent === null) pinned += 1;
       else movable += 1;
     });
     return { movable, pinned };
-  }, [activeEvent, editStart, allEventTasks]);
+  }, [activeEvent, editStart, allEventRawTasks]);
 
   // 임원(상시 직책)별 지원 현황 요약 스트립 계산
   const execSupportSummary = useMemo(() => {
@@ -564,8 +595,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       if (scopeFilter === 'tf')
         return t.ownerKind === 'TF_ROLE' || t.ownerKind === 'INDIVIDUAL';
       if (scopeFilter === 'standing') return t.ownerKind === 'STANDING_ROLE';
-      if (scopeFilter === 'handoff')
-        return t.requiresHandoff && t.handoffStatus !== 'COMPLETED';
       return true;
     });
   }, [
@@ -625,9 +654,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     const nowIso = new Date().toISOString();
     const due = newTaskDue || activeEvent.startDate;
     const uniqueAssignees = Array.from(new Set(newTaskAssignee.assigneeMemberIds));
-    const requiresHandoff =
-      newTaskAssignee.ownerKind === 'STANDING_ROLE' &&
-      newTaskAssignee.requiresHandoff;
     const task: TaskItem = {
       id: createId('task'),
       eventId: activeEvent.id,
@@ -650,11 +676,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       dueDate: due,
       isDatePinned: false,
       status: 'TODO',
-      requiresHandoff,
-      handoffStatus: requiresHandoff ? 'DRAFT' : 'NONE',
+      requiresHandoff: false,
+      handoffStatus: 'NONE',
       checklist: [],
       attachments: [],
-      sortOrder: allEventTasks.length + 1,
+      sortOrder: allEventRawTasks.length + 1,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -719,7 +745,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     : 'blue';
 
   const activeEventProgress = activeEvent
-    ? getEventProgress(snapshot, activeEvent.id)
+    ? getTasksProgress(allEventTasks)
     : {
         done: 0,
         total: 0,
@@ -769,6 +795,16 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const activeEventMode: EventOperationMode = activeEvent
     ? getEventOperationMode(activeEvent)
     : 'TF_LED';
+
+  useEffect(() => {
+    if (
+      subTab === 'requests' &&
+      activeEventMode === 'EXEC_ONLY' &&
+      eventExecRequests.length === 0
+    ) {
+      setSubTab('tasks');
+    }
+  }, [subTab, activeEventMode, eventExecRequests.length]);
 
   const tfMembers = useMemo(
     () =>
@@ -871,6 +907,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             subTab={subTab}
             onChangeSubTab={setSubTab}
             allEventTasksCount={allEventTasks.length}
+            eventExecRequestsCount={eventExecRequests.length}
             eventMeetingNotesCount={eventMeetingNotesCount}
             eventFilesCount={eventFilesCount}
             memberTabCount={
@@ -1232,6 +1269,29 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 </div>
               )}
             </div>
+          ) : subTab === 'requests' ? (
+            <EventExecRequestsPanel
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              event={activeEvent}
+              currentMember={currentMember}
+              requests={eventExecRequests}
+              canCreate={canManage}
+              onCreateRequest={
+                onCreateExecRequest ||
+                (() => {
+                  onToast('임원 요청 기능을 사용할 수 없습니다.');
+                })
+              }
+              onHandoffTransition={
+                onHandoffTransition ||
+                (() => {
+                  onToast('임원 요청 상태를 변경할 수 없습니다.');
+                })
+              }
+              onDelegateHandoff={onDelegateHandoff}
+              onDeleteRequest={onDeleteTask}
+            />
           ) : subTab === 'meetings' ? (
             <MeetingNotesPanel
               snapshot={snapshot}
@@ -2153,8 +2213,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 [
                   ['all', '전체'],
                   ['tf', 'TF 내부'],
-                  ['standing', '임원 협업'],
-                  ['handoff', '핸드오프 대기'],
+                  ['standing', '임원 담당'],
                 ] as const
               ).map(([key, label]) => (
                 <button

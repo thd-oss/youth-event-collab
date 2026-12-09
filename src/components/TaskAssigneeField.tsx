@@ -8,21 +8,20 @@ import {
 } from '../types/domain';
 import { resolveTaskOwnerMembers } from '../utils/scheduleEngine';
 import { MemberMultiSelectPicker } from './MemberMultiSelectPicker';
-import { RolePill, TdsSwitch } from './UiPrimitives';
+import { RolePill } from './UiPrimitives';
 
 export interface TaskAssigneeValue {
   ownerKind: TaskOwnerKind;
   targetTfRoleId?: string;
   targetStandingRoleId?: string;
   assigneeMemberIds: string[];
-  requiresHandoff: boolean;
+  requiresHandoff?: boolean;
 }
 
 interface TaskAssigneeFieldProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   eventId?: string;
-  delegatedStandingRoleId?: string;
   value: TaskAssigneeValue;
   disabled?: boolean;
   onChange: (next: TaskAssigneeValue) => void;
@@ -37,14 +36,12 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
   snapshot,
   activeTerm,
   eventId,
-  delegatedStandingRoleId,
   value,
   disabled = false,
   onChange,
 }) => {
   const idPrefix = useId();
   const roleSelectId = `${idPrefix}-role-link`;
-  const handoffSwitchId = `${idPrefix}-handoff`;
 
   const tfRoles = useMemo(
     () =>
@@ -90,12 +87,11 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
       ownerKind: value.ownerKind,
       targetTfRoleId: value.targetTfRoleId,
       targetStandingRoleId: value.targetStandingRoleId,
-      delegatedStandingRoleId,
-      requiresHandoff: value.requiresHandoff,
+      requiresHandoff: false,
       assigneeMemberId: value.assigneeMemberIds[0],
       assigneeMemberIds: value.assigneeMemberIds,
     });
-  }, [snapshot, activeTerm.id, eventId, delegatedStandingRoleId, value]);
+  }, [snapshot, activeTerm.id, eventId, value]);
 
   const roleSelectValue =
     value.ownerKind === 'TF_ROLE' && value.targetTfRoleId
@@ -142,10 +138,7 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
         ownerKind: 'STANDING_ROLE',
         targetStandingRoleId: roleId,
         targetTfRoleId: undefined,
-        requiresHandoff:
-          value.ownerKind === 'STANDING_ROLE' && value.targetStandingRoleId === roleId
-            ? value.requiresHandoff
-            : false,
+        requiresHandoff: false,
       });
     }
   };
@@ -229,28 +222,6 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
             />
           </div>
         </div>
-
-        {/* 임원 직책이 연동된 경우에만 지원 요청 스위치 노출 */}
-        {value.ownerKind === 'STANDING_ROLE' && (
-          <TdsSwitch
-            id={handoffSwitchId}
-            checked={value.requiresHandoff}
-            disabled={disabled}
-            onChange={(checked) =>
-              onChange({
-                ...value,
-                requiresHandoff: checked,
-              })
-            }
-            label="임원 접수함으로 지원 요청 연동"
-            meta={
-              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#3182F6]" />
-                <span>요청 → 보완/완료</span>
-              </span>
-            }
-          />
-        )}
       </div>
     </section>
   );

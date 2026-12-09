@@ -10,19 +10,13 @@ import {
 import {
   AppSnapshot,
   FiscalTerm,
-  HandoffStatus,
   Member,
   NotificationRule,
   TaskItem,
   TaskStatus,
 } from '../types/domain';
 import { REMINDER_RECIPIENT_MODE_LABELS } from '../constants/terminology';
-import {
-  canActOnTaskHandoff,
-  canManageEventTasks,
-  getMemberEffectiveCapabilities,
-  getPrimaryTfContactStandingRole,
-} from '../utils/permissions';
+import { canManageEventTasks } from '../utils/permissions';
 import {
   createId,
   getTaskExplicitAssigneeIds,
@@ -38,7 +32,7 @@ import {
 import { buildGoogleCalendarUrl } from '../utils/icalGenerator';
 import { TaskAssigneeField, TaskAssigneeValue } from './TaskAssigneeField';
 import { ModalActionBar, TdsModal } from './TdsModal';
-import { HandoffStatusBadge, TdsSwitch } from './UiPrimitives';
+import { TdsSwitch } from './UiPrimitives';
 
 interface TaskDetailModalProps {
   open: boolean;
@@ -49,13 +43,6 @@ interface TaskDetailModalProps {
   onClose: () => void;
   onUpdateTask: (updated: TaskItem) => void;
   onDeleteTask: (taskId: string) => void;
-  onHandoffTransition: (
-    task: TaskItem,
-    nextStatus: HandoffStatus,
-    note?: string
-  ) => void;
-  /** 회장(대표 창구)이 TF 요청을 내부 실무 임원에게 배분하거나 직접 처리로 되돌림 */
-  onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onSaveTaskRules: (taskId: string, rules: NotificationRule[]) => void;
 }
 
@@ -79,8 +66,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onClose,
   onUpdateTask,
   onDeleteTask,
-  onHandoffTransition,
-  onDelegateHandoff,
   onSaveTaskRules,
 }) => {
   const idPrefix = useId();
@@ -130,36 +115,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     event.id,
     currentMember.id
   );
-  const canHandoffAct = canActOnTaskHandoff(
-    snapshot,
-    activeTerm.id,
-    resolvedTask,
-    currentMember.id
-  );
-  const currentCaps = getMemberEffectiveCapabilities(
-    snapshot,
-    activeTerm.id,
-    currentMember.id
-  );
-  const primaryContactRole = getPrimaryTfContactStandingRole(
-    snapshot,
-    activeTerm.id
-  );
-  const canDelegateHandoff = Boolean(
-    onDelegateHandoff &&
-      (currentCaps.isPrimaryTfContact || currentCaps.canManageAllEvents)
-  );
-  const delegatedRole = resolvedTask.delegatedStandingRoleId
-    ? standingRoles.find((r) => r.id === resolvedTask.delegatedStandingRoleId)
-    : undefined;
-  const getStandingRoleHoldersText = (roleId: string) =>
-    snapshot.memberStandingRoles
-      .filter(
-        (msr) => msr.termId === activeTerm.id && msr.standingRoleId === roleId
-      )
-      .map((msr) => snapshot.members.find((m) => m.id === msr.memberId)?.name)
-      .filter(Boolean)
-      .join('·');
 
   const explicitAssigneeIds = getTaskExplicitAssigneeIds(resolvedTask);
   const resolvedOwners = resolveTaskOwnerMembers(
@@ -190,8 +145,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
   const handleAssigneeFieldChange = (next: TaskAssigneeValue) => {
     const unique = Array.from(new Set(next.assigneeMemberIds));
-    const requiresHandoff =
-      next.ownerKind === 'STANDING_ROLE' && next.requiresHandoff;
     patchTask({
       ownerKind: next.ownerKind,
       targetStandingRoleId:
@@ -202,15 +155,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         next.ownerKind === 'TF_ROLE' ? next.targetTfRoleId : undefined,
       assigneeMemberIds: unique.length > 0 ? unique : undefined,
       assigneeMemberId: unique[0] || undefined,
-      requiresHandoff,
-      handoffStatus: requiresHandoff
-        ? resolvedTask.handoffStatus === 'NONE'
-          ? 'DRAFT'
-          : resolvedTask.handoffStatus
-        : 'NONE',
-      delegatedStandingRoleId: requiresHandoff
-        ? resolvedTask.delegatedStandingRoleId
-        : undefined,
     });
   };
 
@@ -334,15 +278,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() =>
-                  patchTask({
-                    status: value,
-                    handoffStatus:
-                      resolvedTask.requiresHandoff && value === 'DONE'
-                        ? 'COMPLETED'
-                        : resolvedTask.handoffStatus,
-                  })
-                }
+                onClick={() => patchTask({ status: value })}
                 className={`min-h-[36px] whitespace-nowrap rounded-lg px-2 text-[13px] font-semibold transition ${
                   active
                     ? value === 'DONE'
@@ -356,117 +292,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             );
           })}
         </div>
-
-        {/* 임원 지원 요청 액션 바 (해당 업무에만 표시) */}
-        {resolvedTask.requiresHandoff && (
-          <section className="space-y-2.5 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] px-3.5 py-3">
-            <div className="flex flex-col gap-2.5 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="whitespace-nowrap text-[13px] font-bold text-[#1B64DA]">
-                    {primaryContactRole?.name || '회장'} 대표 창구 · 임원 지원 요청
-                  </span>
-                  <HandoffStatusBadge status={resolvedTask.handoffStatus} />
-                </div>
-                <p className="text-[11.5px] font-medium text-[#4E5968]">
-                  {delegatedRole ? (
-                    <>
-                      내부 배분:{' '}
-                      <strong className="font-bold text-[#1B64DA]">
-                        {delegatedRole.name}
-                        {getStandingRoleHoldersText(delegatedRole.id)
-                          ? ` (${getStandingRoleHoldersText(delegatedRole.id)})`
-                          : ''}
-                      </strong>
-                    </>
-                  ) : (
-                    <>
-                      접수 창구:{' '}
-                      <strong className="font-bold text-[#191F28]">
-                        {primaryContactRole?.name || '회장'}
-                        {primaryContactRole &&
-                        getStandingRoleHoldersText(primaryContactRole.id)
-                          ? ` (${getStandingRoleHoldersText(primaryContactRole.id)})`
-                          : ''}
-                      </strong>
-                    </>
-                  )}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {(resolvedTask.handoffStatus === 'DRAFT' ||
-                  resolvedTask.handoffStatus === 'REVISION_NEEDED') && (
-                  <button
-                    type="button"
-                    onClick={() => onHandoffTransition(resolvedTask, 'REQUESTED')}
-                    className="w-full whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] @min-[420px]:w-auto"
-                  >
-                    {primaryContactRole?.name || '회장'}에게 요청 제출
-                  </button>
-                )}
-                {canHandoffAct && resolvedTask.handoffStatus === 'REQUESTED' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onHandoffTransition(resolvedTask, 'REVISION_NEEDED')
-                      }
-                      className="flex-1 whitespace-nowrap rounded-xl border border-[#FECDD3] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#C81E2B] @min-[420px]:flex-none"
-                    >
-                      보완 요청
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onHandoffTransition(resolvedTask, 'COMPLETED')
-                      }
-                      className="flex-1 whitespace-nowrap rounded-xl bg-[#00A870] px-3.5 py-2 text-[12.5px] font-semibold text-white @min-[420px]:flex-none"
-                    >
-                      지원 완료
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {canDelegateHandoff &&
-              resolvedTask.handoffStatus !== 'COMPLETED' &&
-              standingRoles.length > 1 && (
-                <div className="flex flex-col gap-1.5 border-t border-[#DBEAFE] pt-2.5 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between">
-                  <span className="text-[11.5px] font-bold text-[#1B64DA]">
-                    내부 실무 임원 배분
-                  </span>
-                  <select
-                    aria-label="내부 실무 임원 배분 선택"
-                    value={resolvedTask.delegatedStandingRoleId || ''}
-                    onChange={(e) =>
-                      onDelegateHandoff?.(
-                        resolvedTask,
-                        e.target.value || undefined
-                      )
-                    }
-                    className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-1.5 text-[12px] font-bold text-[#191F28] focus:border-[#3182F6] focus:outline-none @min-[420px]:w-auto"
-                  >
-                    <option value="">
-                      직접 처리 ({primaryContactRole?.name || '회장'})
-                    </option>
-                    {standingRoles
-                      .filter((r) => r.id !== primaryContactRole?.id)
-                      .map((r) => {
-                        const holders = getStandingRoleHoldersText(r.id);
-                        return (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                            {holders ? ` (${holders})` : ''}에게 배분
-                          </option>
-                        );
-                      })}
-                  </select>
-                </div>
-              )}
-          </section>
-        )}
 
         {/* 제목 · 단계 · 마감일 · 마감일 고정 */}
         <div className="grid grid-cols-1 gap-3 @min-[420px]:grid-cols-2">
@@ -561,14 +386,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           snapshot={snapshot}
           activeTerm={activeTerm}
           eventId={event.id}
-          delegatedStandingRoleId={resolvedTask.delegatedStandingRoleId}
           disabled={!canEdit}
           value={{
             ownerKind: resolvedTask.ownerKind,
             targetTfRoleId: resolvedTask.targetTfRoleId,
             targetStandingRoleId: resolvedTask.targetStandingRoleId,
             assigneeMemberIds: explicitAssigneeIds,
-            requiresHandoff: resolvedTask.requiresHandoff,
           }}
           onChange={handleAssigneeFieldChange}
         />

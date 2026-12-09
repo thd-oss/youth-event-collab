@@ -18,11 +18,7 @@ import {
   formatDDayLabel,
   formatKoreanShortDate,
 } from '../utils/temporalBridge';
-import {
-  ExpandableMemberChips,
-  HandoffStatusBadge,
-  RolePill,
-} from './UiPrimitives';
+import { ExpandableMemberChips, RolePill } from './UiPrimitives';
 
 interface WorkspaceTaskRowProps {
   task: TaskItem;
@@ -201,12 +197,6 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             )}
 
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-              <span className="sm:hidden">
-                <HandoffStatusBadge status={task.handoffStatus} compact />
-              </span>
-              <span className="hidden sm:inline-flex">
-                <HandoffStatusBadge status={task.handoffStatus} />
-              </span>
               <span
                 className={`shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums sm:text-[12px] ${
                   isOverdue
