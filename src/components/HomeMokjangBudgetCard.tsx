@@ -3,6 +3,7 @@ import { ArrowRight, ChevronDown } from 'lucide-react';
 import { AppSnapshot, FiscalTerm, Member } from '../types/domain';
 import { useFinanceBridge } from '../finance/useFinanceBridge';
 import { formatWon } from '../finance/utils/koreanCurrency';
+import { formatMokjangDisplay } from '../finance/utils/mokjangDisplay';
 import { getMemberMokjangAccess } from '../utils/permissions';
 import { getYearMonthOf, todayPlainDateIso } from '../utils/temporalBridge';
 import { BudgetGaugePair, ContentZone, SectionHeader } from './UiPrimitives';
@@ -75,7 +76,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
   const subtitleLine = selectedStat
     ? hasMultiChips
       ? `${selectedStat.mokjang.memberCount}명`
-      : `${selectedStat.mokjang.name.replace(/\s*\([^)]*\)\s*/g, '').trim()} · ${selectedStat.mokjang.memberCount}명`
+      : `${formatMokjangDisplay(selectedStat.mokjang).shortName} · ${selectedStat.mokjang.memberCount}명`
     : !hasMultiChips
     ? `${access.accessibleMokjangs.length}개 목장`
     : '';
@@ -141,13 +142,12 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
           >
             {access.canViewAll && (
               <option value="all">
-                전체 목장 ({access.accessibleMokjangs.length}개)
+                전체 ({access.accessibleMokjangs.length})
               </option>
             )}
             {access.accessibleMokjangs.map((mj) => (
               <option key={mj.id} value={mj.id}>
-                {mj.name}
-                {mj.leaderName ? ` (${mj.leaderName})` : ''}
+                {formatMokjangDisplay(mj).title}
               </option>
             ))}
           </select>
@@ -190,7 +190,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
               formatAmount: formatWon,
             },
             {
-              label: '회식·모임비',
+              label: '회식비',
               spent: fellowshipSpent,
               budget: fellowshipBudget,
               tone: getGaugeTone(fellowshipRate, 'emerald'),

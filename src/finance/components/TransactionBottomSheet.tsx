@@ -22,7 +22,6 @@ import {
   DEFAULT_GEMINI_MODEL,
   getSuggestedSubCategories,
   LedgerAccount,
-  MOKJANG_SUBTYPE_LABELS,
   MokjangExpenseSubType,
   MokjangGroup,
   PAYMENT_METHODS,
@@ -34,6 +33,7 @@ import {
 } from '../types/finance';
 import { compressReceiptImage } from '../utils/imageCompressor';
 import { formatNumber } from '../utils/koreanCurrency';
+import { formatMokjangDisplay } from '../utils/mokjangDisplay';
 import {
   analyzeReceiptWithGemini,
   ReceiptAccessCodeError,
@@ -705,7 +705,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                 <div className="text-[14px] font-bold text-[#191F28]">
                   {isCompressing
                     ? '사진 불러오는 중...'
-                    : '영수증 촬영 / 사진 선택'}
+                    : '영수증 첨부'}
                 </div>
               </button>
             )}
@@ -718,7 +718,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         <div className="bg-[#F9FAFB] rounded-2xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <label className="text-[13px] font-bold text-[#4E5968] whitespace-nowrap">
-              {type === 'income' ? '입금 / 수입 금액' : '결제 / 지출 금액'}
+              금액
             </label>
             <div className="flex flex-wrap items-center gap-1.5">
               {(type === 'income'
@@ -1024,7 +1024,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                         : 'bg-[#FFFFFF] text-[#4E5968]'
                     }`}
                   >
-                    {mj.name} ({mj.leaderName})
+                    {formatMokjangDisplay(mj).title}
                   </button>
                 );
               })}
@@ -1053,8 +1053,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                         : 'bg-[#FFFFFF] text-[#8B95A1]'
                     }`}
                   >
-                    {sub === 'visitation' ? '💐 ' : '🍙 '}
-                    {MOKJANG_SUBTYPE_LABELS[sub]}
+                    {sub === 'visitation' ? '심방비' : '회식비'}
                   </button>
                 ))}
               </div>
@@ -1066,16 +1065,14 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         <div className="space-y-3">
           <div>
             <label className="block text-[13px] font-medium text-[#4E5968] mb-1.5">
-              {type === 'income' ? '입금 내역명' : '사용처 / 내역명'}
+              {type === 'income' ? '내역명' : '사용처'}
             </label>
             <div className="px-4 py-3 rounded-2xl bg-[#F9FAFB] focus-within:bg-[#F2F4F6]">
               <AutoResizeTextarea
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={
-                  type === 'income'
-                    ? '입금 내역명 입력'
-                    : '사용처 또는 내역명 입력'
+                  type === 'income' ? '내역명 입력' : '사용처 입력'
                 }
                 className="text-[15px] font-medium text-[#191F28] placeholder:text-[#8B95A1]"
               />
@@ -1084,7 +1081,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
 
           <div>
             <label className="block text-[13px] font-medium text-[#4E5968] mb-1.5">
-              산출근거 / 메모 (선택)
+              메모 (선택)
             </label>
             <div className="px-4 py-3 rounded-2xl bg-[#F9FAFB] focus-within:bg-[#F2F4F6]">
               <AutoResizeTextarea

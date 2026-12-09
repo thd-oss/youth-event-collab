@@ -1477,7 +1477,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
             {/* 현재 저장된 전체 데이터 현황 */}
             <div className="bg-[#F9FAFB] rounded-2xl p-4 space-y-2">
               <div className="text-[12.5px] font-bold text-[#4E5968]">
-                현재 저장된 전체 데이터 현황
+                저장된 데이터
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
                 <div className="bg-[#FFFFFF] rounded-xl px-3 py-2">
@@ -1512,7 +1512,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               <div>
                   <div className="text-[14px] font-bold text-[#F04452] flex items-center gap-1.5">
                     <Rocket className="w-4 h-4 shrink-0" />
-                    <span>{activeFiscalYear}년 회기 데이터 일괄 초기화</span>
+                    <span>{activeFiscalYear}년 데이터 초기화</span>
                   </div>
                   <div className="text-[12px] text-[#4E5968] mt-0.5 break-words [word-break:keep-all]">
                     {activeFiscalYear}년 회기 데이터가 모두 삭제되며 되돌릴 수 없습니다.
@@ -1521,7 +1521,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
               <div className="bg-[#FFFFFF] rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
                 <span className="text-[12px] font-semibold text-[#4E5968]">
-                  초기화 후 시작 이월금 (선택)
+                  기초 이월금 (선택)
                 </span>
                 <div className="flex items-center justify-end gap-1 w-full sm:w-auto">
                   <input

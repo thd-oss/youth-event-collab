@@ -26,6 +26,7 @@ import {
   formatWon,
   formatYearMonthKorean,
 } from '../finance/utils/koreanCurrency';
+import { formatMokjangDisplay } from '../finance/utils/mokjangDisplay';
 import {
   getMemberEffectiveCapabilities,
   getMemberMokjangAccess,
@@ -209,7 +210,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
       .flatMap((st) =>
         st.transactions.map((tx) => ({
           tx,
-          mokjangName: st.mokjang.name,
+          mokjangName: formatMokjangDisplay(st.mokjang).title,
         }))
       )
       .sort((a, b) => b.tx.date.localeCompare(a.tx.date));
@@ -222,16 +223,17 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
       periodMode === 'monthly'
         ? formatYearMonthKorean(yearMonth)
         : `${termYear}년 전체`;
+    const { title: mokjangTitle } = formatMokjangDisplay(st.mokjang);
     const text = [
-      `[${periodLabel} ${st.mokjang.name} 사역비 현황]`,
+      `[${periodLabel} ${mokjangTitle} 사역비]`,
       `• 심방비: 배정 ${formatWon(st.mokjang.visitationBudget)} / 사용 ${formatWon(st.visitationSpent)} / 잔액 ${formatWon(st.visitationRemaining)}`,
-      `• 회식·모임비: 배정 ${formatWon(st.mokjang.fellowshipBudget)} / 사용 ${formatWon(st.fellowshipSpent)} / 잔액 ${formatWon(st.fellowshipRemaining)}`,
-      `• 총 잔여 예산: ${formatWon(st.totalRemaining)} (사용률 ${st.totalRate}%)`,
+      `• 회식비: 배정 ${formatWon(st.mokjang.fellowshipBudget)} / 사용 ${formatWon(st.fellowshipSpent)} / 잔액 ${formatWon(st.fellowshipRemaining)}`,
+      `• 총 잔액: ${formatWon(st.totalRemaining)} (소진율 ${st.totalRate}%)`,
     ].join('\n');
 
     try {
       await navigator.clipboard.writeText(text);
-      onToast(`${st.mokjang.name} 사역비 현황을 복사했습니다.`);
+      onToast(`${mokjangTitle} 요약 복사됨`);
     } catch {
       onToast('클립보드 복사에 실패했습니다.');
     }
@@ -437,7 +439,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
                   }`}
                 >
-                  {mj.name}
+                  {formatMokjangDisplay(mj).title}
                 </button>
               );
             })}
@@ -459,6 +461,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             >
               {visibleStats.map((st) => {
                 const isSingle = visibleStats.length === 1;
+                const display = formatMokjangDisplay(st.mokjang);
                 return (
                   <div
                     key={st.mokjang.id}
@@ -472,7 +475,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       <div className="min-w-[min(100%,11rem)] flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-ko-wrap text-[15px] font-bold tracking-tight text-[#191F28]">
-                            {st.mokjang.name}
+                            {display.title}
                           </h4>
                           <button
                             type="button"
@@ -484,23 +487,9 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                           </button>
                         </div>
                         <p className="type-meta text-ko-wrap mt-0.5">
-                          {(() => {
-                            const leaderBase = st.mokjang.leaderName
-                              .replace(/\s*목자$/, '')
-                              .trim();
-                            const leaderAlreadyInName =
-                              Boolean(leaderBase) &&
-                              st.mokjang.name.includes(leaderBase);
-                            return [
-                              st.mokjang.leaderName && !leaderAlreadyInName
-                                ? st.mokjang.leaderName
-                                : null,
-                              `${st.mokjang.memberCount}명`,
-                              st.mokjang.note || null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ');
-                          })()}
+                          {isSingle && st.mokjang.note
+                            ? `${st.mokjang.memberCount}명 · ${st.mokjang.note}`
+                            : `${st.mokjang.memberCount}명`}
                         </p>
                       </div>
 
@@ -530,7 +519,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                             formatAmount: formatWon,
                           },
                           {
-                            label: '회식·모임비',
+                            label: '회식비',
                             spent: st.fellowshipSpent,
                             budget: st.mokjang.fellowshipBudget,
                             tone: getBudgetTone(st.fellowshipRate, 'emerald'),

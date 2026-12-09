@@ -314,7 +314,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
       <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[15px] font-bold text-[#191F28]">
-            사역별 월 예산 현황
+            사역별 월 예산
           </span>
         </div>
 

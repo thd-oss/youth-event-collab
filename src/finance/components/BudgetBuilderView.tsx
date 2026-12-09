@@ -2361,7 +2361,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 <span className="text-[12px] font-bold text-[#3182F6]">
                   {activeTemplate === 'retreat_claim'
                     ? '교회 실청구액'
-                    : '총 편성 예산 요청액'}
+                    : '예산 요청액'}
                 </span>
                 <div className="text-[26px] sm:text-[30px] font-bold text-[#191F28] tabular-nums tracking-tight mt-0.5">
                   {formatWon(netChurchClaimAmount)}
@@ -2397,7 +2397,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
               <div className="bg-[#F9FAFB] rounded-2xl p-3.5 col-span-2 sm:col-span-1">
                 <div className="text-[11.5px] text-[#8B95A1]">
-                  별도 수입 항목 합계
+                  별도 수입
                 </div>
                 <div className="text-[15.5px] font-bold text-[#3182F6] mt-0.5">
                   +{formatWon(totalIncome)}
@@ -2502,7 +2502,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </div>
                   <div className="sm:col-span-5">
                     <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      자체 부담금 차감액 (원)
+                      자체 부담금 (원)
                     </label>
                     <div className="relative flex items-center">
                       <input
@@ -2637,7 +2637,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      청구인 성명
+                      청구인
                     </label>
                     <input
                       type="text"

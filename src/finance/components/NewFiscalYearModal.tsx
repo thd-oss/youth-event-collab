@@ -163,7 +163,7 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
                 <Square className="w-4 h-4 text-[#8B95A1] shrink-0" />
               )}
               <span className="text-[13.5px] font-bold text-[#191F28]">
-                {sourceFiscalYear}년 기말잔액 전기이월
+                {sourceFiscalYear}년 이월금
               </span>
             </div>
             <span className="text-[13px] font-bold text-[#3182F6] tabular-nums shrink-0">

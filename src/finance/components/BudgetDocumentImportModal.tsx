@@ -255,7 +255,7 @@ export const BudgetDocumentImportModal: React.FC<
               id={`${uid}-title`}
               className="truncate text-[17px] font-bold text-[#191F28]"
             >
-              예산안 문서 불러오기
+              예산안 불러오기
             </h3>
             <span className="shrink-0 rounded-full bg-[#EEF5FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA]">
               {targetTitle}

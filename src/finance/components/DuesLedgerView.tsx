@@ -208,7 +208,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
       )}`,
       `• 수입 합계: +${formatWon(periodInc)}`,
       `• 지출 합계: -${formatWon(periodExp)}`,
-      `• 현재 회비 잔액: ${formatWon(summary.currentBalance)}`,
+      `• 잔액: ${formatWon(summary.currentBalance)}`,
       '',
     ];
     if (summary.filteredProcessed.length > 0) {
@@ -244,7 +244,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
       r.memo || '',
     ]);
     const csvLines = [
-      ['기초이월', '', '전기 이월 회비 잔액', '', '', '', '', String(summary.carryoverBalance), ''],
+      ['기초이월', '', '기초 이월금', '', '', '', '', String(summary.carryoverBalance), ''],
       ...rows,
     ];
     const escapeCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -279,7 +279,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               <span>자체 회비</span>
             </span>
             <p className="pt-1 text-[13px] font-semibold text-[#6B7684]">
-              현재 회비 잔액 ({fiscalYear}년 누적)
+              잔액 ({fiscalYear}년 누적)
             </p>
             <p
               data-testid="dues-current-balance"
@@ -315,7 +315,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
           >
             <div>
               <p className="text-[11.5px] font-semibold text-[#6B7684]">
-                {scope === 'monthly' ? '전월 말 이월 잔액' : `${fiscalYear}년 기초 이월금`}
+                {scope === 'monthly' ? '전월 이월' : `${fiscalYear}년 기초 이월금`}
               </p>
               <p className="mt-0.5 text-[16px] font-extrabold text-[#191F28] tabular-nums">
                 {formatWon(displayOpening)}
@@ -329,7 +329,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
 
           <div className="rounded-2xl bg-[#F0FBF7] px-4 py-3 ring-1 ring-[#B7EBD4]">
             <p className="text-[11.5px] font-semibold text-[#007A52]">
-              {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 회비 수입` : '연간 회비 수입'}
+              {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 수입` : '연간 수입'}
             </p>
             <p className="mt-0.5 text-[16px] font-extrabold text-[#007A52] tabular-nums">
               +{formatWon(displayIncome)}
@@ -338,7 +338,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
 
           <div className="rounded-2xl bg-[#FFF5F5] px-4 py-3 ring-1 ring-[#FFE0E2]">
             <p className="text-[11.5px] font-semibold text-[#C81E2B]">
-              {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 회비 지출` : '연간 회비 지출'}
+              {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 지출` : '연간 지출'}
             </p>
             <p className="mt-0.5 text-[16px] font-extrabold text-[#C81E2B] tabular-nums">
               -{formatWon(displayExpense)}
@@ -739,7 +739,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
       <TdsDialog
         open={carryoverModalOpen}
         onClose={() => setCarryoverModalOpen(false)}
-        title={`${fiscalYear}년 기초 이월 회비 설정`}
+        title={`${fiscalYear}년 기초 이월금`}
         variant="modal"
       >
         <form onSubmit={handleSaveCarryover} className="space-y-4">
@@ -748,7 +748,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               htmlFor={`${uid}-carryover`}
               className="mb-1 block text-[12px] font-bold text-[#4E5968]"
             >
-              기초 이월 잔액 (원)
+              기초 이월금 (원)
             </label>
             <input
               id={`${uid}-carryover`}
