@@ -17,6 +17,39 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          // 1) beforeinstallprompt / appinstalled 조기 캡처 (React 마운트 이전 이벤트 유실 방지)
+          window.__yhDeferredInstallPrompt = null;
+          window.__yhPwaInstalled = false;
+          window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            window.__yhDeferredInstallPrompt = e;
+            window.dispatchEvent(new Event('yh-pwa-install-prompt-ready'));
+          });
+          window.addEventListener('appinstalled', function () {
+            window.__yhDeferredInstallPrompt = null;
+            window.__yhPwaInstalled = true;
+            window.dispatchEvent(new Event('yh-pwa-app-installed'));
+          });
+
+          // 2) 공유 링크 쿼리(?folder=&code=)가 있으면 동적 매니페스트로 즉시 연결
+          if (!window.location.hostname.endsWith('github.io') && window.location.search) {
+            var sp = new URLSearchParams(window.location.search);
+            var f = (sp.get('folder') || '').trim();
+            var c = (sp.get('code') || '').trim();
+            if (f || c) {
+              var mp = new URLSearchParams();
+              if (f) mp.set('folder', f);
+              if (c) mp.set('code', c);
+              var ml = document.querySelector('link[rel="manifest"]');
+              if (ml) ml.setAttribute('href', '/api/manifest?' + mp.toString());
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <title>청년부 행사 TF 협업 허브</title>
     <link
       rel="preload"
@@ -114,7 +147,28 @@
                 : 0;
               document.documentElement.style.setProperty('--yh-splash-ios-offset', iosTopGap + 'px');
             }
-            var skip = location.search.indexOf('popout=') !== -1
+            var isStandalone = Boolean(
+              (window.navigator && window.navigator.standalone === true) ||
+                (window.matchMedia &&
+                  (window.matchMedia('(display-mode: standalone)').matches ||
+                    window.matchMedia('(display-mode: fullscreen)').matches ||
+                    window.matchMedia('(display-mode: minimal-ui)').matches)) ||
+                (document.referrer && document.referrer.indexOf('android-app://') === 0)
+            );
+            var ua = (window.navigator && window.navigator.userAgent) || '';
+            var isIpadDesktopUa = /Macintosh/i.test(ua) && (window.navigator.maxTouchPoints || 0) > 1;
+            var isMobileOrTablet =
+              /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet|Silk|PlayBook|Kindle/i.test(ua) ||
+              isIpadDesktopUa ||
+              Boolean(
+                window.matchMedia &&
+                  window.matchMedia('(pointer: coarse)').matches &&
+                  window.matchMedia('(hover: none)').matches &&
+                  (window.navigator.maxTouchPoints || 0) > 0
+              );
+            var needsInstallGate = isMobileOrTablet && !isStandalone && location.search.indexOf('popout=') === -1;
+            var skip = needsInstallGate
+              || location.search.indexOf('popout=') !== -1
               || sessionStorage.getItem('yh_launch_splash_shown_v1') === '1'
               || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
             var el = document.getElementById('yh-pre-splash');

@@ -3,12 +3,11 @@ import {
   AlertCircle,
   BellOff,
   BellRing,
-  PlusSquare,
   RefreshCw,
-  Share,
   Smartphone,
 } from 'lucide-react';
 import { PushDeviceState } from '../hooks/usePushDevice';
+import { IosAddToHomeSymbol, IosShareSymbol } from './IosShareSymbol';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import { RolePill } from './UiPrimitives';
 
@@ -24,12 +23,12 @@ type PromptVariant = 'ios_install' | 'denied' | 'register';
 const IOS_INSTALL_STEPS = [
   {
     step: '1',
-    icon: Share,
-    text: 'Safari 하단의 공유 버튼을 눌러 주세요.',
+    icon: IosShareSymbol,
+    text: 'Safari의 공유 버튼을 눌러 주세요.',
   },
   {
     step: '2',
-    icon: PlusSquare,
+    icon: IosAddToHomeSymbol,
     text: '메뉴에서 홈 화면에 추가를 선택해 주세요.',
   },
   {

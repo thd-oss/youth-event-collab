@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { useCallback, useEffect, useState } from 'react';
+import { shouldEnforceMobilePwaGate } from './pwaInstallGate';
 
 export interface UnifiedGeminiModelOption {
   id: string;
@@ -530,12 +531,15 @@ export function captureAiAccessCodeFromLocation(): string | null {
     );
     if (codeParam) {
       saveUnifiedApiConfig({ aiAccessCode: codeParam });
-      params.delete(AI_ACCESS_CODE_QUERY_PARAM);
-      const nextQuery = params.toString();
-      const cleanUrl = `${window.location.pathname}${
-        nextQuery ? `?${nextQuery}` : ''
-      }${window.location.hash}`;
-      window.history.replaceState({}, document.title, cleanUrl);
+      // 모바일/태블릿 비-웹앱 상태에서는 홈 화면 추가·외부 브라우저 이동 시 code가 유지되도록 주소창을 보존한다.
+      if (!shouldEnforceMobilePwaGate()) {
+        params.delete(AI_ACCESS_CODE_QUERY_PARAM);
+        const nextQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${
+          nextQuery ? `?${nextQuery}` : ''
+        }${window.location.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
       return codeParam;
     }
   } catch {

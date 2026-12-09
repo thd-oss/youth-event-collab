@@ -145,6 +145,8 @@ import {
   AppLaunchSplash,
   shouldShowLaunchSplash,
 } from './components/AppLaunchSplash';
+import { MobilePwaInstallGate } from './components/MobilePwaInstallGate';
+import { shouldEnforceMobilePwaGate } from './utils/pwaInstallGate';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
@@ -333,6 +335,39 @@ function createRepository(): DataRepository {
 }
 
 export default function App() {
+  const [mustInstallPwa, setMustInstallPwa] = useState<boolean>(() =>
+    shouldEnforceMobilePwaGate()
+  );
+
+  useEffect(() => {
+    const syncGate = () => setMustInstallPwa(shouldEnforceMobilePwaGate());
+    const mqStandalone = window.matchMedia?.('(display-mode: standalone)');
+    const mqFullscreen = window.matchMedia?.('(display-mode: fullscreen)');
+    const mqMinimalUi = window.matchMedia?.('(display-mode: minimal-ui)');
+
+    mqStandalone?.addEventListener?.('change', syncGate);
+    mqFullscreen?.addEventListener?.('change', syncGate);
+    mqMinimalUi?.addEventListener?.('change', syncGate);
+    window.addEventListener('pageshow', syncGate);
+    document.addEventListener('visibilitychange', syncGate);
+
+    return () => {
+      mqStandalone?.removeEventListener?.('change', syncGate);
+      mqFullscreen?.removeEventListener?.('change', syncGate);
+      mqMinimalUi?.removeEventListener?.('change', syncGate);
+      window.removeEventListener('pageshow', syncGate);
+      document.removeEventListener('visibilitychange', syncGate);
+    };
+  }, []);
+
+  if (mustInstallPwa) {
+    return <MobilePwaInstallGate />;
+  }
+
+  return <AppShell />;
+}
+
+function AppShell() {
   const repoRef = useRef<DataRepository | null>(null);
   if (!repoRef.current) {
     captureWorkspaceFolderIdFromLocation();

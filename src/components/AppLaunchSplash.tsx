@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { DEUNGJU_MAIN_PATH, DEUNGJU_WING_PATH } from './AppBrandMark';
+import { shouldEnforceMobilePwaGate } from '../utils/pwaInstallGate';
 
 export const LAUNCH_SPLASH_SESSION_KEY = 'yh_launch_splash_shown_v1';
 
@@ -14,6 +15,7 @@ export function shouldShowLaunchSplash(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     if (window.location.search.includes('popout=')) return false;
+    if (shouldEnforceMobilePwaGate()) return false;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return false;
     }
