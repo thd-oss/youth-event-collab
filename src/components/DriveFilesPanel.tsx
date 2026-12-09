@@ -828,80 +828,85 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
         </div>
       )}
 
-      {/* 검색 + 정렬 + 유형 필터 바 */}
-      <div className="space-y-2.5">
-        <div className="flex flex-col gap-2 @min-[460px]:flex-row @min-[460px]:items-center">
-          <div className="relative min-w-0 flex-1">
-            <label htmlFor={searchInputId} className="sr-only">
-              폴더 및 파일 검색
-            </label>
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
-            />
-            <input
-              id={searchInputId}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="폴더 · 파일 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[16px] text-[#191F28] transition focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="검색어 지우기"
-                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#4E5968]"
+      {/* 검색 + 정렬 + 유형 필터 바 (자료·폴더가 하나라도 있거나 검색·필터 활성 시에만 노출) */}
+      {(eventFiles.length > 0 ||
+        eventFolders.length > 0 ||
+        isSearching ||
+        categoryFilter !== 'all') && (
+        <div className="space-y-2.5">
+          <div className="flex flex-col gap-2 @min-[460px]:flex-row @min-[460px]:items-center">
+            <div className="relative min-w-0 flex-1">
+              <label htmlFor={searchInputId} className="sr-only">
+                폴더 및 파일 검색
+              </label>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+              />
+              <input
+                id={searchInputId}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="폴더 · 파일 검색"
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[16px] text-[#191F28] transition focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="검색어 지우기"
+                  className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#4E5968]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <div className="shrink-0">
+              <label htmlFor={sortSelectId} className="sr-only">
+                파일 정렬 기준
+              </label>
+              <select
+                id={sortSelectId}
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.78125rem] font-semibold text-[#333D4B] focus:border-[#3182F6] @min-[460px]:w-auto"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
+                <option value="newest">최신순</option>
+                <option value="name">이름순</option>
+                <option value="size">용량 큰 순</option>
+              </select>
+            </div>
           </div>
-          <div className="shrink-0">
-            <label htmlFor={sortSelectId} className="sr-only">
-              파일 정렬 기준
-            </label>
-            <select
-              id={sortSelectId}
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.78125rem] font-semibold text-[#333D4B] focus:border-[#3182F6] @min-[460px]:w-auto"
-            >
-              <option value="newest">최신순</option>
-              <option value="name">이름순</option>
-              <option value="size">용량 큰 순</option>
-            </select>
-          </div>
-        </div>
 
-        <div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 @min-[520px]:flex-wrap @min-[520px]:overflow-visible @min-[520px]:pb-0">
-          {(
-            [
-              ['all', `전체 ${eventFiles.length}`],
-              ['video', '영상'],
-              ['slide', '슬라이드'],
-              ['image', '이미지·포스터'],
-              ['document', '문서·예산'],
-              ['etc', '기타'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={categoryFilter === key}
-              onClick={() => setCategoryFilter(key)}
-              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[0.75rem] font-semibold tabular-nums transition focus-visible:outline-offset-[-2px] ${
-                categoryFilter === key
-                  ? 'bg-[#191F28] text-white'
-                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          <div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 @min-[520px]:flex-wrap @min-[520px]:overflow-visible @min-[520px]:pb-0">
+            {(
+              [
+                ['all', `전체 ${eventFiles.length}`],
+                ['video', '영상'],
+                ['slide', '슬라이드'],
+                ['image', '이미지·포스터'],
+                ['document', '문서·예산'],
+                ['etc', '기타'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={categoryFilter === key}
+                onClick={() => setCategoryFilter(key)}
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[0.75rem] font-semibold tabular-nums transition focus-visible:outline-offset-[-2px] ${
+                  categoryFilter === key
+                    ? 'bg-[#191F28] text-white'
+                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 하위 폴더 + 파일 통합 탐색 리스트 */}
       {visibleFolders.length === 0 && visibleFiles.length === 0 ? (

@@ -183,7 +183,9 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
         >
           <Plus className="h-3.5 w-3.5 shrink-0" />
-          <span>회의록 작성</span>
+          <span>
+            회의록<span className="hidden @min-[390px]:inline"> 작성</span>
+          </span>
         </button>
       );
     }
@@ -192,10 +194,12 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
         <button
           type="button"
           onClick={onOpenUploadFile}
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
+          className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
         >
           <UploadCloud className="h-3.5 w-3.5 shrink-0" />
-          <span>파일 업로드</span>
+          <span>
+            <span className="hidden @min-[390px]:inline">파일 </span>업로드
+          </span>
         </button>
       );
     }
