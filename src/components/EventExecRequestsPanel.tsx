@@ -435,7 +435,7 @@ export const EventExecRequestsPanel: React.FC<EventExecRequestsPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => onHandoffTransition(req, 'REQUESTED')}
-                            className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA]"
+                            className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
                           >
                             <Send className="h-3 w-3 shrink-0" />
                             <span>
