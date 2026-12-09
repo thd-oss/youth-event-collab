@@ -119,11 +119,14 @@ export const TdsModal: React.FC<TdsModalProps> = ({
   const [rendered, setRendered] = useState(open);
   const [sheetState, setSheetState] = useState<SheetAnimState>('entering');
 
-  const clearTimers = useCallback(() => {
+  const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+  }, []);
+
+  const clearOpenRafs = useCallback(() => {
     if (openRafRef.current !== null) {
       window.cancelAnimationFrame(openRafRef.current);
       openRafRef.current = null;
@@ -134,9 +137,14 @@ export const TdsModal: React.FC<TdsModalProps> = ({
     }
   }, []);
 
+  const clearAllTimers = useCallback(() => {
+    clearCloseTimer();
+    clearOpenRafs();
+  }, [clearCloseTimer, clearOpenRafs]);
+
   const finalizeClose = useCallback(
     (notifyParent: boolean) => {
-      clearTimers();
+      clearAllTimers();
       isClosingRef.current = false;
       const dialog = dialogRef.current;
       if (dialog && dialog.open) {
@@ -148,14 +156,14 @@ export const TdsModal: React.FC<TdsModalProps> = ({
         onCloseRef.current();
       }
     },
-    [clearTimers]
+    [clearAllTimers]
   );
 
   const startAnimatedClose = useCallback(
     (notifyParent: boolean) => {
       if (isClosingRef.current) return;
       isClosingRef.current = true;
-      clearTimers();
+      clearAllTimers();
       const prefersReduced =
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -168,19 +176,19 @@ export const TdsModal: React.FC<TdsModalProps> = ({
         finalizeClose(notifyParent);
       }, SHEET_CLOSE_DURATION_MS);
     },
-    [clearTimers, finalizeClose]
+    [clearAllTimers, finalizeClose]
   );
 
-  // Sync external `open` prop -> mount/open or animated exit
+  // Sync external `open` prop -> mount/open (only cancel close timer, never open rAFs!) or animated exit
   useEffect(() => {
     if (open) {
       isClosingRef.current = false;
-      clearTimers();
+      clearCloseTimer();
       setRendered(true);
     } else if (rendered) {
       startAnimatedClose(false);
     }
-  }, [open, rendered, clearTimers, startAnimatedClose]);
+  }, [open, rendered, clearCloseTimer, startAnimatedClose]);
 
   // Open native <dialog> top-layer & trigger GPU entrance transition after initial frame paint (iOS Safari safe)
   useLayoutEffect(() => {
@@ -188,6 +196,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
     const dialog = dialogRef.current;
     if (!dialog) return;
 
+    clearOpenRafs();
     if (!dialog.open) {
       setSheetState('entering');
       dialog.showModal();
@@ -205,16 +214,9 @@ export const TdsModal: React.FC<TdsModalProps> = ({
     });
 
     return () => {
-      if (openRafRef.current !== null) {
-        window.cancelAnimationFrame(openRafRef.current);
-        openRafRef.current = null;
-      }
-      if (openRaf2Ref.current !== null) {
-        window.cancelAnimationFrame(openRaf2Ref.current);
-        openRaf2Ref.current = null;
-      }
+      clearOpenRafs();
     };
-  }, [rendered, open]);
+  }, [rendered, open, clearOpenRafs]);
 
   // Intercept Esc & backdrop dismissal so exit glides smoothly instead of snapping
   useEffect(() => {
@@ -248,7 +250,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
     };
   }, [rendered, startAnimatedClose]);
 
-  useEffect(() => () => clearTimers(), [clearTimers]);
+  useEffect(() => () => clearAllTimers(), [clearAllTimers]);
 
   if (!rendered) return null;
 
