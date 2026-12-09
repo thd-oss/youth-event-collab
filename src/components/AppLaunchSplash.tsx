@@ -4,8 +4,9 @@ import { DEUNGJU_MAIN_PATH, DEUNGJU_WING_PATH } from './AppBrandMark';
 export const LAUNCH_SPLASH_SESSION_KEY = 'yh_launch_splash_shown_v1';
 
 const HOLD_AFTER_READY_MS = 1000;
-const FLIGHT_DURATION_MS = 560;
-const FADE_ONLY_DURATION_MS = 320;
+const FLIGHT_DURATION_MS = 640;
+const FADE_ONLY_DURATION_MS = 300;
+const FLUID_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const THEME_COLOR_BLUE = '#3182F6';
 const THEME_COLOR_DEFAULT = '#FFFFFF';
 
@@ -62,15 +63,9 @@ interface AppLaunchSplashProps {
   hasWorkspaceHeader: boolean;
   /**
    * 모션 종료 콜백.
-   * flewToHeader === true 일 때만 세션 1회 완료로 기록(온보딩 로그인 화면에서 페이드아웃된 뒤 로그인 성공 시 워크스페이스 비행 모션 재생 가능).
+   * flewToHeader === true 일 때만 세션 1회 완료로 기록.
    */
   onComplete: (flewToHeader: boolean) => void;
-}
-
-interface FlightTransform {
-  dx: number;
-  dy: number;
-  scale: number;
 }
 
 export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
@@ -85,13 +80,19 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
   const blueSymbolId = `${uid}-blue-sym`;
   const shimmerGradId = `${uid}-shimmer`;
 
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const haloRef = useRef<HTMLDivElement | null>(null);
+  const calendarRef = useRef<HTMLDivElement | null>(null);
   const symbolRef = useRef<HTMLDivElement | null>(null);
+  const whiteLayerRef = useRef<SVGSVGElement | null>(null);
+
   const completedRef = useRef(false);
+  const startedRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
   const finishTimerRef = useRef<number | null>(null);
+  const animationsRef = useRef<Animation[]>([]);
 
-  const [phase, setPhase] = useState<'glow' | 'flying' | 'fading'>('glow');
-  const [flight, setFlight] = useState<FlightTransform | null>(null);
+  const [isExiting, setIsExiting] = useState(false);
 
   const finishSplash = useCallback(
     (flewToHeader: boolean) => {
@@ -107,19 +108,26 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
   );
 
   const startExitTransition = useCallback(() => {
-    if (completedRef.current || phase !== 'glow') return;
+    if (completedRef.current || startedRef.current) return;
+    startedRef.current = true;
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
 
+    setIsExiting(true);
     setDocumentThemeColor(THEME_COLOR_DEFAULT);
 
-    // 워크스페이스 헤더의 실제 로고 위치 측정 → FLIP 공유 요소 비행
+    // 워크스페이스 헤더 실제 로고 좌표 측정 → 단일 시계(WAAPI)로 이동·축소·색상·페이드 동시 실행
     if (hasWorkspaceHeader && symbolRef.current) {
       const targetRect = findVisibleBrandAnchor();
       const sourceRect = symbolRef.current.getBoundingClientRect();
-      if (targetRect && sourceRect.height > 0) {
+
+      if (
+        targetRect &&
+        sourceRect.height > 0 &&
+        typeof symbolRef.current.animate === 'function'
+      ) {
         const dx =
           targetRect.left +
           targetRect.width / 2 -
@@ -130,24 +138,102 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
           (sourceRect.top + sourceRect.height / 2);
         const scale = targetRect.height / sourceRect.height;
 
-        setFlight({ dx, dy, scale });
-        setPhase('flying');
+        const opts: KeyframeAnimationOptions = {
+          duration: FLIGHT_DURATION_MS,
+          fill: 'forwards',
+        };
 
+        // 1) 심볼 이동 + 크기 축소 (t=0부터 지체 없이 즉시 가속·비행)
+        const flightAnim = symbolRef.current.animate(
+          [
+            { transform: 'translate3d(0px, 0px, 0) scale(1)' },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` },
+          ],
+          { ...opts, easing: FLUID_EASE }
+        );
+
+        // 2) 색상 모핑: 불투명 블루 레이어 위에서 화이트 레이어를 이동과 1:1 동일 곡선으로 페이드아웃
+        //    → 비행 중 투명해지는 현상(ghosting) 0%, 이동·축소와 완벽 동기화된 순백→시그니처 블루 연속 변신
+        const whiteAnim = whiteLayerRef.current?.animate(
+          [{ opacity: 1 }, { opacity: 0 }],
+          { ...opts, easing: FLUID_EASE }
+        );
+
+        // 3) 유리 달력 프레임 & 헤일로: 이동 시작과 동시에 동일 유체 곡선으로 부드럽게 소멸
+        const calAnim = calendarRef.current?.animate(
+          [
+            { opacity: 1, transform: 'scale(1) translate3d(0, 0, 0)' },
+            { opacity: 0, transform: 'scale(0.88) translate3d(0, 0, 0)' },
+          ],
+          { duration: Math.round(FLIGHT_DURATION_MS * 0.72), fill: 'forwards', easing: FLUID_EASE }
+        );
+        const haloAnim = haloRef.current?.animate(
+          [{ opacity: 0.85 }, { opacity: 0 }],
+          { duration: Math.round(FLIGHT_DURATION_MS * 0.65), fill: 'forwards', easing: FLUID_EASE }
+        );
+
+        // 4) 시그니처 블루 전체 배경: 이동·색상 전환과 정확히 같은 곡선으로 걷힘
+        const bgAnim = backdropRef.current?.animate(
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: Math.round(FLIGHT_DURATION_MS * 0.85), fill: 'forwards', easing: FLUID_EASE }
+        );
+
+        animationsRef.current = [
+          flightAnim,
+          whiteAnim,
+          calAnim,
+          haloAnim,
+          bgAnim,
+        ].filter((a): a is Animation => Boolean(a));
+
+        void flightAnim.finished
+          .then(() => finishSplash(true))
+          .catch(() => finishSplash(true));
+
+        // 백그라운드 탭 등 예외 대비 안전 타이머
         finishTimerRef.current = window.setTimeout(() => {
           finishSplash(true);
-        }, FLIGHT_DURATION_MS);
+        }, FLIGHT_DURATION_MS + 140);
         return;
       }
     }
 
     // 헤더 로고가 없는 온보딩/로그인 화면 등에서는 부드러운 페이드아웃 폴백
-    setPhase('fading');
+    const fadeOpts: KeyframeAnimationOptions = {
+      duration: FADE_ONLY_DURATION_MS,
+      easing: FLUID_EASE,
+      fill: 'forwards',
+    };
+    const bgFade = backdropRef.current?.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      fadeOpts
+    );
+    calendarRef.current?.animate(
+      [
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(0.94)' },
+      ],
+      fadeOpts
+    );
+    haloRef.current?.animate([{ opacity: 0.8 }, { opacity: 0 }], fadeOpts);
+    symbolRef.current?.animate(
+      [
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(0.94)' },
+      ],
+      fadeOpts
+    );
+
+    if (bgFade) {
+      void bgFade.finished
+        .then(() => finishSplash(false))
+        .catch(() => finishSplash(false));
+    }
     finishTimerRef.current = window.setTimeout(() => {
       finishSplash(false);
-    }, FADE_ONLY_DURATION_MS);
-  }, [finishSplash, hasWorkspaceHeader, phase]);
+    }, FADE_ONLY_DURATION_MS + 80);
+  }, [finishSplash, hasWorkspaceHeader]);
 
-  // 브라우저 상단 theme-color 동기화 (마운트 시 시그니처 블루, 언마운트 시 흰색 복원)
   useEffect(() => {
     setDocumentThemeColor(THEME_COLOR_BLUE);
     return () => {
@@ -155,9 +241,8 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
     };
   }, []);
 
-  // 로딩 완료 감지: 워크스페이스 진입 시 정확히 1초 홀드 후 비행 시작, 온보딩 게이트면 즉시 페이드
   useEffect(() => {
-    if (isLoading || phase !== 'glow' || completedRef.current) return;
+    if (isLoading || startedRef.current || completedRef.current) return;
 
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
@@ -165,7 +250,6 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
 
     const delayMs = hasWorkspaceHeader ? HOLD_AFTER_READY_MS : 180;
     holdTimerRef.current = window.setTimeout(() => {
-      // 레이아웃 페인트 완료 프레임에서 정확히 좌표 측정
       window.requestAnimationFrame(() => {
         startExitTransition();
       });
@@ -177,26 +261,23 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
         holdTimerRef.current = null;
       }
     };
-  }, [isLoading, hasWorkspaceHeader, phase, startExitTransition]);
+  }, [isLoading, hasWorkspaceHeader, startExitTransition]);
 
   useEffect(() => {
     return () => {
       if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
       if (finishTimerRef.current !== null)
         window.clearTimeout(finishTimerRef.current);
+      animationsRef.current.forEach((a) => a.cancel());
     };
   }, []);
-
-  const isFlying = phase === 'flying';
-  const isFading = phase === 'fading';
-  const isExiting = isFlying || isFading;
 
   return (
     <div
       role="presentation"
       aria-hidden="true"
       onClick={() => {
-        if (!isLoading && phase === 'glow') {
+        if (!isLoading && !startedRef.current) {
           startExitTransition();
         }
       }}
@@ -205,16 +286,13 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
         pointerEvents: isExiting ? 'none' : 'auto',
       }}
     >
-      {/* 1. 전체 화면 시그니처 블루 배경 (비행 시작 시 페이드아웃) */}
+      {/* 1. 전체 화면 시그니처 블루 배경 */}
       <div
+        ref={backdropRef}
         className="absolute inset-0"
         style={{
           background:
             'linear-gradient(155deg, #4B9DFF 0%, #3182F6 48%, #1960D8 100%)',
-          opacity: isExiting ? 0 : 1,
-          transition: isFlying
-            ? 'opacity 440ms cubic-bezier(0.23, 1, 0.32, 1)'
-            : 'opacity 300ms cubic-bezier(0.23, 1, 0.32, 1)',
           willChange: 'opacity',
         }}
       >
@@ -227,38 +305,30 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
         />
       </div>
 
-      {/* 2. 중앙 128x128 모션 스테이지 (index.html 프리-부트와 1:1 픽셀 좌표 일치) */}
-      <div className="relative h-32 w-32">
+      {/* 2. 중앙 192x192 모션 스테이지 (index.html 프리-부트와 1:1 픽셀 좌표 일치) */}
+      <div className="relative h-48 w-48">
         {/* 2a. 방사형 발광 헤일로 */}
         <div
-          className="yh-splash-halo pointer-events-none absolute -inset-12 rounded-full"
+          ref={haloRef}
+          className="yh-splash-halo pointer-events-none absolute -inset-16 rounded-full"
           style={{
             background:
               'radial-gradient(circle, rgba(215, 236, 255, 0.44) 0%, rgba(147, 197, 253, 0.16) 44%, rgba(49, 130, 246, 0) 72%)',
-            opacity: isExiting ? 0 : 1,
-            transition: 'opacity 300ms cubic-bezier(0.23, 1, 0.32, 1)',
             willChange: 'transform, opacity',
           }}
         />
 
-        {/* 2b. 반투명 유리 달력 프레임 + 대각선 광택 스윕 (비행 시작 시 페이드아웃) */}
+        {/* 2b. 반투명 유리 달력 프레임 + 대각선 광택 스윕 */}
         <div
+          ref={calendarRef}
           className="absolute inset-0"
-          style={{
-            opacity: isExiting ? 0 : 1,
-            transform: isExiting
-              ? 'scale(0.92) translate3d(0, 0, 0)'
-              : 'scale(1) translate3d(0, 0, 0)',
-            transition:
-              'opacity 340ms cubic-bezier(0.23, 1, 0.32, 1), transform 340ms cubic-bezier(0.23, 1, 0.32, 1)',
-            willChange: 'transform, opacity',
-          }}
+          style={{ willChange: 'transform, opacity' }}
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 1024 1024"
             fill="none"
-            className="h-32 w-32"
+            className="h-48 w-48"
           >
             <defs>
               <clipPath id={calClipId}>
@@ -299,7 +369,6 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
               </linearGradient>
             </defs>
 
-            {/* 글래스 캘린더 본체 */}
             <rect
               x="184"
               y="236"
@@ -309,7 +378,6 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
               fill={`url(#${glassFillId})`}
             />
 
-            {/* 캘린더 상단 바 + 바인딩 소켓 + 광택 스윕 */}
             <g clipPath={`url(#${calClipId})`}>
               <rect
                 x="184"
@@ -345,7 +413,6 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
                 fill="#1146A8"
                 fillOpacity="0.24"
               />
-              {/* 대각선 빛 스윕 (GPU transform only) */}
               <g className="yh-splash-shimmer">
                 <rect
                   x="-320"
@@ -358,7 +425,6 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
               </g>
             </g>
 
-            {/* 글래스 캘린더 외곽 발광 테두리 */}
             <rect
               x="189"
               y="241"
@@ -370,7 +436,6 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
               strokeWidth="10"
             />
 
-            {/* 상단 2개 바인딩 핀 */}
             <rect
               x="336"
               y="166"
@@ -390,56 +455,25 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
           </svg>
         </div>
 
-        {/* 2c. 공유 요소(Shared-Element) 등주교회 심볼: 128px 글래스 캘린더 시트 정중앙 광학 정렬 */}
+        {/* 2c. 공유 요소 등주교회 심볼 (192px 글래스 달력 정중앙 광학 정렬: 47.25x69.75) */}
         <div
           ref={symbolRef}
           className="absolute"
           style={{
-            left: '49.25px',
-            top: '49.5px',
-            width: '31.5px',
-            height: '46.5px',
+            left: '73.875px',
+            top: '74.25px',
+            width: '47.25px',
+            height: '69.75px',
             transformOrigin: 'center center',
-            transform:
-              isFlying && flight
-                ? `translate3d(${flight.dx}px, ${flight.dy}px, 0) scale(${flight.scale})`
-                : isFading
-                ? 'scale(0.94) translate3d(0, 0, 0)'
-                : 'translate3d(0, 0, 0) scale(1)',
-            opacity: isFading ? 0 : 1,
-            transition: isFlying
-              ? 'transform 540ms cubic-bezier(0.77, 0, 0.175, 1)'
-              : 'opacity 300ms cubic-bezier(0.23, 1, 0.32, 1), transform 300ms cubic-bezier(0.23, 1, 0.32, 1)',
             willChange: 'transform, opacity',
           }}
         >
-          {/* 발광 화이트 심볼 (로딩·홀드 시 표시 → 비행 중 투명화) */}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="388 418 268 396"
-            fill="none"
-            className="yh-splash-symbol-glow absolute inset-0 h-full w-full"
-            style={{
-              opacity: isFlying ? 0 : 1,
-              transition: 'opacity 420ms cubic-bezier(0.23, 1, 0.32, 1)',
-              willChange: 'opacity',
-            }}
-          >
-            <path d={DEUNGJU_MAIN_PATH} fill="#FFFFFF" />
-            <path d={DEUNGJU_WING_PATH} fill="#FFFFFF" />
-          </svg>
-
-          {/* 시그니처 블루 심볼 (비행 중 크로스페이드로 드러나며 헤더 로고와 1:1 합체) */}
+          {/* 하단 불투명 시그니처 블루 레이어 (항상 opacity:1 — 위 화이트 레이어가 걷히며 투명화 없이 100% 솔리드 색상 모핑) */}
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="388 418 268 396"
             fill="none"
             className="absolute inset-0 h-full w-full"
-            style={{
-              opacity: isFlying ? 1 : 0,
-              transition: 'opacity 420ms cubic-bezier(0.23, 1, 0.32, 1)',
-              willChange: 'opacity',
-            }}
           >
             <defs>
               <linearGradient
@@ -457,6 +491,19 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
             </defs>
             <path d={DEUNGJU_MAIN_PATH} fill={`url(#${blueSymbolId})`} />
             <path d={DEUNGJU_WING_PATH} fill={`url(#${blueSymbolId})`} />
+          </svg>
+
+          {/* 상단 발광 순백 레이어 (로딩·홀드 시 블루를 완전 덮음 → 비행과 동일 곡선으로 페이드아웃) */}
+          <svg
+            ref={whiteLayerRef}
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="388 418 268 396"
+            fill="none"
+            className="yh-splash-symbol-glow absolute inset-0 h-full w-full"
+            style={{ opacity: 1, willChange: 'opacity' }}
+          >
+            <path d={DEUNGJU_MAIN_PATH} fill="#FFFFFF" />
+            <path d={DEUNGJU_WING_PATH} fill="#FFFFFF" />
           </svg>
         </div>
       </div>
