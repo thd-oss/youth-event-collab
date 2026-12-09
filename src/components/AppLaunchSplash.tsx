@@ -7,7 +7,7 @@ const HOLD_AFTER_READY_MS = 1000;
 const FLIGHT_DURATION_MS = 640;
 const FADE_ONLY_DURATION_MS = 300;
 const FLUID_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const THEME_COLOR_BLUE = '#3182F6';
+const THEME_COLOR_BLUE = '#3B8BF8';
 const THEME_COLOR_DEFAULT = '#FFFFFF';
 
 export function shouldShowLaunchSplash(): boolean {
@@ -281,18 +281,20 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
           startExitTransition();
         }
       }}
-      className="fixed inset-0 z-[9999] flex select-none items-center justify-center overflow-hidden"
+      className="fixed inset-0 z-[9999] box-border flex select-none items-center justify-center overflow-hidden"
       style={{
         pointerEvents: isExiting ? 'none' : 'auto',
+        paddingBottom:
+          'calc(var(--yh-splash-ios-offset, 0px) + clamp(24px, 5dvh, 48px))',
       }}
     >
-      {/* 1. 전체 화면 시그니처 블루 배경 */}
+      {/* 1. 전체 화면 시그니처 블루 배경 (180deg 수직 그라데이션 → 상단 theme-color #3B8BF8과 1:1 RGB 일치) */}
       <div
         ref={backdropRef}
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(155deg, #4B9DFF 0%, #3182F6 48%, #1960D8 100%)',
+            'linear-gradient(180deg, #3B8BF8 0%, #3182F6 50%, #1960D8 100%)',
           willChange: 'opacity',
         }}
       >
@@ -300,18 +302,25 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 50% 34%, rgba(165, 214, 255, 0.36) 0%, rgba(49, 130, 246, 0) 62%)',
+              'radial-gradient(closest-side circle at 50% 46%, rgba(165, 214, 255, 0.32) 0%, rgba(49, 130, 246, 0) 100%)',
           }}
         />
       </div>
 
-      {/* 2. 중앙 192x192 모션 스테이지 (index.html 프리-부트와 1:1 픽셀 좌표 일치) */}
-      <div className="relative h-48 w-48">
+      {/* 2. 중앙 비례 모션 스테이지 (index.html 프리-부트와 1:1 픽셀 좌표 일치) */}
+      <div
+        className="relative"
+        style={{
+          width: 'clamp(156px, 44vmin, 196px)',
+          height: 'clamp(156px, 44vmin, 196px)',
+        }}
+      >
         {/* 2a. 방사형 발광 헤일로 */}
         <div
           ref={haloRef}
-          className="yh-splash-halo pointer-events-none absolute -inset-16 rounded-full"
+          className="yh-splash-halo pointer-events-none absolute rounded-full"
           style={{
+            inset: '-33.3333%',
             background:
               'radial-gradient(circle, rgba(215, 236, 255, 0.44) 0%, rgba(147, 197, 253, 0.16) 44%, rgba(49, 130, 246, 0) 72%)',
             willChange: 'transform, opacity',
@@ -328,7 +337,7 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 1024 1024"
             fill="none"
-            className="h-48 w-48"
+            className="h-full w-full"
           >
             <defs>
               <clipPath id={calClipId}>
@@ -455,15 +464,15 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
           </svg>
         </div>
 
-        {/* 2c. 공유 요소 등주교회 심볼 (192px 글래스 달력 정중앙 광학 정렬: 47.25x69.75) */}
+        {/* 2c. 공유 요소 등주교회 심볼 (비례 스테이지 내부 % 좌표로 0px 오차 일치) */}
         <div
           ref={symbolRef}
           className="absolute"
           style={{
-            left: '73.875px',
-            top: '74.25px',
-            width: '47.25px',
-            height: '69.75px',
+            left: '38.4765625%',
+            top: '38.671875%',
+            width: '24.609375%',
+            height: '36.328125%',
             transformOrigin: 'center center',
             willChange: 'transform, opacity',
           }}

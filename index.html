@@ -39,22 +39,20 @@
       <div
         id="yh-pre-splash"
         aria-hidden="true"
-        style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(155deg,#4B9DFF 0%,#3182F6 48%,#1960D8 100%);"
+        style="position:fixed;inset:0;z-index:9999;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding-bottom:calc(var(--yh-splash-ios-offset, 0px) + clamp(24px, 5dvh, 48px));overflow:hidden;background:linear-gradient(180deg,#3B8BF8 0%,#3182F6 50%,#1960D8 100%);"
       >
         <div
-          style="position:absolute;inset:0;background:radial-gradient(circle at 50% 34%,rgba(165,214,255,0.36) 0%,rgba(49,130,246,0) 62%);"
+          style="position:absolute;inset:0;background:radial-gradient(closest-side circle at 50% 46%,rgba(165,214,255,0.32) 0%,rgba(49,130,246,0) 100%);"
         ></div>
-        <div style="position:relative;width:192px;height:192px;">
+        <div style="position:relative;width:clamp(156px,44vmin,196px);height:clamp(156px,44vmin,196px);">
           <div
-            style="position:absolute;inset:-64px;border-radius:9999px;background:radial-gradient(circle,rgba(215,236,255,0.44) 0%,rgba(147,197,253,0.16) 44%,rgba(49,130,246,0) 72%);animation:yhPreHalo 2.2s ease-in-out infinite;"
+            style="position:absolute;inset:-33.3333%;border-radius:9999px;background:radial-gradient(circle,rgba(215,236,255,0.44) 0%,rgba(147,197,253,0.16) 44%,rgba(49,130,246,0) 72%);animation:yhPreHalo 2.2s ease-in-out infinite;"
           ></div>
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 1024 1024"
             fill="none"
-            width="192"
-            height="192"
-            style="position:absolute;inset:0;display:block;"
+            style="position:absolute;inset:0;width:100%;height:100%;display:block;"
           >
             <defs>
               <clipPath id="yh-pre-cal">
@@ -92,7 +90,7 @@
             xmlns="http://www.w3.org/2000/svg"
             viewBox="388 418 268 396"
             fill="none"
-            style="position:absolute;left:73.875px;top:74.25px;width:47.25px;height:69.75px;display:block;filter:drop-shadow(0 0 10px rgba(255,255,255,0.5));"
+            style="position:absolute;left:38.4765625%;top:38.671875%;width:24.609375%;height:36.328125%;display:block;filter:drop-shadow(0 0 10px rgba(255,255,255,0.5));"
           >
             <path d="M 478,430 L 514,430 Q 518,430 518,434 L 518,488 L 574,488 Q 578,488 578,492 L 578,528 Q 578,532 574,532 L 518,532 L 518,758 L 600,758 L 600,704 L 546,650 L 546,556 L 590,587 L 590,632 L 644,686 L 644,798 Q 644,802 640,802 L 478,802 Q 474,802 474,798 L 474,532 L 418,532 Q 414,532 414,528 L 414,492 Q 414,488 418,488 L 474,488 L 474,434 Q 474,430 478,430 Z" fill="#FFFFFF" />
             <path d="M 400,686 L 444,646 L 444,798 Q 444,802 440,802 L 404,802 Q 400,802 400,798 Z" fill="#FFFFFF" />
@@ -106,6 +104,16 @@
       <script>
         (function(){
           try {
+            var isIosStandalone = Boolean(window.navigator && window.navigator.standalone === true);
+            if (isIosStandalone && window.screen) {
+              var screenVertical = window.innerWidth > window.innerHeight
+                ? Math.min(window.screen.width, window.screen.height)
+                : Math.max(window.screen.width, window.screen.height);
+              var iosTopGap = screenVertical > window.innerHeight
+                ? Math.max(0, Math.min(84, Math.round(screenVertical - window.innerHeight)))
+                : 0;
+              document.documentElement.style.setProperty('--yh-splash-ios-offset', iosTopGap + 'px');
+            }
             var skip = location.search.indexOf('popout=') !== -1
               || sessionStorage.getItem('yh_launch_splash_shown_v1') === '1'
               || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -113,7 +121,7 @@
             if (skip && el) { el.style.display = 'none'; }
             else if (!skip) {
               var m = document.querySelector('meta[name="theme-color"]');
-              if (m) m.content = '#3182F6';
+              if (m) m.content = '#3B8BF8';
             }
           } catch (e) {}
         })();
