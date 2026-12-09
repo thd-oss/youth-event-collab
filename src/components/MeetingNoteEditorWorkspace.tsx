@@ -875,17 +875,21 @@ export const MeetingNoteEditorWorkspace: React.FC<
       className={`@container flex flex-col bg-white ${
         isPopout
           ? 'min-h-screen'
-          : 'fixed inset-0 z-50 overflow-y-auto md:static md:z-auto md:overflow-visible md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs'
+          : 'fixed inset-0 z-50 overflow-y-auto safe-area-bottom md:static md:z-auto md:overflow-visible md:rounded-3xl md:border md:border-[#E5E8EB] md:pb-0 md:shadow-xs'
       }`}
     >
-      {/* 상단 고정 헤더 바 */}
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E8EB] bg-white/95 px-4 py-3 backdrop-blur-md md:rounded-t-3xl md:px-5">
+      {/* 상단 고정 헤더 바 (데스크톱 전역 헤더 아래 정렬 + 모바일 safe-area-top 적용) */}
+      <header
+        className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E8EB] bg-white/95 px-4 py-3 backdrop-blur-md md:rounded-t-3xl md:px-5 ${
+          isPopout ? '' : 'safe-area-top md:top-[var(--app-sticky-top)] md:pt-3'
+        }`}
+      >
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={onClose}
             aria-label="편집기 닫기"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#4E5968] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
+            className="ui-target-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#4E5968] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
           >
             {isPopout ? (
               <X className="h-4 w-4" />
@@ -900,10 +904,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
                   ? `${event?.title || 'TF'} 회의록`
                   : '월례회 회의록'}
               </h3>
-              <span
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52]"
-                title="다른 팀원 및 열린 창과 자동 동기화"
-              >
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52]">
                 <Radio className="h-2.5 w-2.5" />
                 <span>
                   {liveStatus === 'syncing'
@@ -955,7 +956,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
                 ? '예: 2026년 12월 정기 월례회 회의록'
                 : '예: 성탄절 특별 공연 2차 TF 회의'
             }
-            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[14px] font-extrabold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-extrabold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[14px]"
           />
           <input
             id={`${uid}-date`}
@@ -969,7 +970,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
                 meetingDate: e.target.value,
               }))
             }
-            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2 text-[13px] font-semibold text-[#333D4B] tabular-nums outline-none focus:border-[#3182F6] focus:bg-white"
+            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2 text-[16px] font-semibold text-[#333D4B] tabular-nums outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
           />
           <input
             id={`${uid}-location`}
@@ -983,7 +984,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
               }))
             }
             placeholder="장소 (예: 청년부실)"
-            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] text-[#333D4B] outline-none focus:border-[#3182F6] focus:bg-white"
+            className="min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] text-[#333D4B] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
           />
         </div>
 
@@ -1058,15 +1059,17 @@ export const MeetingNoteEditorWorkspace: React.FC<
           />
         )}
 
-        {/* 보조 항목 접힘 수납: 참석자 · 요약 · 안건 · 결정사항 · 후속 할 일 */}
+        {/* 보조 항목 1: 참석자 · 요약 · 안건 · 결정 */}
         <details className="tds-details">
           <summary>
             <span className="inline-flex items-center gap-2">
               <Users className="h-3.5 w-3.5 text-[#6B7684]" />
-              <span>참석자 · 요약 · 결정사항 · 후속 할 일</span>
+              <span>참석자 · 요약 · 안건 · 결정</span>
               <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
                 참석 {note.attendeeMemberIds.length}명
-                {extrasBadgeCount > 0 ? ` · 항목 ${extrasBadgeCount}` : ''}
+                {extrasBadgeCount - note.actionItems.length > 0
+                  ? ` · ${extrasBadgeCount - note.actionItems.length}건`
+                  : ''}
               </span>
             </span>
           </summary>
@@ -1088,7 +1091,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
                           attendeeMemberIds: defaultTfMemberIds,
                         }))
                       }
-                      className="rounded-lg bg-[#EEF5FF] px-2 py-1 text-[#1B64DA]"
+                      className="min-h-[28px] rounded-lg bg-[#EEF5FF] px-2 py-1 text-[#1B64DA]"
                     >
                       TF 전체
                     </button>
@@ -1102,7 +1105,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
                           attendeeMemberIds: standingExecMemberIds,
                         }))
                       }
-                      className="rounded-lg bg-[#F3E8FF] px-2 py-1 text-[#6D28D9]"
+                      className="min-h-[28px] rounded-lg bg-[#F3E8FF] px-2 py-1 text-[#6D28D9]"
                     >
                       임원단
                     </button>
@@ -1115,9 +1118,9 @@ export const MeetingNoteEditorWorkspace: React.FC<
                         attendeeMemberIds: snapshot.members.map((m) => m.id),
                       }))
                     }
-                    className="rounded-lg bg-[#F2F4F6] px-2 py-1 text-[#4E5968]"
+                    className="min-h-[28px] rounded-lg bg-[#F2F4F6] px-2 py-1 text-[#4E5968]"
                   >
-                    전체 리더
+                    전체
                   </button>
                 </div>
               </div>
@@ -1137,7 +1140,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
                             : [...prev.attendeeMemberIds, m.id],
                         }))
                       }
-                      className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                      className={`min-h-[30px] rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition ${
                         selected
                           ? 'bg-[#191F28] text-white'
                           : 'border border-[#E5E8EB] bg-white text-[#4E5968]'
@@ -1168,8 +1171,8 @@ export const MeetingNoteEditorWorkspace: React.FC<
                     summary: e.target.value,
                   }))
                 }
-                placeholder="핵심 결론 2~3문장"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+                placeholder="핵심 결론 요약"
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
               />
             </div>
 
@@ -1197,8 +1200,8 @@ export const MeetingNoteEditorWorkspace: React.FC<
                         .filter(Boolean),
                     }));
                   }}
-                  placeholder="줄바꿈으로 한 건씩 입력"
-                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] outline-none focus:border-[#3182F6] focus:bg-white"
+                  placeholder="안건 입력"
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
                 />
               </div>
               <div>
@@ -1223,105 +1226,128 @@ export const MeetingNoteEditorWorkspace: React.FC<
                         .filter(Boolean),
                     }));
                   }}
-                  placeholder="줄바꿈으로 한 건씩 입력"
-                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] outline-none focus:border-[#3182F6] focus:bg-white"
+                  placeholder="결정사항 입력"
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
                 />
               </div>
             </div>
+          </div>
+        </details>
 
-            {/* 후속 할 일 */}
-            <div className="space-y-2">
-              <span className="block text-[12px] font-bold text-[#191F28] tabular-nums">
-                후속 할 일 ({note.actionItems.length}건)
+        {/* 보조 항목 2: 후속 할 일 */}
+        <details className="tds-details">
+          <summary>
+            <span className="inline-flex items-center gap-2">
+              <span>후속 할 일</span>
+              <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
+                {note.actionItems.length}건
               </span>
-              {note.actionItems.map((act) => {
-                const ownerName = act.ownerMemberId
-                  ? memberById.get(act.ownerMemberId)?.name
-                  : act.ownerNameHint;
-                return (
-                  <div
-                    key={act.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1.5 text-[12.5px]"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-[#191F28]">{act.text}</p>
-                      {(ownerName || act.dueDate) && (
-                        <p className="text-[11px] text-[#6B7684] tabular-nums">
-                          {[ownerName, act.dueDate].filter(Boolean).join(' · ')}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="할 일 제거"
-                      onClick={() =>
-                        updateNoteAndBroadcast((prev) => ({
-                          ...prev,
-                          actionItems: prev.actionItems.filter(
-                            (a) => a.id !== act.id
-                          ),
-                        }))
-                      }
-                      className="rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+            </span>
+          </summary>
+
+          <div className="space-y-2.5 border-t border-[#E5E8EB] bg-white p-3.5">
+            {note.actionItems.map((act) => {
+              const ownerName = act.ownerMemberId
+                ? memberById.get(act.ownerMemberId)?.name
+                : act.ownerNameHint;
+              return (
+                <div
+                  key={act.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1.5 text-[12.5px]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-[#191F28]">{act.text}</p>
+                    {(ownerName || act.dueDate) && (
+                      <p className="text-[11px] text-[#6B7684] tabular-nums">
+                        {[ownerName, act.dueDate].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                   </div>
-                );
-              })}
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <input
-                  type="text"
-                  value={newActionText}
-                  onChange={(e) => setNewActionText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddManualAction();
+                  <button
+                    type="button"
+                    aria-label="할 일 제거"
+                    onClick={() =>
+                      updateNoteAndBroadcast((prev) => ({
+                        ...prev,
+                        actionItems: prev.actionItems.filter(
+                          (a) => a.id !== act.id
+                        ),
+                      }))
                     }
-                  }}
-                  placeholder="후속 할 일 추가"
-                  className="min-w-[160px] flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 text-[12.5px] outline-none focus:border-[#3182F6] focus:bg-white"
-                />
-                <select
-                  aria-label="할 일 담당자"
-                  value={newActionOwnerId}
-                  onChange={(e) => setNewActionOwnerId(e.target.value)}
-                  className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#333D4B]"
-                >
-                  <option value="">담당 미지정</option>
-                  {snapshot.members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="date"
-                  aria-label="할 일 마감일"
-                  value={newActionDue}
-                  onChange={(e) => setNewActionDue(e.target.value)}
-                  className="rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] tabular-nums text-[#333D4B]"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddManualAction}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>추가</span>
-                </button>
-              </div>
-            </div>
+                    className="ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
 
-            {/* 자유 본문 (기존 호환 / 추가 자유 기록) */}
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+              <input
+                type="text"
+                value={newActionText}
+                onChange={(e) => setNewActionText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddManualAction();
+                  }
+                }}
+                placeholder="후속 할 일 추가"
+                className="min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+              />
+              <select
+                aria-label="할 일 담당자"
+                value={newActionOwnerId}
+                onChange={(e) => setNewActionOwnerId(e.target.value)}
+                className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[16px] font-semibold text-[#333D4B] sm:text-[12px]"
+              >
+                <option value="">담당 미지정</option>
+                {snapshot.members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                aria-label="할 일 마감일"
+                value={newActionDue}
+                onChange={(e) => setNewActionDue(e.target.value)}
+                className="rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[16px] tabular-nums text-[#333D4B] sm:text-[12px]"
+              />
+              <button
+                type="button"
+                onClick={handleAddManualAction}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>추가</span>
+              </button>
+            </div>
+          </div>
+        </details>
+
+        {/* 보조 항목 3: 자유 기록 · 원문 녹취록 */}
+        <details className="tds-details">
+          <summary>
+            <span className="inline-flex items-center gap-1.5">
+              <FileAudio className="h-3.5 w-3.5 text-[#6B7684]" />
+              <span>자유 기록 · 녹취록</span>
+              {Boolean(note.transcript?.trim()) && (
+                <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
+                  {(note.transcript || '').trim().length.toLocaleString()}자
+                </span>
+              )}
+            </span>
+          </summary>
+          <div className="space-y-3 border-t border-[#E5E8EB] bg-white p-3.5">
             <div>
               <label
                 htmlFor={`${uid}-body`}
                 className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
               >
-                자유 상세 기록 (선택)
+                자유 상세 기록
               </label>
               <textarea
                 id={`${uid}-body`}
@@ -1333,40 +1359,35 @@ export const MeetingNoteEditorWorkspace: React.FC<
                     body: e.target.value,
                   }))
                 }
-                placeholder="추가로 남길 전체 메모"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] leading-relaxed outline-none focus:border-[#3182F6] focus:bg-white"
+                placeholder="추가 메모"
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] leading-relaxed outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
               />
             </div>
+
+            {Boolean(note.transcript?.trim()) && (
+              <div>
+                <label
+                  htmlFor={`${uid}-transcript`}
+                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                >
+                  원문 녹취록
+                </label>
+                <textarea
+                  id={`${uid}-transcript`}
+                  rows={5}
+                  value={note.transcript || ''}
+                  onChange={(e) =>
+                    updateNoteAndBroadcast((prev) => ({
+                      ...prev,
+                      transcript: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] leading-relaxed text-[#4E5968] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                />
+              </div>
+            )}
           </div>
         </details>
-
-        {/* 원문 녹취록 접힘 보관 */}
-        {Boolean(note.transcript?.trim()) && (
-          <details className="tds-details">
-            <summary>
-              <span className="inline-flex items-center gap-1.5">
-                <FileAudio className="h-3.5 w-3.5 text-[#3182F6]" />
-                <span>
-                  원문 녹취록 ({(note.transcript || '').trim().length.toLocaleString()}자)
-                </span>
-              </span>
-            </summary>
-            <div className="border-t border-[#E5E8EB] bg-white p-3">
-              <textarea
-                rows={6}
-                aria-label="원문 녹취록"
-                value={note.transcript || ''}
-                onChange={(e) =>
-                  updateNoteAndBroadcast((prev) => ({
-                    ...prev,
-                    transcript: e.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] leading-relaxed text-[#4E5968] outline-none focus:border-[#3182F6] focus:bg-white"
-              />
-            </div>
-          </details>
-        )}
       </div>
     </form>
   );

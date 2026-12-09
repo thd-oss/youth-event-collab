@@ -1,3 +1,4 @@
+import { IS_PRODUCTION_EDITION } from '../../utils/appEdition';
 import {
   AppSettings,
   BudgetDocument,
@@ -25,7 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   availableGeminiModels: [],
   isProductionMode: false,
   departmentName: '등주교회 청년부',
-  authorName: '김동훈',
+  authorName: IS_PRODUCTION_EDITION ? '' : '김동훈',
   authorRole: '청년부 회계',
   approvalRoles: ['담당(회계)', '회장', '부장', '지도목사'],
   showApprovalBox: true,

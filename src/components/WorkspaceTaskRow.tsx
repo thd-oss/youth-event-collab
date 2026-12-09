@@ -20,7 +20,13 @@ import {
   formatDDayLabel,
   formatKoreanShortDate,
 } from '../utils/temporalBridge';
-import { ExpandableMemberChips, RolePill } from './UiPrimitives';
+import {
+  ActionOverflowMenu,
+  ActionOverflowMenuItem,
+  ExpandableMemberChips,
+  RolePill,
+} from './UiPrimitives';
+import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
 interface WorkspaceTaskRowProps {
   task: TaskItem;
@@ -55,14 +61,15 @@ interface WorkspaceTaskRowProps {
   ) => void;
   onOpenTaskReminder?: (task: TaskItem) => void;
   onOpenTaskSettings: (taskId: string) => void;
+  onRequestDeleteTask?: (task: TaskItem) => void;
   onDeleteTask?: (taskId: string) => void;
 }
 
 /**
  * 행사 상세 [업무] 단계 내 단일 업무 행 + 인라인 체크리스트 직접 편집.
- * - 제목 탭: 체크리스트 접기/펼치기(바텀시트 자동 호출 없음).
- * - 우측 기호 액션: 체크리스트 추가(ListPlus) · 알림(Bell) · 세부 설정(Settings2) · 삭제(Trash2).
- * - 체크리스트 삭제는 확인 팝업 없이 즉시 반영되며, 업무 삭제는 window.confirm 확인 후 삭제한다.
+ * - 제목 탭: 세부 설정(TaskDetailModal) 오픈 / 진행률 칩 탭: 체크리스트 접기·펼치기.
+ * - 우측 액션: 알림(Bell) · 체크 추가(ListPlus) · 더보기(⋯, 세부 설정·완료 전환·삭제).
+ * - 삭제 제스처: 업무 행과 체크리스트 항목 모두 좌측 슬라이드 → 삭제 버튼 탭(데스크톱은 ⋯·호버 보조).
  */
 export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   task,
@@ -90,6 +97,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   onToggleChecklistAssignee,
   onOpenTaskReminder,
   onOpenTaskSettings,
+  onRequestDeleteTask,
   onDeleteTask,
 }) => {
   const [newCheckText, setNewCheckText] = useState('');
@@ -145,7 +153,6 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
     };
   }, [openAssigneeItemId]);
 
-  // 추가 모드가 켜질 때만 명시적으로 포커스 (autoFocus 제거로 탭 재진입 시 자판 자동 호출 차단)
   useEffect(() => {
     if (!isAddingChecklist) {
       setNewCheckText('');
@@ -157,7 +164,6 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
     return () => window.cancelAnimationFrame(raf);
   }, [isAddingChecklist]);
 
-  // 빈 상태로 바깥 영역을 터치·클릭하면 즉시 인라인 입력창 닫기
   useEffect(() => {
     if (!isAddingChecklist) return;
     const handleOutsidePointerDown = (e: PointerEvent) => {
@@ -191,6 +197,40 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
 
   const memberNames = useMemo(() => members.map((m) => m.name), [members]);
   const showRolePill = task.ownerKind !== 'INDIVIDUAL' || members.length === 0;
+  const hasDeleteHandler = Boolean(onRequestDeleteTask || onDeleteTask);
+
+  const triggerTaskDelete = () => {
+    if (onRequestDeleteTask) {
+      onRequestDeleteTask(task);
+    } else if (onDeleteTask) {
+      onDeleteTask(task.id);
+    }
+  };
+
+  const overflowItems: ActionOverflowMenuItem[] = [
+    {
+      id: 'settings',
+      label: '세부 설정',
+      icon: <Settings2 className="h-4 w-4" />,
+      onClick: () => onOpenTaskSettings(task.id),
+    },
+    {
+      id: 'toggle-done',
+      label: task.status === 'DONE' ? '미완료로 되돌리기' : '완료로 표시',
+      icon: <CheckCircle2 className="h-4 w-4" />,
+      onClick: () => onToggleTaskDone(task.id),
+    },
+  ];
+  if (canDelete && hasDeleteHandler) {
+    overflowItems.push({
+      id: 'delete',
+      label: '업무 삭제',
+      icon: <Trash2 className="h-4 w-4" />,
+      tone: 'danger',
+      dividerBefore: true,
+      onClick: triggerTaskDelete,
+    });
+  }
 
   const handleSubmitChecklist = (e: React.FormEvent) => {
     e.preventDefault();
@@ -200,42 +240,49 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
     setNewCheckText('');
   };
 
+  const rowSurfaceClass = isHighlighted
+    ? 'bg-[#EEF5FF]'
+    : 'bg-white [@media(hover:hover)]:hover:bg-[#F9FAFB]';
+
   return (
     <div
       data-task-row-id={task.id}
       className={`transition-colors duration-200 ${
-        isHighlighted
-          ? 'bg-[#EEF5FF]/70'
-          : '[@media(hover:hover)]:hover:bg-[#F9FAFB]/85'
+        isHighlighted ? 'bg-[#EEF5FF]/70' : 'bg-white'
       }`}
     >
-      {/* 메인 업무 행 */}
-      <div className="flex items-start gap-2.5 px-4 py-3 sm:px-5 sm:py-3.5">
-        <button
-          type="button"
-          onClick={() => onToggleTaskDone(task.id)}
-          aria-label={`${task.title} 완료 전환`}
-          className={`ui-target-btn mt-0.5 shrink-0 touch-manipulation select-none transition-colors duration-150 ${
-            isOverdue
-              ? 'text-[#F04452] hover:text-[#D92D20]'
-              : 'text-[#B0B8C1] hover:text-[#3182F6]'
-          }`}
-        >
-          {task.status === 'DONE' ? (
-            <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
-          ) : (
-            <Circle className="h-[19px] w-[19px]" />
-          )}
-        </button>
+      {/* 메인 업무 행 (좌측 슬라이드 시 삭제 노출) */}
+      <SwipeToDeleteRow
+        rowId={`task-${task.id}`}
+        disabled={!canDelete || !hasDeleteHandler}
+        deleteLabel="삭제"
+        surfaceClassName={rowSurfaceClass}
+        onRequestDelete={triggerTaskDelete}
+      >
+        <div className="flex items-start gap-2.5 px-4 py-3 sm:px-5 sm:py-3.5">
+          <button
+            type="button"
+            onClick={() => onToggleTaskDone(task.id)}
+            aria-label={`${task.title} 완료 전환`}
+            className={`ui-target-btn mt-0.5 shrink-0 touch-manipulation select-none transition-colors duration-150 ${
+              isOverdue
+                ? 'text-[#F04452] hover:text-[#D92D20]'
+                : 'text-[#B0B8C1] hover:text-[#3182F6]'
+            }`}
+          >
+            {task.status === 'DONE' ? (
+              <CheckCircle2 className="h-[19px] w-[19px] text-[#00A870]" />
+            ) : (
+              <Circle className="h-[19px] w-[19px]" />
+            )}
+          </button>
 
-        <div className="min-w-0 flex-1 space-y-1.5">
-          {/* L1: 제목(탭 시 체크리스트 접기/펼치기) + 핸드오프 배지 + 마감일 */}
-          <div className="flex min-w-0 items-start justify-between gap-2.5">
-            {hasChecklist ? (
+          <div className="min-w-0 flex-1 space-y-1.5">
+            {/* L1: 제목(탭 시 세부 설정 오픈) + 마감일 */}
+            <div className="flex min-w-0 items-start justify-between gap-2.5">
               <button
                 type="button"
-                aria-expanded={isExpanded}
-                onClick={() => onToggleExpand(task.id)}
+                onClick={() => onOpenTaskSettings(task.id)}
                 className="group min-w-0 flex-1 text-left touch-manipulation"
               >
                 <p
@@ -248,186 +295,155 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                   {task.title}
                 </p>
               </button>
-            ) : (
-              <p
-                className={`text-ko-wrap line-clamp-2 min-w-0 flex-1 text-[14.5px] font-semibold leading-snug sm:text-[14px] ${
-                  task.status === 'DONE'
-                    ? 'text-[#8B95A1] line-through'
-                    : 'text-[#191F28]'
-                }`}
-              >
-                {task.title}
-              </p>
-            )}
 
-            <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-              <span
-                className={`shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums sm:text-[12px] ${
-                  isOverdue
-                    ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
-                    : isSoon
-                    ? 'font-bold text-[#B45309]'
-                    : 'text-[#6B7684]'
-                }`}
-              >
-                <span className="hidden sm:inline">{shortDate} · </span>
-                {dDay}
-              </span>
+              <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                <span
+                  className={`shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums sm:text-[12px] ${
+                    isOverdue
+                      ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
+                      : isSoon
+                      ? 'font-bold text-[#B45309]'
+                      : 'text-[#6B7684]'
+                  }`}
+                >
+                  <span className="hidden sm:inline">{shortDate} · </span>
+                  {dDay}
+                </span>
+              </div>
             </div>
-          </div>
 
-          {/* L2: 역할 · 담당자 네임칩 · 체크 진행률 + 우측 기호 액션(체크추가 · 알림 · 세부 · 삭제) */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              {showRolePill && (
-                <RolePill
-                  label={ownerLabel}
-                  colorToken={ownerColorToken}
-                  size="xs"
-                  prefixDot={task.ownerKind === 'STANDING_ROLE'}
-                />
-              )}
-
-              {memberNames.length > 0 && (
-                <div onClick={(e) => e.stopPropagation()}>
-                  <ExpandableMemberChips
-                    names={memberNames}
+            {/* L2: 역할 · 담당자 · 체크 진행률 + 우측 3액션(알림 · 체크 추가 · 더보기) */}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {showRolePill && (
+                  <RolePill
+                    label={ownerLabel}
+                    colorToken={ownerColorToken}
                     size="xs"
-                    surface="white"
+                    prefixDot={task.ownerKind === 'STANDING_ROLE'}
                   />
-                </div>
-              )}
+                )}
 
-              {hasChecklist && (
-                <button
-                  type="button"
-                  onClick={() => onToggleExpand(task.id)}
-                  aria-expanded={isExpanded}
-                  aria-label={`${task.title} 체크리스트 ${
-                    isExpanded ? '접기' : '펼치기'
-                  }`}
-                  className={`inline-flex min-h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
-                    allChecklistDone
-                      ? 'bg-[#E6F9F1] text-[#007A52] hover:bg-[#D1F4E5]'
-                      : 'bg-[#F2F4F6] text-[#333D4B] hover:bg-[#E5E8EB]'
-                  }`}
-                >
-                  <CheckSquare
-                    className={`h-3 w-3 shrink-0 ${
-                      allChecklistDone ? 'text-[#00A870]' : 'text-[#3182F6]'
+                {memberNames.length > 0 && (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <ExpandableMemberChips
+                      names={memberNames}
+                      size="xs"
+                      surface="white"
+                    />
+                  </div>
+                )}
+
+                {hasChecklist && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleExpand(task.id)}
+                    aria-expanded={isExpanded}
+                    aria-label={`${task.title} 체크리스트 ${
+                      isExpanded ? '접기' : '펼치기'
                     }`}
-                  />
-                  <span>
-                    {progress.checklistDone}/{progress.checklistTotal}
-                  </span>
-                  <span
-                    className={
-                      allChecklistDone ? 'text-[#007A52]' : 'text-[#1B64DA]'
-                    }
+                    className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
+                      allChecklistDone
+                        ? 'bg-[#E6F9F1] text-[#007A52] hover:bg-[#D1F4E5]'
+                        : 'bg-[#F2F4F6] text-[#333D4B] hover:bg-[#E5E8EB]'
+                    }`}
                   >
-                    {checklistPercent}%
-                  </span>
-                  <ChevronDown
-                    className={`h-3 w-3 shrink-0 text-[#6B7684] transition-transform duration-150 ${
-                      isExpanded ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-              )}
-            </div>
+                    <CheckSquare
+                      className={`h-3 w-3 shrink-0 ${
+                        allChecklistDone ? 'text-[#00A870]' : 'text-[#3182F6]'
+                      }`}
+                    />
+                    <span>
+                      {progress.checklistDone}/{progress.checklistTotal}
+                    </span>
+                    <span
+                      className={
+                        allChecklistDone ? 'text-[#007A52]' : 'text-[#1B64DA]'
+                      }
+                    >
+                      {checklistPercent}%
+                    </span>
+                    <ChevronDown
+                      className={`h-3 w-3 shrink-0 text-[#6B7684] transition-transform duration-150 ${
+                        isExpanded ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                )}
+              </div>
 
-            {/* 우측 기호 액션 그룹 */}
-            <div className="flex shrink-0 items-center gap-0.5">
-              {canEdit && onAddChecklistItem && (
-                <button
-                  type="button"
-                  data-checklist-add-toggle={task.id}
-                  aria-label={`${task.title} 체크리스트 추가`}
-                  aria-pressed={isAddingChecklist}
-                  title="체크리스트 추가"
-                  onClick={() => {
-                    if (isAddingChecklist) {
-                      onCloseAddChecklist();
-                    } else {
-                      onStartAddChecklist(task.id);
+              {/* 우측 3액션: 알림 · 체크 추가 · 더보기 (터치 충돌 방지 gap-1.5) */}
+              <div className="flex shrink-0 items-center gap-1.5">
+                {canRemind && onOpenTaskReminder ? (
+                  <button
+                    type="button"
+                    aria-label={`${task.title} 알림 보내기`}
+                    title={
+                      ruleCount > 0
+                        ? `알림 보내기 (자동 알림 ${ruleCount}건)`
+                        : '알림 보내기'
                     }
-                  }}
-                  className={`ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg touch-manipulation transition-colors duration-150 ${
-                    isAddingChecklist
-                      ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                      : 'text-[#8B95A1] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
-                  }`}
-                >
-                  <ListPlus className="h-3.5 w-3.5" />
-                </button>
-              )}
-
-              {canRemind && onOpenTaskReminder ? (
-                <button
-                  type="button"
-                  aria-label={`${task.title} 알림 보내기`}
-                  title={
-                    ruleCount > 0
-                      ? `알림 보내기 (자동 알림 ${ruleCount}건)`
-                      : '알림 보내기'
-                  }
-                  onClick={() => onOpenTaskReminder(task)}
-                  className={`ui-target-btn inline-flex h-7 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1.5 touch-manipulation transition-colors duration-150 ${
-                    ruleCount > 0
-                      ? 'text-[#D97706] hover:bg-[#FEF3C7]/70'
-                      : 'text-[#8B95A1] hover:bg-[#FEF3C7]/60 hover:text-[#D97706]'
-                  }`}
-                >
-                  <Bell className="h-3.5 w-3.5 shrink-0" />
-                  {ruleCount > 0 && (
-                    <span className="text-[11px] font-bold tabular-nums">
+                    onClick={() => onOpenTaskReminder(task)}
+                    className={`ui-target-btn inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-2 touch-manipulation transition-colors duration-150 ${
+                      ruleCount > 0
+                        ? 'text-[#D97706] hover:bg-[#FEF3C7]/70'
+                        : 'text-[#8B95A1] hover:bg-[#FEF3C7]/60 hover:text-[#D97706]'
+                    }`}
+                  >
+                    <Bell className="h-3.5 w-3.5 shrink-0" />
+                    {ruleCount > 0 && (
+                      <span className="text-[11px] font-bold tabular-nums">
+                        {ruleCount}
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  ruleCount > 0 && (
+                    <span className="inline-flex h-8 shrink-0 items-center gap-0.5 px-1.5 text-[11px] font-semibold text-[#D97706] tabular-nums">
+                      <Bell className="h-3.5 w-3.5 shrink-0" />
                       {ruleCount}
                     </span>
-                  )}
-                </button>
-              ) : (
-                ruleCount > 0 && (
-                  <span className="inline-flex h-7 shrink-0 items-center gap-0.5 px-1 text-[11px] font-semibold text-[#D97706] tabular-nums">
-                    <Bell className="h-3.5 w-3.5 shrink-0" />
-                    {ruleCount}
-                  </span>
-                )
-              )}
+                  )
+                )}
 
-              <button
-                type="button"
-                aria-label={`${task.title} 세부 설정`}
-                title="세부 설정"
-                onClick={() => onOpenTaskSettings(task.id)}
-                className="ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] touch-manipulation transition-colors duration-150 hover:bg-[#F2F4F6] hover:text-[#191F28]"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-              </button>
+                {canEdit && onAddChecklistItem && (
+                  <button
+                    type="button"
+                    data-checklist-add-toggle={task.id}
+                    aria-label={`${task.title} 체크리스트 추가`}
+                    aria-pressed={isAddingChecklist}
+                    title="체크리스트 추가"
+                    onClick={() => {
+                      if (isAddingChecklist) {
+                        onCloseAddChecklist();
+                      } else {
+                        onStartAddChecklist(task.id);
+                      }
+                    }}
+                    className={`ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg touch-manipulation transition-colors duration-150 ${
+                      isAddingChecklist
+                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                        : 'text-[#8B95A1] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
+                    }`}
+                  >
+                    <ListPlus className="h-4 w-4" />
+                  </button>
+                )}
 
-              {canDelete && onDeleteTask && (
-                <button
-                  type="button"
-                  aria-label={`${task.title} 삭제`}
-                  title="업무 삭제"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (window.confirm(`"${task.title}" 업무를 삭제할까요?`)) {
-                      onDeleteTask(task.id);
-                    }
-                  }}
-                  className="ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#B0B8C1] touch-manipulation transition-colors duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
+                <ActionOverflowMenu
+                  compact
+                  label={`${task.title} 더보기`}
+                  items={overflowItems}
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </SwipeToDeleteRow>
 
-      {/* 펼쳐진 하위 체크리스트 + 인라인 체크리스트 입력창 */}
+      {/* 펼쳐진 하위 체크리스트 (기본 펼침 유지 · 항목별 좌측 슬라이드 삭제) */}
       {showChecklistArea && (
-        <div className="space-y-2 pb-3.5 pl-11 pr-4 sm:pl-13 sm:pr-5">
+        <div className="space-y-2 pb-3.5 pl-9 pr-3 sm:pl-12 sm:pr-5">
           {hasChecklist && isExpanded && (
             <ul
               aria-label={`${task.title} 체크리스트`}
@@ -457,100 +473,114 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                   <li
                     key={item.id}
                     data-checklist-assignee-area={item.id}
-                    className="space-y-1"
+                    className="group/chk space-y-1"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onToggleChecklistItem(task.id, item.id)}
-                        className="flex min-h-[38px] min-w-0 flex-1 items-start gap-2.5 py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] sm:min-h-[34px] sm:gap-2 sm:text-[13px]"
-                      >
-                        {item.done ? (
-                          <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#00A870]" />
-                        ) : (
-                          <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-[#3182F6]" />
-                        )}
-                        <span
-                          className={`text-ko-wrap min-w-0 flex-1 ${
-                            item.done
-                              ? 'text-[#8B95A1] line-through'
-                              : 'text-[#333D4B] hover:text-[#191F28]'
-                          }`}
+                    <SwipeToDeleteRow
+                      rowId={`chk-${task.id}-${item.id}`}
+                      compact
+                      disabled={!canEdit || !onDeleteChecklistItem}
+                      deleteLabel="삭제"
+                      surfaceClassName={
+                        isHighlighted ? 'bg-[#EEF5FF]' : 'bg-white'
+                      }
+                      onRequestDelete={() =>
+                        onDeleteChecklistItem?.(task.id, item.id)
+                      }
+                    >
+                      <div className="flex items-start justify-between gap-2 py-0.5">
+                        <button
+                          type="button"
+                          onClick={() => onToggleChecklistItem(task.id, item.id)}
+                          className="flex min-h-[38px] min-w-0 flex-1 items-start gap-2 py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] sm:min-h-[34px] sm:text-[13px]"
                         >
-                          {item.text}
-                        </span>
-                      </button>
-
-                      <div className="mt-1 flex shrink-0 items-center gap-1">
-                        {assignedMembers.length > 0 ? (
-                          canAssignItem ? (
-                            <button
-                              type="button"
-                              aria-expanded={isPickerOpen}
-                              aria-label={`${item.text} 담당자 변경 (${assignedSummary})`}
-                              title="체크리스트 담당자 변경"
-                              onClick={() =>
-                                setOpenAssigneeItemId((prev) =>
-                                  prev === item.id ? null : item.id
-                                )
-                              }
-                              className={`inline-flex h-6 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold touch-manipulation transition-colors duration-150 ${
-                                hasPresidentAssigned
-                                  ? 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
-                                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-                              }`}
-                            >
-                              {assignedSummary}
-                            </button>
+                          {item.done ? (
+                            <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#00A870]" />
                           ) : (
-                            <span
-                              className={`inline-flex h-6 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold ${
-                                hasPresidentAssigned
-                                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                                  : 'bg-[#F2F4F6] text-[#4E5968]'
-                              }`}
-                            >
-                              {assignedSummary}
-                            </span>
-                          )
-                        ) : (
-                          canAssignItem && (
+                            <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-[#3182F6]" />
+                          )}
+                          <span
+                            className={`text-ko-wrap min-w-0 flex-1 ${
+                              item.done
+                                ? 'text-[#8B95A1] line-through'
+                                : 'text-[#333D4B] hover:text-[#191F28]'
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </button>
+
+                        <div className="mt-1 flex shrink-0 items-center gap-1.5 pr-0.5">
+                          {assignedMembers.length > 0 ? (
+                            canAssignItem ? (
+                              <button
+                                type="button"
+                                aria-expanded={isPickerOpen}
+                                aria-label={`${item.text} 담당자 변경 (${assignedSummary})`}
+                                title="체크리스트 담당자 변경"
+                                onClick={() =>
+                                  setOpenAssigneeItemId((prev) =>
+                                    prev === item.id ? null : item.id
+                                  )
+                                }
+                                className={`inline-flex h-7 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-2 text-[11px] font-semibold touch-manipulation transition-colors duration-150 ${
+                                  hasPresidentAssigned
+                                    ? 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                                }`}
+                              >
+                                {assignedSummary}
+                              </button>
+                            ) : (
+                              <span
+                                className={`inline-flex h-7 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-2 text-[11px] font-semibold ${
+                                  hasPresidentAssigned
+                                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                    : 'bg-[#F2F4F6] text-[#4E5968]'
+                                }`}
+                              >
+                                {assignedSummary}
+                              </span>
+                            )
+                          ) : (
+                            canAssignItem && (
+                              <button
+                                type="button"
+                                aria-expanded={isPickerOpen}
+                                aria-label={`${item.text} 담당자 지정`}
+                                title="체크리스트 담당자 지정"
+                                onClick={() =>
+                                  setOpenAssigneeItemId((prev) =>
+                                    prev === item.id ? null : item.id
+                                  )
+                                }
+                                className={`ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md touch-manipulation transition-colors duration-150 ${
+                                  isPickerOpen
+                                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                    : 'text-[#C4CCD4] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
+                                }`}
+                              >
+                                <UserPlus className="h-3.5 w-3.5" />
+                              </button>
+                            )
+                          )}
+
+                          {/* 데스크톱(정밀 포인터)·키보드 전용 보조 삭제 버튼 (터치 화면에서는 좌측 슬라이드 사용) */}
+                          {canEdit && onDeleteChecklistItem && (
                             <button
                               type="button"
-                              aria-expanded={isPickerOpen}
-                              aria-label={`${item.text} 담당자 지정`}
-                              title="체크리스트 담당자 지정"
+                              aria-label={`${item.text} 체크 항목 삭제`}
+                              title="체크 항목 삭제"
                               onClick={() =>
-                                setOpenAssigneeItemId((prev) =>
-                                  prev === item.id ? null : item.id
-                                )
+                                onDeleteChecklistItem(task.id, item.id)
                               }
-                              className={`ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md touch-manipulation transition-colors duration-150 ${
-                                isPickerOpen
-                                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                                  : 'text-[#C4CCD4] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
-                              }`}
+                              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#B0B8C1] opacity-0 transition-opacity duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20] focus-visible:opacity-100 group-hover/chk:opacity-100 group-data-[swipe-open=true]/swipe:!hidden sm:[@media(hover:hover)_and_(pointer:fine)]:inline-flex"
                             >
-                              <UserPlus className="h-3.5 w-3.5" />
+                              <X className="h-3.5 w-3.5" />
                             </button>
-                          )
-                        )}
-
-                        {canEdit && onDeleteChecklistItem && (
-                          <button
-                            type="button"
-                            aria-label={`${item.text} 체크 항목 삭제`}
-                            title="체크 항목 삭제"
-                            onClick={() =>
-                              onDeleteChecklistItem(task.id, item.id)
-                            }
-                            className="ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#C4CCD4] touch-manipulation transition-colors duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20]"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    </SwipeToDeleteRow>
 
                     {isPickerOpen && canAssignItem && (
                       <div
@@ -573,7 +603,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                                   candidate.id
                                 )
                               }
-                              className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition-colors duration-150 ${
+                              className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition-colors duration-150 ${
                                 selected
                                   ? 'border-[#3182F6] bg-[#3182F6] text-white'
                                   : isPres
@@ -644,7 +674,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
               <button
                 type="submit"
                 disabled={!newCheckText.trim()}
-                className="shrink-0 whitespace-nowrap rounded-lg bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97] disabled:bg-[#DCEBFF] disabled:text-[#6B9AE8]"
+                className="shrink-0 whitespace-nowrap rounded-lg bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] active:scale-[0.97] disabled:bg-[#E5E8EB] disabled:text-[#8B95A1]"
               >
                 추가
               </button>

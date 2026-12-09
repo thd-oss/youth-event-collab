@@ -1273,7 +1273,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                         <strong>작성일:</strong> {formatShortDate(reportDate)}
                       </span>
                       <span>
-                        <strong>작성자:</strong> {settings.authorName}
+                        <strong>작성자:</strong>{' '}
+                        {settings.authorName.trim() || '회계'}
                       </span>
                     </div>
                   </div>
@@ -1602,7 +1603,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           </tr>
                           <tr>
                             <td className="border border-[#191F28] px-2.5 py-2 text-[#4E5968]">
-                              {settings.authorName} (인)
+                              {settings.authorName.trim() || '회계'} (인)
                             </td>
                             <td className="border border-[#191F28] px-2.5 py-2 text-[#8B95A1]">
                               (서명/인)

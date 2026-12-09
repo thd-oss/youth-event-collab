@@ -1,4 +1,10 @@
-import { AppSnapshot, MeetingNote } from '../types/domain';
+import {
+  AppSnapshot,
+  MeetingNote,
+  TaskAttachmentLink,
+  TaskChecklistItem,
+  TaskItem,
+} from '../types/domain';
 import { mergeMeetingNoteFieldLevel } from './meetingMergeUtils';
 
 interface IdentifiableEntity {
@@ -278,6 +284,172 @@ function mergeRecordByUpdatedAtThreeWay<T extends { updatedAt?: string }>(
   };
 }
 
+function mergeStringSetThreeWay(
+  baseIds: string[] | undefined,
+  localIds: string[] | undefined,
+  remoteIds: string[] | undefined
+): string[] | undefined {
+  if (!baseIds && !localIds && !remoteIds) return undefined;
+  const bSet = new Set(baseIds || []);
+  const lList = localIds || [];
+  const rList = remoteIds || [];
+  const lSet = new Set(lList);
+  const rSet = new Set(rList);
+
+  const merged: string[] = [];
+  const seen = new Set<string>();
+  const add = (id: string) => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      merged.push(id);
+    }
+  };
+
+  for (const id of [...lList, ...rList]) {
+    const inB = bSet.has(id);
+    const inL = lSet.has(id);
+    const inR = rSet.has(id);
+    if (!inB) {
+      // 한쪽 또는 양쪽에서 신규 추가
+      if (inL || inR) add(id);
+    } else if (inL && inR) {
+      // 양쪽 모두 유지
+      add(id);
+    }
+    // inB && (!inL || !inR): 한쪽이 제거 → 제거 반영
+  }
+  return merged;
+}
+
+function mergeTaskChecklistItemFieldLevel(
+  base: TaskChecklistItem | undefined,
+  local: TaskChecklistItem,
+  remote: TaskChecklistItem,
+  preferRemoteOnConflict: boolean
+): TaskChecklistItem {
+  const pickField = <V,>(bVal: V | undefined, lVal: V, rVal: V): V => {
+    if (base === undefined) {
+      return preferRemoteOnConflict ? rVal : lVal;
+    }
+    const lChanged = !stableJsonEqual(bVal, lVal);
+    const rChanged = !stableJsonEqual(bVal, rVal);
+    if (!lChanged && rChanged) return rVal;
+    if (lChanged && !rChanged) return lVal;
+    if (stableJsonEqual(lVal, rVal)) return lVal;
+    return preferRemoteOnConflict ? rVal : lVal;
+  };
+
+  const mergedAssignees = mergeStringSetThreeWay(
+    base?.assigneeMemberIds,
+    local.assigneeMemberIds,
+    remote.assigneeMemberIds
+  );
+
+  return {
+    id: local.id,
+    text: pickField(base?.text, local.text, remote.text),
+    done: pickField(base?.done, local.done, remote.done),
+    ...(mergedAssignees && mergedAssignees.length > 0
+      ? { assigneeMemberIds: mergedAssignees }
+      : {}),
+  };
+}
+
+/**
+ * 단일 업무(TaskItem)의 필드 및 하위 체크리스트(checklist[].id)·첨부(attachments[].id)를
+ * 3-Way 병합한다. 같은 업무에서 A가 체크 #1, B가 체크 #2를 동시에 체크해도 양쪽 모두 보존된다.
+ */
+export function mergeTaskItemThreeWay(
+  base: TaskItem | undefined,
+  local: TaskItem,
+  remote: TaskItem
+): TaskItem {
+  const localTs = Date.parse(local.updatedAt || '');
+  const remoteTs = Date.parse(remote.updatedAt || '');
+  const preferRemote =
+    Number.isFinite(localTs) && Number.isFinite(remoteTs) && remoteTs > localTs;
+
+  const pickField = <K extends keyof TaskItem>(key: K): TaskItem[K] => {
+    const lVal = local[key];
+    const rVal = remote[key];
+    if (!base) {
+      return preferRemote ? rVal : lVal;
+    }
+    const bVal = base[key];
+    const lChanged = !stableJsonEqual(bVal, lVal);
+    const rChanged = !stableJsonEqual(bVal, rVal);
+    if (!lChanged && rChanged) return rVal;
+    if (lChanged && !rChanged) return lVal;
+    if (stableJsonEqual(lVal, rVal)) return lVal;
+    return preferRemote ? rVal : lVal;
+  };
+
+  const mergedChecklist = mergeEntityArrayThreeWay<TaskChecklistItem>(
+    base?.checklist,
+    local.checklist,
+    remote.checklist,
+    (bItem, lItem, rItem) =>
+      mergeTaskChecklistItemFieldLevel(bItem, lItem, rItem, preferRemote)
+  ).items;
+
+  const mergedAttachments = mergeEntityArrayThreeWay<TaskAttachmentLink>(
+    base?.attachments,
+    local.attachments,
+    remote.attachments
+  ).items;
+
+  const mergedAssigneeIds = mergeStringSetThreeWay(
+    base?.assigneeMemberIds,
+    local.assigneeMemberIds,
+    remote.assigneeMemberIds
+  );
+
+  const mergedStatus = pickField('status');
+  const effectiveStatus =
+    mergedChecklist.length > 0 &&
+    !base?.checklist?.every((c) => c.done) &&
+    mergedChecklist.every((c) => c.done) &&
+    mergedStatus !== 'DONE' &&
+    !(base && base.status === 'DONE' && (local.status !== 'DONE' || remote.status !== 'DONE'))
+      ? 'DONE'
+      : mergedStatus;
+
+  const latestUpdatedAt =
+    preferRemote && remote.updatedAt
+      ? remote.updatedAt
+      : local.updatedAt || remote.updatedAt || new Date().toISOString();
+
+  return {
+    id: local.id,
+    eventId: pickField('eventId'),
+    phaseId: pickField('phaseId'),
+    title: pickField('title'),
+    description: pickField('description'),
+    ownerKind: pickField('ownerKind'),
+    targetStandingRoleId: pickField('targetStandingRoleId'),
+    targetTfRoleId: pickField('targetTfRoleId'),
+    assigneeMemberId:
+      mergedAssigneeIds && mergedAssigneeIds.length > 0
+        ? mergedAssigneeIds[0]
+        : pickField('assigneeMemberId'),
+    ...(mergedAssigneeIds ? { assigneeMemberIds: mergedAssigneeIds } : {}),
+    offsetDaysFromEvent: pickField('offsetDaysFromEvent'),
+    dueDate: pickField('dueDate'),
+    isDatePinned: pickField('isDatePinned'),
+    status: effectiveStatus,
+    requiresHandoff: pickField('requiresHandoff'),
+    handoffStatus: pickField('handoffStatus'),
+    delegatedStandingRoleId: pickField('delegatedStandingRoleId'),
+    delegatedByMemberId: pickField('delegatedByMemberId'),
+    delegatedAt: pickField('delegatedAt'),
+    checklist: mergedChecklist,
+    attachments: mergedAttachments,
+    sortOrder: pickField('sortOrder'),
+    createdAt: local.createdAt || remote.createdAt,
+    updatedAt: latestUpdatedAt,
+  };
+}
+
 /**
  * 기준 스냅샷(base), 로컬 수정본(local), 원격 최신본(remote)을 엔티티 ID 단위로 3-Way 자동 병합합니다.
  * 서로 다른 항목(예: A가 업무 수정 + B가 회의록 추가)을 동시에 편집해도 덮어쓰기(Lost Update) 없이 100% 보존합니다.
@@ -362,7 +534,12 @@ export function mergeSnapshotsThreeWay(
     )
   ).items;
   const tasks = track(
-    mergeEntityArrayThreeWay(base?.tasks, local.tasks, remote.tasks)
+    mergeEntityArrayThreeWay<TaskItem>(
+      base?.tasks,
+      local.tasks,
+      remote.tasks,
+      (b, l, r) => mergeTaskItemThreeWay(b, l, r)
+    )
   ).items;
   const taskComments = track(
     mergeEntityArrayThreeWay(

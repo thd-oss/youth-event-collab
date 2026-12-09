@@ -1,0 +1,824 @@
+import React, { useId, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowUpRight,
+  CalendarRange,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  FolderOpen,
+  FolderTree,
+  Globe,
+  Link2,
+  Loader2,
+  Lock,
+  RefreshCw,
+  Settings2,
+  Share2,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react';
+import {
+  AppSnapshot,
+  DriveQuotaInfo,
+  FiscalTerm,
+} from '../../types/domain';
+import {
+  CloudWorkspaceStatus,
+  DriveHierarchyFolderKey,
+  RepositoryMode,
+} from '../../repositories/DataRepository';
+import { buildWorkspaceShareUrl } from '../../utils/appEdition';
+import { formatFileSize } from '../../utils/fileFormatters';
+import { getMemberEffectiveCapabilities } from '../../utils/permissions';
+import {
+  buildMasterSheetTables,
+  downloadMasterWorkbookFile,
+  DRIVE_HIERARCHY_SECTIONS,
+  MASTER_SHEET_TABS,
+} from '../../utils/sheetsSyncEngine';
+import { UnifiedApiSettingsCard } from '../UnifiedApiSettingsCard';
+import {
+  ActionOverflowMenu,
+  ActionOverflowMenuItem,
+  ContentZone,
+  ExpandableMemberChips,
+  RolePill,
+  SectionHeader,
+} from '../UiPrimitives';
+
+export interface AdminSettingsTabProps {
+  snapshot: AppSnapshot;
+  activeTerm: FiscalTerm;
+  canManageFinance?: boolean;
+  driveQuota: DriveQuotaInfo | null;
+  repositoryMode?: RepositoryMode;
+  cloudStatus?: CloudWorkspaceStatus | null;
+  onUpdateSnapshot: (updater: (prev: AppSnapshot) => AppSnapshot) => void;
+  onOpenTermSwitcher: () => void;
+  onSyncMasterSheet: (direction: 'push' | 'pull') => Promise<void>;
+  onReconnectGoogle?: () => Promise<void>;
+  onShareWorkspaceDriveFolder?: () => Promise<void>;
+  onEnsureFinanceVault?: (
+    folderIdOrUrl?: string
+  ) => Promise<{ folderId: string; folderUrl: string } | null>;
+  onSyncFinanceFolderPermissions?: (revokeUnlisted?: boolean) => Promise<void>;
+  onConnectWorkspaceFolder?: (folderIdOrUrl: string) => Promise<void>;
+  onToast: (message: string) => void;
+}
+
+/**
+ * 운영 > [설정] 1단 탭.
+ * - ① 워크스페이스 · 회기 기본 (최상단 배치 · 회기 변경/생성은 공용 TermSwitcherModal 단일 정본 호출)
+ * - ② 권한 공유 · 재정 보안 (7버튼 벽 해체 · 중복 동기화/로그아웃 제거 · 보조 액션 ⋯ 수납)
+ * - ③ 마스터 시트 · 부서 공용 AI 코드 (개발자 용어 Push/Pull 제거)
+ * - ④ 고급 · 초기 세팅 (기본 접힘: OAuth/개인 API 키 · 폴더 URL 직접 연결 · Drive 4단 위계 · 시트 8탭 상세)
+ */
+export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
+  snapshot,
+  activeTerm,
+  canManageFinance = false,
+  driveQuota,
+  repositoryMode,
+  cloudStatus,
+  onUpdateSnapshot,
+  onOpenTermSwitcher,
+  onSyncMasterSheet,
+  onReconnectGoogle,
+  onShareWorkspaceDriveFolder,
+  onEnsureFinanceVault,
+  onSyncFinanceFolderPermissions,
+  onConnectWorkspaceFolder,
+  onToast,
+}) => {
+  const idPrefix = useId();
+  const [shareDriveBusy, setShareDriveBusy] = useState(false);
+  const [financeVaultBusy, setFinanceVaultBusy] = useState(false);
+  const [financeSyncBusy, setFinanceSyncBusy] = useState(false);
+  const [reconnectBusy, setReconnectBusy] = useState(false);
+  const [sheetSyncing, setSheetSyncing] = useState<'push' | 'pull' | null>(null);
+  const [connectFolderInput, setConnectFolderInput] = useState('');
+  const [connectFolderBusy, setConnectFolderBusy] = useState(false);
+  const [connectFinanceFolderInput, setConnectFinanceFolderInput] = useState('');
+  const [connectFinanceFolderBusy, setConnectFinanceFolderBusy] = useState(false);
+
+  const validShareEmailCount = useMemo(() => {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return new Set(
+      snapshot.members
+        .map((m) => m.email.trim().toLowerCase())
+        .filter((email) => emailPattern.test(email))
+    ).size;
+  }, [snapshot.members]);
+
+  const financeAuthorizedMembers = useMemo(
+    () =>
+      snapshot.members.filter(
+        (m) =>
+          getMemberEffectiveCapabilities(snapshot, activeTerm.id, m.id)
+            .canManageFinance
+      ),
+    [snapshot, activeTerm.id]
+  );
+
+  const validFinanceEmailCount = useMemo(() => {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return new Set(
+      financeAuthorizedMembers
+        .map((m) => m.email.trim().toLowerCase())
+        .filter((email) => emailPattern.test(email))
+    ).size;
+  }, [financeAuthorizedMembers]);
+
+  const masterSheetTables = useMemo(
+    () => buildMasterSheetTables(snapshot, activeTerm),
+    [snapshot, activeTerm]
+  );
+
+  const syncState = cloudStatus?.syncState || 'idle';
+  const statusBadge =
+    syncState === 'synced'
+      ? { label: '동기화됨', tone: 'emerald' as const }
+      : syncState === 'syncing'
+      ? { label: '저장 중', tone: 'blue' as const }
+      : syncState === 'needs_auth'
+      ? { label: '재연결 필요', tone: 'amber' as const }
+      : syncState === 'conflict'
+      ? { label: '충돌 확인', tone: 'amber' as const }
+      : syncState === 'error'
+      ? { label: '오류', tone: 'rose' as const }
+      : { label: '연결됨', tone: 'slate' as const };
+
+  const financeVaultId =
+    cloudStatus?.financeRootFolderId ||
+    snapshot.workspace.financeDriveRootFolderId;
+  const financeVaultUrl =
+    cloudStatus?.financeRootFolderUrl ||
+    snapshot.workspace.financeDriveRootFolderUrl;
+
+  const rootFolderLabel =
+    snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브';
+  const hubRootFolderUrl =
+    cloudStatus?.rootFolderUrl ||
+    driveQuota?.rootFolderUrl ||
+    snapshot.workspace.driveRootFolderUrl;
+
+  const rawHierarchyLinks = cloudStatus?.hierarchyLinks;
+  const normalizedActiveTermName = activeTerm.name.trim() || '회기 자료';
+  const isHierarchyForActiveTerm =
+    !rawHierarchyLinks?.term?.name ||
+    rawHierarchyLinks.term.name.trim() === normalizedActiveTermName;
+  const hierarchyLinks = isHierarchyForActiveTerm
+    ? rawHierarchyLinks
+    : undefined;
+  const termFolderRef = hierarchyLinks?.term;
+  const termFolderUrl = termFolderRef?.url || cloudStatus?.rootFolderUrl;
+  const accessibleSections = DRIVE_HIERARCHY_SECTIONS.filter(
+    (sec) => !sec.requiresFinanceAccess || canManageFinance
+  );
+  const linkedSubfolderCount = accessibleSections.filter((sec) =>
+    Boolean(hierarchyLinks?.[sec.code as DriveHierarchyFolderKey]?.url)
+  ).length;
+
+  // 권한 공유 보조 메뉴 (⋯)
+  const shareOverflowItems: ActionOverflowMenuItem[] = [];
+  if (cloudStatus?.rootFolderId) {
+    shareOverflowItems.push({
+      id: 'copy_invite',
+      label: '워크스페이스 초대 링크 복사',
+      icon: <Link2 className="h-4 w-4 text-[#1B64DA]" />,
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(
+            buildWorkspaceShareUrl(cloudStatus.rootFolderId!)
+          );
+          onToast('워크스페이스 초대 링크를 복사했습니다.');
+        } catch {
+          onToast('클립보드 복사에 실패했습니다.');
+        }
+      },
+    });
+  }
+  shareOverflowItems.push({
+    id: 'copy_origin',
+    label: '앱 접속 주소 복사',
+    icon: <Globe className="h-4 w-4" />,
+    onClick: async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.origin);
+        onToast('앱 접속 주소를 복사했습니다.');
+      } catch {
+        onToast('클립보드 복사에 실패했습니다.');
+      }
+    },
+  });
+  if (hubRootFolderUrl) {
+    shareOverflowItems.push({
+      id: 'open_root',
+      label: 'Google Drive 루트 열기',
+      icon: <FolderOpen className="h-4 w-4 text-[#3182F6]" />,
+      onClick: () =>
+        window.open(hubRootFolderUrl, '_blank', 'noopener,noreferrer'),
+    });
+  }
+  if (canManageFinance && financeVaultUrl) {
+    shareOverflowItems.push({
+      id: 'open_finance',
+      label: '재정 전용 폴더 열기',
+      icon: <ShieldCheck className="h-4 w-4 text-[#007A52]" />,
+      onClick: () =>
+        window.open(financeVaultUrl, '_blank', 'noopener,noreferrer'),
+    });
+  }
+  if (onReconnectGoogle) {
+    shareOverflowItems.push({
+      id: 'reconnect',
+      label: reconnectBusy ? '재연결 중...' : 'Google 계정 재연결',
+      icon: <RefreshCw className="h-4 w-4" />,
+      dividerBefore: true,
+      disabled: reconnectBusy,
+      onClick: async () => {
+        setReconnectBusy(true);
+        try {
+          await onReconnectGoogle();
+        } finally {
+          setReconnectBusy(false);
+        }
+      },
+    });
+  }
+
+  // 마스터 시트 보조 메뉴 (⋯)
+  const sheetOverflowItems: ActionOverflowMenuItem[] = [
+    {
+      id: 'pull',
+      label: sheetSyncing === 'pull' ? '불러오는 중...' : '시트에서 불러오기',
+      icon: <RefreshCw className="h-4 w-4" />,
+      disabled: sheetSyncing !== null,
+      onClick: async () => {
+        setSheetSyncing('pull');
+        try {
+          await onSyncMasterSheet('pull');
+        } finally {
+          setSheetSyncing(null);
+        }
+      },
+    },
+    {
+      id: 'excel',
+      label: '엑셀 파일 다운로드 (.xls)',
+      icon: <Download className="h-4 w-4" />,
+      onClick: () => {
+        downloadMasterWorkbookFile(snapshot, activeTerm);
+        onToast('통합 엑셀(.xls) 파일을 다운로드했습니다.');
+      },
+    },
+  ];
+  if (activeTerm.masterSheetUrl) {
+    sheetOverflowItems.push({
+      id: 'open_sheet',
+      label: 'Google Sheets 열기',
+      icon: <ArrowUpRight className="h-4 w-4 text-[#007A52]" />,
+      dividerBefore: true,
+      onClick: () =>
+        window.open(activeTerm.masterSheetUrl, '_blank', 'noopener,noreferrer'),
+    });
+  }
+
+  return (
+    <div className="space-y-3 md:space-y-5">
+      {/* 1. 최상단: 워크스페이스 · 현재 회기 기본 설정 */}
+      <ContentZone variant="action" className="space-y-4">
+        <SectionHeader
+          title="워크스페이스 · 회기"
+          badge={
+            <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA]">
+              {activeTerm.name}
+            </span>
+          }
+          action={
+            <button
+              type="button"
+              onClick={onOpenTermSwitcher}
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+            >
+              <CalendarRange className="h-3.5 w-3.5 shrink-0" />
+              <span>회기 변경 · 추가</span>
+            </button>
+          }
+        />
+
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-ws-name`}
+              className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              워크스페이스 이름
+            </label>
+            <input
+              id={`${idPrefix}-ws-name`}
+              type="text"
+              value={snapshot.workspace.name}
+              onChange={(e) =>
+                onUpdateSnapshot((prev) => ({
+                  ...prev,
+                  workspace: { ...prev.workspace, name: e.target.value },
+                }))
+              }
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[14px]"
+            />
+          </div>
+
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-advisory-tf`}
+              className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              권장 TF 참여 수
+            </label>
+            <input
+              id={`${idPrefix}-advisory-tf`}
+              type="number"
+              min={1}
+              max={10}
+              value={activeTerm.advisoryTfCount}
+              onChange={(e) =>
+                onUpdateSnapshot((prev) => ({
+                  ...prev,
+                  terms: prev.terms.map((t) =>
+                    t.id === activeTerm.id
+                      ? {
+                          ...t,
+                          advisoryTfCount: Math.max(1, Number(e.target.value)),
+                        }
+                      : t
+                  ),
+                }))
+              }
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold tabular-nums text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[14px]"
+            />
+          </div>
+        </div>
+      </ContentZone>
+
+      {/* 2. 클라우드 권한 공유 · 재정 Drive 보안 (google_direct 전용 · 단일 Primary CTA + ⋯ 수납) */}
+      {repositoryMode === 'google_direct' && (
+        <ContentZone variant="action" className="space-y-3.5">
+          <SectionHeader
+            title="권한 공유 · 보안"
+            badge={
+              <RolePill
+                label={statusBadge.label}
+                colorToken={statusBadge.tone}
+                prefixDot
+              />
+            }
+            action={
+              <ActionOverflowMenu
+                label="Google 워크스페이스 메뉴"
+                items={shareOverflowItems}
+              />
+            }
+          />
+
+          {cloudStatus?.lastError && (
+            <div className="flex items-start gap-2 rounded-2xl bg-[#FFF0F1] px-3.5 py-2.5 text-[12px] font-semibold text-[#C81E2B]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span className="text-ko-wrap min-w-0 flex-1">
+                {cloudStatus.lastError}
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-[#F7F9FC] px-3.5 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-bold text-[#191F28]">
+                {cloudStatus?.connectedEmail || 'Google 계정 연결됨'}
+              </p>
+              {cloudStatus?.lastSyncedAt && (
+                <p className="type-meta mt-0.5 text-[11px]">
+                  최근 동기화{' '}
+                  {new Date(cloudStatus.lastSyncedAt).toLocaleTimeString(
+                    'ko-KR',
+                    { hour: '2-digit', minute: '2-digit' }
+                  )}
+                </p>
+              )}
+            </div>
+
+            {onShareWorkspaceDriveFolder && (
+              <button
+                type="button"
+                disabled={shareDriveBusy}
+                onClick={async () => {
+                  setShareDriveBusy(true);
+                  try {
+                    await onShareWorkspaceDriveFolder();
+                  } finally {
+                    setShareDriveBusy(false);
+                  }
+                }}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] disabled:opacity-50"
+              >
+                {shareDriveBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>리더십 Drive 공유</span>
+                <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums">
+                  {validShareEmailCount}명
+                </span>
+              </button>
+            )}
+          </div>
+
+          {(onEnsureFinanceVault ||
+            onSyncFinanceFolderPermissions ||
+            canManageFinance) && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DCEBFF] bg-[#F8FBFF] px-3.5 py-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#1B64DA]" />
+                  <span className="text-[13px] font-bold text-[#191F28]">
+                    재정 전용 보안 폴더
+                  </span>
+                  <RolePill
+                    label={financeVaultId ? '연결됨' : '미개설'}
+                    colorToken={financeVaultId ? 'emerald' : 'amber'}
+                    prefixDot
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11.5px] font-semibold text-[#1B64DA] tabular-nums">
+                    권한자 {validFinanceEmailCount}명
+                  </span>
+                  <ExpandableMemberChips
+                    names={financeAuthorizedMembers.map((m) => m.name)}
+                    emptyText="없음"
+                    size="xs"
+                  />
+                </div>
+              </div>
+
+              {!financeVaultId && onEnsureFinanceVault ? (
+                <button
+                  type="button"
+                  disabled={financeVaultBusy}
+                  onClick={async () => {
+                    setFinanceVaultBusy(true);
+                    try {
+                      await onEnsureFinanceVault();
+                    } finally {
+                      setFinanceVaultBusy(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+                >
+                  {financeVaultBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>재정 폴더 생성</span>
+                </button>
+              ) : (
+                financeVaultId &&
+                onSyncFinanceFolderPermissions && (
+                  <button
+                    type="button"
+                    disabled={financeSyncBusy}
+                    onClick={async () => {
+                      setFinanceSyncBusy(true);
+                      try {
+                        await onSyncFinanceFolderPermissions(true);
+                      } finally {
+                        setFinanceSyncBusy(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+                  >
+                    {financeSyncBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                      <Share2 className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>재정 권한 동기화</span>
+                  </button>
+                )
+              )}
+            </div>
+          )}
+        </ContentZone>
+      )}
+
+      {/* 3. 마스터 시트 · 부서 공용 AI */}
+      <ContentZone variant="reference" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E6F9F1] text-[#00A870]">
+              <FileSpreadsheet className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-[14.5px] font-bold text-[#191F28]">
+                마스터 스프레드시트
+              </h3>
+              <p className="type-meta text-[11px]">
+                {activeTerm.lastSheetSyncAt
+                  ? `최근 동기화 ${new Date(
+                      activeTerm.lastSheetSyncAt
+                    ).toLocaleString('ko-KR')}`
+                  : '미동기화'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={sheetSyncing !== null}
+              onClick={async () => {
+                setSheetSyncing('push');
+                try {
+                  await onSyncMasterSheet('push');
+                } finally {
+                  setSheetSyncing(null);
+                }
+              }}
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+            >
+              {sheetSyncing === 'push' ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>시트 내보내기</span>
+            </button>
+            <ActionOverflowMenu
+              label="마스터 시트 추가 작업"
+              items={sheetOverflowItems}
+            />
+          </div>
+        </div>
+
+        <div className="border-t border-[#E4E9F0] pt-4">
+          <UnifiedApiSettingsCard section="basic" onToast={onToast} />
+        </div>
+      </ContentZone>
+
+      {/* 4. 고급 · 초기 세팅 (기본 접힘: OAuth · 개인 API 키 · 폴더 직접 연결 · Drive 위계 · 8탭 상세) */}
+      <details className="tds-details bg-white md:rounded-3xl">
+        <summary className="px-4 py-3.5 md:px-5">
+          <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+            <Settings2 className="h-4 w-4 shrink-0 text-[#6B7684]" />
+            <span className="text-[14px] font-bold text-[#333D4B]">
+              고급 · 초기 세팅
+            </span>
+          </span>
+        </summary>
+
+        <div className="space-y-5 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
+          {/* 개인 API 키 + Google OAuth Client ID */}
+          <UnifiedApiSettingsCard section="advanced" onToast={onToast} />
+
+          {/* Google Drive 루트 폴더명 · 용량 · 폴더 URL 직접 연결 */}
+          <div className="space-y-3 border-t border-[#EFF2F5] pt-4">
+            <h4 className="text-[13px] font-bold text-[#191F28]">
+              Google Drive 허브 설정
+            </h4>
+
+            <div>
+              <label
+                htmlFor={`${idPrefix}-drive-root`}
+                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                루트 폴더명
+              </label>
+              <input
+                id={`${idPrefix}-drive-root`}
+                type="text"
+                value={snapshot.workspace.driveRootFolderName ?? ''}
+                placeholder="등주교회 청년부 행사 허브"
+                onChange={(e) =>
+                  onUpdateSnapshot((prev) => ({
+                    ...prev,
+                    workspace: {
+                      ...prev.workspace,
+                      driveRootFolderName: e.target.value,
+                    },
+                  }))
+                }
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[13.5px]"
+              />
+            </div>
+
+            {driveQuota && (
+              <div className="rounded-2xl bg-[#F7F9FC] p-3">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                  <span className="min-w-0 truncate font-semibold text-[#4E5968]">
+                    {driveQuota.connectedEmail || '미연결'}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-[#191F28]">
+                    {formatFileSize(driveQuota.usedBytes)} /{' '}
+                    {formatFileSize(driveQuota.limitBytes)}
+                  </span>
+                </div>
+                <progress
+                  max={100}
+                  value={
+                    driveQuota.limitBytes > 0
+                      ? Math.min(
+                          100,
+                          Math.round(
+                            (driveQuota.usedBytes / driveQuota.limitBytes) * 100
+                          )
+                        )
+                      : 0
+                  }
+                  aria-label="공용 Google Drive 용량"
+                  className="tds-progress"
+                />
+              </div>
+            )}
+
+            {repositoryMode === 'google_direct' && onConnectWorkspaceFolder && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const trimmed = connectFolderInput.trim();
+                  if (!trimmed) return;
+                  setConnectFolderBusy(true);
+                  try {
+                    await onConnectWorkspaceFolder(trimmed);
+                    setConnectFolderInput('');
+                  } finally {
+                    setConnectFolderBusy(false);
+                  }
+                }}
+                className="flex flex-col gap-2 sm:flex-row"
+              >
+                <input
+                  type="text"
+                  aria-label="다른 공유 Drive 폴더 URL 또는 ID"
+                  value={connectFolderInput}
+                  onChange={(e) => setConnectFolderInput(e.target.value)}
+                  placeholder="다른 공유 Drive 폴더 URL 또는 ID"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                />
+                <button
+                  type="submit"
+                  disabled={connectFolderBusy || !connectFolderInput.trim()}
+                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white disabled:opacity-40"
+                >
+                  {connectFolderBusy && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>공유 폴더 연결</span>
+                </button>
+              </form>
+            )}
+
+            {repositoryMode === 'google_direct' && onEnsureFinanceVault && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const trimmed = connectFinanceFolderInput.trim();
+                  if (!trimmed) return;
+                  setConnectFinanceFolderBusy(true);
+                  try {
+                    await onEnsureFinanceVault(trimmed);
+                    setConnectFinanceFolderInput('');
+                  } finally {
+                    setConnectFinanceFolderBusy(false);
+                  }
+                }}
+                className="flex flex-col gap-2 sm:flex-row"
+              >
+                <input
+                  type="text"
+                  aria-label="기존 재정 Drive 폴더 URL 또는 ID"
+                  value={connectFinanceFolderInput}
+                  onChange={(e) => setConnectFinanceFolderInput(e.target.value)}
+                  placeholder="기존 재정 폴더 URL 또는 ID 직접 연결"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    connectFinanceFolderBusy ||
+                    !connectFinanceFolderInput.trim()
+                  }
+                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white disabled:opacity-40"
+                >
+                  {connectFinanceFolderBusy && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>재정 폴더 연결</span>
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* 4단 표준 폴더 위계 */}
+          <div className="space-y-2.5 border-t border-[#EFF2F5] pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#191F28]">
+                <FolderTree className="h-4 w-4 text-[#3182F6]" />
+                <span>Drive 폴더 구조</span>
+              </span>
+              {linkedSubfolderCount > 0 && (
+                <span className="rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] tabular-nums">
+                  연결됨 {linkedSubfolderCount}/{accessibleSections.length}
+                </span>
+              )}
+            </div>
+
+            {termFolderUrl && (
+              <a
+                href={termFolderUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-[#F7F9FC] px-3 py-2 font-mono text-[11.5px] text-[#333D4B] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+              >
+                <span className="truncate">
+                  {rootFolderLabel} / {activeTerm.name} /
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              </a>
+            )}
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {DRIVE_HIERARCHY_SECTIONS.map((sec) => {
+                const folderRef =
+                  hierarchyLinks?.[sec.code as DriveHierarchyFolderKey];
+                const isFinanceRestricted = Boolean(sec.requiresFinanceAccess);
+                if (isFinanceRestricted && !canManageFinance) {
+                  return (
+                    <div
+                      key={sec.code}
+                      className="rounded-xl border border-dashed border-[#D1D6DB] bg-[#F9FAFB] p-2.5 text-[12px] text-[#8B95A1]"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold">{sec.title}</span>
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                      </div>
+                    </div>
+                  );
+                }
+                const targetUrl = isFinanceRestricted
+                  ? folderRef?.url
+                  : folderRef?.url || cloudStatus?.rootFolderUrl;
+                return targetUrl ? (
+                  <a
+                    key={sec.code}
+                    href={targetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between gap-1 rounded-xl border border-[#E5E8EB] bg-white p-2.5 text-[12px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
+                  >
+                    <span className="truncate">{sec.title}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
+                  </a>
+                ) : (
+                  <div
+                    key={sec.code}
+                    className="rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5 text-[12px] font-bold text-[#4E5968]"
+                  >
+                    {sec.title}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 마스터 시트 8탭 상세 현황 */}
+          <div className="space-y-2.5 border-t border-[#EFF2F5] pt-4">
+            <h4 className="text-[13px] font-bold text-[#191F28]">
+              마스터 시트 탭별 행 수 ({MASTER_SHEET_TABS.length}탭)
+            </h4>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {MASTER_SHEET_TABS.map((tab) => {
+                const rows = masterSheetTables[tab.name] || [];
+                const dataRowCount = Math.max(0, rows.length - 1);
+                return (
+                  <div
+                    key={tab.id}
+                    className="flex min-w-0 items-center justify-between gap-1.5 rounded-xl bg-[#F7F9FC] px-2.5 py-2"
+                  >
+                    <span className="truncate text-[11.5px] font-semibold text-[#333D4B]">
+                      {tab.name}
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA] tabular-nums">
+                      {dataRowCount}행
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+  );
+};

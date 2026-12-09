@@ -1,16 +1,13 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Calendar, CheckCircle2, ChevronDown, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, CheckCircle2, ChevronDown, Plus } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
   ColorToken,
-  DEFAULT_EVENT_POST_DAYS,
-  DEFAULT_EVENT_PREP_DAYS,
   DriveFileItem,
   DriveFolderAccessRole,
   DriveFolderItem,
   DriveQuotaInfo,
-  EventCategory,
   EventItem,
   EventPlanMeta,
   FiscalTerm,
@@ -19,20 +16,11 @@ import {
   MeetingRoleChecklistItem,
   Member,
   PlanUpdatePushPayload,
-  PushAudienceGroup,
   SendMeetingActionToWorkspaceParams,
   TaskItem,
   TfAssignmentMode,
 } from '../types/domain';
-import {
-  resolvePushAudienceMembers,
-  summarizeEventChanges,
-} from '../utils/audienceResolver';
-import {
-  EVENT_CATEGORY_LIST,
-  EVENT_CATEGORY_META,
-  getEventColorToken,
-} from '../utils/planTagEngine';
+import { getEventColorToken } from '../utils/planTagEngine';
 import {
   canEditMonthlyMeetings,
   canManageEventTasks,
@@ -52,24 +40,17 @@ import {
   addDaysIso,
   compareIsoDates,
   diffCalendarDays,
-  isValidIsoDate,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
+import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { DriveFilesPanel } from '../components/DriveFilesPanel';
-import { ChangePushComposer } from '../components/ChangePushComposer';
 import { EventDeleteConfirmModal } from '../components/EventDeleteConfirmModal';
-import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import {
   ManualReminderModal,
   ManualReminderPayload,
 } from '../components/ManualReminderModal';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
-import {
-  TaskAssigneeField,
-  TaskAssigneeValue,
-} from '../components/TaskAssigneeField';
-import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import {
   WorkspaceCompactHeader,
   WorkspaceSubTab,
@@ -80,7 +61,13 @@ import {
 } from '../components/WorkspaceFilterBar';
 import { WorkspaceTaskRow } from '../components/WorkspaceTaskRow';
 import { EventTfMembersPanel } from '../components/EventTfMembersPanel';
-import { EmptyStateCard, TdsSwitch } from '../components/UiPrimitives';
+import { EmptyStateCard } from '../components/UiPrimitives';
+import {
+  CreateEventModal,
+  CreateTaskModal,
+  EditEventModal,
+} from '../components/workspace/EventFormModals';
+import { WorkspaceTaskFilterModal } from '../components/workspace/WorkspaceTaskFilterModal';
 
 interface EventWorkspaceViewProps {
   snapshot: AppSnapshot;
@@ -194,7 +181,10 @@ interface EventWorkspaceViewProps {
   }) => Promise<void>;
   onDownloadDriveFile: (fileItem: DriveFileItem) => Promise<void>;
   onPreviewDriveFile: (fileItem: DriveFileItem) => Promise<void>;
-  onToggleDriveSharing: (fileItem: DriveFileItem, isPublic: boolean) => Promise<void>;
+  onToggleDriveSharing: (
+    fileItem: DriveFileItem,
+    isPublic: boolean
+  ) => Promise<void>;
   onDeleteDriveFile: (fileItem: DriveFileItem) => Promise<void>;
   onToast: (message: string) => void;
 }
@@ -247,10 +237,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onDeleteDriveFile,
   onToast,
 }) => {
-  const idPrefix = useId();
-  const createEventFormId = `${idPrefix}-create-evt-form`;
-  const editEventFormId = `${idPrefix}-edit-evt-form`;
-  const createTaskFormId = `${idPrefix}-create-task-form`;
   const today = todayPlainDateIso();
 
   const termEvents = useMemo(
@@ -295,21 +281,27 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   );
 
   const caps = useMemo(
-    () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
+    () =>
+      getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
     [snapshot, activeTerm.id, currentMember.id]
   );
 
-  const [subTab, setSubTab] = useState<WorkspaceSubTab>(initialSubTab || 'tasks');
+  const [subTab, setSubTab] = useState<WorkspaceSubTab>(
+    initialSubTab || 'tasks'
+  );
   useEffect(() => {
     if (initialSubTab) {
       setSubTab(initialSubTab);
     }
   }, [initialSubTab, subTabNonce]);
+
   const [scopeFilter, setScopeFilter] = useState<WorkspaceScopeFilter>('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [incompleteOnly, setIncompleteOnly] = useState(false);
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
-  const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(null);
+  const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(
+    null
+  );
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [reminderTargetTask, setReminderTargetTask] = useState<TaskItem | null>(
@@ -318,15 +310,25 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [addingChecklistTaskId, setAddingChecklistTaskId] = useState<
     string | null
   >(null);
-  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
-  // 체크리스트가 있는 업무는 기본 펼침(접힌 업무 ID만 추적)
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(
+    null
+  );
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<string[]>([]);
-  // 단계별 수동 접힘/펼침 오버라이드 (완료 단계는 기본 자동 접힘)
   const [phaseOpenOverrides, setPhaseOpenOverrides] = useState<
     Record<string, boolean>
   >({});
 
-  // 단계 내 빠른 인라인 업무 입력 상태 (빈 상태로 외부 클릭·탭 이동 시 자동 닫힘)
+  // 모달 상태
+  const [createEventOpen, setCreateEventOpen] = useState(false);
+  const [editEventOpen, setEditEventOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [createTaskOpen, setCreateTaskOpen] = useState(false);
+  const [createTaskPhaseId, setCreateTaskPhaseId] = useState('');
+  const [pendingDeleteTask, setPendingDeleteTask] = useState<TaskItem | null>(
+    null
+  );
+
+  // 단계 내 빠른 인라인 업무 입력 상태
   const [quickAddPhaseId, setQuickAddPhaseId] = useState<string | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState('');
   const [quickAddDue, setQuickAddDue] = useState('');
@@ -340,7 +342,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setQuickAddTitle('');
   };
 
-  // 다른 서브탭으로 전환 시 열려 있던 빠른 추가 창(업무·체크리스트)을 정리해 재진입 시 키보드 자동 호출을 차단
   useEffect(() => {
     if (subTab !== 'tasks') {
       if (quickAddPhaseId !== null) closeQuickAdd();
@@ -348,7 +349,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     }
   }, [subTab, quickAddPhaseId, addingChecklistTaskId]);
 
-  // 바깥 영역을 터치·클릭했을 때 입력 내용이 비어 있으면 즉시 닫기
   useEffect(() => {
     if (!quickAddPhaseId) return;
     const handleOutsidePointerDown = (e: PointerEvent) => {
@@ -365,15 +365,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     };
   }, [quickAddPhaseId]);
 
-  // 새 행사 생성 모달 상태
-  const [createEventOpen, setCreateEventOpen] = useState(false);
-
   useEffect(() => {
     if (openCreateSignal > 0) {
-      setNewEvtTemplateId(templates[0]?.id || '');
       setCreateEventOpen(true);
     }
-  }, [openCreateSignal, templates]);
+  }, [openCreateSignal]);
 
   useEffect(() => {
     setSelectedPhaseId(null);
@@ -389,13 +385,18 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setHighlightedTaskId(null);
   }, [activeEvent?.id]);
 
-  // 회의록·알림 등에서 특정 업무 링크로 진입 시 해당 단계/체크리스트 자동 펼침 및 스크롤 포커스
+  const tasksRef = useRef(snapshot.tasks);
+  tasksRef.current = snapshot.tasks;
+  const lastHandledFocusNonceRef = useRef<number | null>(null);
+
   useEffect(() => {
     if (!focusedTaskSignal || !activeEvent) return;
-    const target = snapshot.tasks.find(
+    if (lastHandledFocusNonceRef.current === focusedTaskSignal.nonce) return;
+    const target = tasksRef.current.find(
       (t) => t.id === focusedTaskSignal.taskId && t.eventId === activeEvent.id
     );
     if (!target) return;
+    lastHandledFocusNonceRef.current = focusedTaskSignal.nonce;
     setSubTab('tasks');
     setSelectedPhaseId(null);
     setMineOnly(false);
@@ -420,55 +421,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     };
   }, [focusedTaskSignal, activeEvent?.id]);
 
-  const [newEvtTitle, setNewEvtTitle] = useState('');
-  const [newEvtDesc, setNewEvtDesc] = useState('');
-  const [newEvtLocation, setNewEvtLocation] = useState('');
-  const [newEvtStart, setNewEvtStart] = useState(addDaysIso(today, 45));
-  const [newEvtEnd, setNewEvtEnd] = useState(addDaysIso(today, 45));
-  const [newEvtPrepDays, setNewEvtPrepDays] = useState<number>(
-    DEFAULT_EVENT_PREP_DAYS
-  );
-  const [newEvtPostDays, setNewEvtPostDays] = useState<number>(
-    DEFAULT_EVENT_POST_DAYS
-  );
-  const [newEvtCategory, setNewEvtCategory] = useState<EventCategory>('ETC');
-  const [newEvtRecruit, setNewEvtRecruit] = useState(false);
-  const [newEvtTemplateId, setNewEvtTemplateId] = useState<string>(templates[0]?.id || '');
-
-  // 행사 정보/D-Day 수정 모달 상태
-  const [editEventOpen, setEditEventOpen] = useState(false);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [editTitle, setEditTitle] = useState('');
-  const [editCategory, setEditCategory] = useState<EventCategory>('ETC');
-  const [editLocation, setEditLocation] = useState('');
-  const [editStart, setEditStart] = useState('');
-  const [editEnd, setEditEnd] = useState('');
-  const [editPrepDays, setEditPrepDays] = useState<number>(DEFAULT_EVENT_PREP_DAYS);
-  const [editPostDays, setEditPostDays] = useState<number>(DEFAULT_EVENT_POST_DAYS);
-  const [editRecruit, setEditRecruit] = useState(false);
-  const [editSuggestedRolesText, setEditSuggestedRolesText] = useState('');
-  const [cascadeDates, setCascadeDates] = useState(true);
-  const [editPushEnabled, setEditPushEnabled] = useState(false);
-  const [editPushTargetMode, setEditPushTargetMode] = useState<
-    'GROUPS' | 'MEMBERS'
-  >('GROUPS');
-  const [editPushGroups, setEditPushGroups] = useState<PushAudienceGroup[]>([
-    'EVENT_TF',
-    'PRESIDENT',
-  ]);
-  const [editPushMemberIds, setEditPushMemberIds] = useState<string[]>([]);
-  const [editPushMessage, setEditPushMessage] = useState('');
-
-  // 새 업무 추가 모달 상태
-  const [createTaskOpen, setCreateTaskOpen] = useState(false);
-  const [newTaskPhaseId, setNewTaskPhaseId] = useState('');
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskAssignee, setNewTaskAssignee] = useState<TaskAssigneeValue>({
-    ownerKind: 'INDIVIDUAL',
-    assigneeMemberIds: [],
-  });
-  const [newTaskDue, setNewTaskDue] = useState('');
-
   const canManage = activeEvent
     ? canManageEventTasks(snapshot, activeTerm.id, activeEvent.id, currentMember.id)
     : caps.canManageAllEvents;
@@ -488,7 +440,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate));
   }, [snapshot.tasks, activeEvent]);
 
-  // 이 행사 업무·체크리스트 담당자 및 알림 수신 후보 (해당 행사 담당자 + 회장)
   const eventCandidateScope = useMemo(
     () =>
       activeEvent
@@ -508,26 +459,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       .filter((m): m is Member => Boolean(m));
   }, [snapshot.members, eventCandidateScope.candidateIds]);
 
-  // D-Day 변경 시 이동/고정 영향 건수 동적 집계
-  const cascadeImpact = useMemo(() => {
-    if (!activeEvent || !editStart || editStart === activeEvent.startDate) {
-      return null;
-    }
-    let movable = 0;
-    let pinned = 0;
-    allEventTasks.forEach((t) => {
-      if (t.isDatePinned || t.offsetDaysFromEvent === null) pinned += 1;
-      else movable += 1;
-    });
-    return { movable, pinned };
-  }, [activeEvent, editStart, allEventTasks]);
-
-  // 임원(상시 직책)별 업무 현황 요약 계산
   const execSupportSummary = useMemo(() => {
     return standingRoles
       .map((role) => {
         const tasks = allEventTasks.filter(
-          (t) => t.ownerKind === 'STANDING_ROLE' && t.targetStandingRoleId === role.id
+          (t) =>
+            t.ownerKind === 'STANDING_ROLE' && t.targetStandingRoleId === role.id
         );
         if (tasks.length === 0) return null;
         const done = tasks.filter((t) => t.status === 'DONE').length;
@@ -594,80 +531,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     scopeFilter,
   ]);
 
-  const openEditEventModal = () => {
-    if (!activeEvent) return;
-    setEditTitle(activeEvent.title);
-    setEditCategory(activeEvent.planMeta?.category || 'ETC');
-    setEditLocation(activeEvent.location);
-    setEditStart(activeEvent.startDate);
-    setEditEnd(activeEvent.endDate);
-    setEditPrepDays(activeEvent.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS);
-    setEditPostDays(activeEvent.postSettleDays ?? DEFAULT_EVENT_POST_DAYS);
-    setEditRecruit(activeEvent.isRecruitingTf);
-    setEditSuggestedRolesText((activeEvent.customTfRoleSuggestions || []).join(', '));
-    setCascadeDates(true);
-    setEditPushEnabled(false);
-    setEditPushTargetMode('GROUPS');
-    const hasTfMembers = snapshot.tfAssignments.some(
-      (a) => a.eventId === activeEvent.id
-    );
-    setEditPushGroups(hasTfMembers ? ['EVENT_TF', 'PRESIDENT'] : ['PRESIDENT']);
-    setEditPushMemberIds([]);
-    setEditPushMessage('');
-    setEditEventOpen(true);
-  };
-
   const openCreateTaskModal = (phaseId?: string) => {
     if (!activeEvent) return;
     closeQuickAdd();
-    setNewTaskPhaseId(phaseId || selectedPhaseId || phases[0]?.id || '');
-    setNewTaskTitle('');
-    setNewTaskAssignee({
-      ownerKind: 'INDIVIDUAL',
-      assigneeMemberIds: [],
-    });
-    setNewTaskDue(addDaysIso(activeEvent.startDate, -14));
+    setCreateTaskPhaseId(phaseId || selectedPhaseId || phases[0]?.id || '');
     setCreateTaskOpen(true);
-  };
-
-  const handleCreateTaskSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeEvent || !newTaskTitle.trim()) return;
-    const nowIso = new Date().toISOString();
-    const due = newTaskDue || activeEvent.startDate;
-    const uniqueAssignees = Array.from(new Set(newTaskAssignee.assigneeMemberIds));
-    const task: TaskItem = {
-      id: createId('task'),
-      eventId: activeEvent.id,
-      phaseId: newTaskPhaseId || phases[0]?.id || '',
-      title: newTaskTitle.trim(),
-      description: '',
-      ownerKind: newTaskAssignee.ownerKind,
-      targetStandingRoleId:
-        newTaskAssignee.ownerKind === 'STANDING_ROLE'
-          ? newTaskAssignee.targetStandingRoleId
-          : undefined,
-      targetTfRoleId:
-        newTaskAssignee.ownerKind === 'TF_ROLE'
-          ? newTaskAssignee.targetTfRoleId
-          : undefined,
-      assigneeMemberIds:
-        uniqueAssignees.length > 0 ? uniqueAssignees : undefined,
-      assigneeMemberId: uniqueAssignees[0] || undefined,
-      offsetDaysFromEvent: diffCalendarDays(activeEvent.startDate, due),
-      dueDate: due,
-      isDatePinned: false,
-      status: 'TODO',
-      requiresHandoff: false,
-      handoffStatus: 'NONE',
-      checklist: [],
-      attachments: [],
-      sortOrder: allEventTasks.length + 1,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    onCreateTask(task);
-    setCreateTaskOpen(false);
   };
 
   const handleQuickAddSubmit = (e: React.FormEvent, phaseId: string) => {
@@ -702,7 +570,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   };
 
   const eventFilesCount = activeEvent
-    ? (snapshot.driveFiles || []).filter((f) => f.eventId === activeEvent.id).length
+    ? (snapshot.driveFiles || []).filter((f) => f.eventId === activeEvent.id)
+        .length
     : 0;
 
   const eventMeetingNotesCount = activeEvent
@@ -802,6 +671,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   void onSelectEvent;
   void onOpenAnnualPlan;
+  void onOpenTfApply;
 
   return (
     <div className="@container space-y-2.5 md:space-y-4">
@@ -814,10 +684,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               canCreateEvent && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setNewEvtTemplateId(templates[0]?.id || '');
-                    setCreateEventOpen(true);
-                  }}
+                  onClick={() => setCreateEventOpen(true)}
                   className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
                 >
                   <Plus className="h-4 w-4 shrink-0" />
@@ -847,7 +714,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             backLabel={backLabel}
             onBack={onBack}
             onOpenEventSwitcher={onOpenEventSwitcher}
-            onOpenEditEvent={openEditEventModal}
+            onOpenEditEvent={() => setEditEventOpen(true)}
             onOpenDeleteEvent={() => setDeleteConfirmOpen(true)}
             onOpenReminder={() => {
               setReminderTargetTask(null);
@@ -895,7 +762,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   />
                 </div>
               ) : (
-                /* 단계별 업무 리스트 (완료 100% 단계 기본 자동 접힘 + 터치 시 펼침) */
                 <div className="space-y-2.5 md:space-y-4">
                   {phases
                     .filter((p) => !selectedPhaseId || p.id === selectedPhaseId)
@@ -923,9 +789,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       return (
                         <section
                           key={phase.id}
-                          className="overflow-hidden border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
+                          className="overflow-x-clip border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
                         >
-                          <div className="flex items-center justify-between gap-2 bg-[#F7F9FC] px-4 py-2.5 sm:px-5">
+                          <div className="flex items-center justify-between gap-2 bg-[#F7F9FC] px-4 py-2.5 md:rounded-t-3xl sm:px-5">
                             <button
                               type="button"
                               aria-expanded={isPhaseOpen}
@@ -1036,7 +902,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                               ) : (
                                 <div className="divide-y divide-[#F2F4F6]">
                                   {phaseTasks.map((task) => {
-                                    const owner = getTaskOwnerLabel(snapshot, task);
+                                    const owner = getTaskOwnerLabel(
+                                      snapshot,
+                                      task
+                                    );
                                     const members = resolveTaskOwnerMembers(
                                       snapshot,
                                       activeTerm.id,
@@ -1044,7 +913,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                     );
                                     const ruleCount =
                                       snapshot.notificationRules.filter(
-                                        (r) => r.taskId === task.id && r.isEnabled
+                                        (r) =>
+                                          r.taskId === task.id && r.isEnabled
                                       ).length;
 
                                     return (
@@ -1108,14 +978,17 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         onOpenTaskSettings={(tId) =>
                                           onOpenTask(tId, activeEvent.id)
                                         }
-                                        onDeleteTask={onDeleteTask}
+                                        onRequestDeleteTask={
+                                          onDeleteTask
+                                            ? (t) => setPendingDeleteTask(t)
+                                            : undefined
+                                        }
                                       />
                                     );
                                   })}
                                 </div>
                               )}
 
-                              {/* 단계 내 빠른 인라인 업무 입력 (리스트와 조화되는 화이트+블루 톤, 빈 상태 포커스 이탈 시 자동 닫힘) */}
                               {canManage && quickAddPhaseId === phase.id && (
                                 <form
                                   ref={quickAddFormRef}
@@ -1138,7 +1011,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                       closeQuickAdd();
                                     }
                                   }}
-                                  className="border-t border-[#E6EFFC] bg-[#F5F9FF]/75 px-4 py-3 sm:px-5"
+                                  className="border-t border-[#E6EFFC] bg-[#F5F9FF]/75 px-4 py-3 md:rounded-b-3xl sm:px-5"
                                 >
                                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                                     <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#CFE2FF] bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-[#3182F6] focus-within:ring-2 focus-within:ring-[#3182F6]/15">
@@ -1174,7 +1047,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         onChange={(e) =>
                                           setQuickAddDue(e.target.value)
                                         }
-                                        className="min-w-0 flex-1 rounded-xl border border-[#CFE2FF] bg-white px-2.5 py-2 text-[14px] font-semibold tabular-nums text-[#191F28] outline-none focus:border-[#3182F6] sm:w-auto sm:flex-none sm:text-[12.5px]"
+                                        className="min-w-0 flex-1 rounded-xl border border-[#CFE2FF] bg-white px-2.5 py-2 text-[16px] font-semibold tabular-nums text-[#191F28] outline-none focus:border-[#3182F6] sm:w-auto sm:flex-none sm:text-[12.5px]"
                                       />
                                       <button
                                         type="submit"
@@ -1230,14 +1103,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               event={activeEvent}
               currentMember={currentMember}
               canManageTf={canManage}
-              canRemind={canRemind}
               onAssignTf={onAssignTf}
               onRemoveTf={onRemoveTf}
-              onOpenReminder={() => {
-                setReminderTargetTask(null);
-                setReminderModalOpen(true);
-              }}
-              onOpenTfApply={onOpenTfApply}
             />
           ) : (
             <DriveFilesPanel
@@ -1262,7 +1129,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </>
       )}
 
-      {/* 행사 전용 알림 발송 모달 (수신 대상: 회장 + 해당 행사 담당자) */}
       <ManualReminderModal
         open={reminderModalOpen}
         onClose={() => {
@@ -1302,754 +1168,80 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         onToast={onToast}
       />
 
-      {/* 새 행사 만들기 모달 */}
-      <TdsModal
+      <CreateEventModal
         open={createEventOpen}
+        activeTerm={activeTerm}
+        templates={templates}
+        today={today}
         onClose={() => setCreateEventOpen(false)}
-        title="새 행사 만들기"
-        contextMeta={
-          <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
-            {activeTerm.name}
-          </span>
-        }
-        footer={
-          <ModalActionBar
-            primary={
-              <button
-                type="submit"
-                form={createEventFormId}
-                className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
-              >
-                행사 생성
-              </button>
-            }
-          />
-        }
-      >
-        <form
-          id={createEventFormId}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!newEvtTitle.trim()) return;
-            onCreateEvent({
-              title: newEvtTitle.trim(),
-              description: newEvtDesc.trim(),
-              location: newEvtLocation.trim(),
-              startDate: newEvtStart,
-              endDate:
-                compareIsoDates(newEvtEnd, newEvtStart) < 0 ? newEvtStart : newEvtEnd,
-              prepLeadDays: newEvtPrepDays,
-              postSettleDays: newEvtPostDays,
-              colorToken: getEventColorToken(newEvtCategory),
-              isRecruitingTf: newEvtRecruit,
-              planMeta: {
-                category: newEvtCategory,
-                purpose: newEvtDesc.trim(),
-                targetAudience: '청년부 전체',
-              },
-              templateId: newEvtTemplateId || undefined,
-            });
-            setNewEvtTitle('');
-            setNewEvtDesc('');
-            setNewEvtLocation('');
-            setNewEvtCategory('ETC');
-            setNewEvtPrepDays(DEFAULT_EVENT_PREP_DAYS);
-            setNewEvtPostDays(DEFAULT_EVENT_POST_DAYS);
-            setNewEvtRecruit(false);
-            setCreateEventOpen(false);
-          }}
-          className="space-y-4"
-        >
-          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
-            <div className="min-w-0">
-              <label
-                htmlFor={`${idPrefix}-new-evt-title`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                행사 이름
-              </label>
-              <input
-                id={`${idPrefix}-new-evt-title`}
-                type="text"
-                required
-                value={newEvtTitle}
-                onChange={(e) => setNewEvtTitle(e.target.value)}
-                placeholder="예: 여름 수련회"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold outline-none focus:border-[#3182F6] focus:bg-white"
-              />
-            </div>
-            <div className="min-w-0">
-              <label
-                htmlFor={`${idPrefix}-new-evt-cat`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                행사 분류
-              </label>
-              <select
-                id={`${idPrefix}-new-evt-cat`}
-                value={newEvtCategory}
-                onChange={(e) => setNewEvtCategory(e.target.value as EventCategory)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
-              >
-                {EVENT_CATEGORY_LIST.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {EVENT_CATEGORY_META[cat].label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+        onCreateEvent={onCreateEvent}
+      />
 
-          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
-            <div className="min-w-0">
-              <label
-                htmlFor={`${idPrefix}-new-evt-start`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                시작일 (D-Day)
-              </label>
-              <input
-                id={`${idPrefix}-new-evt-start`}
-                type="date"
-                required
-                value={newEvtStart}
-                onChange={(e) => {
-                  const nextStart = e.target.value;
-                  setNewEvtStart(nextStart);
-                  if (
-                    isValidIsoDate(nextStart) &&
-                    (!isValidIsoDate(newEvtEnd) ||
-                      compareIsoDates(newEvtEnd, nextStart) < 0)
-                  ) {
-                    setNewEvtEnd(nextStart);
-                  }
-                }}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums"
-              />
-            </div>
-            <div className="min-w-0">
-              <label
-                htmlFor={`${idPrefix}-new-evt-end`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                종료일
-              </label>
-              <input
-                id={`${idPrefix}-new-evt-end`}
-                type="date"
-                required
-                value={newEvtEnd}
-                onChange={(e) => setNewEvtEnd(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums"
-              />
-            </div>
-          </div>
-
-          <EventPrepPostFields
-            startDate={newEvtStart}
-            endDate={newEvtEnd}
-            prepLeadDays={newEvtPrepDays}
-            postSettleDays={newEvtPostDays}
-            onChangePrepDays={setNewEvtPrepDays}
-            onChangePostDays={setNewEvtPostDays}
-          />
-
-          <div>
-            <label
-              htmlFor={`${idPrefix}-new-evt-loc`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-            >
-              장소 (선택)
-            </label>
-            <input
-              id={`${idPrefix}-new-evt-loc`}
-              type="text"
-              value={newEvtLocation}
-              onChange={(e) => setNewEvtLocation(e.target.value)}
-              placeholder="예: 본당 3층"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px]"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor={`${idPrefix}-new-evt-tpl`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-            >
-              플레이북 템플릿
-            </label>
-            <select
-              id={`${idPrefix}-new-evt-tpl`}
-              value={newEvtTemplateId}
-              onChange={(e) => setNewEvtTemplateId(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
-            >
-              <option value="">빈 행사로 시작</option>
-              {templates.map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.name} (업무 {tpl.tasks.length}건)
-                </option>
-              ))}
-            </select>
-          </div>
-          <TdsSwitch
-            id={`${idPrefix}-new-evt-recruit`}
-            checked={newEvtRecruit}
-            onChange={setNewEvtRecruit}
-            label="TF 자원 모집 열기"
-          />
-        </form>
-      </TdsModal>
-
-      {/* 행사 D-Day / 정보 수정 모달 */}
-      <TdsModal
+      <EditEventModal
         open={editEventOpen}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        currentMember={currentMember}
+        activeEvent={activeEvent}
+        allEventTasks={allEventTasks}
         onClose={() => setEditEventOpen(false)}
-        title="행사 일정 · 정보 수정"
-        footer={
-          activeEvent ? (
-            <ModalActionBar
-              secondary={
-                canCreateEvent && onDeleteEvent ? (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirmOpen(true)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-[#FFD6D9] bg-[#FFF5F6] px-4 py-2.5 text-[13.5px] font-semibold text-[#C81E2B] transition hover:bg-[#FFEBEE]"
-                  >
-                    <Trash2 className="h-4 w-4 shrink-0" />
-                    <span>행사 삭제</span>
-                  </button>
-                ) : undefined
-              }
-              primary={
-                <button
-                  type="submit"
-                  form={editEventFormId}
-                  className={`whitespace-nowrap rounded-2xl px-5 py-3 text-[14px] font-bold text-white transition ${
-                    editPushEnabled
-                      ? 'bg-[#3182F6] hover:bg-[#1B64DA]'
-                      : 'bg-[#191F28] hover:bg-[#333D4B]'
-                  }`}
-                >
-                  {editPushEnabled ? '저장 후 푸시 발송' : '변경 저장'}
-                </button>
-              }
-            />
-          ) : undefined
-        }
-      >
-        {activeEvent && (
-          <form
-            id={editEventFormId}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const updatedEvent: EventItem = {
-                ...activeEvent,
-                title: editTitle.trim() || activeEvent.title,
-                location: editLocation.trim(),
-                startDate: editStart,
-                endDate:
-                  compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
-                prepLeadDays: editPrepDays,
-                postSettleDays: editPostDays,
-                colorToken: getEventColorToken(editCategory),
-                isRecruitingTf: editRecruit,
-                customTfRoleSuggestions: (() => {
-                  const list = Array.from(
-                    new Set(
-                      editSuggestedRolesText
-                        .split(',')
-                        .map((s) => s.trim())
-                        .filter(Boolean)
-                    )
-                  );
-                  return list.length > 0 ? list : undefined;
-                })(),
-                planMeta: {
-                  purpose: activeEvent.planMeta?.purpose || activeEvent.description,
-                  targetAudience: activeEvent.planMeta?.targetAudience || '청년부 전체',
-                  ...activeEvent.planMeta,
-                  category: editCategory,
-                },
-              };
+        onUpdateEvent={onUpdateEvent}
+        onToast={onToast}
+      />
 
-              let pushPayload: PlanUpdatePushPayload | undefined;
-              if (editPushEnabled) {
-                const recipientMemberIds =
-                  editPushTargetMode === 'MEMBERS'
-                    ? Array.from(new Set(editPushMemberIds))
-                    : resolvePushAudienceMembers(
-                        snapshot,
-                        activeTerm.id,
-                        editPushGroups,
-                        { eventId: activeEvent.id, excludeMemberId: currentMember.id }
-                      ).memberIds;
-                if (recipientMemberIds.length === 0) {
-                  onToast(
-                    editPushTargetMode === 'MEMBERS'
-                      ? '변경 내용 푸시를 받을 회원을 1명 이상 선택해 주세요.'
-                      : '변경 내용 푸시를 받을 대상을 1개 이상 선택해 주세요.'
-                  );
-                  return;
-                }
-                const autoSummary = summarizeEventChanges(
-                  activeEvent,
-                  updatedEvent
-                );
-                pushPayload = {
-                  audienceGroups:
-                    editPushTargetMode === 'MEMBERS' ? [] : editPushGroups,
-                  recipientMemberIds,
-                  title: `[계획 변경] ${updatedEvent.title}`,
-                  body: editPushMessage.trim() || autoSummary,
-                };
-              }
-
-              onUpdateEvent(updatedEvent, cascadeDates, pushPayload);
-              setEditEventOpen(false);
-            }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
-              <div className="min-w-0">
-                <label
-                  htmlFor={`${idPrefix}-edit-evt-title`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  행사 이름
-                </label>
-                <input
-                  id={`${idPrefix}-edit-evt-title`}
-                  type="text"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold"
-                />
-              </div>
-              <div className="min-w-0">
-                <label
-                  htmlFor={`${idPrefix}-edit-evt-cat`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  행사 분류
-                </label>
-                <select
-                  id={`${idPrefix}-edit-evt-cat`}
-                  value={editCategory}
-                  onChange={(e) => setEditCategory(e.target.value as EventCategory)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
-                >
-                  {EVENT_CATEGORY_LIST.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {EVENT_CATEGORY_META[cat].label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
-              <div className="min-w-0">
-                <label
-                  htmlFor={`${idPrefix}-edit-evt-start`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  시작일 (D-Day)
-                </label>
-                <input
-                  id={`${idPrefix}-edit-evt-start`}
-                  type="date"
-                  value={editStart}
-                  onChange={(e) => setEditStart(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums"
-                />
-              </div>
-              <div className="min-w-0">
-                <label
-                  htmlFor={`${idPrefix}-edit-evt-end`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  종료일
-                </label>
-                <input
-                  id={`${idPrefix}-edit-evt-end`}
-                  type="date"
-                  value={editEnd}
-                  onChange={(e) => setEditEnd(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums"
-                />
-              </div>
-            </div>
-
-            <EventPrepPostFields
-              startDate={editStart}
-              endDate={editEnd}
-              prepLeadDays={editPrepDays}
-              postSettleDays={editPostDays}
-              onChangePrepDays={setEditPrepDays}
-              onChangePostDays={setEditPostDays}
-            />
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-edit-evt-loc`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                장소
-              </label>
-              <input
-                id={`${idPrefix}-edit-evt-loc`}
-                type="text"
-                value={editLocation}
-                onChange={(e) => setEditLocation(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px]"
-              />
-            </div>
-
-            <TdsSwitch
-              id={`${idPrefix}-edit-cascade`}
-              checked={cascadeDates}
-              onChange={setCascadeDates}
-              label="하위 업무 마감일 함께 이동"
-              meta={
-                cascadeImpact ? (
-                  <>
-                    <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
-                      이동 {cascadeImpact.movable}건
-                    </span>
-                    <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
-                      고정 {cascadeImpact.pinned}건
-                    </span>
-                  </>
-                ) : undefined
-              }
-            />
-
-            <div className="space-y-2.5">
-              <TdsSwitch
-                id={`${idPrefix}-edit-recruit`}
-                checked={editRecruit}
-                onChange={setEditRecruit}
-                label="TF 자원 모집 열기"
-              />
-              {(editRecruit || editSuggestedRolesText.trim().length > 0) && (
-                <div className="min-w-0">
-                  <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
-                    추천 모집 역할 칩 (쉼표 구분)
-                  </label>
-                  <input
-                    type="text"
-                    value={editSuggestedRolesText}
-                    onChange={(e) => setEditSuggestedRolesText(e.target.value)}
-                    placeholder="예: TF장, 프로그램, 차량·음향, 홍보·디자인"
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[12.5px] focus:border-[#3182F6] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            <ChangePushComposer
-              snapshot={snapshot}
-              termId={activeTerm.id}
-              activeTerm={activeTerm}
-              eventId={activeEvent.id}
-              currentMemberId={currentMember.id}
-              enabled={editPushEnabled}
-              onChangeEnabled={setEditPushEnabled}
-              targetMode={editPushTargetMode}
-              onChangeTargetMode={setEditPushTargetMode}
-              selectedGroups={editPushGroups}
-              onChangeGroups={setEditPushGroups}
-              selectedMemberIds={editPushMemberIds}
-              onChangeMemberIds={setEditPushMemberIds}
-              message={editPushMessage}
-              onChangeMessage={setEditPushMessage}
-              autoSummary={summarizeEventChanges(activeEvent, {
-                ...activeEvent,
-                title: editTitle.trim() || activeEvent.title,
-                location: editLocation.trim(),
-                startDate: editStart,
-                endDate:
-                  compareIsoDates(editEnd, editStart) < 0 ? editStart : editEnd,
-                prepLeadDays: editPrepDays,
-                postSettleDays: editPostDays,
-              })}
-            />
-          </form>
-        )}
-      </TdsModal>
-
-      {/* 새 업무 추가 모달 */}
-      <TdsModal
+      <CreateTaskModal
         open={createTaskOpen}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        activeEvent={activeEvent}
+        phases={phases}
+        initialPhaseId={createTaskPhaseId}
+        nextSortOrder={allEventTasks.length + 1}
         onClose={() => setCreateTaskOpen(false)}
-        title="새 업무 추가"
-        contextMeta={
-          activeEvent ? (
-            <span className="truncate font-semibold text-[#4E5968]">
-              {activeEvent.title}
-            </span>
-          ) : undefined
-        }
-        footer={
-          <ModalActionBar
-            primary={
-              <button
-                type="submit"
-                form={createTaskFormId}
-                className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
-              >
-                업무 등록
-              </button>
-            }
-          />
-        }
-      >
-        <form
-          id={createTaskFormId}
-          onSubmit={handleCreateTaskSubmit}
-          className="space-y-3.5"
-        >
-          <div>
-            <label
-              htmlFor={`${idPrefix}-nt-title`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-            >
-              업무 제목
-            </label>
-            <input
-              id={`${idPrefix}-nt-title`}
-              type="text"
-              required
-              value={newTaskTitle}
-              onChange={(e) => setNewTaskTitle(e.target.value)}
-              placeholder="예: 차량 대절 예약"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold"
-            />
-          </div>
+        onCreateTask={onCreateTask}
+      />
 
-          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
-            <div className="min-w-0">
-              <label
-                htmlFor={`${idPrefix}-nt-phase`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                업무 단계
-              </label>
-              <select
-                id={`${idPrefix}-nt-phase`}
-                value={newTaskPhaseId}
-                onChange={(e) => setNewTaskPhaseId(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold"
-              >
-                {phases.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="min-w-0">
-              <label
-                htmlFor={`${idPrefix}-nt-due`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
-              >
-                마감일
-              </label>
-              <input
-                id={`${idPrefix}-nt-due`}
-                type="date"
-                required
-                value={newTaskDue}
-                onChange={(e) => setNewTaskDue(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums"
-              />
-            </div>
-          </div>
-
-          <TaskAssigneeField
-            snapshot={snapshot}
-            activeTerm={activeTerm}
-            eventId={activeEvent?.id}
-            value={newTaskAssignee}
-            onChange={setNewTaskAssignee}
-          />
-        </form>
-      </TdsModal>
-
-      {/* 공용 업무 필터 시트 (데스크톱 모달 / 모바일 바텀시트) */}
-      <TdsModal
+      <WorkspaceTaskFilterModal
         open={filterSheetOpen}
+        activeEvent={activeEvent}
+        phases={phases}
+        allEventTasks={allEventTasks}
+        filteredCount={filteredTasks.length}
+        myTasksCount={myTasksCount}
+        incompleteTasksCount={incompleteTasksCount}
+        execSupportSummary={execSupportSummary}
+        mineOnly={mineOnly}
+        incompleteOnly={incompleteOnly}
+        selectedPhaseId={selectedPhaseId}
+        scopeFilter={scopeFilter}
+        selectedExecRoleId={selectedExecRoleId}
+        onToggleMineOnly={() => setMineOnly((v) => !v)}
+        onToggleIncompleteOnly={() => setIncompleteOnly((v) => !v)}
+        onSelectPhaseId={setSelectedPhaseId}
+        onSelectScopeFilter={setScopeFilter}
+        onSelectExecRoleId={setSelectedExecRoleId}
+        onResetAll={resetAllTaskFilters}
         onClose={() => setFilterSheetOpen(false)}
-        title="업무 필터"
-        contextMeta={
-          activeEvent ? (
-            <span className="truncate font-semibold text-[#4E5968]">
-              {activeEvent.title}
-            </span>
-          ) : undefined
+      />
+
+      <ConfirmActionModal
+        open={Boolean(pendingDeleteTask)}
+        title="업무 삭제"
+        targetName={pendingDeleteTask?.title || ''}
+        impactBadges={
+          pendingDeleteTask && pendingDeleteTask.checklist.length > 0
+            ? [`체크리스트 ${pendingDeleteTask.checklist.length}건 함께 삭제`]
+            : undefined
         }
-        footer={
-          <ModalActionBar
-            secondary={
-              <button
-                type="button"
-                onClick={resetAllTaskFilters}
-                className="whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#4E5968]"
-              >
-                초기화
-              </button>
-            }
-            primary={
-              <button
-                type="button"
-                onClick={() => setFilterSheetOpen(false)}
-                className="whitespace-nowrap rounded-2xl bg-[#191F28] px-5 py-2.5 text-[13.5px] font-bold text-white tabular-nums"
-              >
-                업무 {filteredTasks.length}건 보기
-              </button>
-            }
-          />
-        }
-      >
-        <div className="space-y-5">
-          {/* 보기 조건 (내 업무 · 미완료) */}
-          <div className="space-y-2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">보기 조건</p>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                aria-pressed={mineOnly}
-                onClick={() => setMineOnly((v) => !v)}
-                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
-                  mineOnly
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968]'
-                }`}
-              >
-                내 업무만 ({myTasksCount})
-              </button>
-              <button
-                type="button"
-                aria-pressed={incompleteOnly}
-                onClick={() => setIncompleteOnly((v) => !v)}
-                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
-                  incompleteOnly
-                    ? 'bg-[#3182F6] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968]'
-                }`}
-              >
-                미완료만 ({incompleteTasksCount})
-              </button>
-            </div>
-          </div>
-
-          {/* 단계 필터 */}
-          <div className="space-y-2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">업무 단계</p>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedPhaseId(null)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold tabular-nums transition ${
-                  selectedPhaseId === null
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968]'
-                }`}
-              >
-                전체 ({allEventTasks.length})
-              </button>
-              {phases.map((phase) => {
-                const pTasks = allEventTasks.filter((t) => t.phaseId === phase.id);
-                const pProgress = getTasksProgress(pTasks);
-                const active = selectedPhaseId === phase.id;
-                return (
-                  <button
-                    key={phase.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedPhaseId((prev) => (prev === phase.id ? null : phase.id))
-                    }
-                    className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
-                      active
-                        ? 'bg-[#3182F6] text-white'
-                        : 'bg-[#F2F4F6] text-[#4E5968]'
-                    }`}
-                  >
-                    {phase.name}{' '}
-                    {pTasks.length > 0 ? `${pProgress.percent}%` : '0건'}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 협업 범위 필터 */}
-          <div className="space-y-2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">협업 범위</p>
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  ['all', '전체'],
-                  ['tf', 'TF 내부'],
-                  ['standing', '임원 담당'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setScopeFilter(key);
-                    setSelectedExecRoleId(null);
-                  }}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
-                    scopeFilter === key && !selectedExecRoleId
-                      ? 'bg-[#3182F6] text-white'
-                      : 'bg-[#F2F4F6] text-[#4E5968]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 임원(상시 직책)별 필터 */}
-          {execSupportSummary.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-[12px] font-semibold text-[#8B95A1]">
-                임원 직책별 보기
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {execSupportSummary.map(({ role, done, total, allDone }) => {
-                  const active = selectedExecRoleId === role.id;
-                  return (
-                    <button
-                      key={role.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedExecRoleId((prev) =>
-                          prev === role.id ? null : role.id
-                        );
-                        setScopeFilter('all');
-                      }}
-                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
-                        active
-                          ? 'bg-[#191F28] text-white'
-                          : 'bg-[#F2F4F6] text-[#4E5968]'
-                      }`}
-                    >
-                      {role.name}{' '}
-                      <span className="opacity-75 tabular-nums">
-                        {allDone ? '완료' : `${done}/${total}`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      </TdsModal>
+        confirmLabel="삭제하기"
+        onClose={() => setPendingDeleteTask(null)}
+        onConfirm={() => {
+          if (pendingDeleteTask && onDeleteTask) {
+            onDeleteTask(pendingDeleteTask.id);
+          }
+          setPendingDeleteTask(null);
+        }}
+      />
 
       <EventDeleteConfirmModal
         open={deleteConfirmOpen}

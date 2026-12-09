@@ -32,6 +32,7 @@ export interface MokjangGroup {
   visitationBudget: number; // 심방비 배정 예산
   fellowshipBudget: number; // 회식·모임비 배정 예산
   note?: string;
+  updatedAt?: string;
 }
 
 export interface ReceiptMetadata {
@@ -142,11 +143,21 @@ export interface Transaction {
   receiptMeta?: ReceiptMetadata;
   receiptEdit?: ReceiptEditConfig; // 비파괴 영수증 분할 정보 (미분할 시 undefined)
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ProcessedTransaction extends Transaction {
   runningBalance: number;
   evidenceNo?: string; // '#01', '#02', ...
+}
+
+/** 예산 항목의 구조화된 산출 기초 (단가 × 수량 × 횟수) */
+export interface BudgetCalcSpec {
+  unitPrice: number;
+  qty?: number;
+  qtyUnit?: string;
+  freq?: number;
+  freqUnit?: string;
 }
 
 export interface BudgetLineItem {
@@ -157,8 +168,26 @@ export interface BudgetLineItem {
   detailCategory?: string; // 3차 구분 (목: 선택)
   itemName: string; // 세부 항목명
   formula: string; // 산출 기초 (단가 × 수량 × 횟수)
+  calcSpec?: BudgetCalcSpec; // 산출내역 편집 복원 및 즉시 재계산용 구조화 데이터
   amount: number; // 청구/예산 금액
+  isTbd?: boolean; // true이면 금액 대신 '추후책정' 표기
   note: string; // 비고
+}
+
+/** 연간 예산안 하단 '교회 지원 요청 금액' 설정 및 결재선 (등주교회 청년부 공식 양식) */
+export interface ChurchBudgetSupportPlan {
+  /** 연간 예산안 우측 상단 2칸 결재란 (기본: ['회계', '부장']) */
+  approvalRoles?: [string, string];
+  /** 수련회 지원 요청액 수동 지정 (미지정 시 수련회 지출 - 수련회 수입 자동 계산) */
+  retreatSupportOverride?: number | null;
+  /** 수련회 지원 산출 근거 수동 문구 (미지정 시 자동 생성) */
+  retreatNoteOverride?: string;
+  /** 수련회 지원 청구 예정 메모 (예: '(겨울수련회 1,500,000 / 여름수련회 2,300,000 청구예정)') */
+  retreatScheduleNote?: string;
+  /** 월별 사역 지원 요청액 수동 지정 (미지정 시 총 지원요청액 - 수련회 지원 자동 계산) */
+  monthlySupportOverride?: number | null;
+  /** 월별 사역 지원 산출 근거 수동 문구 (미지정 시 자동 생성) */
+  monthlyNoteOverride?: string;
 }
 
 export type BudgetTemplateType = 'retreat_claim' | 'annual_budget';
@@ -183,7 +212,9 @@ export interface BudgetDocument {
   accountNumber: string;
   accountHolder: string;
   purposeNote: string;
+  churchSupportPlan?: ChurchBudgetSupportPlan;
   items: BudgetLineItem[];
+  updatedAt?: string;
 }
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
@@ -260,6 +291,7 @@ export interface DuesEntry {
   amount: number;
   memo?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ProcessedDuesEntry extends DuesEntry {

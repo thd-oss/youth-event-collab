@@ -698,7 +698,7 @@ export type ActiveTab =
 
 export type EventsHubSubTab = 'list' | 'calendar' | 'tf_apply';
 export type DepartmentSubTab = 'org' | 'rotations' | 'budget';
-export type AdminOperationsSubTab = 'notify' | 'members' | 'term';
+export type AdminOperationsSubTab = 'notify' | 'members' | 'templates' | 'settings';
 export type WorkspaceReturnOrigin =
   | 'hub'
   | 'events'

@@ -27,6 +27,8 @@ interface TaskAssigneeFieldProps {
   eventId?: string;
   value: TaskAssigneeValue;
   disabled?: boolean;
+  /** 모달 등 카드 내부에 배치될 때 이중 보더를 제거하고 구분선으로 평탄화 */
+  frameless?: boolean;
   onChange: (next: TaskAssigneeValue) => void;
 }
 
@@ -41,6 +43,7 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
   eventId,
   value,
   disabled = false,
+  frameless = false,
   onChange,
 }) => {
   const idPrefix = useId();
@@ -184,7 +187,13 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
   };
 
   return (
-    <section className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 sm:p-4">
+    <section
+      className={
+        frameless
+          ? 'space-y-3 border-t border-[#EFF2F5] pt-4'
+          : 'space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 sm:p-4'
+      }
+    >
       {/* 1. 현재 배정된 담당자 요약 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
@@ -234,9 +243,9 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
               disabled={disabled}
               value={roleSelectValue}
               onChange={(e) => handleRoleLinkChange(e.target.value)}
-              className="min-h-[42px] w-full appearance-none rounded-xl border border-[#E5E8EB] bg-white py-2 pl-3 pr-9 text-[13px] font-semibold text-[#191F28] outline-none transition-colors duration-150 focus:border-[#3182F6] disabled:bg-[#F2F4F6] disabled:text-[#8B95A1]"
+              className="min-h-[42px] w-full appearance-none rounded-xl border border-[#E5E8EB] bg-white py-2 pl-3 pr-9 text-[16px] font-semibold text-[#191F28] outline-none transition-colors duration-150 focus:border-[#3182F6] disabled:bg-[#F2F4F6] disabled:text-[#8B95A1] sm:text-[13px]"
             >
-              <option value="none">없음 (직접 선택한 사람만 담당)</option>
+              <option value="none">선택 안 함</option>
               {tfRoles.length > 0 && (
                 <optgroup label="TF 역할">
                   {tfRoles.map((r) => (

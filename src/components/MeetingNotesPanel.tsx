@@ -13,19 +13,13 @@ import {
   CheckCircle2,
   ChevronDown,
   Circle,
-  CloudUpload,
   Copy,
-  Download,
   Edit3,
   FileAudio,
   FileCheck2,
-  FileCode2,
   FileText,
-  ListChecks,
-  Loader2,
   MapPin,
   Plus,
-  Printer,
   Search,
   Send,
   Sparkles,
@@ -53,22 +47,23 @@ import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import {
   buildMeetingNoteDocFileName,
   buildMeetingNoteDocumentHtml,
-  downloadMeetingNoteMarkdown,
-  downloadMeetingNoteWordDoc,
-  openPrintableMeetingNote,
 } from '../utils/meetingNoteDocExporter';
 import { buildDefaultTfRoleNotes } from '../utils/meetingMergeUtils';
-import { ModalActionBar, TdsModal } from './TdsModal';
+import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   buildDefaultMonthlyEventOpinions,
   OPINION_KIND_META,
 } from './MeetingEventOpinionsEditor';
 import { MeetingNoteEditorWorkspace } from './MeetingNoteEditorWorkspace';
 import {
+  ActionOverflowMenu,
+  ActionOverflowMenuItem,
   EmptyStateCard,
   ExpandableAttendeeChips,
   FilenameTruncate,
 } from './UiPrimitives';
+import { MeetingExportModal } from './workspace/MeetingExportModal';
+import { MeetingSendToWorkspaceModal } from './workspace/MeetingSendToWorkspaceModal';
 import {
   MEETING_RECORDING_READY_EVENT,
   meetingRecorderController,
@@ -448,6 +443,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [docExportNote, setDocExportNote] = useState<MeetingNote | null>(null);
   const [docExportRunning, setDocExportRunning] = useState(false);
   const [docExportError, setDocExportError] = useState<string | null>(null);
+  const [pendingDeleteNote, setPendingDeleteNote] =
+    useState<MeetingNote | null>(null);
 
   // 회의록·월례회 할 일 -> 작업실(새 업무 / 기존 업무 체크목록) 전송 모달 상태
   const [sendDraft, setSendDraft] = useState<{
@@ -892,14 +889,12 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
   return (
     <div className="@container space-y-2.5 md:space-y-4">
-      {/* Zone 1 (Chrome): 캔버스 일체형 회의록 타이틀 + 검색 컨트롤 레일 */}
+      {/* Zone 1 (Chrome): 캔버스 일체형 검색 + 단일 Primary CTA 레일 (작업실 임베드 시 중복 제목 숨김) */}
       {notes.length > 0 && (
         <section className="@container flex flex-col gap-2.5 px-4 py-0.5 @min-[540px]:flex-row @min-[540px]:items-center @min-[540px]:justify-between md:px-0.5">
-          {!(hideHeaderCreateActions && scope === 'EVENT_TF') && (
+          {scope !== 'EVENT_TF' && !hideHeaderCreateActions && (
             <div className="flex min-w-0 items-center gap-2">
-              <h3 className="type-zone-title text-ko-wrap">
-                {scopeTitle}
-              </h3>
+              <h3 className="type-zone-title text-ko-wrap">{scopeTitle}</h3>
               <span className="shrink-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-bold text-[#4E5968] ring-1 ring-[#E2E7EE] tabular-nums">
                 {notes.length}건
               </span>
@@ -908,9 +903,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
           <div
             className={`flex min-w-0 flex-1 items-center justify-end gap-2 ${
-              hideHeaderCreateActions && scope === 'EVENT_TF'
-                ? 'w-full'
-                : '@min-[540px]:max-w-md'
+              scope === 'EVENT_TF' ? 'w-full' : '@min-[540px]:max-w-md'
             }`}
           >
             <div className="relative min-w-0 flex-1">
@@ -926,8 +919,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="검색"
-                className="w-full rounded-xl border border-[#DCE2EA] bg-white py-2 pr-9 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
+                placeholder="회의록 검색"
+                className="w-full rounded-xl border border-[#DCE2EA] bg-white py-2 pr-9 pl-8 text-[16px] text-[#191F28] outline-none transition focus:border-[#3182F6] sm:text-[13px]"
               />
               {searchQuery && (
                 <button
@@ -945,9 +938,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               <button
                 type="button"
                 onClick={() => openCreateEditor()}
-                className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
               >
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>회의록 작성</span>
               </button>
             )}
@@ -1008,55 +1001,82 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               }),
               { total: 0, done: 0 }
             );
-            const noteAudioSummary = formatAudioAttachmentSummary(
-              getNoteAudioAttachments(note)
-            );
+            const totalChecklistAndActions =
+              roleChecklistStats.total + note.actionItems.length;
+            const doneChecklistAndActions =
+              roleChecklistStats.done + doneActions;
             const panelId = `${uid}-note-panel-${note.id}`;
+
+            const noteMenuItems: ActionOverflowMenuItem[] = [];
+            if (canEdit) {
+              noteMenuItems.push({
+                id: 'export',
+                label: '문서화 · 내보내기',
+                icon: <FileText className="h-4 w-4 text-[#1B64DA]" />,
+                onClick: () => {
+                  setDocExportError(null);
+                  setDocExportNote(note);
+                },
+              });
+            }
+            noteMenuItems.push({
+              id: 'copy_kakao',
+              label: '카톡 요약 복사',
+              icon: <Copy className="h-4 w-4" />,
+              onClick: () => void handleCopyKakao(note),
+            });
+            if (canEdit) {
+              noteMenuItems.push({
+                id: 'delete',
+                label: '회의록 삭제',
+                icon: <Trash2 className="h-4 w-4" />,
+                tone: 'danger',
+                dividerBefore: true,
+                onClick: () => setPendingDeleteNote(note),
+              });
+            }
 
             return (
               <article
                 key={note.id}
-                className="@container overflow-hidden bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs"
+                className="@container overflow-x-clip bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs"
               >
                 <div className="space-y-1.5 px-4 py-3.5 md:px-5 md:py-4">
+                  {/* 핵심 배지 2~3개로 압축 (날짜 · 진행 요약 · 공식 문서/AI 보충) */}
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[0.6875rem] font-bold text-[#4E5968] tabular-nums">
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
                       <Calendar className="h-3 w-3 shrink-0 text-[#6B7684]" aria-hidden="true" />
                       <span>{note.meetingDate}</span>
                     </span>
-                    {note.generatedByAi && (
-                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[0.6875rem] font-bold text-[#6D28D9]">
-                        <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>AI 보충</span>
+                    {totalChecklistAndActions > 0 && (
+                      <span
+                        className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                          doneChecklistAndActions === totalChecklistAndActions
+                            ? 'bg-[#E6F9F1] text-[#007A52]'
+                            : 'bg-[#EEF5FF] text-[#1B64DA]'
+                        }`}
+                      >
+                        할 일 {doneChecklistAndActions}/{totalChecklistAndActions}
                       </span>
                     )}
-                    {noteAudioSummary && (
-                      <span className="inline-flex max-w-[11rem] shrink-0 items-center gap-1 rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[0.6875rem] font-semibold text-[#1B64DA]">
-                        <FileAudio className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <FilenameTruncate filename={noteAudioSummary} />
-                      </span>
-                    )}
-                    {roleChecklistStats.total > 0 && (
-                      <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[0.6875rem] font-bold text-[#1B64DA] tabular-nums">
-                        역할 체크 {roleChecklistStats.done}/{roleChecklistStats.total}
-                      </span>
-                    )}
-                    {note.actionItems.length > 0 && (
-                      <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[0.6875rem] font-bold text-[#007A52] tabular-nums">
-                        할 일 {doneActions}/{note.actionItems.length}
-                      </span>
-                    )}
-                    {note.documentFileUrl && (
+                    {note.documentFileUrl ? (
                       <a
                         href={note.documentFileUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[0.6875rem] font-bold text-[#007A52] ring-1 ring-[#A7F3D0] transition hover:bg-[#D1FAE5]"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] ring-1 ring-[#A7F3D0] transition hover:bg-[#D1FAE5]"
                       >
                         <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>공식 문서</span>
                         <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                       </a>
+                    ) : (
+                      note.generatedByAi && (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[11px] font-bold text-[#6D28D9]">
+                          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>AI 보충</span>
+                        </span>
+                      )
                     )}
                   </div>
 
@@ -1243,7 +1263,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                                   item.convertedEventId || event?.id
                                                 )
                                               }
-                                              className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
+                                              className="ui-target-btn inline-flex min-h-[28px] shrink-0 items-center whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-1 text-[11px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
                                             >
                                               {item.convertedTargetKind === 'CHECKLIST'
                                                 ? '체크 연결됨 ↗'
@@ -1265,7 +1285,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                                     roleChecklistItem: item,
                                                   })
                                                 }
-                                                className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                                                className="ui-target-btn inline-flex min-h-[28px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-1 text-[11px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
                                               >
                                                 <Send className="h-2.5 w-2.5 shrink-0" />
                                                 <span>작업실</span>
@@ -1560,55 +1580,34 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     )}
                     </div>
 
-                    {/* 하단 액션 바 */}
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[#F2F4F6] pt-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDocExportError(null);
-                          setDocExportNote(note);
-                        }}
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[0.75rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
-                      >
-                        <FileText className="h-3.5 w-3.5 shrink-0" />
-                        <span>문서화</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyKakao(note)}
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[0.75rem] font-semibold text-[#333D4B] hover:bg-[#F9FAFB]"
-                      >
-                        <Copy className="h-3.5 w-3.5 shrink-0" />
-                        <span>카톡 복사</span>
-                      </button>
-                      {canEdit && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openEditEditor(note)}
-                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[0.75rem] font-bold text-[#191F28] hover:bg-[#F9FAFB]"
-                          >
-                            <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
-                            <span>편집 · 녹음 보충</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `"${note.title}" 회의록을 삭제할까요?`
-                                )
-                              ) {
-                                onDeleteNote(note.id);
-                              }
-                            }}
-                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#FECDD3] bg-white px-2.5 py-1.5 text-[0.75rem] font-semibold text-[#C81E2B] hover:bg-[#FFF0F1]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                            <span>삭제</span>
-                          </button>
-                        </>
+                    {/* 하단 액션 바: 핵심 1개 + ⋯ 더보기 수납 */}
+                    <div className="flex items-center justify-end gap-1.5 border-t border-[#F2F4F6] pt-3">
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditEditor(note)}
+                          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                        >
+                          <Edit3 className="h-3.5 w-3.5 shrink-0" />
+                          <span>편집</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDocExportError(null);
+                            setDocExportNote(note);
+                          }}
+                          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                        >
+                          <FileText className="h-3.5 w-3.5 shrink-0" />
+                          <span>문서화</span>
+                        </button>
                       )}
+                      <ActionOverflowMenu
+                        label={`${note.title} 추가 작업`}
+                        items={noteMenuItems}
+                      />
                     </div>
                   </div>
                 </UntilFoundDisclosure>
@@ -1618,340 +1617,54 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         </div>
       )}
 
-      {/* 문서화 · 파일 생성 모달 */}
-      <TdsModal
-        open={Boolean(docExportNote)}
-        onClose={() => {
-          if (!docExportRunning) setDocExportNote(null);
-        }}
-        title="회의록 문서화 · 내보내기"
-        footer={
-          <ModalActionBar
-            primary={
-              <button
-                type="button"
-                disabled={docExportRunning}
-                onClick={() => setDocExportNote(null)}
-                className="rounded-xl bg-[#191F28] px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
-              >
-                닫기
-              </button>
-            }
-          />
-        }
-      >
-        {docExportNote && (
-          <div className="space-y-3.5">
-            <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 text-[0.78125rem] text-[#4E5968]">
-              <p className="text-ko-wrap font-bold text-[#191F28]">
-                {docExportNote.title}
-              </p>
-              {docExportNote.summary && (
-                <p className="text-ko-wrap mt-2 line-clamp-2 rounded-xl bg-white px-3 py-2 text-[0.75rem] leading-relaxed text-[#4E5968] ring-1 ring-[#E5E8EB]">
-                  {docExportNote.summary}
-                </p>
-              )}
-            </div>
+      <MeetingExportModal
+        note={docExportNote}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        event={event}
+        running={docExportRunning}
+        error={docExportError}
+        canCreateDriveDoc={canEdit && Boolean(onCreateMeetingDocOnDrive)}
+        onCreateDriveDoc={handleCreateDriveDocument}
+        onToast={onToast}
+        onClose={() => setDocExportNote(null)}
+      />
 
-            {docExportNote.documentFileUrl && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2 text-[0.78125rem] font-bold text-[#007A52]">
-                  <FileCheck2 className="h-4 w-4 shrink-0" />
-                  <span className="truncate">
-                    {docExportNote.documentFileName || '생성된 공식 문서'}
-                  </span>
-                </div>
-                <a
-                  href={docExportNote.documentFileUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#007A52] px-3 py-1.5 text-[0.75rem] font-bold text-white hover:bg-[#006142]"
-                >
-                  <span>문서 열기</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                </a>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-2.5">
-              {onCreateMeetingDocOnDrive && (
-                <button
-                  type="button"
-                  disabled={docExportRunning}
-                  onClick={() => void handleCreateDriveDocument(docExportNote)}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] px-4 py-3.5 text-left transition hover:bg-[#DCEBFF] disabled:opacity-60"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
-                      {docExportRunning ? (
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                      ) : (
-                        <CloudUpload className="h-5 w-5" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[0.875rem] font-bold text-[#1B64DA]">
-                        {docExportNote.documentFileUrl
-                          ? 'Google Docs 새 버전 생성'
-                          : 'Google Docs로 Drive 저장'}
-                      </p>
-                    </div>
-                  </div>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#1B64DA]" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={docExportRunning}
-                onClick={() => {
-                  const opened = openPrintableMeetingNote(
-                    docExportNote,
-                    snapshot,
-                    activeTerm,
-                    event
-                  );
-                  onToast(
-                    opened
-                      ? 'A4 공식 회의록 인쇄 창을 열었습니다.'
-                      : 'A4 HTML 문서 파일로 다운로드했습니다.'
-                  );
-                }}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-left transition hover:bg-[#F9FAFB]"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#191F28]">
-                    <Printer className="h-5 w-5" />
-                  </div>
-                  <p className="text-[0.84375rem] font-bold text-[#191F28]">
-                    A4 인쇄 / PDF 저장
-                  </p>
-                </div>
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-[#8B95A1]" />
-              </button>
-
-              <div className="grid grid-cols-1 gap-2.5 @min-[420px]:grid-cols-2">
-                <button
-                  type="button"
-                  disabled={docExportRunning}
-                  onClick={() => {
-                    downloadMeetingNoteWordDoc(
-                      docExportNote,
-                      snapshot,
-                      activeTerm,
-                      event
-                    );
-                    onToast('Word 문서(.doc)를 다운로드했습니다.');
-                  }}
-                  className="flex items-center gap-2.5 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
-                >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA]">
-                    <Download className="h-4 w-4" />
-                  </div>
-                  <p className="text-[0.8125rem] font-bold text-[#191F28]">
-                    Word (.doc)
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={docExportRunning}
-                  onClick={() => {
-                    downloadMeetingNoteMarkdown(
-                      docExportNote,
-                      snapshot,
-                      activeTerm,
-                      event
-                    );
-                    onToast('Markdown(.md) 파일을 다운로드했습니다.');
-                  }}
-                  className="flex items-center gap-2.5 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
-                >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]">
-                    <FileCode2 className="h-4 w-4" />
-                  </div>
-                  <p className="text-[0.8125rem] font-bold text-[#191F28]">
-                    Markdown (.md)
-                  </p>
-                </button>
-              </div>
-            </div>
-
-            {docExportError && (
-              <p
-                role="alert"
-                className="text-ko-wrap rounded-xl bg-[#FFF0F1] px-3 py-2 text-[0.75rem] font-semibold text-[#C81E2B]"
-              >
-                {docExportError}
-              </p>
-            )}
-          </div>
-        )}
-      </TdsModal>
-
-      {/* 회의록·월례회 할 일 -> 작업실(새 업무 / 기존 업무 체크목록) 보내기 모달 */}
-      <TdsModal
+      <MeetingSendToWorkspaceModal
         open={Boolean(sendDraft)}
+        itemText={sendDraft?.text || ''}
+        termEvents={termEvents}
+        termPhases={termPhases}
+        selectedEventTasks={selectedEventTasks}
+        phaseNameById={phaseNameById}
+        sendEventId={sendEventId}
+        sendTargetKind={sendTargetKind}
+        sendPhaseId={sendPhaseId}
+        sendTaskId={sendTaskId}
+        onChangeEventId={setSendEventId}
+        onChangeTargetKind={setSendTargetKind}
+        onChangePhaseId={setSendPhaseId}
+        onChangeTaskId={setSendTaskId}
+        onSubmit={handleConfirmSendToWorkspace}
         onClose={() => setSendDraft(null)}
-        title="작업실로 보내기"
-        footer={
-          <ModalActionBar
-            secondary={
-              <button
-                type="button"
-                onClick={() => setSendDraft(null)}
-                className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#4E5968] hover:bg-[#F9FAFB]"
-              >
-                취소
-              </button>
-            }
-            primary={
-              <button
-                type="submit"
-                form={`${uid}-send-workspace-form`}
-                disabled={
-                  !sendEventId ||
-                  (sendTargetKind === 'TASK_CHECKLIST' && !sendTaskId)
-                }
-                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
-              >
-                <Send className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {sendTargetKind === 'NEW_TASK' ? '업무로 보내기' : '체크목록에 추가'}
-                </span>
-              </button>
-            }
-          />
+      />
+
+      <ConfirmActionModal
+        open={Boolean(pendingDeleteNote)}
+        title="회의록 삭제"
+        targetName={pendingDeleteNote?.title || ''}
+        impactBadges={
+          pendingDeleteNote ? [pendingDeleteNote.meetingDate] : undefined
         }
-      >
-        {sendDraft && (
-          <form
-            id={`${uid}-send-workspace-form`}
-            onSubmit={handleConfirmSendToWorkspace}
-            className="space-y-4"
-          >
-            <div className="rounded-2xl bg-[#F5F9FF] px-3.5 py-3 text-[13.5px] font-bold text-[#191F28] ring-1 ring-[#D8E7FF]">
-              <p className="text-ko-wrap">{sendDraft.text}</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor={`${uid}-send-event`}
-                className="block text-[12px] font-semibold text-[#6B7684]"
-              >
-                대상 행사
-              </label>
-              <select
-                id={`${uid}-send-event`}
-                value={sendEventId}
-                onChange={(e) => setSendEventId(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
-              >
-                {termEvents.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.title} ({ev.startDate})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="block text-[12px] font-semibold text-[#6B7684]">
-                보낼 위치
-              </span>
-              <div
-                role="radiogroup"
-                aria-label="작업실 등록 방식"
-                className="grid grid-cols-2 rounded-xl bg-[#F2F4F6] p-1"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={sendTargetKind === 'NEW_TASK'}
-                  onClick={() => setSendTargetKind('NEW_TASK')}
-                  className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
-                    sendTargetKind === 'NEW_TASK'
-                      ? 'bg-white text-[#1B64DA] shadow-2xs'
-                      : 'text-[#6B7684] hover:text-[#191F28]'
-                  }`}
-                >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span>새 업무</span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={sendTargetKind === 'TASK_CHECKLIST'}
-                  onClick={() => setSendTargetKind('TASK_CHECKLIST')}
-                  className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
-                    sendTargetKind === 'TASK_CHECKLIST'
-                      ? 'bg-white text-[#1B64DA] shadow-2xs'
-                      : 'text-[#6B7684] hover:text-[#191F28]'
-                  }`}
-                >
-                  <ListChecks className="h-3.5 w-3.5 shrink-0" />
-                  <span>기존 업무 체크목록</span>
-                </button>
-              </div>
-            </div>
-
-            {sendTargetKind === 'NEW_TASK' ? (
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={`${uid}-send-phase`}
-                  className="block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  업무 단계
-                </label>
-                <select
-                  id={`${uid}-send-phase`}
-                  value={sendPhaseId}
-                  onChange={(e) => setSendPhaseId(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
-                >
-                  {termPhases.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={`${uid}-send-task`}
-                  className="block text-[12px] font-semibold text-[#6B7684]"
-                >
-                  체크목록을 추가할 업무
-                </label>
-                {selectedEventTasks.length === 0 ? (
-                  <p className="rounded-xl bg-[#F9FAFB] px-3.5 py-3 text-[12.5px] font-medium text-[#6B7684]">
-                    이 행사에 등록된 업무가 아직 없어요. &apos;새 업무&apos;로 먼저 보내 주세요.
-                  </p>
-                ) : (
-                  <select
-                    id={`${uid}-send-task`}
-                    value={sendTaskId}
-                    onChange={(e) => setSendTaskId(e.target.value)}
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
-                  >
-                    {selectedEventTasks.map((t) => {
-                      const pName = phaseNameById.get(t.phaseId);
-                      return (
-                        <option key={t.id} value={t.id}>
-                          {pName ? `[${pName}] ` : ''}
-                          {t.title}
-                          {t.status === 'DONE' ? ' (완료)' : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                )}
-              </div>
-            )}
-          </form>
-        )}
-      </TdsModal>
+        confirmLabel="삭제하기"
+        onClose={() => setPendingDeleteNote(null)}
+        onConfirm={() => {
+          if (pendingDeleteNote) {
+            onDeleteNote(pendingDeleteNote.id);
+          }
+          setPendingDeleteNote(null);
+        }}
+      />
     </div>
   );
 };

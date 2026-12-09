@@ -69,12 +69,98 @@ export function removeMembersFromSnapshot(
           ? { ...item, ownerMemberId: undefined }
           : item
       ),
+      roleNotes: note.roleNotes?.map((rn) => ({
+        ...rn,
+        assigneeMemberIds: (rn.assigneeMemberIds || []).filter(
+          (id) => !removeSet.has(id)
+        ),
+      })),
     })),
-    tasks: snapshot.tasks.map((task) =>
-      task.assigneeMemberId && removeSet.has(task.assigneeMemberId)
-        ? { ...task, assigneeMemberId: undefined }
-        : task
+    notificationRules: (snapshot.notificationRules || []).map((rule) =>
+      rule.customMemberIds?.some((id) => removeSet.has(id))
+        ? {
+            ...rule,
+            customMemberIds: rule.customMemberIds.filter(
+              (id) => !removeSet.has(id)
+            ),
+          }
+        : rule
     ),
+    tasks: snapshot.tasks.map((task) => {
+      const deadSingle = Boolean(
+        task.assigneeMemberId && removeSet.has(task.assigneeMemberId)
+      );
+      const deadMulti = Boolean(
+        task.assigneeMemberIds?.some((id) => removeSet.has(id))
+      );
+      const deadChecklist = task.checklist.some((c) =>
+        c.assigneeMemberIds?.some((id) => removeSet.has(id))
+      );
+      if (!deadSingle && !deadMulti && !deadChecklist) return task;
+      const nextMulti = task.assigneeMemberIds
+        ? task.assigneeMemberIds.filter((id) => !removeSet.has(id))
+        : undefined;
+      return {
+        ...task,
+        assigneeMemberId: deadSingle
+          ? nextMulti && nextMulti.length > 0
+            ? nextMulti[0]
+            : undefined
+          : task.assigneeMemberId,
+        ...(task.assigneeMemberIds ? { assigneeMemberIds: nextMulti } : {}),
+        checklist: deadChecklist
+          ? task.checklist.map((c) =>
+              c.assigneeMemberIds?.some((id) => removeSet.has(id))
+                ? {
+                    ...c,
+                    assigneeMemberIds: c.assigneeMemberIds.filter(
+                      (id) => !removeSet.has(id)
+                    ),
+                  }
+                : c
+            )
+          : task.checklist,
+      };
+    }),
+    ...(snapshot.orgChart
+      ? {
+          orgChart: {
+            ...snapshot.orgChart,
+            pastor:
+              snapshot.orgChart.pastor.memberId &&
+              removeSet.has(snapshot.orgChart.pastor.memberId)
+                ? { ...snapshot.orgChart.pastor, memberId: undefined }
+                : snapshot.orgChart.pastor,
+            directorDeacon:
+              snapshot.orgChart.directorDeacon.memberId &&
+              removeSet.has(snapshot.orgChart.directorDeacon.memberId)
+                ? { ...snapshot.orgChart.directorDeacon, memberId: undefined }
+                : snapshot.orgChart.directorDeacon,
+            functionalTeams: snapshot.orgChart.functionalTeams.map((team) => ({
+              ...team,
+              leadMemberId:
+                team.leadMemberId && removeSet.has(team.leadMemberId)
+                  ? undefined
+                  : team.leadMemberId,
+              subLeadMemberId:
+                team.subLeadMemberId && removeSet.has(team.subLeadMemberId)
+                  ? undefined
+                  : team.subLeadMemberId,
+              memberIds: team.memberIds?.filter((id) => !removeSet.has(id)),
+            })),
+            mokjangUnits: snapshot.orgChart.mokjangUnits.map((unit) => ({
+              ...unit,
+              leaderMemberId:
+                unit.leaderMemberId && removeSet.has(unit.leaderMemberId)
+                  ? undefined
+                  : unit.leaderMemberId,
+              assistantMemberIds: unit.assistantMemberIds?.filter(
+                (id) => !removeSet.has(id)
+              ),
+            })),
+          },
+        }
+      : {}),
     rotationSchedules: (snapshot.rotationSchedules || []).map((schedule) => ({
       ...schedule,
       slots: schedule.slots.map((slot) => {

@@ -1,0 +1,208 @@
+import React, { useId } from 'react';
+import { ListChecks, Plus, Send } from 'lucide-react';
+import { EventItem, PhaseDef, TaskItem } from '../../types/domain';
+import { ModalActionBar, TdsModal } from '../TdsModal';
+
+interface MeetingSendToWorkspaceModalProps {
+  open: boolean;
+  itemText: string;
+  termEvents: EventItem[];
+  termPhases: PhaseDef[];
+  selectedEventTasks: TaskItem[];
+  phaseNameById: Map<string, string>;
+  sendEventId: string;
+  sendTargetKind: 'NEW_TASK' | 'TASK_CHECKLIST';
+  sendPhaseId: string;
+  sendTaskId: string;
+  onChangeEventId: (eventId: string) => void;
+  onChangeTargetKind: (kind: 'NEW_TASK' | 'TASK_CHECKLIST') => void;
+  onChangePhaseId: (phaseId: string) => void;
+  onChangeTaskId: (taskId: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onClose: () => void;
+}
+
+export const MeetingSendToWorkspaceModal: React.FC<
+  MeetingSendToWorkspaceModalProps
+> = ({
+  open,
+  itemText,
+  termEvents,
+  termPhases,
+  selectedEventTasks,
+  phaseNameById,
+  sendEventId,
+  sendTargetKind,
+  sendPhaseId,
+  sendTaskId,
+  onChangeEventId,
+  onChangeTargetKind,
+  onChangePhaseId,
+  onChangeTaskId,
+  onSubmit,
+  onClose,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const formId = `${uid}-send-workspace-form`;
+
+  return (
+    <TdsModal
+      open={open}
+      onClose={onClose}
+      title="작업실로 보내기"
+      footer={
+        <ModalActionBar
+          secondary={
+            <button
+              type="button"
+              onClick={onClose}
+              className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#4E5968] hover:bg-[#F9FAFB]"
+            >
+              취소
+            </button>
+          }
+          primary={
+            <button
+              type="submit"
+              form={formId}
+              disabled={
+                !sendEventId ||
+                (sendTargetKind === 'TASK_CHECKLIST' && !sendTaskId)
+              }
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
+            >
+              <Send className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {sendTargetKind === 'NEW_TASK'
+                  ? '업무로 보내기'
+                  : '체크목록에 추가'}
+              </span>
+            </button>
+          }
+        />
+      }
+    >
+      <form id={formId} onSubmit={onSubmit} className="space-y-4">
+        <div className="rounded-2xl bg-[#F5F9FF] px-3.5 py-3 text-[13.5px] font-bold text-[#191F28] ring-1 ring-[#D8E7FF]">
+          <p className="text-ko-wrap">{itemText}</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor={`${uid}-send-event`}
+            className="block text-[12px] font-semibold text-[#6B7684]"
+          >
+            대상 행사
+          </label>
+          <select
+            id={`${uid}-send-event`}
+            value={sendEventId}
+            onChange={(e) => onChangeEventId(e.target.value)}
+            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+          >
+            {termEvents.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.title} ({ev.startDate})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="block text-[12px] font-semibold text-[#6B7684]">
+            보낼 위치
+          </span>
+          <div
+            role="radiogroup"
+            aria-label="작업실 등록 방식"
+            className="grid grid-cols-2 rounded-xl bg-[#F2F4F6] p-1"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sendTargetKind === 'NEW_TASK'}
+              onClick={() => onChangeTargetKind('NEW_TASK')}
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
+                sendTargetKind === 'NEW_TASK'
+                  ? 'bg-white text-[#1B64DA] shadow-2xs'
+                  : 'text-[#6B7684] hover:text-[#191F28]'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>새 업무</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sendTargetKind === 'TASK_CHECKLIST'}
+              onClick={() => onChangeTargetKind('TASK_CHECKLIST')}
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
+                sendTargetKind === 'TASK_CHECKLIST'
+                  ? 'bg-white text-[#1B64DA] shadow-2xs'
+                  : 'text-[#6B7684] hover:text-[#191F28]'
+              }`}
+            >
+              <ListChecks className="h-3.5 w-3.5 shrink-0" />
+              <span>기존 업무 체크목록</span>
+            </button>
+          </div>
+        </div>
+
+        {sendTargetKind === 'NEW_TASK' ? (
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${uid}-send-phase`}
+              className="block text-[12px] font-semibold text-[#6B7684]"
+            >
+              업무 단계
+            </label>
+            <select
+              id={`${uid}-send-phase`}
+              value={sendPhaseId}
+              onChange={(e) => onChangePhaseId(e.target.value)}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+            >
+              {termPhases.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${uid}-send-task`}
+              className="block text-[12px] font-semibold text-[#6B7684]"
+            >
+              체크목록을 추가할 업무
+            </label>
+            {selectedEventTasks.length === 0 ? (
+              <p className="rounded-xl bg-[#F9FAFB] px-3.5 py-3 text-[12.5px] font-medium text-[#6B7684]">
+                등록된 업무가 없어 &apos;새 업무&apos;로 먼저 추가해 주세요.
+              </p>
+            ) : (
+              <select
+                id={`${uid}-send-task`}
+                value={sendTaskId}
+                onChange={(e) => onChangeTaskId(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+              >
+                {selectedEventTasks.map((t) => {
+                  const pName = phaseNameById.get(t.phaseId);
+                  return (
+                    <option key={t.id} value={t.id}>
+                      {pName ? `[${pName}] ` : ''}
+                      {t.title}
+                      {t.status === 'DONE' ? ' (완료)' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+          </div>
+        )}
+      </form>
+    </TdsModal>
+  );
+};

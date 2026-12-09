@@ -239,19 +239,21 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
 
         <div className="flex shrink-0 items-center gap-2">
           {ownerChipNames.length > 0 && (
-            <ExpandableMemberChips
-              names={ownerChipNames}
-              emptyText="미배정"
-              size="xs"
-              surface="white"
-            />
+            <div className="hidden @min-[600px]:flex">
+              <ExpandableMemberChips
+                names={ownerChipNames}
+                emptyText="미배정"
+                size="xs"
+                surface="white"
+              />
+            </div>
           )}
           {hasOverviewDetails && (
             <button
               type="button"
               onClick={() => setOverviewOpen((v) => !v)}
               aria-expanded={overviewOpen}
-              className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11.5px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
+              className={`ui-target-btn inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
                 overviewOpen
                   ? 'bg-[#EEF5FF] text-[#1B64DA]'
                   : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB] md:bg-white/80 md:ring-1 md:ring-[#E2E7EE]'

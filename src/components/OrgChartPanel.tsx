@@ -22,6 +22,10 @@ import {
   OrgMokjangUnit,
   StandingRoleDef,
 } from '../types/domain';
+import {
+  buildPlaceholderMemberEmail,
+  wouldLeaveZeroTermAdmins,
+} from '../utils/permissions';
 import { createId } from '../utils/scheduleEngine';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import { ResponsiveTabStrip } from './UiPrimitives';
@@ -168,6 +172,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   // =========================================================================
   const [editOpen, setEditOpen] = useState(false);
   const [editTab, setEditTab] = useState<OrgEditTab>('leadership');
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // 빠른 구성원 추가 (모달 내 새 인물 즉시 등록)
   const [dAddedMembers, setDAddedMembers] = useState<Member[]>([]);
@@ -203,6 +208,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
   const openEditModal = (initialTab: OrgEditTab = 'leadership') => {
     setEditTab(initialTab);
+    setSaveError(null);
     setDAddedMembers([]);
     setQuickMemberName('');
     setNewExecRoleName('');
@@ -250,7 +256,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
       id: newId,
       workspaceId: snapshot.workspace.id,
       name: trimmed,
-      email: `${newId}@youth.local`,
+      email: buildPlaceholderMemberEmail(trimmed),
       avatarColor: COLOR_TOKENS[allEditableMembers.length % COLOR_TOKENS.length],
       icalToken: `ical_${newId}`,
       pushEnabled: false,
@@ -261,6 +267,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   };
 
   const toggleExecRoleMember = (standingRoleId: string, memberId: string) => {
+    setSaveError(null);
     setDMemberStandingRoles((prev) => {
       const exists = prev.find(
         (x) => x.standingRoleId === standingRoleId && x.memberId === memberId
@@ -303,6 +310,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   };
 
   const handleDeleteStandingRole = (roleId: string) => {
+    setSaveError(null);
     setDStandingRoles((prev) => prev.filter((r) => r.id !== roleId));
     setDMemberStandingRoles((prev) =>
       prev.filter((msr) => msr.standingRoleId !== roleId)
@@ -318,6 +326,33 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
     const otherTermMsr = snapshot.memberStandingRoles.filter(
       (msr) => msr.termId !== activeTerm.id
     );
+
+    const nextStandingRoles = [
+      ...otherTermRoles,
+      ...dStandingRoles.map((r, idx) => ({ ...r, sortOrder: idx + 1 })),
+    ];
+    const nextMemberStandingRoles = [
+      ...otherTermMsr,
+      ...dMemberStandingRoles.filter((msr) => validRoleIds.has(msr.standingRoleId)),
+    ];
+
+    if (
+      wouldLeaveZeroTermAdmins(
+        snapshot,
+        activeTerm.id,
+        nextMemberStandingRoles,
+        nextStandingRoles,
+        allEditableMembers
+      )
+    ) {
+      setSaveError(
+        '현재 회기에 운영 관리 권한을 가진 임원이 최소 1명 이상 필요합니다.'
+      );
+      setEditTab('executives');
+      return;
+    }
+
+    setSaveError(null);
 
     const linkedPastor = dPastorMemberId
       ? allEditableMembers.find((m) => m.id === dPastorMemberId)
@@ -350,14 +385,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
           })),
         updatedAt: new Date().toISOString(),
       },
-      standingRoles: [
-        ...otherTermRoles,
-        ...dStandingRoles.map((r, idx) => ({ ...r, sortOrder: idx + 1 })),
-      ],
-      memberStandingRoles: [
-        ...otherTermMsr,
-        ...dMemberStandingRoles.filter((msr) => validRoleIds.has(msr.standingRoleId)),
-      ],
+      standingRoles: nextStandingRoles,
+      memberStandingRoles: nextMemberStandingRoles,
       addedMembers: dAddedMembers,
     });
     setEditOpen(false);
@@ -901,6 +930,15 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               { id: 'mokjangs', label: '목양팀', count: dMokjangs.length },
             ]}
           />
+
+          {saveError && (
+            <p
+              role="alert"
+              className="rounded-xl bg-[#FFF0F1] px-3 py-2 text-[12px] font-semibold text-[#E11D48] ring-1 ring-[#FFE0E3]"
+            >
+              {saveError}
+            </p>
+          )}
 
           {/* 새 구성원 빠른 추가 바 */}
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2">

@@ -20,6 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ConfirmActionModal } from '../../components/ConfirmActionModal';
 import {
   ActionOverflowMenu,
   ActionOverflowMenuItem,
@@ -31,13 +32,27 @@ import {
 } from '../../components/UiPrimitives';
 import {
   AppSettings,
+  BudgetCalcSpec,
   BudgetDocument,
   BudgetLineItem,
   BudgetTemplateType,
+  ChurchBudgetSupportPlan,
   COMMON_EXPENSE_SUBCATEGORIES,
   COMMON_INCOME_SUBCATEGORIES,
   TransactionType,
 } from '../types/finance';
+import {
+  buildChurchAnnualBudgetPreset,
+  computeAnnualChurchSupportSummary,
+} from '../utils/annualBudgetChurchPreset';
+import {
+  BUDGET_FREQ_UNITS,
+  BUDGET_QTY_UNITS,
+  calculateBudgetCalcSpecAmount,
+  formatBudgetFormula,
+  parseBudgetFormula,
+  resolveItemCalcSpec,
+} from '../utils/budgetFormulaParser';
 import {
   formatNumber,
   formatShortDate,
@@ -54,6 +69,7 @@ import {
   syncBudgetDocumentWithDepartment,
 } from '../utils/syncManager';
 import { A4ScalePreview } from './A4ScalePreview';
+import { AnnualBudgetChurchSheet } from './AnnualBudgetChurchSheet';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { BudgetDocumentImportModal } from './BudgetDocumentImportModal';
 import { TdsDialog } from './TdsDialog';
@@ -122,6 +138,7 @@ interface DraftFormState {
   freqUnit: string;
   formula: string;
   amountStr: string;
+  isTbd: boolean;
   note: string;
 }
 
@@ -137,6 +154,7 @@ const EMPTY_DRAFT: DraftFormState = {
   freqUnit: '회',
   formula: '',
   amountStr: '',
+  isTbd: false,
   note: '',
 };
 
@@ -145,6 +163,7 @@ const MAX_QUICK_CHIPS = 10;
 
 const getEffectiveSubCategory = (item: BudgetLineItem): string =>
   item.subCategory?.trim() ||
+  item.detailCategory?.trim() ||
   item.itemName?.trim() ||
   UNASSIGNED_SUBCATEGORY_LABEL;
 
@@ -231,6 +250,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   const [screenMode, setScreenMode] =
     useState<BuilderScreenMode>('card_editor');
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [churchPresetConfirmOpen, setChurchPresetConfirmOpen] = useState(false);
   const [a4ZoomMode, setA4ZoomMode] = useState<'fit' | 'actual'>('fit');
 
   // 아코디언 / 트리 UI 상태
@@ -368,7 +388,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       const eType: TransactionType =
         item.entryType === 'income' ? 'income' : 'expense';
       const cat = item.category.trim() || '미분류';
-      const amt = Number(item.amount) || 0;
+      const amt = item.isTbd ? 0 : Number(item.amount) || 0;
 
       if (eType === 'income') {
         incTotal += amt;
@@ -391,7 +411,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     ): BudgetCategoryGroup[] =>
       Array.from(map.entries()).map(([category, items], idx) => {
         const subtotal = items.reduce(
-          (sum, it) => sum + (Number(it.amount) || 0),
+          (sum, it) => sum + (it.isTbd ? 0 : Number(it.amount) || 0),
           0
         );
         const sharePercent =
@@ -410,14 +430,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           subMap.entries()
         ).map(([subCategory, subItems]) => {
           const subTotal = subItems.reduce(
-            (sum, it) => sum + (Number(it.amount) || 0),
+            (sum, it) => sum + (it.isTbd ? 0 : Number(it.amount) || 0),
             0
           );
           const shareOfParent =
             subtotal > 0 ? Math.round((subTotal / subtotal) * 1000) / 10 : 0;
           const hasThirdTier =
             subItems.length >= 2 ||
-            subItems.some((it) => Boolean(it.detailCategory?.trim()));
+            subItems.some((it) =>
+              Boolean(it.subCategory?.trim() && it.detailCategory?.trim())
+            );
 
           return {
             key: `${entryType}::${category}::${subCategory}`,
@@ -468,6 +490,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     };
   }, [doc.items, doc.selfBurdenAmount]);
 
+  const annualSupportSummary = useMemo(
+    () => computeAnnualChurchSupportSummary(doc),
+    [doc]
+  );
+
+  const incomeItems = useMemo(
+    () => doc.items.filter((item) => item.entryType === 'income'),
+    [doc.items]
+  );
+
   const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(''), 2600);
@@ -483,6 +515,72 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     });
   };
 
+  const handleUpdateSupportPlan = (patch: Partial<ChurchBudgetSupportPlan>) => {
+    onUpdateBudget(activeTemplate, {
+      ...doc,
+      churchSupportPlan: {
+        ...(doc.churchSupportPlan || {}),
+        ...patch,
+      },
+    });
+  };
+
+  const handleResetSupportPlanOverrides = () => {
+    const prev = doc.churchSupportPlan || {};
+    onUpdateBudget(activeTemplate, {
+      ...doc,
+      churchSupportPlan: {
+        approvalRoles: prev.approvalRoles,
+        retreatScheduleNote: prev.retreatScheduleNote,
+      },
+    });
+    showToast('지원금 계산을 자동 산출로 되돌렸습니다.');
+  };
+
+  const handleApplyChurchPreset = (force = false) => {
+    if (activeTemplate !== 'annual_budget') return;
+    if (!force && doc.items.length > 0) {
+      setChurchPresetConfirmOpen(true);
+      return;
+    }
+    const nextDoc = buildChurchAnnualBudgetPreset(fiscalYear, doc);
+    onUpdateBudget('annual_budget', nextDoc);
+    setChurchPresetConfirmOpen(false);
+    setEditingItemId(null);
+    setAddingTarget(null);
+    setRenamingGroupKey(null);
+    setRenamingSubGroupKey(null);
+    showToast('우리 교회 연간 예산안 기본 양식을 불러왔습니다.');
+  };
+
+  const handleToggleItemTbd = (id: string, nextTbd: boolean) => {
+    const nextItems = doc.items.map((item) => {
+      if (item.id !== id) return item;
+      if (nextTbd) {
+        return {
+          ...item,
+          isTbd: true,
+          amount: 0,
+          calcSpec: undefined,
+        };
+      }
+      return {
+        ...item,
+        isTbd: false,
+        note: item.note === '추후책정' ? '' : item.note,
+      };
+    });
+    onUpdateBudget(activeTemplate, {
+      ...doc,
+      items: nextItems,
+    });
+    if (nextTbd && editingItemId === id) {
+      setEditCalcUnit('');
+      setEditCalcQty('');
+      setEditCalcFreq('');
+    }
+  };
+
   const handleItemChange = <K extends keyof BudgetLineItem>(
     id: string,
     key: K,
@@ -495,6 +593,71 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       ...doc,
       items: nextItems,
     });
+  };
+
+  const handleItemFormulaChange = (id: string, nextFormula: string) => {
+    const parsed = parseBudgetFormula(nextFormula);
+    const nextItems = doc.items.map((item) => {
+      if (item.id !== id) return item;
+      if (parsed) {
+        return {
+          ...item,
+          formula: nextFormula,
+          calcSpec: parsed,
+          amount: calculateBudgetCalcSpecAmount(parsed),
+          isTbd: false,
+        };
+      }
+      return {
+        ...item,
+        formula: nextFormula,
+        calcSpec: undefined,
+      };
+    });
+    onUpdateBudget(activeTemplate, {
+      ...doc,
+      items: nextItems,
+    });
+    if (editingItemId === id) {
+      if (parsed) {
+        setEditCalcUnit(formatNumber(parsed.unitPrice));
+        setEditCalcQty(parsed.qty && parsed.qty > 0 ? String(parsed.qty) : '');
+        setEditCalcQtyUnit(parsed.qtyUnit || '명');
+        setEditCalcFreq(parsed.freq && parsed.freq > 0 ? String(parsed.freq) : '');
+        setEditCalcFreqUnit(parsed.freqUnit || '회');
+      } else {
+        setEditCalcUnit('');
+        setEditCalcQty('');
+        setEditCalcFreq('');
+      }
+    }
+  };
+
+  const handleItemDirectAmountChange = (id: string, nextAmount: number) => {
+    const nextItems = doc.items.map((item) => {
+      if (item.id !== id) return item;
+      const prevSpec = resolveItemCalcSpec(item);
+      const wasAutoFormula = Boolean(
+        prevSpec && item.formula.trim() === formatBudgetFormula(prevSpec)
+      );
+      return {
+        ...item,
+        amount: nextAmount,
+        isTbd: nextAmount > 0 ? false : item.isTbd,
+        calcSpec: undefined,
+        // 이전 단가×수량 자동 산출식이 금액과 모순되지 않도록 자동 식이었던 경우에만 정리
+        formula: wasAutoFormula ? '' : item.formula,
+      };
+    });
+    onUpdateBudget(activeTemplate, {
+      ...doc,
+      items: nextItems,
+    });
+    if (editingItemId === id) {
+      setEditCalcUnit('');
+      setEditCalcQty('');
+      setEditCalcFreq('');
+    }
   };
 
   const handleRemoveRow = (id: string) => {
@@ -619,13 +782,19 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       const qty = parseDigits(next.qtyStr);
       const freq = parseDigits(next.freqStr);
       if (unitPrice > 0) {
-        const effQty = qty > 0 ? qty : 1;
-        const effFreq = freq > 0 ? freq : 1;
-        next.amountStr = formatNumber(unitPrice * effQty * effFreq);
-        const parts: string[] = [`${formatNumber(unitPrice)}원`];
-        if (qty > 0) parts.push(`${formatNumber(qty)}${next.qtyUnit}`);
-        if (freq > 0) parts.push(`${formatNumber(freq)}${next.freqUnit}`);
-        next.formula = parts.join(' × ');
+        const spec: BudgetCalcSpec = {
+          unitPrice,
+          ...(qty > 0 ? { qty, qtyUnit: next.qtyUnit } : {}),
+          ...(freq > 0 ? { freq, freqUnit: next.freqUnit } : {}),
+        };
+        next.amountStr = formatNumber(calculateBudgetCalcSpecAmount(spec));
+        next.formula = formatBudgetFormula(spec);
+      } else if ('unitPriceStr' in patch) {
+        const prevUnit = parseDigits(prev.unitPriceStr);
+        if (prevUnit > 0) {
+          next.amountStr = '';
+          next.formula = '';
+        }
       }
       return next;
     });
@@ -643,10 +812,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     ).trim();
     const cleanDetailCategory = draft.detailCategory.trim();
     const cleanDescription = draft.itemName.trim();
-    const numericAmount = parseDigits(draft.amountStr);
+    const numericAmount = draft.isTbd ? 0 : parseDigits(draft.amountStr);
 
-    if (!cleanSubCategory) {
-      showToast('2차 분류를 입력하거나 선택해 주세요.');
+    if (!cleanSubCategory && !cleanDetailCategory) {
+      showToast('2차 분류 또는 3차 분류를 입력해 주세요.');
       return;
     }
 
@@ -655,6 +824,22 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       return;
     }
 
+    const draftUnit = parseDigits(draft.unitPriceStr);
+    const draftQty = parseDigits(draft.qtyStr);
+    const draftFreq = parseDigits(draft.freqStr);
+    const derivedCalcSpec: BudgetCalcSpec | undefined = draft.isTbd
+      ? undefined
+      : draftUnit > 0
+        ? {
+            unitPrice: draftUnit,
+            ...(draftQty > 0 ? { qty: draftQty, qtyUnit: draft.qtyUnit } : {}),
+            ...(draftFreq > 0 ? { freq: draftFreq, freqUnit: draft.freqUnit } : {}),
+          }
+        : parseBudgetFormula(draft.formula) ||
+          (numericAmount > 0
+            ? { unitPrice: numericAmount, qty: 1, qtyUnit: '식' }
+            : undefined);
+
     const newItem: BudgetLineItem = {
       id: `bg-${Date.now()}`,
       entryType: addingTarget.entryType,
@@ -662,10 +847,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       subCategory: cleanSubCategory,
       detailCategory: cleanDetailCategory || undefined,
       itemName: cleanDescription,
-      formula:
-        draft.formula.trim() ||
-        (numericAmount > 0 ? `${formatNumber(numericAmount)}원 × 1식` : ''),
+      formula: draft.isTbd
+        ? ''
+        : draft.formula.trim() ||
+          (derivedCalcSpec ? formatBudgetFormula(derivedCalcSpec) : ''),
+      ...(derivedCalcSpec ? { calcSpec: derivedCalcSpec } : {}),
       amount: numericAmount,
+      ...(draft.isTbd ? { isTbd: true } : {}),
       note: draft.note.trim(),
     };
 
@@ -687,9 +875,15 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     });
 
     const pathLabel = cleanDetailCategory
-      ? `${cleanCategory} › ${cleanSubCategory} › ${cleanDetailCategory}`
+      ? cleanSubCategory
+        ? `${cleanCategory} › ${cleanSubCategory} › ${cleanDetailCategory}`
+        : `${cleanCategory} › ${cleanDetailCategory}`
       : `${cleanCategory} › ${cleanSubCategory}`;
-    showToast(`[${pathLabel}] ${formatWon(numericAmount)} 추가됨`);
+    showToast(
+      draft.isTbd
+        ? `[${pathLabel}] 추후책정으로 추가됨`
+        : `[${pathLabel}] ${formatWon(numericAmount)} 추가됨`
+    );
 
     if (keepLockedSub) {
       setTimeout(() => {
@@ -705,9 +899,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     }
     setAddingTarget(null);
     setEditingItemId(item.id);
-    setEditCalcUnit('');
-    setEditCalcQty('');
-    setEditCalcFreq('');
+    // 저장된 산출내역(calcSpec) 또는 기존 산출식 문자열에서 단가·수량·횟수를 그대로 복원
+    const spec = resolveItemCalcSpec(item);
+    setEditCalcUnit(spec && spec.unitPrice > 0 ? formatNumber(spec.unitPrice) : '');
+    setEditCalcQty(spec && spec.qty && spec.qty > 0 ? String(spec.qty) : '');
+    setEditCalcQtyUnit(spec?.qtyUnit || '명');
+    setEditCalcFreq(spec && spec.freq && spec.freq > 0 ? String(spec.freq) : '');
+    setEditCalcFreqUnit(spec?.freqUnit || '회');
   };
 
   const applyEditItemCalculator = (
@@ -721,18 +919,37 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     const unitPrice = parseDigits(uStr);
     const qty = parseDigits(qStr);
     const freq = parseDigits(fStr);
-    if (unitPrice <= 0) return;
 
-    const effQty = qty > 0 ? qty : 1;
-    const effFreq = freq > 0 ? freq : 1;
-    const total = unitPrice * effQty * effFreq;
-    const parts: string[] = [`${formatNumber(unitPrice)}원`];
-    if (qty > 0) parts.push(`${formatNumber(qty)}${qUnit}`);
-    if (freq > 0) parts.push(`${formatNumber(freq)}${fUnit}`);
+    if (unitPrice <= 0) {
+      const nextItems = doc.items.map((item) =>
+        item.id === itemId
+          ? { ...item, calcSpec: undefined, amount: 0, formula: '' }
+          : item
+      );
+      onUpdateBudget(activeTemplate, {
+        ...doc,
+        items: nextItems,
+      });
+      return;
+    }
+
+    const nextSpec: BudgetCalcSpec = {
+      unitPrice,
+      ...(qty > 0 ? { qty, qtyUnit: qUnit } : {}),
+      ...(freq > 0 ? { freq, freqUnit: fUnit } : {}),
+    };
+    const total = calculateBudgetCalcSpecAmount(nextSpec);
+    const nextFormula = formatBudgetFormula(nextSpec);
 
     const nextItems = doc.items.map((item) =>
       item.id === itemId
-        ? { ...item, amount: total, formula: parts.join(' × ') }
+        ? {
+            ...item,
+            calcSpec: nextSpec,
+            amount: total,
+            formula: nextFormula,
+            isTbd: false,
+          }
         : item
     );
     onUpdateBudget(activeTemplate, {
@@ -1094,27 +1311,57 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         {/* 금액 · 산출식 · 비고 */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <div className="sm:col-span-4">
-            <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-              예산 금액 (원)
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-[11.5px] font-semibold text-[#4E5968]">
+                예산 금액 (원)
+              </label>
+              <label className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#4E5968] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={draft.isTbd}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setDraft((prev) => ({
+                      ...prev,
+                      isTbd: checked,
+                      ...(checked
+                        ? {
+                            amountStr: '',
+                            unitPriceStr: '',
+                            qtyStr: '',
+                            freqStr: '',
+                            formula: '',
+                          }
+                        : {}),
+                    }));
+                  }}
+                  className="h-3.5 w-3.5 rounded accent-[#3182F6]"
+                />
+                <span>추후책정</span>
+              </label>
+            </div>
             <div className="relative flex items-center">
               <input
                 type="text"
                 inputMode="numeric"
-                value={draft.amountStr}
+                disabled={draft.isTbd}
+                value={draft.isTbd ? '' : draft.amountStr}
                 onChange={(e) => {
                   const n = parseDigits(e.target.value);
                   setDraft((prev) => ({
                     ...prev,
                     amountStr: n > 0 ? formatNumber(n) : '',
+                    isTbd: false,
                   }));
                 }}
-                placeholder="0"
-                className="w-full h-10 pl-3 pr-8 rounded-xl bg-[#FFFFFF] text-right text-[15px] font-bold text-[#3182F6] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                placeholder={draft.isTbd ? '추후책정' : '0'}
+                className="w-full h-10 pl-3 pr-8 rounded-xl bg-[#FFFFFF] text-right text-[15px] font-bold text-[#3182F6] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6] disabled:bg-[#F2F4F6] disabled:text-[#8B95A1]"
               />
-              <span className="absolute right-3 text-[12.5px] font-bold text-[#4E5968] pointer-events-none">
-                원
-              </span>
+              {!draft.isTbd && (
+                <span className="absolute right-3 text-[12.5px] font-bold text-[#4E5968] pointer-events-none">
+                  원
+                </span>
+              )}
             </div>
           </div>
 
@@ -1125,9 +1372,26 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             <input
               type="text"
               value={draft.formula}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, formula: e.target.value }))
-              }
+              onChange={(e) => {
+                const nextFormula = e.target.value;
+                const parsed = parseBudgetFormula(nextFormula);
+                setDraft((prev) =>
+                  parsed
+                    ? {
+                        ...prev,
+                        formula: nextFormula,
+                        unitPriceStr: formatNumber(parsed.unitPrice),
+                        qtyStr: parsed.qty ? String(parsed.qty) : '',
+                        qtyUnit: parsed.qtyUnit || prev.qtyUnit,
+                        freqStr: parsed.freq ? String(parsed.freq) : '',
+                        freqUnit: parsed.freqUnit || prev.freqUnit,
+                        amountStr: formatNumber(
+                          calculateBudgetCalcSpecAmount(parsed)
+                        ),
+                      }
+                    : { ...prev, formula: nextFormula }
+                );
+              }}
               placeholder="예: 10,000원 × 40명"
               className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13px] text-[#4E5968] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
             />
@@ -1329,27 +1593,48 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             </div>
 
             <div className="sm:col-span-5">
-              <label className="block text-[11px] font-semibold text-[#8B95A1] mb-1">
-                금액 (원)
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[11px] font-semibold text-[#8B95A1]">
+                  금액 (원)
+                </label>
+                <label className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#4E5968] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.isTbd)}
+                    onChange={(e) =>
+                      handleToggleItemTbd(item.id, e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 rounded accent-[#3182F6]"
+                  />
+                  <span>추후책정</span>
+                </label>
+              </div>
               <div className="relative flex items-center">
                 <input
                   type="text"
                   inputMode="numeric"
-                  value={item.amount > 0 ? formatNumber(item.amount) : ''}
-                  placeholder="0"
+                  disabled={Boolean(item.isTbd)}
+                  value={
+                    item.isTbd
+                      ? ''
+                      : item.amount > 0
+                        ? formatNumber(item.amount)
+                        : ''
+                  }
+                  placeholder={item.isTbd ? '추후책정' : '0'}
                   onChange={(e) =>
-                    handleItemChange(
+                    handleItemDirectAmountChange(
                       item.id,
-                      'amount',
                       parseDigits(e.target.value)
                     )
                   }
-                  className="w-full h-9 pl-3 pr-8 rounded-xl bg-[#FFFFFF] text-right text-[14.5px] font-bold text-[#3182F6] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  className="w-full h-9 pl-3 pr-8 rounded-xl bg-[#FFFFFF] text-right text-[14.5px] font-bold text-[#3182F6] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6] disabled:bg-[#F2F4F6] disabled:text-[#8B95A1]"
                 />
-                <span className="absolute right-3 text-[12px] font-bold text-[#4E5968] pointer-events-none">
-                  원
-                </span>
+                {!item.isTbd && (
+                  <span className="absolute right-3 text-[12px] font-bold text-[#4E5968] pointer-events-none">
+                    원
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -1413,10 +1698,14 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 aria-label="수량 단위"
                 className="h-9 px-1.5 rounded-lg bg-[#FFFFFF] text-[12px] text-[#4E5968] shrink-0 focus:outline-none"
               >
-                <option value="명">명</option>
-                <option value="개월">개월</option>
-                <option value="개">개</option>
-                <option value="식">식</option>
+                {BUDGET_QTY_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+                {!BUDGET_QTY_UNITS.includes(
+                  editCalcQtyUnit as (typeof BUDGET_QTY_UNITS)[number]
+                ) && <option value={editCalcQtyUnit}>{editCalcQtyUnit}</option>}
               </select>
             </div>
             <div className="flex gap-1 min-w-0">
@@ -1456,9 +1745,14 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 aria-label="횟수 단위"
                 className="h-9 px-1.5 rounded-lg bg-[#FFFFFF] text-[12px] text-[#4E5968] shrink-0 focus:outline-none"
               >
-                <option value="회">회</option>
-                <option value="개월">개월</option>
-                <option value="박">박</option>
+                {BUDGET_FREQ_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+                {!BUDGET_FREQ_UNITS.includes(
+                  editCalcFreqUnit as (typeof BUDGET_FREQ_UNITS)[number]
+                ) && <option value={editCalcFreqUnit}>{editCalcFreqUnit}</option>}
               </select>
             </div>
           </div>
@@ -1473,7 +1767,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 type="text"
                 value={item.formula}
                 onChange={(e) =>
-                  handleItemChange(item.id, 'formula', e.target.value)
+                  handleItemFormulaChange(item.id, e.target.value)
                 }
                 placeholder="단가 × 수량 × 횟수"
                 className="w-full h-9 px-3 rounded-xl bg-[#FFFFFF] text-[12.5px] text-[#4E5968] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
@@ -1556,14 +1850,26 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 }
                 action={
                   !isIncome && doc.items.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setImportModalOpen(true)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3.5 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F2F4F6] active:scale-[0.97]"
-                    >
-                      <FileUp className="h-3.5 w-3.5 text-[#3182F6]" />
-                      <span>문서 불러오기</span>
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {activeTemplate === 'annual_budget' && (
+                        <button
+                          type="button"
+                          onClick={() => handleApplyChurchPreset(true)}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#3182F6]/30 bg-[#EDF4FF] px-3.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] active:scale-[0.97]"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          <span>우리 교회 기본 양식 불러오기</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setImportModalOpen(true)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3.5 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+                      >
+                        <FileUp className="h-3.5 w-3.5 text-[#3182F6]" />
+                        <span>문서 불러오기</span>
+                      </button>
+                    </div>
                   ) : undefined
                 }
               />
@@ -1581,6 +1887,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               const existingSubsInGroup = group.subGroups.map(
                 (sg) => sg.subCategory
               );
+              const groupAllTbd =
+                group.items.length > 0 &&
+                group.items.every((it) => Boolean(it.isTbd));
 
               return (
                 <ContentZone
@@ -1688,13 +1997,17 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <div className="flex items-baseline gap-2 sm:block sm:text-right">
                         <div
                           className={`text-[15px] sm:text-[15.5px] font-bold whitespace-nowrap ${
-                            isIncome ? 'text-[#3182F6]' : 'text-[#191F28]'
+                            groupAllTbd
+                              ? 'text-[#6B7684]'
+                              : isIncome
+                                ? 'text-[#3182F6]'
+                                : 'text-[#191F28]'
                           }`}
                         >
-                          {formatWon(group.subtotal)}
+                          {groupAllTbd ? '추후책정' : formatWon(group.subtotal)}
                         </div>
                         <div className="text-[11px] font-semibold text-[#6B7684] whitespace-nowrap">
-                          비중 {group.sharePercent}%
+                          {groupAllTbd ? '-' : `비중 ${group.sharePercent}%`}
                         </div>
                       </div>
 
@@ -1862,12 +2175,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                   <div className="flex items-center gap-2 shrink-0 tabular-nums">
                                     <span
                                       className={`text-[13.5px] font-bold whitespace-nowrap ${
-                                        isIncome
-                                          ? 'text-[#3182F6]'
-                                          : 'text-[#191F28]'
+                                        subGroup.items.every((it) => Boolean(it.isTbd))
+                                          ? 'text-[#6B7684]'
+                                          : isIncome
+                                            ? 'text-[#3182F6]'
+                                            : 'text-[#191F28]'
                                       }`}
                                     >
-                                      {formatWon(subGroup.subtotal)}
+                                      {subGroup.items.every((it) => Boolean(it.isTbd))
+                                        ? '추후책정'
+                                        : formatWon(subGroup.subtotal)}
                                     </span>
                                     <button
                                       type="button"
@@ -1936,13 +2253,26 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                                 </span>
                                               )}
                                             </div>
-                                            {(item.formula || item.note) && (
+                                            {(item.formula ||
+                                              (item.note &&
+                                                !(
+                                                  item.isTbd &&
+                                                  item.note === '추후책정'
+                                                ))) && (
                                               <div className="mt-0.5 text-[11px] text-[#6B7684] tabular-nums break-words [word-break:keep-all]">
                                                 {item.formula}
-                                                {item.formula && item.note
+                                                {item.formula &&
+                                                item.note &&
+                                                !(
+                                                  item.isTbd &&
+                                                  item.note === '추후책정'
+                                                )
                                                   ? ' · '
                                                   : ''}
-                                                {item.note}
+                                                {item.isTbd &&
+                                                item.note === '추후책정'
+                                                  ? ''
+                                                  : item.note}
                                               </div>
                                             )}
                                           </div>
@@ -1950,12 +2280,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                           <div className="flex items-center gap-2 shrink-0 pt-0.5">
                                             <span
                                               className={`text-[13.5px] sm:text-[14px] font-bold tabular-nums whitespace-nowrap ${
-                                                isIncome
-                                                  ? 'text-[#3182F6]'
-                                                  : 'text-[#191F28]'
+                                                item.isTbd
+                                                  ? 'text-[#6B7684]'
+                                                  : isIncome
+                                                    ? 'text-[#3182F6]'
+                                                    : 'text-[#191F28]'
                                               }`}
                                             >
-                                              {formatWon(item.amount)}
+                                              {item.isTbd
+                                                ? '추후책정'
+                                                : formatWon(item.amount)}
                                             </span>
                                             <Pencil className="hidden sm:block w-3.5 h-3.5 text-[#8B95A1] opacity-60 group-hover:opacity-100 group-hover:text-[#3182F6] transition-opacity" />
                                           </div>
@@ -2022,32 +2356,56 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                     )}
                                   </div>
 
-                                  {(item.formula || item.note) && (
+                                  {(item.formula ||
+                                    (item.note &&
+                                      !(
+                                        item.isTbd && item.note === '추후책정'
+                                      ))) && (
                                     <div className="hidden sm:block mt-0.5 text-[11.5px] text-[#6B7684] tabular-nums break-words [word-break:keep-all]">
                                       {item.formula}
-                                      {item.formula && item.note ? ' · ' : ''}
-                                      {item.note}
+                                      {item.formula &&
+                                      item.note &&
+                                      !(item.isTbd && item.note === '추후책정')
+                                        ? ' · '
+                                        : ''}
+                                      {item.isTbd && item.note === '추후책정'
+                                        ? ''
+                                        : item.note}
                                     </div>
                                   )}
                                 </div>
 
                                 <span
                                   className={`sm:hidden text-[14px] font-bold tabular-nums whitespace-nowrap shrink-0 pt-0.5 ${
-                                    isIncome
-                                      ? 'text-[#3182F6]'
-                                      : 'text-[#191F28]'
+                                    item.isTbd
+                                      ? 'text-[#6B7684]'
+                                      : isIncome
+                                        ? 'text-[#3182F6]'
+                                        : 'text-[#191F28]'
                                   }`}
                                 >
-                                  {formatWon(item.amount)}
+                                  {item.isTbd
+                                    ? '추후책정'
+                                    : formatWon(item.amount)}
                                 </span>
                               </div>
 
                               <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                                {(item.formula || item.note) ? (
+                                {(item.formula ||
+                                  (item.note &&
+                                    !(
+                                      item.isTbd && item.note === '추후책정'
+                                    ))) ? (
                                   <div className="sm:hidden text-[11px] text-[#6B7684] tabular-nums break-words [word-break:keep-all] min-w-0 flex-1">
                                     {item.formula}
-                                    {item.formula && item.note ? ' · ' : ''}
-                                    {item.note}
+                                    {item.formula &&
+                                    item.note &&
+                                    !(item.isTbd && item.note === '추후책정')
+                                      ? ' · '
+                                      : ''}
+                                    {item.isTbd && item.note === '추후책정'
+                                      ? ''
+                                      : item.note}
                                   </div>
                                 ) : (
                                   <span className="sm:hidden" />
@@ -2070,12 +2428,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                 </button>
                                 <span
                                   className={`hidden sm:inline text-[14.5px] font-bold tabular-nums whitespace-nowrap ${
-                                    isIncome
-                                      ? 'text-[#3182F6]'
-                                      : 'text-[#191F28]'
+                                    item.isTbd
+                                      ? 'text-[#6B7684]'
+                                      : isIncome
+                                        ? 'text-[#3182F6]'
+                                        : 'text-[#191F28]'
                                   }`}
                                 >
-                                  {formatWon(item.amount)}
+                                  {item.isTbd
+                                    ? '추후책정'
+                                    : formatWon(item.amount)}
                                 </span>
                                 <Pencil className="hidden sm:block w-3.5 h-3.5 text-[#8B95A1] opacity-60 group-hover:opacity-100 group-hover:text-[#3182F6] transition-opacity" />
                               </div>
@@ -2107,6 +2469,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const headerOverflowItems: ActionOverflowMenuItem[] = [
+    ...(activeTemplate === 'annual_budget'
+      ? [
+          {
+            id: 'apply-church-preset',
+            label: '우리 교회 기본 양식 불러오기',
+            icon: <FileText className="h-3.5 w-3.5" />,
+            onClick: () => handleApplyChurchPreset(false),
+          },
+        ]
+      : []),
     {
       id: 'import',
       label: '문서 불러오기',
@@ -2115,7 +2487,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     },
     {
       id: 'doc-meta',
-      label: '문서·계좌 설정',
+      label:
+        activeTemplate === 'annual_budget'
+          ? '결재·지원금·계좌 설정'
+          : '문서·계좌 설정',
       icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
       onClick: () => setIsDocMetaExpanded(true),
     },
@@ -2139,19 +2514,20 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 },
               ]
             : []),
+          {
+            id: 'reset-template',
+            label: '샘플 복원',
+            icon: <RotateCcw className="h-3.5 w-3.5" />,
+            dividerBefore: true,
+            onClick: handleResetTemplate,
+          },
         ]
       : []),
-    {
-      id: 'reset-template',
-      label: '샘플 복원',
-      icon: <RotateCcw className="h-3.5 w-3.5" />,
-      dividerBefore: true,
-      onClick: handleResetTemplate,
-    },
     {
       id: 'clear-all',
       label: '항목 비우기',
       icon: <Eraser className="h-3.5 w-3.5" />,
+      dividerBefore: activeTemplate === 'annual_budget',
       tone: 'danger',
       onClick: handleClearAllItems,
     },
@@ -2337,13 +2713,21 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 <span className="type-meta font-semibold text-[#1B64DA]">
                   {activeTemplate === 'retreat_claim'
                     ? '교회 실청구액'
-                    : '예산 요청액'}
+                    : '교회 지원 요청액'}
                 </span>
                 <div className="type-kpi-value text-[#191F28] mt-1">
-                  {formatWon(netChurchClaimAmount)}
+                  {formatWon(
+                    activeTemplate === 'annual_budget'
+                      ? annualSupportSummary.totalSupportRequest
+                      : netChurchClaimAmount
+                  )}
                 </div>
                 <div className="type-meta mt-0.5">
-                  {numberToKoreanCurrency(netChurchClaimAmount)}
+                  {numberToKoreanCurrency(
+                    activeTemplate === 'annual_budget'
+                      ? annualSupportSummary.totalSupportRequest
+                      : netChurchClaimAmount
+                  )}
                 </div>
               </div>
 
@@ -2353,93 +2737,148 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </span>
             </div>
 
-            {/* 지출 / 자체부담(설정 시트 연결) / 별도 수입 요약 캡슐 */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 tabular-nums">
-              <div className="rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
-                <div className="type-meta font-semibold">지출 총액</div>
-                <div className="text-[15.5px] font-bold text-[#191F28] mt-0.5">
-                  {formatWon(totalExpense)}
-                </div>
-              </div>
-
-              <div className="sm:order-3 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
-                <div className="type-meta font-semibold">별도 수입</div>
-                <div className="text-[15.5px] font-bold text-[#1B64DA] mt-0.5">
-                  +{formatWon(totalIncome)}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsDocMetaExpanded(true)}
-                className="group col-span-2 sm:col-span-1 sm:order-2 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
-              >
-                <div className="min-w-0">
-                  <div className="type-meta font-semibold">자체 부담금</div>
-                  <div className="text-[15.5px] font-bold text-[#333D4B] mt-0.5 truncate">
-                    -{formatWon(doc.selfBurdenAmount)}
+            {activeTemplate === 'annual_budget' ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 tabular-nums">
+                <div className="rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
+                  <div className="type-meta font-semibold">총예산</div>
+                  <div className="text-[15.5px] font-bold text-[#191F28] mt-0.5">
+                    {formatWon(annualSupportSummary.totalExpense)}
                   </div>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
-                  <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>설정</span>
-                </span>
-              </button>
-            </div>
+
+                <div className="rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
+                  <div className="type-meta font-semibold">수입 예산</div>
+                  <div className="text-[15.5px] font-bold text-[#1B64DA] mt-0.5">
+                    +{formatWon(annualSupportSummary.totalIncome)}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsDocMetaExpanded(true)}
+                  className="group col-span-2 sm:col-span-1 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
+                >
+                  <div className="min-w-0">
+                    <div className="type-meta font-semibold">
+                      수련회 · 월별 지원
+                    </div>
+                    <div className="text-[13px] font-bold text-[#333D4B] mt-1 truncate">
+                      {formatNumber(annualSupportSummary.retreatSupport)} ·{' '}
+                      {formatNumber(annualSupportSummary.monthlySupport)}
+                    </div>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
+                    <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>설정</span>
+                  </span>
+                </button>
+              </div>
+            ) : (
+              /* 지출 / 자체부담(설정 시트 연결) / 별도 수입 요약 캡슐 */
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 tabular-nums">
+                <div className="rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
+                  <div className="type-meta font-semibold">지출 총액</div>
+                  <div className="text-[15.5px] font-bold text-[#191F28] mt-0.5">
+                    {formatWon(totalExpense)}
+                  </div>
+                </div>
+
+                <div className="sm:order-3 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
+                  <div className="type-meta font-semibold">별도 수입</div>
+                  <div className="text-[15.5px] font-bold text-[#1B64DA] mt-0.5">
+                    +{formatWon(totalIncome)}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsDocMetaExpanded(true)}
+                  className="group col-span-2 sm:col-span-1 sm:order-2 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
+                >
+                  <div className="min-w-0">
+                    <div className="type-meta font-semibold">자체 부담금</div>
+                    <div className="text-[15.5px] font-bold text-[#333D4B] mt-0.5 truncate">
+                      -{formatWon(doc.selfBurdenAmount)}
+                    </div>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
+                    <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>설정</span>
+                  </span>
+                </button>
+              </div>
+            )}
 
             {/* 1차 사역별 지출 비중 스택 바 */}
             {expenseGroups.length > 0 && totalExpense > 0 && (
               <div className="space-y-2 pt-1">
                 <div className="h-3 rounded-full bg-[#F2F4F6] overflow-hidden flex gap-0.5">
-                  {expenseGroups.map((g) => (
-                    <div
-                      key={g.key}
-                      title={`${g.category}: ${formatWon(g.subtotal)} (${g.sharePercent}%)`}
-                      style={{
-                        width: `${Math.max(2, g.sharePercent)}%`,
-                        backgroundColor: g.color,
-                      }}
-                      className="h-full transition-all duration-300"
-                    />
-                  ))}
+                  {expenseGroups
+                    .filter((g) => g.subtotal > 0)
+                    .map((g) => (
+                      <div
+                        key={g.key}
+                        title={`${g.category}: ${formatWon(g.subtotal)} (${g.sharePercent}%)`}
+                        style={{
+                          width: `${Math.max(2, g.sharePercent)}%`,
+                          backgroundColor: g.color,
+                        }}
+                        className="h-full transition-all duration-300"
+                      />
+                    ))}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] tabular-nums">
-                  {expenseGroups.map((g) => (
-                    <button
-                      key={g.key}
-                      type="button"
-                      onClick={() =>
-                        setCollapsedGroups((prev) => ({
-                          ...prev,
-                          [g.key]: false,
-                        }))
-                      }
-                      className="flex items-center gap-1.5 text-[#4E5968] hover:text-[#191F28]"
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: g.color }}
-                      />
-                      <span className="font-semibold">{g.category}</span>
-                      <span className="type-meta">{g.sharePercent}%</span>
-                    </button>
-                  ))}
+                  {expenseGroups.map((g) => {
+                    const isGroupTbd =
+                      g.items.length > 0 &&
+                      g.items.every((it) => Boolean(it.isTbd));
+                    return (
+                      <button
+                        key={g.key}
+                        type="button"
+                        onClick={() =>
+                          setCollapsedGroups((prev) => ({
+                            ...prev,
+                            [g.key]: false,
+                          }))
+                        }
+                        className="flex items-center gap-1.5 text-[#4E5968] hover:text-[#191F28]"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: g.color }}
+                        />
+                        <span className="font-semibold">{g.category}</span>
+                        <span className="type-meta">
+                          {isGroupTbd ? '추후책정' : `${g.sharePercent}%`}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
           </ContentZone>
 
-          {/* 2. 지출 예산 계층 트리 */}
-          {renderSection('expense', expenseGroups, totalExpense)}
-
-          {/* 3. 수입 예산 계층 트리 */}
-          {renderSection('income', incomeGroups, totalIncome)}
+          {activeTemplate === 'annual_budget' ? (
+            <>
+              {/* 연간 예산안: 교회 공식 PDF 순서대로 수입 예산 -> 지출 예산 */}
+              {renderSection('income', incomeGroups, totalIncome)}
+              {renderSection('expense', expenseGroups, totalExpense)}
+            </>
+          ) : (
+            <>
+              {/* 특별예산·청구서: 지출 예산 -> 수입 예산 */}
+              {renderSection('expense', expenseGroups, totalExpense)}
+              {renderSection('income', incomeGroups, totalIncome)}
+            </>
+          )}
         </div>
       )}
 
       {/* =====================================================================
-          모드 B & 실제 인쇄 DOM: 1차 구분별 그룹핑 + 소계 포함 A4 예산서
+          모드 B & 실제 인쇄 DOM: 연간 예산안(교회 공식 1페이지 양식) / 특별예산 청구서
          ===================================================================== */}
       <div
         role={a4ZoomMode === 'actual' ? 'region' : undefined}
@@ -2454,6 +2893,22 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         }`}
       >
         <A4ScalePreview zoomMode={a4ZoomMode}>
+          {activeTemplate === 'annual_budget' ? (
+            <AnnualBudgetChurchSheet
+              fiscalYear={fiscalYear}
+              doc={doc}
+              incomeItems={incomeItems}
+              expenseGroups={expenseGroups}
+              supportSummary={annualSupportSummary}
+              onChangeDocField={handleFieldChange}
+              onEditItemFromSheet={(item) => {
+                setScreenMode('card_editor');
+                handleOpenEditItem(item);
+              }}
+              onOpenSupportConfig={() => setIsDocMetaExpanded(true)}
+              onAddBlankExpenseRow={handleAddBlankRowForA4}
+            />
+          ) : (
           <article className="a4-page a4-page-flow flex flex-col justify-between">
             <div>
               {/* 상단 문서 타이틀 & 우측 4칸 결재란 */}
@@ -2773,9 +3228,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       value={item.formula}
                                       placeholder="단가 × 수량 × 횟수"
                                       onChange={(e) =>
-                                        handleItemChange(
+                                        handleItemFormulaChange(
                                           item.id,
-                                          'formula',
                                           e.target.value
                                         )
                                       }
@@ -2788,9 +3242,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       inputMode="numeric"
                                       value={formatNumber(item.amount)}
                                       onChange={(e) =>
-                                        handleItemChange(
+                                        handleItemDirectAmountChange(
                                           item.id,
-                                          'amount',
                                           parseDigits(e.target.value)
                                         )
                                       }
@@ -3072,15 +3525,290 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </div>
             </div>
           </article>
+          )}
         </A4ScalePreview>
       </div>
 
       <TdsDialog
         open={isDocMetaExpanded}
         onClose={() => setIsDocMetaExpanded(false)}
-        title="문서 · 계좌 설정"
+        title={
+          activeTemplate === 'annual_budget'
+            ? '결재 · 지원금 · 계좌 설정'
+            : '문서 · 계좌 설정'
+        }
         variant="bottom-sheet"
       >
+        {activeTemplate === 'annual_budget' ? (
+          <div className="space-y-4">
+            {/* 문서 제목 및 우측 상단 결재란(2칸) */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-6">
+                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                  문서 제목
+                </label>
+                <input
+                  type="text"
+                  value={doc.title}
+                  onChange={(e) => handleFieldChange('title', e.target.value)}
+                  placeholder={`${fiscalYear} 청년부 회계 예산(안)`}
+                  className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[16px] sm:text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                  결재란 1
+                </label>
+                <input
+                  type="text"
+                  value={
+                    doc.churchSupportPlan?.approvalRoles?.[0] ??
+                    annualSupportSummary.approvalRoles[0]
+                  }
+                  onChange={(e) =>
+                    handleUpdateSupportPlan({
+                      approvalRoles: [
+                        e.target.value,
+                        doc.churchSupportPlan?.approvalRoles?.[1] ??
+                          annualSupportSummary.approvalRoles[1],
+                      ],
+                    })
+                  }
+                  placeholder="회계"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[16px] sm:text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                  결재란 2
+                </label>
+                <input
+                  type="text"
+                  value={
+                    doc.churchSupportPlan?.approvalRoles?.[1] ??
+                    annualSupportSummary.approvalRoles[1]
+                  }
+                  onChange={(e) =>
+                    handleUpdateSupportPlan({
+                      approvalRoles: [
+                        doc.churchSupportPlan?.approvalRoles?.[0] ??
+                          annualSupportSummary.approvalRoles[0],
+                        e.target.value,
+                      ],
+                    })
+                  }
+                  placeholder="부장"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[16px] sm:text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+            </div>
+
+            {/* 교회 지원 요청 금액 (수련회 지원 / 월별 사역 지원) */}
+            <div className="space-y-3 bg-[#F6F8FB] p-3.5 rounded-2xl ring-1 ring-inset ring-[#E8ECEF]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold text-[#191F28]">
+                  교회 지원 요청 금액
+                </span>
+                {(doc.churchSupportPlan?.retreatSupportOverride != null ||
+                  doc.churchSupportPlan?.monthlySupportOverride != null ||
+                  Boolean(doc.churchSupportPlan?.retreatNoteOverride?.trim()) ||
+                  Boolean(
+                    doc.churchSupportPlan?.monthlyNoteOverride?.trim()
+                  )) && (
+                  <button
+                    type="button"
+                    onClick={handleResetSupportPlanOverrides}
+                    className="text-[11.5px] font-bold text-[#1B64DA] hover:underline"
+                  >
+                    자동 계산으로 초기화
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                    수련회 지원 금액 (원)
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={
+                        typeof doc.churchSupportPlan?.retreatSupportOverride ===
+                        'number'
+                          ? formatNumber(
+                              doc.churchSupportPlan.retreatSupportOverride
+                            )
+                          : ''
+                      }
+                      placeholder={formatNumber(
+                        annualSupportSummary.autoRetreatSupport
+                      )}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^0-9]/g, '');
+                        handleUpdateSupportPlan({
+                          retreatSupportOverride: raw ? Number(raw) : null,
+                        });
+                      }}
+                      className="w-full h-10 pl-3 pr-8 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-right text-[16px] sm:text-[14px] font-bold text-[#191F28] tabular-nums placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                    <span className="absolute right-3 text-[12px] font-bold text-[#4E5968] pointer-events-none">
+                      원
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                    월별 사역 지원 금액 (원)
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={
+                        typeof doc.churchSupportPlan?.monthlySupportOverride ===
+                        'number'
+                          ? formatNumber(
+                              doc.churchSupportPlan.monthlySupportOverride
+                            )
+                          : ''
+                      }
+                      placeholder={formatNumber(
+                        annualSupportSummary.autoMonthlySupport
+                      )}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^0-9]/g, '');
+                        handleUpdateSupportPlan({
+                          monthlySupportOverride: raw ? Number(raw) : null,
+                        });
+                      }}
+                      className="w-full h-10 pl-3 pr-8 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-right text-[16px] sm:text-[14px] font-bold text-[#191F28] tabular-nums placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                    <span className="absolute right-3 text-[12px] font-bold text-[#4E5968] pointer-events-none">
+                      원
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                  수련회 청구예정 메모
+                </label>
+                <input
+                  type="text"
+                  value={doc.churchSupportPlan?.retreatScheduleNote || ''}
+                  onChange={(e) =>
+                    handleUpdateSupportPlan({
+                      retreatScheduleNote: e.target.value,
+                    })
+                  }
+                  placeholder="(겨울수련회 1,500,000 / 여름수련회 2,300,000 청구예정)"
+                  className="w-full h-10 px-3 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                    수련회 지원 문구 직접 입력 (선택)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={doc.churchSupportPlan?.retreatNoteOverride || ''}
+                    onChange={(e) =>
+                      handleUpdateSupportPlan({
+                        retreatNoteOverride: e.target.value,
+                      })
+                    }
+                    placeholder={
+                      annualSupportSummary.autoRetreatLines.join('\n') ||
+                      '비워두면 수련회 항목에서 자동 계산'
+                    }
+                    className="w-full p-2.5 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[12.5px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                    월별 사역 문구 직접 입력 (선택)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={doc.churchSupportPlan?.monthlyNoteOverride || ''}
+                    onChange={(e) =>
+                      handleUpdateSupportPlan({
+                        monthlyNoteOverride: e.target.value,
+                      })
+                    }
+                    placeholder={
+                      annualSupportSummary.autoMonthlyNote ||
+                      '비워두면 총예산에서 자동 계산'
+                    }
+                    className="w-full p-2.5 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[12.5px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 월 지원금 입금계좌 */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                  입금 은행
+                </label>
+                <input
+                  type="text"
+                  value={doc.bankName}
+                  onChange={(e) =>
+                    handleFieldChange('bankName', e.target.value)
+                  }
+                  placeholder="예: 카카오뱅크"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[16px] sm:text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                  계좌 번호
+                </label>
+                <input
+                  type="text"
+                  value={doc.accountNumber}
+                  onChange={(e) =>
+                    handleFieldChange('accountNumber', e.target.value)
+                  }
+                  placeholder="예: 3333-29-2090356"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[16px] sm:text-[13px] font-semibold text-[#191F28] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                  예금주
+                </label>
+                <input
+                  type="text"
+                  value={doc.accountHolder}
+                  onChange={(e) =>
+                    handleFieldChange('accountHolder', e.target.value)
+                  }
+                  placeholder="예: 홍길동"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[16px] sm:text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setIsDocMetaExpanded(false)}
+                className="w-full h-11 rounded-2xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[14px] font-bold active:scale-[0.98] transition"
+              >
+                완료
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="space-y-4">
           {/* 자체 부담금 */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-[#F6F8FB] p-3.5 rounded-2xl ring-1 ring-inset ring-[#E8ECEF]">
@@ -3254,7 +3982,22 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             </button>
           </div>
         </div>
+        )}
       </TdsDialog>
+
+      <ConfirmActionModal
+        open={churchPresetConfirmOpen}
+        title="우리 교회 기본 양식 불러오기"
+        targetName={`${fiscalYear} 청년부 회계 예산(안)`}
+        impactBadges={[
+          `기존 항목 ${doc.items.length}건 교체`,
+          '계좌 정보 유지',
+        ]}
+        confirmLabel="불러오기"
+        tone="primary"
+        onConfirm={() => handleApplyChurchPreset(true)}
+        onClose={() => setChurchPresetConfirmOpen(false)}
+      />
 
       <BudgetDocumentImportModal
         open={importModalOpen}

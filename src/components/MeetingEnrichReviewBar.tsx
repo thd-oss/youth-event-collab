@@ -224,7 +224,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
             type="button"
             disabled={selectedItems.length === 0}
             onClick={() => onApplySelected(selectedItems)}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-40"
+            className="inline-flex min-h-[32px] items-center gap-1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
           >
             <Check className="h-3.5 w-3.5" />
             <span>
@@ -237,7 +237,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
             type="button"
             aria-label="보충 제안 닫기"
             onClick={onDismiss}
-            className="rounded-lg p-1.5 text-[#6B7684] transition hover:bg-white hover:text-[#191F28]"
+            className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-white hover:text-[#191F28]"
           >
             <X className="h-3.5 w-3.5" />
           </button>

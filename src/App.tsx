@@ -71,6 +71,12 @@ import {
 } from './finance/useFinanceBridge';
 import { removeEventFromSnapshot } from './utils/eventDeletion';
 import {
+  isUserActivelyEditing,
+  startAdaptiveSyncPoller,
+  SYNC_FOCUS_THROTTLE_MS,
+} from './utils/adaptivePollScheduler';
+import { mergeSnapshotsThreeWay } from './utils/snapshotMergeEngine';
+import {
   AccessRequestItem,
   ApproveAccessRequestInput,
   AuthSession,
@@ -108,6 +114,7 @@ import {
 } from './presets/defaultTermPreset';
 import {
   canManageEventDriveAccess,
+  cleanupDeletedStandingRoleRefs,
   getMemberEffectiveCapabilities,
   getMemberStandingRoles,
   getPrimaryTfContactStandingRole,
@@ -194,9 +201,8 @@ const FinanceWorkspaceShell = React.lazy(
   () => import('./finance/FinanceWorkspaceShell')
 );
 
-const CLOUD_SAVE_DEBOUNCE_MS = 2000;
-const VISIBILITY_CHECK_THROTTLE_MS = 15_000;
-const REMOTE_POLL_INTERVAL_MS = 60_000;
+const CLOUD_SAVE_DEBOUNCE_MS = 400;
+const VISIBILITY_CHECK_THROTTLE_MS = SYNC_FOCUS_THROTTLE_MS;
 const DRIVE_QUOTA_DEFER_MS = 1800;
 const DRIVE_QUOTA_IDLE_TIMEOUT_MS = 2000;
 const DRIVE_HIERARCHY_SECTION_SPECS: ReadonlyArray<{
@@ -237,17 +243,6 @@ function TabLoadingFallback() {
       </div>
     </div>
   );
-}
-
-/** 사용자가 입력창 포커스 중이거나 모달 편집 중이면 백그라운드 동기화로 화면이 덮이지 않도록 보호합니다. */
-function isUserActivelyEditing(): boolean {
-  if (typeof document === 'undefined') return false;
-  if (document.querySelector('[role="dialog"], dialog[open]')) return true;
-  const active = document.activeElement;
-  if (!active) return false;
-  const tag = active.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  return (active as HTMLElement).isContentEditable === true;
 }
 
 function hasMeetingNoteContentChanged(
@@ -424,7 +419,7 @@ function AppShell() {
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const cloudSaveTimerRef = useRef<number | null>(null);
   const pendingCloudSnapshotRef = useRef<AppSnapshot | null>(null);
-  const lastRemoteCheckAtRef = useRef<number>(0);
+  const lastSubmittedSnapshotRef = useRef<AppSnapshot | null>(null);
   const [driveQuota, setDriveQuota] = useState<DriveQuotaInfo | null>(null);
   const [activeTermId, setActiveTermId] = useState<string>(() => {
     const snap = initialBootstrap?.snapshot;
@@ -500,6 +495,7 @@ function AppShell() {
     const pending = pendingCloudSnapshotRef.current;
     if (!pending) return;
     pendingCloudSnapshotRef.current = null;
+    lastSubmittedSnapshotRef.current = pending;
     await enqueueRepoOperation(async () => {
       try {
         await repo.saveSnapshot(pending);
@@ -621,8 +617,18 @@ function AppShell() {
     const handleSnapshotMerged = (evt: Event) => {
       const detail = (evt as CustomEvent<GoogleDirectMergedEventDetail>).detail;
       if (!detail?.snapshot) return;
-      if (pendingCloudSnapshotRef.current) return;
-      applySnapshotState(detail.snapshot);
+      if (pendingCloudSnapshotRef.current) {
+        // 저장 도중 추가 로컬 수정이 대기 중이면 병합 결과를 버리지 않고 3-Way 재병합해 유실·회귀 방지
+        const remerged = mergeSnapshotsThreeWay(
+          lastSubmittedSnapshotRef.current,
+          pendingCloudSnapshotRef.current,
+          detail.snapshot
+        );
+        pendingCloudSnapshotRef.current = remerged.merged;
+        applySnapshotState(remerged.merged);
+      } else {
+        applySnapshotState(detail.snapshot);
+      }
       showToast(
         detail.conflictedEntities > 0
           ? '동시 수정된 항목을 최신 기준으로 자동 병합해 저장했습니다.'
@@ -668,21 +674,11 @@ function AppShell() {
     if (repo.mode !== 'google_direct') return;
     if (!session && !pendingAccessState) return;
 
-    const runRemoteSyncCheck = (respectThrottle: boolean) => {
-      if (document.visibilityState !== 'visible') return;
-      const now = Date.now();
-      if (
-        respectThrottle &&
-        now - lastRemoteCheckAtRef.current < VISIBILITY_CHECK_THROTTLE_MS
-      ) {
-        return;
-      }
-      if (pendingCloudSnapshotRef.current) return;
-      if (session && isUserActivelyEditing()) return;
+    const stopPoller = startAdaptiveSyncPoller({
+      onPoll: async () => {
+        if (pendingCloudSnapshotRef.current) return 'skipped';
+        if (session && isUserActivelyEditing()) return 'skipped';
 
-      lastRemoteCheckAtRef.current = now;
-
-      void (async () => {
         try {
           if (!session && pendingAccessState && repo.refreshAccessStatus) {
             const res = await enqueueRepoOperation(() =>
@@ -703,15 +699,15 @@ function AppShell() {
               setSession(res.session);
               showToast(`${res.session.name}님, 접근 승인이 완료되어 입장했습니다.`);
             }
-            return;
+            return 'ok';
           }
 
-          if (!session) return;
+          if (!session) return 'skipped';
 
           const check = await repo.checkRemoteUpdate?.();
           if (check?.hasRemoteUpdate) {
             if (pendingCloudSnapshotRef.current || isUserActivelyEditing()) {
-              return;
+              return 'skipped';
             }
             const pulled = await enqueueRepoOperation(async () =>
               repo.pullLatestFromCloud ? repo.pullLatestFromCloud() : null
@@ -729,31 +725,42 @@ function AppShell() {
 
           setPendingAccessState(repo.getPendingAccessState?.() ?? null);
           setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
+          return 'ok';
         } catch {
-          // 오프라인 또는 인증 만료 시 헤더 상태 칩으로 자연 노출
+          // 오프라인 또는 인증 만료 시 백오프 적용 및 헤더 상태 칩으로 자연 노출
+          return 'error';
         }
-      })();
-    };
+      },
+    });
 
-    const handleVisibilityChange = () => runRemoteSyncCheck(true);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    const pollTimerId = session
-      ? window.setInterval(() => runRemoteSyncCheck(false), REMOTE_POLL_INTERVAL_MS)
-      : null;
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (pollTimerId !== null) {
-        window.clearInterval(pollTimerId);
+    // 탭 전환·앱 닫힘 시 디바운스 대기 중인 로컬 변경을 지체 없이 즉시 업로드
+    const flushOnLeave = () => {
+      if (pendingCloudSnapshotRef.current) {
+        void flushPendingCloudSave();
       }
     };
+    const handleVisibilityLeave = () => {
+      if (document.visibilityState === 'hidden') {
+        flushOnLeave();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityLeave);
+    window.addEventListener('pagehide', flushOnLeave);
+
+    return () => {
+      stopPoller();
+      document.removeEventListener('visibilitychange', handleVisibilityLeave);
+      window.removeEventListener('pagehide', flushOnLeave);
+    };
   }, [
+    isMeetingPopoutMode,
     repo,
     session,
     pendingAccessState,
     enqueueRepoOperation,
     applySnapshotState,
+    flushPendingCloudSave,
     showToast,
   ]);
 
@@ -784,6 +791,7 @@ function AppShell() {
         cloudSaveTimerRef.current = null;
       }
       pendingCloudSnapshotRef.current = null;
+      lastSubmittedSnapshotRef.current = next;
 
       return enqueueRepoOperation(async () => {
         try {
@@ -2817,8 +2825,22 @@ function AppShell() {
         syncedMokjangs,
         prevMirror
       );
+      const targetTermId = activeTerm?.id || bundle.orgChart.termId;
+      const nextRoleIds = new Set(bundle.standingRoles.map((r) => r.id));
+      const deletedRoleIds = new Set(
+        prev.standingRoles
+          .filter((r) => r.termId === targetTermId && !nextRoleIds.has(r.id))
+          .map((r) => r.id)
+      );
+      const cleanedRefs = cleanupDeletedStandingRoleRefs(
+        prev,
+        deletedRoleIds,
+        targetTermId,
+        bundle.standingRoles
+      );
       return {
         ...prev,
+        ...cleanedRefs,
         members: [
           ...prev.members,
           ...bundle.addedMembers.filter(
@@ -2845,11 +2867,6 @@ function AppShell() {
 
   const handleOpenRotationsTab = useCallback(() => {
     setDepartmentSubTab('rotations');
-    setActiveTab('department');
-  }, []);
-
-  const handleOpenOrgChartTab = useCallback(() => {
-    setDepartmentSubTab('org');
     setActiveTab('department');
   }, []);
 
@@ -4775,16 +4792,11 @@ function AppShell() {
               onSendCustomReminder={handleSendManualReminder}
               driveQuota={driveQuota}
               onUpdateSnapshot={commitSnapshot}
-              onCreateNewTerm={handleCreateNewTerm}
-              onSwitchTerm={handleSwitchTerm}
+              onOpenTermSwitcher={() => setTermSwitcherOpen(true)}
               onSyncMasterSheet={handleSyncMasterSheet}
-              onOpenOrgChart={handleOpenOrgChartTab}
               onToast={showToast}
               repositoryMode={repo.mode}
               cloudStatus={cloudStatus}
-              onSyncCloudNow={
-                repo.mode === 'google_direct' ? handleSyncCloudNow : undefined
-              }
               onReconnectGoogle={
                 repo.mode === 'google_direct' ? handleReconnectGoogle : undefined
               }
@@ -4811,9 +4823,6 @@ function AppShell() {
                 repo.mode === 'google_direct'
                   ? handleConnectWorkspaceFolder
                   : undefined
-              }
-              onSignOutGoogle={
-                repo.mode === 'google_direct' ? handleSignOut : undefined
               }
               accessRequests={accessRequests}
               pendingAccessCount={pendingAccessCount}

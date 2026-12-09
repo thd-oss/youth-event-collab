@@ -197,10 +197,12 @@ export function applyWorkspaceDefaultsToSettings(
   }
 
   const curAuthor = (current.authorName || '').trim();
+  const isLegacySampleAuthor = LEGACY_DEFAULT_AUTHOR_NAMES.has(curAuthor);
   const shouldSyncAuthor = prevDefaults
-    ? curAuthor === prevDefaults.authorName &&
-      defaults.authorName !== prevDefaults.authorName
-    : LEGACY_DEFAULT_AUTHOR_NAMES.has(curAuthor);
+    ? (curAuthor === prevDefaults.authorName &&
+        defaults.authorName !== prevDefaults.authorName) ||
+      (isLegacySampleAuthor && defaults.authorName !== curAuthor)
+    : isLegacySampleAuthor;
   if (shouldSyncAuthor && defaults.authorName && curAuthor !== defaults.authorName) {
     nextAuthorName = defaults.authorName;
     changed = true;

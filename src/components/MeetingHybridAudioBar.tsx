@@ -33,6 +33,7 @@ import {
 } from '../repositories/MeetingAiAdapter';
 import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
 import { formatFileSize } from '../utils/fileFormatters';
+import { ConfirmActionModal } from './ConfirmActionModal';
 
 interface MeetingHybridAudioBarProps {
   context: MeetingRecordingContext;
@@ -53,9 +54,9 @@ interface MeetingHybridAudioBarProps {
 }
 
 const STAGE_LABEL: Record<MeetingAiStage, string> = {
-  uploading: '녹음 준비 중...',
-  analyzing: '음성 전사 중...',
-  structuring: '내용 대조·정리 중...',
+  uploading: '준비 중...',
+  analyzing: '분석 중...',
+  structuring: '정리 중...',
   done: '완료',
 };
 
@@ -87,6 +88,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
   const [recoverable, setRecoverable] =
     useState<RecoverableRecordingInfo | null>(null);
   const [recBusy, setRecBusy] = useState(false);
+  const [cancelRecConfirmOpen, setCancelRecConfirmOpen] = useState(false);
 
   useEffect(() => {
     return meetingRecorderController.subscribe(setRecState);
@@ -153,8 +155,8 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
     }
   };
 
-  const handleCancelRec = async () => {
-    if (!window.confirm('진행 중인 녹음을 취소하고 삭제할까요?')) return;
+  const handleCancelRecConfirmed = async () => {
+    setCancelRecConfirmOpen(false);
     await meetingRecorderController.cancel();
     onToast('녹음을 취소했습니다.');
   };
@@ -284,8 +286,8 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
             <button
               type="button"
               aria-label="녹음 취소"
-              onClick={() => void handleCancelRec()}
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+              onClick={() => setCancelRecConfirmOpen(true)}
+              className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-xl text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -403,7 +405,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                   type="button"
                   aria-label={`${file.name} 제거`}
                   onClick={() => onRemoveFile(idx)}
-                  className="rounded p-0.5 text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#191F28]"
+                  className="ui-target-btn flex h-5 w-5 items-center justify-center rounded text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#191F28]"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -422,13 +424,13 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
             value={accessCodeDraft}
             onChange={(e) => onChangeAccessCodeDraft(e.target.value)}
             placeholder="부서 AI 접근 코드 입력"
-            className="min-w-[140px] flex-1 rounded-lg border border-[#D1D6DB] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
+            className="min-w-[140px] flex-1 rounded-lg border border-[#D1D6DB] bg-white px-2.5 py-1.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:text-[12px]"
           />
           <button
             type="button"
             disabled={running || !accessCodeDraft.trim()}
             onClick={() => onRunAi(accessCodeDraft.trim())}
-            className="rounded-lg bg-[#3182F6] px-2.5 py-1 text-[11.5px] font-bold text-white hover:bg-[#1B64DA] disabled:opacity-50"
+            className="min-h-[34px] rounded-lg bg-[#191F28] px-3 py-1 text-[11.5px] font-bold text-white hover:bg-[#333D4B] disabled:opacity-50"
           >
             확인 후 실행
           </button>
@@ -440,6 +442,16 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
           {error}
         </p>
       )}
+
+      <ConfirmActionModal
+        open={cancelRecConfirmOpen}
+        title="녹음 취소"
+        targetName="진행 중인 녹음"
+        impactBadges={[formatRecordingDuration(recState.elapsedSec)]}
+        confirmLabel="녹음 취소"
+        onClose={() => setCancelRecConfirmOpen(false)}
+        onConfirm={() => void handleCancelRecConfirmed()}
+      />
     </div>
   );
 };

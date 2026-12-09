@@ -11,7 +11,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Cloud,
-  ExternalLink,
   FolderLock,
   Layers,
   LogIn,
@@ -102,9 +101,20 @@ import {
   normalizeGoogleClientIdOverride,
   UNIFIED_API_CONFIG_CHANGED_EVENT,
 } from '../utils/unifiedApiConfig';
+import {
+  isUserActivelyEditing,
+  startAdaptiveSyncPoller,
+} from '../utils/adaptivePollScheduler';
+import {
+  FinanceCloudSnapshot,
+  loadFinanceSyncedBase,
+  mergeFinanceSnapshotsThreeWay,
+  patchUploadedReceiptsIntoTransactions,
+  saveFinanceSyncedBase,
+} from './utils/financeMergeEngine';
 
-const AUTO_SYNC_DEBOUNCE_MS = 2000;
-const VISIBILITY_PULL_THROTTLE_MS = 15_000;
+const AUTO_SYNC_DEBOUNCE_MS = 500;
+const FOLLOWUP_PUSH_DELAY_MS = 150;
 const SYNC_TOAST_DURATION_MS = 3500;
 const ERROR_TOAST_DURATION_MS = 6000;
 const URL_PARAM_TOAST_DURATION_MS = 5500;
@@ -297,6 +307,10 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   mokjangFinanceByYearRef.current = mokjangFinanceByYear;
   const onSyncMokjangFinanceRef = useRef(onSyncMokjangFinance);
   onSyncMokjangFinanceRef.current = onSyncMokjangFinance;
+  const workspaceDefaultsRef = useRef<FinanceWorkspaceDefaults | undefined>(
+    workspaceDefaults
+  );
+  workspaceDefaultsRef.current = workspaceDefaults;
   const prevWorkspaceDefaultsRef = useRef<FinanceWorkspaceDefaults | undefined>(
     workspaceDefaults
   );
@@ -494,7 +508,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const autoSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPushingGoogleRef = useRef<boolean>(false);
   const isPullingGoogleRef = useRef<boolean>(false);
-  const lastVisibilityCheckAtRef = useRef<number>(0);
 
   const showSyncToast = useCallback(
     (
@@ -661,10 +674,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
   const handleSaveTransaction = async (savedTx: Transaction) => {
     const fy = activeFiscalYearRef.current;
-    const exists = transactions.some((t) => t.id === savedTx.id);
+    const stampedTx: Transaction = {
+      ...savedTx,
+      updatedAt: new Date().toISOString(),
+    };
+    const currentTxs = transactionsRef.current;
+    const exists = currentTxs.some((t) => t.id === stampedTx.id);
     const nextTransactions = exists
-      ? transactions.map((t) => (t.id === savedTx.id ? savedTx : t))
-      : [...transactions, savedTx];
+      ? currentTxs.map((t) => (t.id === stampedTx.id ? stampedTx : t))
+      : [...currentTxs, stampedTx];
 
     setTransactions(nextTransactions);
     transactionsRef.current = nextTransactions;
@@ -678,7 +696,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     );
     bumpDataRevision();
 
-    const txYm = savedTx.date.slice(0, 7);
+    const txYm = stampedTx.date.slice(0, 7);
     if (txYm.startsWith(`${fy}-`) && txYm !== yearMonth) {
       setYearMonth(txYm);
     }
@@ -693,16 +711,16 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         );
         const enrichedTx =
           computedForMonth.processedTransactions.find(
-            (t) => t.id === savedTx.id
-          ) || savedTx;
+            (t) => t.id === stampedTx.id
+          ) || stampedTx;
         const res = await SyncManager.pushTransactionToGas(
           settings.gasWebAppUrl,
           enrichedTx
         );
         if (res.ok) {
           if (res.receiptDriveUrl) {
-            const withDrive = nextTransactions.map((t) =>
-              t.id === savedTx.id
+            const withDrive = transactionsRef.current.map((t) =>
+              t.id === stampedTx.id
                 ? {
                     ...t,
                     receiptImage: res.receiptImage || t.receiptImage,
@@ -711,6 +729,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 : t
             );
             setTransactions(withDrive);
+            transactionsRef.current = withDrive;
             const savedDriveLocal = SyncManager.saveTransactions(withDrive, fy);
             setStorageQuotaWarning(!savedDriveLocal);
           }
@@ -726,7 +745,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
   const handleDeleteTransaction = async (id: string) => {
     const fy = activeFiscalYearRef.current;
-    const nextTransactions = transactions.filter((t) => t.id !== id);
+    const nextTransactions = transactionsRef.current.filter((t) => t.id !== id);
     setTransactions(nextTransactions);
     transactionsRef.current = nextTransactions;
     const savedLocal = SyncManager.saveTransactions(nextTransactions, fy);
@@ -761,12 +780,29 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
   const handleUpdateMokjangs = (nextMokjangs: MokjangGroup[]) => {
     const fy = activeFiscalYearRef.current;
-    setMokjangs(nextMokjangs);
-    mokjangsRef.current = nextMokjangs;
-    SyncManager.saveMokjangs(nextMokjangs, fy);
+    const now = new Date().toISOString();
+    const prevById = new Map(mokjangsRef.current.map((m) => [m.id, m]));
+    const stampedMokjangs = nextMokjangs.map((m) => {
+      const prev = prevById.get(m.id);
+      if (
+        !prev ||
+        prev.name !== m.name ||
+        prev.leaderName !== m.leaderName ||
+        prev.memberCount !== m.memberCount ||
+        prev.visitationBudget !== m.visitationBudget ||
+        prev.fellowshipBudget !== m.fellowshipBudget ||
+        (prev.note || '') !== (m.note || '')
+      ) {
+        return { ...m, updatedAt: now };
+      }
+      return m;
+    });
+    setMokjangs(stampedMokjangs);
+    mokjangsRef.current = stampedMokjangs;
+    SyncManager.saveMokjangs(stampedMokjangs, fy);
     onSyncMokjangFinanceRef.current?.(
       fy,
-      nextMokjangs,
+      stampedMokjangs,
       transactionsRef.current,
       {
         syncOrgRoster: true,
@@ -778,9 +814,31 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
   const handleUpdateDuesLedger = (nextDues: DuesLedgerState) => {
     const fy = activeFiscalYearRef.current;
+    const now = new Date().toISOString();
+    const prevById = new Map(
+      (duesLedgerRef.current.entries || []).map((e) => [e.id, e])
+    );
+    const stampedEntries = (nextDues.entries || []).map((entry) => {
+      const prev = prevById.get(entry.id);
+      if (
+        !prev ||
+        prev.date !== entry.date ||
+        prev.type !== entry.type ||
+        prev.title !== entry.title ||
+        (prev.counterparty || '') !== (entry.counterparty || '') ||
+        prev.paymentMethod !== entry.paymentMethod ||
+        Number(prev.amount) !== Number(entry.amount) ||
+        (prev.memo || '') !== (entry.memo || '')
+      ) {
+        return { ...entry, updatedAt: now };
+      }
+      return entry;
+    });
     const normalized: DuesLedgerState = {
       ...nextDues,
       fiscalYear: fy,
+      entries: stampedEntries,
+      updatedAt: now,
     };
     setDuesLedger(normalized);
     duesLedgerRef.current = normalized;
@@ -922,12 +980,18 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           baseSettings,
           targetYear
         );
+        // 구글 시트 설정 탭에 남아 있던 과거 샘플 작성자('김동훈' 등)를 현재 회기 회계 직책자로 자동 교정
+        const { settings: healedPulledSettings, changed: settingsHealed } =
+          applyWorkspaceDefaultsToSettings(
+            pulled.settings,
+            workspaceDefaultsRef.current
+          );
         const { budgets: normalizedBudgets, changed: deptHealed } =
           syncBudgetsWithDepartment(
             pulled.budgets,
-            pulled.settings.departmentName,
+            healedPulledSettings.departmentName,
             undefined,
-            pulled.settings.authorName
+            healedPulledSettings.authorName
           );
         const existingRef = baseSettings.fiscalYearWorkspaces?.[String(targetYear)];
         const updatedRef: FiscalYearCloudRef = {
@@ -946,12 +1010,13 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             existingRef?.receiptFolderUrl ||
             baseSettings.googleReceiptFolderUrl ||
             '',
-          lastSyncedAt: pulled.settings.lastSyncedAt,
+          lastSyncedAt: healedPulledSettings.lastSyncedAt,
           lastCloudModifiedTime:
-            pulled.remoteModifiedTime || pulled.settings.lastCloudModifiedTime,
+            pulled.remoteModifiedTime ||
+            healedPulledSettings.lastCloudModifiedTime,
         };
         const syncedSettings = applyCloudRefToSettings(
-          pulled.settings,
+          healedPulledSettings,
           targetYear,
           updatedRef
         );
@@ -973,6 +1038,14 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           pulled.receiptLayouts,
           targetYear
         );
+        saveFinanceSyncedBase(targetYear, {
+          transactions: pulled.transactions,
+          mokjangs: resolvedMokjangs,
+          duesLedger: pulled.duesLedger,
+          budgets: normalizedBudgets,
+          settings: syncedSettings,
+          receiptLayouts: pulled.receiptLayouts,
+        });
         onSyncMokjangFinanceRef.current?.(
           targetYear,
           resolvedMokjangs,
@@ -998,7 +1071,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           setReceiptLayouts(pulled.receiptLayouts);
           receiptLayoutsRef.current = pulled.receiptLayouts;
           setStorageQuotaWarning(!savedTx || !savedLayouts);
-          if (deptHealed) {
+          if (deptHealed || settingsHealed) {
             bumpDataRevision();
           } else {
             lastSyncedRevisionRef.current = dataRevisionRef.current;
@@ -1155,11 +1228,13 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               receiptLayouts: receiptLayoutsRef.current,
             }
           );
-          setTransactions(pushRes.updatedTransactions);
-          const savedTx = SyncManager.saveTransactions(
-            pushRes.updatedTransactions,
-            fy
+          const patchedTxs = patchUploadedReceiptsIntoTransactions(
+            transactionsRef.current,
+            pushRes.updatedTransactions
           );
+          setTransactions(patchedTxs);
+          transactionsRef.current = patchedTxs;
+          const savedTx = SyncManager.saveTransactions(patchedTxs, fy);
           setStorageQuotaWarning(!savedTx);
           const syncedSettings = applyCloudRefToSettings(nextSettings, fy, {
             ...newFyRef,
@@ -1170,6 +1245,14 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           setSettings(syncedSettings);
           settingsRef.current = syncedSettings;
           SyncManager.saveSettings(syncedSettings);
+          saveFinanceSyncedBase(fy, {
+            transactions: pushRes.updatedTransactions,
+            mokjangs: currentMokjangs,
+            duesLedger: duesLedgerRef.current,
+            budgets: currentBudgets,
+            settings: syncedSettings,
+            receiptLayouts: receiptLayoutsRef.current,
+          });
           lastSyncedRevisionRef.current = revisionAtPushStart;
           setLastSyncError(null);
           setSyncStatus('synced');
@@ -1340,11 +1423,13 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             receiptLayouts: receiptLayoutsRef.current,
           }
         );
-        setTransactions(pushRes.updatedTransactions);
-        const savedTx = SyncManager.saveTransactions(
-          pushRes.updatedTransactions,
-          fy
+        const patchedTxs = patchUploadedReceiptsIntoTransactions(
+          transactionsRef.current,
+          pushRes.updatedTransactions
         );
+        setTransactions(patchedTxs);
+        transactionsRef.current = patchedTxs;
+        const savedTx = SyncManager.saveTransactions(patchedTxs, fy);
         setStorageQuotaWarning(!savedTx);
         const prevRef = conflict.nextSettings.fiscalYearWorkspaces?.[String(fy)];
         const syncedSettings = applyCloudRefToSettings(
@@ -1365,6 +1450,14 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         setSettings(syncedSettings);
         settingsRef.current = syncedSettings;
         SyncManager.saveSettings(syncedSettings);
+        saveFinanceSyncedBase(fy, {
+          transactions: pushRes.updatedTransactions,
+          mokjangs: mokjangsRef.current,
+          duesLedger: duesLedgerRef.current,
+          budgets: budgetsRef.current,
+          settings: syncedSettings,
+          receiptLayouts: receiptLayoutsRef.current,
+        });
         lastSyncedRevisionRef.current = revisionAtPushStart;
         setLastSyncError(null);
         setSyncStatus('synced');
@@ -1416,7 +1509,84 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       const receiptIdAtPush = currentSettings.googleReceiptFolderId;
       const receiptUrlAtPush = currentSettings.googleReceiptFolderUrl || '';
 
+      const localSnapshotAtStart: FinanceCloudSnapshot = {
+        transactions: transactionsRef.current,
+        mokjangs: mokjangsRef.current,
+        duesLedger: duesLedgerRef.current,
+        budgets: budgetsRef.current,
+        settings: currentSettings,
+        receiptLayouts: receiptLayoutsRef.current,
+      };
+      let snapshotToUpload: FinanceCloudSnapshot = localSnapshotAtStart;
+      let mergedRemoteChanges = false;
+      let conflictedEntities = 0;
+      let pushSucceeded = false;
+
       try {
+        // 1) 저장 직전 CAS 검사: 원격 시트가 다른 기기에서 갱신되었으면 덮어쓰지 않고 3-Way 자동 합치기 (Fail-Closed)
+        const lastKnownModified =
+          currentSettings.fiscalYearWorkspaces?.[String(fy)]
+            ?.lastCloudModifiedTime || currentSettings.lastCloudModifiedTime;
+        if (lastKnownModified) {
+          const remoteMeta = await getSpreadsheetModifiedTime(
+            activeSession.accessToken,
+            sheetIdAtPush
+          );
+          if (remoteMeta.trashed) {
+            throw new Error(
+              '연결된 회계 시트가 휴지통에 있어 저장을 중단했습니다. 회계 설정에서 시트 연결을 확인해 주세요.'
+            );
+          }
+          if (!remoteMeta.modifiedTime) {
+            throw new Error(
+              '원격 회계 시트 버전을 확인할 수 없어 덮어쓰기를 중단했습니다. 잠시 후 다시 시도해 주세요.'
+            );
+          }
+          if (isRemoteTimestampNewer(remoteMeta.modifiedTime, lastKnownModified)) {
+            const pulled = await pullAllFromGoogleSheets(
+              activeSession.accessToken,
+              sheetIdAtPush,
+              currentSettings,
+              fy
+            );
+            const { settings: healedRemoteSettings } =
+              applyWorkspaceDefaultsToSettings(
+                pulled.settings,
+                workspaceDefaultsRef.current
+              );
+            const { budgets: normalizedRemoteBudgets } =
+              syncBudgetsWithDepartment(
+                pulled.budgets,
+                healedRemoteSettings.departmentName,
+                undefined,
+                healedRemoteSettings.authorName
+              );
+            const resolvedRemoteMokjangs = mergePulledMokjangsWithOrgChart(
+              pulled.mokjangs,
+              orgChartRef.current,
+              workspaceMembersRef.current
+            );
+            const remoteSnapshot: FinanceCloudSnapshot = {
+              transactions: pulled.transactions,
+              mokjangs: resolvedRemoteMokjangs,
+              duesLedger: pulled.duesLedger,
+              budgets: normalizedRemoteBudgets,
+              settings: healedRemoteSettings,
+              receiptLayouts: pulled.receiptLayouts,
+            };
+            const mergeRes = mergeFinanceSnapshotsThreeWay(
+              loadFinanceSyncedBase(fy),
+              localSnapshotAtStart,
+              remoteSnapshot,
+              fy
+            );
+            snapshotToUpload = mergeRes.merged;
+            mergedRemoteChanges = mergeRes.mergedRemoteChanges;
+            conflictedEntities = mergeRes.conflictedEntities;
+          }
+        }
+
+        // 2) 원자적 덮어쓰기(batchUpdate 선행 + 꼬리 행만 후속 정리) 업로드
         const res = await pushAllToGoogleSheets(
           activeSession.accessToken,
           sheetIdAtPush,
@@ -1424,16 +1594,20 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           {
             fiscalYear: fy,
             transactions: enrichAllTransactionsWithEvidence(
-              transactionsRef.current
+              snapshotToUpload.transactions
             ),
-            budgets: budgetsRef.current,
-            mokjangs: mokjangsRef.current,
-            duesLedger: duesLedgerRef.current,
-            settings: currentSettings,
-            receiptLayouts: receiptLayoutsRef.current,
+            budgets: snapshotToUpload.budgets,
+            mokjangs: snapshotToUpload.mokjangs,
+            duesLedger: snapshotToUpload.duesLedger,
+            settings: snapshotToUpload.settings,
+            receiptLayouts: snapshotToUpload.receiptLayouts,
           }
         );
-        const savedTx = SyncManager.saveTransactions(res.updatedTransactions, fy);
+
+        const uploadedSnapshot: FinanceCloudSnapshot = {
+          ...snapshotToUpload,
+          transactions: res.updatedTransactions,
+        };
 
         const latestSettings = settingsRef.current;
         const prevRef = latestSettings.fiscalYearWorkspaces?.[String(fy)];
@@ -1451,20 +1625,152 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             res.syncedAt,
         };
 
-        if (activeFiscalYearRef.current === fy) {
-          setTransactions(res.updatedTransactions);
-          setStorageQuotaWarning(!savedTx);
-          const syncedSettings = applyCloudRefToSettings(
-            latestSettings,
+        // 마지막 동기화 완료 기준선(Base) 영속화
+        saveFinanceSyncedBase(fy, {
+          ...uploadedSnapshot,
+          settings: applyCloudRefToSettings(
+            uploadedSnapshot.settings,
             fy,
             updatedRef
-          );
-          setSettings(syncedSettings);
-          settingsRef.current = syncedSettings;
-          SyncManager.saveSettings(syncedSettings);
-          lastSyncedRevisionRef.current = revisionAtPushStart;
-          setLastSyncError(null);
-          setSyncStatus('synced');
+          ),
+        });
+
+        if (activeFiscalYearRef.current === fy) {
+          const editedDuringPush =
+            dataRevisionRef.current !== revisionAtPushStart;
+
+          if (!editedDuringPush) {
+            // Push 중 추가 편집 없음: 영수증 URL·원격 병합본을 안전하게 반영
+            const finalTxs = mergedRemoteChanges
+              ? uploadedSnapshot.transactions
+              : patchUploadedReceiptsIntoTransactions(
+                  transactionsRef.current,
+                  res.updatedTransactions
+                );
+            setTransactions(finalTxs);
+            transactionsRef.current = finalTxs;
+            const savedTx = SyncManager.saveTransactions(finalTxs, fy);
+            let savedLayouts = true;
+
+            if (mergedRemoteChanges) {
+              setMokjangs(uploadedSnapshot.mokjangs);
+              mokjangsRef.current = uploadedSnapshot.mokjangs;
+              SyncManager.saveMokjangs(uploadedSnapshot.mokjangs, fy);
+
+              setDuesLedger(uploadedSnapshot.duesLedger);
+              duesLedgerRef.current = uploadedSnapshot.duesLedger;
+              SyncManager.saveDuesLedger(uploadedSnapshot.duesLedger, fy);
+
+              setBudgets(uploadedSnapshot.budgets);
+              budgetsRef.current = uploadedSnapshot.budgets;
+              SyncManager.saveBudgets(uploadedSnapshot.budgets, fy);
+
+              setReceiptLayouts(uploadedSnapshot.receiptLayouts);
+              receiptLayoutsRef.current = uploadedSnapshot.receiptLayouts;
+              savedLayouts = SyncManager.saveReceiptLayouts(
+                uploadedSnapshot.receiptLayouts,
+                fy
+              );
+
+              onSyncMokjangFinanceRef.current?.(
+                fy,
+                uploadedSnapshot.mokjangs,
+                finalTxs,
+                { syncOrgRoster: false }
+              );
+            }
+
+            setStorageQuotaWarning(!savedTx || !savedLayouts);
+            const syncedSettings = applyCloudRefToSettings(
+              mergedRemoteChanges ? uploadedSnapshot.settings : latestSettings,
+              fy,
+              updatedRef
+            );
+            setSettings(syncedSettings);
+            settingsRef.current = syncedSettings;
+            SyncManager.saveSettings(syncedSettings);
+            lastSyncedRevisionRef.current = revisionAtPushStart;
+            setLastSyncError(null);
+            setSyncStatus('synced');
+
+            if (mergedRemoteChanges || conflictedEntities > 0) {
+              showSyncToast(
+                conflictedEntities > 0
+                  ? '동시 수정된 회계 항목을 최신 기준으로 자동 합쳐 저장했습니다.'
+                  : '다른 기기의 변경 사항과 자동 합쳐 저장했습니다.'
+              );
+            }
+          } else {
+            // Push 도중 사용자가 추가 입력/수정함: 절대 현재 편집을 덮어쓰지 않고
+            // 영수증 URL만 ID 부분 패치(+ 원격 변경이 있었다면 현재 최신 로컬과 재병합)한 뒤 후속 푸시 예약
+            let nextTxs = patchUploadedReceiptsIntoTransactions(
+              transactionsRef.current,
+              res.updatedTransactions
+            );
+            let nextMokjangs = mokjangsRef.current;
+            let nextDues = duesLedgerRef.current;
+            let nextBudgets = budgetsRef.current;
+            let nextLayouts = receiptLayoutsRef.current;
+            let nextMergedSettings = latestSettings;
+
+            if (mergedRemoteChanges) {
+              const latestLocalNow: FinanceCloudSnapshot = {
+                transactions: nextTxs,
+                mokjangs: nextMokjangs,
+                duesLedger: nextDues,
+                budgets: nextBudgets,
+                settings: latestSettings,
+                receiptLayouts: nextLayouts,
+              };
+              const reMerged = mergeFinanceSnapshotsThreeWay(
+                localSnapshotAtStart,
+                latestLocalNow,
+                uploadedSnapshot,
+                fy
+              );
+              nextTxs = reMerged.merged.transactions;
+              nextMokjangs = reMerged.merged.mokjangs;
+              nextDues = reMerged.merged.duesLedger;
+              nextBudgets = reMerged.merged.budgets;
+              nextLayouts = reMerged.merged.receiptLayouts;
+              nextMergedSettings = reMerged.merged.settings;
+
+              setMokjangs(nextMokjangs);
+              mokjangsRef.current = nextMokjangs;
+              SyncManager.saveMokjangs(nextMokjangs, fy);
+
+              setDuesLedger(nextDues);
+              duesLedgerRef.current = nextDues;
+              SyncManager.saveDuesLedger(nextDues, fy);
+
+              setBudgets(nextBudgets);
+              budgetsRef.current = nextBudgets;
+              SyncManager.saveBudgets(nextBudgets, fy);
+
+              setReceiptLayouts(nextLayouts);
+              receiptLayoutsRef.current = nextLayouts;
+              SyncManager.saveReceiptLayouts(nextLayouts, fy);
+            }
+
+            if (nextTxs !== transactionsRef.current) {
+              setTransactions(nextTxs);
+              transactionsRef.current = nextTxs;
+              const savedTx = SyncManager.saveTransactions(nextTxs, fy);
+              setStorageQuotaWarning(!savedTx);
+            }
+
+            const syncedSettings = applyCloudRefToSettings(
+              nextMergedSettings,
+              fy,
+              updatedRef
+            );
+            setSettings(syncedSettings);
+            settingsRef.current = syncedSettings;
+            SyncManager.saveSettings(syncedSettings);
+            lastSyncedRevisionRef.current = revisionAtPushStart;
+            setLastSyncError(null);
+            setSyncStatus('synced');
+          }
         } else {
           // 회기 전환 중 완료된 푸시는 해당 회기의 워크스페이스 메타만 안전하게 기록
           const patchedSettings: AppSettings = {
@@ -1478,6 +1784,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           settingsRef.current = patchedSettings;
           SyncManager.saveSettings(patchedSettings);
         }
+        pushSucceeded = true;
       } catch (err) {
         const refreshed = await ensureFreshGoogleSession();
         if (!refreshed) setGoogleSession(null);
@@ -1493,9 +1800,24 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         throw err;
       } finally {
         isPushingGoogleRef.current = false;
+        // Push 도중 추가 수정이 있었다면 누락 없이 즉시 후속 1회 푸시 예약
+        if (
+          pushSucceeded &&
+          activeFiscalYearRef.current === fy &&
+          dataRevisionRef.current !== lastSyncedRevisionRef.current &&
+          !pendingCloudConflictRef.current &&
+          settingsRef.current.googleAutoSync !== false
+        ) {
+          if (autoSyncTimerRef.current) {
+            clearTimeout(autoSyncTimerRef.current);
+          }
+          autoSyncTimerRef.current = setTimeout(() => {
+            void handleGooglePushAll(true);
+          }, FOLLOWUP_PUSH_DELAY_MS);
+        }
       }
     },
-    []
+    [showSyncToast]
   );
 
   const handleGooglePullAll = async () => {
@@ -2118,67 +2440,99 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     bindWorkspaceWithSession,
   ]);
 
-  // 2) 탭 복귀(visibilitychange) 시 다른 기기의 최신 변경사항 자동 감지 및 Pull (15초 스로틀)
+  // 2) 스마트 3초 적응형 원격 폴링(활성 3초 / 유휴 15초 / 백그라운드 0회) + 탭 이탈 즉시 플러시
   useEffect(() => {
-    const handleVisibilityChange = async () => {
-      if (document.visibilityState !== 'visible') return;
-      if (vaultStatus !== 'ready') return;
-      const nowMs = Date.now();
-      if (
-        nowMs - lastVisibilityCheckAtRef.current <
-        VISIBILITY_PULL_THROTTLE_MS
-      ) {
-        return;
-      }
+    if (vaultStatus !== 'ready') return;
 
-      const activeSession = await ensureFreshGoogleSession();
-      const currentSettings = settingsRef.current;
-      if (
-        !activeSession ||
-        !currentSettings.googleSpreadsheetId ||
-        isPushingGoogleRef.current ||
-        isPullingGoogleRef.current ||
-        pendingCloudConflictRef.current ||
-        dataRevisionRef.current !== lastSyncedRevisionRef.current
-      ) {
-        return;
-      }
-
-      lastVisibilityCheckAtRef.current = nowMs;
-      try {
-        const meta = await getSpreadsheetModifiedTime(
-          activeSession.accessToken,
-          currentSettings.googleSpreadsheetId
-        );
+    const stopPoller = startAdaptiveSyncPoller({
+      onPoll: async () => {
+        const currentSettings = settingsRef.current;
         if (
-          !meta.trashed &&
-          isRemoteTimestampNewer(
-            meta.modifiedTime,
-            settingsRef.current.lastCloudModifiedTime
-          ) &&
-          dataRevisionRef.current === lastSyncedRevisionRef.current &&
-          !pendingCloudConflictRef.current
+          !currentSettings.googleSpreadsheetId ||
+          isPushingGoogleRef.current ||
+          isPullingGoogleRef.current ||
+          pendingCloudConflictRef.current ||
+          dataRevisionRef.current !== lastSyncedRevisionRef.current ||
+          isUserActivelyEditing()
         ) {
-          await applyCloudPull(
+          return 'skipped';
+        }
+
+        const activeSession = await ensureFreshGoogleSession();
+        if (!activeSession) {
+          return 'skipped';
+        }
+
+        try {
+          const meta = await getSpreadsheetModifiedTime(
             activeSession.accessToken,
-            currentSettings.googleSpreadsheetId,
-            settingsRef.current
+            currentSettings.googleSpreadsheetId
           );
+          const knownModified =
+            settingsRef.current.fiscalYearWorkspaces?.[
+              String(activeFiscalYearRef.current)
+            ]?.lastCloudModifiedTime ||
+            settingsRef.current.lastCloudModifiedTime;
+
+          if (
+            !meta.trashed &&
+            isRemoteTimestampNewer(meta.modifiedTime, knownModified) &&
+            dataRevisionRef.current === lastSyncedRevisionRef.current &&
+            !pendingCloudConflictRef.current &&
+            !isUserActivelyEditing()
+          ) {
+            await applyCloudPull(
+              activeSession.accessToken,
+              currentSettings.googleSpreadsheetId,
+              settingsRef.current
+            );
+            showSyncToast('다른 기기의 최신 회계 변경 사항을 반영했습니다.');
+          }
+          return 'ok';
+        } catch {
+          const refreshed = await ensureFreshGoogleSession();
+          if (!refreshed) {
+            setGoogleSession(null);
+            setSyncStatus('local');
+          }
+          return 'error';
         }
-      } catch {
-        const refreshed = await ensureFreshGoogleSession();
-        if (!refreshed) {
-          setGoogleSession(null);
-          setSyncStatus('local');
-        }
+      },
+    });
+
+    // 탭 전환·앱 닫힘 시 디바운스 대기 중인 로컬 변경을 지체 없이 즉시 업로드
+    const flushPendingOnLeave = () => {
+      if (
+        isPushingGoogleRef.current ||
+        pendingCloudConflictRef.current ||
+        dataRevisionRef.current === lastSyncedRevisionRef.current ||
+        settingsRef.current.googleAutoSync === false ||
+        !settingsRef.current.googleSpreadsheetId ||
+        !settingsRef.current.googleReceiptFolderId
+      ) {
+        return;
+      }
+      if (autoSyncTimerRef.current) {
+        clearTimeout(autoSyncTimerRef.current);
+        autoSyncTimerRef.current = null;
+      }
+      void handleGooglePushAll(true);
+    };
+
+    const handleVisibilityLeave = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingOnLeave();
       }
     };
 
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('visibilitychange', handleVisibilityLeave);
+    window.addEventListener('pagehide', flushPendingOnLeave);
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      stopPoller();
+      document.removeEventListener('visibilitychange', handleVisibilityLeave);
+      window.removeEventListener('pagehide', flushPendingOnLeave);
     };
-  }, [applyCloudPull, vaultStatus]);
+  }, [applyCloudPull, handleGooglePushAll, showSyncToast, vaultStatus]);
 
   // 3) 구글 로그인 & 재정 볼트 준비 & 자동 백업 활성화 시: 모든 탭 변경 후 2초 디바운스로 구글 시트 자동 백업
   useEffect(() => {
@@ -2535,15 +2889,37 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     }
   };
 
-  const handleHeaderManualRefresh = async () => {
+  const handleHeaderSyncNow = async () => {
+    if (pendingCloudConflictRef.current) {
+      showSyncToast(
+        '동기화 충돌 선택을 먼저 완료해 주세요.',
+        'warning',
+        ERROR_TOAST_DURATION_MS
+      );
+      return;
+    }
+    if (isPushingGoogleRef.current || isPullingGoogleRef.current) return;
+    if (autoSyncTimerRef.current) {
+      clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
+    const hasUnsavedChanges =
+      dataRevisionRef.current !== lastSyncedRevisionRef.current;
     try {
-      await handleGooglePullAll();
-      showSyncToast('최신화 완료');
+      if (hasUnsavedChanges) {
+        await handleGooglePushAll(false);
+        showSyncToast('동기화 완료');
+      } else {
+        await handleGooglePullAll();
+        showSyncToast('최신화 완료');
+      }
     } catch (err) {
       showSyncToast(
         err instanceof Error
           ? err.message
-          : '최신 데이터를 불러오지 못했습니다.',
+          : hasUnsavedChanges
+            ? '구글 드라이브 동기화에 실패했습니다.'
+            : '최신 데이터를 불러오지 못했습니다.',
         'warning',
         ERROR_TOAST_DURATION_MS
       );
@@ -2565,9 +2941,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     }
   };
 
-  const sheetLinkLabel = IS_PRODUCTION_EDITION
-    ? '청년부 회계시트'
-    : '내 드라이브 시트';
+  const hasPendingLocalSync =
+    dataRevision > 0 && dataRevision !== lastSyncedRevisionRef.current;
 
   const renderSyncBadge = (compactUnified = false) => {
     if (compactUnified) {
@@ -2616,29 +2991,60 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         if (googleSession) {
           return (
             <div className="flex items-center gap-1 shrink-0">
-              <a
-                href={settings.googleSpreadsheetUrl}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`${sheetLinkLabel} 열기`}
-                title={`${sheetLinkLabel} 열기`}
-                className="relative h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#191F28] text-[12px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
-              >
-                <Cloud className="w-3.5 h-3.5 text-[#0F766E] shrink-0 md:hidden" />
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#00C471] ring-2 ring-white md:static md:w-2 md:h-2 md:ring-0 shrink-0"
-                />
-                <span className="hidden md:inline lg:hidden">시트</span>
-                <span className="hidden lg:inline">{sheetLinkLabel}</span>
-                <ExternalLink className="hidden lg:block w-3 h-3 text-[#8B95A1] shrink-0" />
-              </a>
+              {/* <768px: 협업 헤더와 동일한 단일 동기화 버튼 (시트 열기 링크 제거) */}
               <button
                 type="button"
-                onClick={() => void handleHeaderManualRefresh()}
-                aria-label="구글 드라이브 최신화"
-                title="구글 드라이브 최신 데이터 불러오기"
-                className="hidden md:flex w-8 h-8 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#4E5968] items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
+                onClick={() => void handleHeaderSyncNow()}
+                aria-label={
+                  hasPendingLocalSync
+                    ? '미저장 변경 있음 — 눌러서 지금 동기화'
+                    : 'Google Drive 동기화됨 — 눌러서 최신화'
+                }
+                title={
+                  hasPendingLocalSync
+                    ? '변경사항 지금 동기화'
+                    : 'Google Drive 지금 동기화'
+                }
+                className={`relative h-7 w-7 sm:h-8 sm:w-8 md:hidden rounded-full flex items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150 ${
+                  hasPendingLocalSync
+                    ? 'bg-[#FEF3C7] text-[#B45309]'
+                    : 'bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#0F766E]'
+                }`}
+              >
+                <Cloud className="w-3.5 h-3.5 shrink-0" />
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ring-2 ring-white ${
+                    hasPendingLocalSync ? 'bg-[#F59E0B]' : 'bg-[#00C471]'
+                  }`}
+                />
+              </button>
+
+              {/* >=768px: 비클릭 상태 칩 + 수동 동기화 버튼 (협업 헤더 시맨틱 통일) */}
+              <span
+                className={`hidden md:inline-flex h-8 px-2.5 rounded-full text-[12px] font-bold items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  hasPendingLocalSync
+                    ? 'bg-[#FEF3C7] text-[#B45309]'
+                    : 'bg-[#ECFDF5] text-[#047857]'
+                }`}
+              >
+                <Cloud className="w-3.5 h-3.5 shrink-0" />
+                <span>{hasPendingLocalSync ? '저장 대기' : '동기화됨'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleHeaderSyncNow()}
+                aria-label={
+                  hasPendingLocalSync
+                    ? '변경사항 지금 동기화'
+                    : '구글 드라이브 최신화'
+                }
+                title={
+                  hasPendingLocalSync
+                    ? '변경사항 지금 동기화'
+                    : '구글 드라이브 최신 데이터 불러오기'
+                }
+                className="hidden md:flex w-8 h-8 rounded-full border border-[#E5E8EB] bg-white hover:bg-[#F2F4F6] text-[#4E5968] items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -2747,23 +3153,30 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       if (googleSession) {
         return (
           <div className="flex items-center gap-1 shrink-0">
-            <a
-              href={settings.googleSpreadsheetUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#191F28] text-[11.5px] sm:text-[12px] font-semibold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all"
+            <span
+              className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-full text-[11.5px] sm:text-[12px] font-bold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 ${
+                hasPendingLocalSync
+                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                  : 'bg-[#ECFDF5] text-[#047857]'
+              }`}
             >
-              <span className="w-2 h-2 rounded-full bg-[#00C471] shrink-0" />
-              <span className="sm:hidden">시트</span>
-              <span className="hidden sm:inline">{sheetLinkLabel}</span>
-              <ExternalLink className="hidden sm:block w-3 h-3 text-[#8B95A1] shrink-0" />
-            </a>
+              <Cloud className="w-3.5 h-3.5 shrink-0" />
+              <span>{hasPendingLocalSync ? '저장 대기' : '동기화됨'}</span>
+            </span>
             <button
               type="button"
-              onClick={() => void handleHeaderManualRefresh()}
-              aria-label="구글 드라이브 최신화"
-              title="구글 드라이브 최신 데이터 불러오기"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#4E5968] flex items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
+              onClick={() => void handleHeaderSyncNow()}
+              aria-label={
+                hasPendingLocalSync
+                  ? '변경사항 지금 동기화'
+                  : '구글 드라이브 최신화'
+              }
+              title={
+                hasPendingLocalSync
+                  ? '변경사항 지금 동기화'
+                  : '구글 드라이브 최신 데이터 불러오기'
+              }
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[#E5E8EB] bg-white hover:bg-[#F2F4F6] text-[#4E5968] flex items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>

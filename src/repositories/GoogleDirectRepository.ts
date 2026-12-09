@@ -80,6 +80,7 @@ import {
 } from './DataRepository';
 
 const SNAPSHOT_CACHE_KEY = 'youth_event_collab_google_direct_v1';
+const SYNCED_BASE_STORAGE_KEY = 'youth_event_collab_google_direct_base_v1';
 const CLOUD_META_STORAGE_KEY = 'youth_event_collab_google_direct_meta_v1';
 const SNAPSHOT_FILE_NAME = 'collab_snapshot.json';
 const SNAPSHOT_MIME = 'application/json';
@@ -342,23 +343,43 @@ export class GoogleDirectRepository implements DataRepository {
     snapshot: AppSnapshot,
     preSerialized?: string | null
   ): void {
+    let serialized: string | null = null;
     if (typeof preSerialized === 'string' && preSerialized.length > 0) {
+      serialized = preSerialized;
       this.lastSyncedBaseRaw = preSerialized;
       this.lastSyncedBaseSnapshot = null;
-      return;
+    } else {
+      try {
+        serialized = JSON.stringify(snapshot);
+        this.lastSyncedBaseRaw = serialized;
+        this.lastSyncedBaseSnapshot = null;
+      } catch {
+        this.lastSyncedBaseRaw = null;
+        this.lastSyncedBaseSnapshot = snapshot;
+      }
     }
-    try {
-      this.lastSyncedBaseRaw = JSON.stringify(snapshot);
-      this.lastSyncedBaseSnapshot = null;
-    } catch {
-      this.lastSyncedBaseRaw = null;
-      this.lastSyncedBaseSnapshot = snapshot;
+    if (serialized && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(SYNCED_BASE_STORAGE_KEY, serialized);
+      } catch {
+        // 스토리지 용량 초과 시 인메모리 base만 유지
+      }
     }
   }
 
   private getSyncedBaseSnapshot(): AppSnapshot | null {
     if (this.lastSyncedBaseSnapshot) {
       return this.lastSyncedBaseSnapshot;
+    }
+    if (!this.lastSyncedBaseRaw && typeof window !== 'undefined') {
+      try {
+        const persisted = localStorage.getItem(SYNCED_BASE_STORAGE_KEY);
+        if (persisted) {
+          this.lastSyncedBaseRaw = persisted;
+        }
+      } catch {
+        // 스토리지 예외 무시
+      }
     }
     if (this.lastSyncedBaseRaw) {
       try {
@@ -494,6 +515,7 @@ export class GoogleDirectRepository implements DataRepository {
     if (typeof window === 'undefined') return;
     try {
       localStorage.removeItem(SNAPSHOT_CACHE_KEY);
+      localStorage.removeItem(SYNCED_BASE_STORAGE_KEY);
     } catch {
       // 스토리지 예외 무시
     }
@@ -1192,35 +1214,40 @@ export class GoogleDirectRepository implements DataRepository {
           let mergedRemoteChanges = false;
           let conflictedEntities = 0;
 
-          // 저장 직전 낙관적 동시성 검증(CAS): 원격 modifiedTime이 바뀌었으면 덮어쓰기 대신 3-Way 자동 병합
+          // 저장 직전 낙관적 동시성 검증(CAS, Fail-Closed):
+          // 원격 버전 조회·다운로드 실패 시 무음 덮어쓰기하지 않고 중단해 타인 편집 유실을 원천 차단한다.
           if (snapshotFileId && meta.remoteModifiedTime) {
             const remoteInfo = await this.fetchSnapshotModifiedTime(
               googleSession.accessToken,
               snapshotFileId
             );
+            if (!remoteInfo) {
+              throw new Error(
+                '원격 워크스페이스 버전을 확인할 수 없어 덮어쓰기를 중단했습니다. 네트워크 연결 후 다시 시도해 주세요.'
+              );
+            }
+            if (remoteInfo.trashed) {
+              throw new Error(
+                '공유 워크스페이스 스냅샷 파일이 휴지통에 있어 저장을 중단했습니다.'
+              );
+            }
             if (
-              remoteInfo &&
-              !remoteInfo.trashed &&
               remoteInfo.modifiedTime &&
               remoteInfo.modifiedTime !== meta.remoteModifiedTime
             ) {
-              try {
-                const remoteSnapshot = await this.downloadSnapshotFromDrive(
-                  googleSession.accessToken,
-                  snapshotFileId,
-                  rootFolderUrl
-                );
-                const mergeRes = mergeSnapshotsThreeWay(
-                  this.getSyncedBaseSnapshot(),
-                  hydratedTarget,
-                  remoteSnapshot
-                );
-                snapshotToUpload = hydrateSnapshot(mergeRes.merged, rootFolderUrl);
-                mergedRemoteChanges = mergeRes.mergedRemoteChanges;
-                conflictedEntities = mergeRes.conflictedEntities;
-              } catch {
-                // 원격 읽기 실패 시 기존 로컬 대상 저장을 계속 진행
-              }
+              const remoteSnapshot = await this.downloadSnapshotFromDrive(
+                googleSession.accessToken,
+                snapshotFileId,
+                rootFolderUrl
+              );
+              const mergeRes = mergeSnapshotsThreeWay(
+                this.getSyncedBaseSnapshot(),
+                hydratedTarget,
+                remoteSnapshot
+              );
+              snapshotToUpload = hydrateSnapshot(mergeRes.merged, rootFolderUrl);
+              mergedRemoteChanges = mergeRes.mergedRemoteChanges;
+              conflictedEntities = mergeRes.conflictedEntities;
             }
           }
 

@@ -380,7 +380,7 @@ export async function listDriveFiscalYears(
 async function ensureAllSheetTabs(
   accessToken: string,
   spreadsheetId: string
-): Promise<void> {
+): Promise<Map<string, number>> {
   const metaRes = await googleApiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`,
     accessToken
@@ -390,23 +390,27 @@ async function ensureAllSheetTabs(
   }
 
   const meta = await metaRes.json();
-  const existingTitles = new Set<string>(
-    (meta.sheets || []).map(
-      (s: { properties?: { title?: string } }) => s.properties?.title || ''
-    )
-  );
+  const rowCountByTitle = new Map<string, number>();
+  const existingTitles = new Set<string>();
+  for (const s of (meta.sheets || []) as Array<{
+    properties?: { title?: string; gridProperties?: { rowCount?: number } };
+  }>) {
+    const title = s.properties?.title || '';
+    if (!title) continue;
+    existingTitles.add(title);
+    rowCountByTitle.set(title, s.properties?.gridProperties?.rowCount ?? 1000);
+  }
 
   const requiredTitles = Object.values(SHEET_NAMES);
-  const requests = requiredTitles
-    .filter((title) => !existingTitles.has(title))
-    .map((title) => ({
-      addSheet: {
-        properties: {
-          title,
-          gridProperties: { frozenRowCount: 1 },
-        },
+  const missingTitles = requiredTitles.filter((title) => !existingTitles.has(title));
+  const requests = missingTitles.map((title) => ({
+    addSheet: {
+      properties: {
+        title,
+        gridProperties: { frozenRowCount: 1 },
       },
-    }));
+    },
+  }));
 
   if (requests.length > 0) {
     await googleApiFetch(
@@ -418,7 +422,12 @@ async function ensureAllSheetTabs(
         body: JSON.stringify({ requests }),
       }
     );
+    for (const title of missingTitles) {
+      rowCountByTitle.set(title, 1000);
+    }
   }
+
+  return rowCountByTitle;
 }
 
 /**
@@ -627,7 +636,7 @@ export async function ensureGoogleWorkspace(
     remoteModifiedTime = created.modifiedTime;
     createdNewSpreadsheet = true;
   } else {
-    await ensureAllSheetTabs(accessToken, spreadsheetId);
+    const sheetRowCounts = await ensureAllSheetTabs(accessToken, spreadsheetId);
   }
 
   // 6) 기존 시트에 이미 저장된 행이 있는지 확인
@@ -854,7 +863,7 @@ export async function pushAllToGoogleSheets(
   syncedAt: string;
   remoteModifiedTime?: string;
 }> {
-  await ensureAllSheetTabs(accessToken, spreadsheetId);
+  const sheetRowCounts = await ensureAllSheetTabs(accessToken, spreadsheetId);
 
   // 1) Base64 영수증 이미지를 구글 드라이브 월별 폴더에 업로드
   const monthFolderCache = new Map<string, string>();
@@ -924,7 +933,7 @@ export async function pushAllToGoogleSheets(
         saved.receiptImage || '',
         saved.receiptDriveUrl || '',
         saved.createdAt || now,
-        now,
+        saved.updatedAt || saved.createdAt || now,
         saved.receiptEdit ? JSON.stringify(saved.receiptEdit) : '',
         saved.receiptMeta ? JSON.stringify(saved.receiptMeta) : '',
         saved.detailCategory || '',
@@ -973,6 +982,7 @@ export async function pushAllToGoogleSheets(
       '금액',
       '비고',
       '3차분류',
+      '추후책정',
     ],
   ];
 
@@ -996,6 +1006,7 @@ export async function pushAllToGoogleSheets(
       '계좌번호',
       '예금주',
       '하단문구',
+      '교회지원계획',
     ],
   ];
 
@@ -1032,6 +1043,7 @@ export async function pushAllToGoogleSheets(
       doc.accountNumber || '',
       doc.accountHolder || '',
       doc.purposeNote || '',
+      doc.churchSupportPlan ? JSON.stringify(doc.churchSupportPlan) : '',
     ]);
 
     doc.items.forEach((item) => {
@@ -1043,9 +1055,10 @@ export async function pushAllToGoogleSheets(
         item.subCategory || '',
         item.itemName || '',
         item.formula || '',
-        Number(item.amount) || 0,
-        item.note || '',
+        item.isTbd ? 0 : Number(item.amount) || 0,
+        item.note || (item.isTbd ? '추후책정' : ''),
         item.detailCategory || '',
+        item.isTbd ? 'true' : '',
       ]);
     });
   });
@@ -1102,6 +1115,7 @@ export async function pushAllToGoogleSheets(
   // 회비관리 전용 시트 행 생성 (교회 장부와 완전 격리)
   const duesCarryover = Number(payload.duesLedger?.carryoverBalance) || 0;
   const duesEntries = payload.duesLedger?.entries || [];
+  const duesUpdatedAt = payload.duesLedger?.updatedAt || now;
   const duesRows: (string | number)[][] = [
     [
       'ID',
@@ -1113,6 +1127,7 @@ export async function pushAllToGoogleSheets(
       '금액',
       '메모',
       '생성일시',
+      '수정일시',
     ],
     [
       DUES_CARRYOVER_ROW_ID,
@@ -1123,7 +1138,8 @@ export async function pushAllToGoogleSheets(
       '',
       duesCarryover,
       '',
-      now,
+      duesUpdatedAt,
+      duesUpdatedAt,
     ],
     ...duesEntries.map((entry) => [
       entry.id,
@@ -1135,20 +1151,20 @@ export async function pushAllToGoogleSheets(
       Number(entry.amount) || 0,
       entry.memo || '',
       entry.createdAt || now,
+      entry.updatedAt || entry.createdAt || now,
     ]),
   ];
 
-  // 3) 기존 시트 내용 클리어 후 6개 시트 일괄 쓰기
-  const clearRanges = Object.values(SHEET_NAMES).map((name) => `${name}!A:Z`);
-  await googleApiFetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchClear`,
-    accessToken,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ranges: clearRanges }),
-    }
-  );
+  // 3) 무손실 덮어쓰기: 먼저 6개 시트를 일괄 batchUpdate로 기록(빈 시트 틈 0ms)한 뒤,
+  //    기존 행수보다 줄어든 꼬리 잔여 행(rows.length + 1 이하)만 후속 정리한다.
+  const sheetWriteSpecs: Array<{ name: string; rows: (string | number)[][] }> = [
+    { name: SHEET_NAMES.LEDGER, rows: ledgerRows },
+    { name: SHEET_NAMES.MOKJANG, rows: mokjangRows },
+    { name: SHEET_NAMES.BUDGET_ITEMS, rows: budgetItemRows },
+    { name: SHEET_NAMES.BUDGET_META, rows: budgetMetaRows },
+    { name: SHEET_NAMES.SETTINGS, rows: settingRows },
+    { name: SHEET_NAMES.DUES, rows: duesRows },
+  ];
 
   const updateRes = await googleApiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`,
@@ -1158,14 +1174,10 @@ export async function pushAllToGoogleSheets(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         valueInputOption: 'RAW',
-        data: [
-          { range: `${SHEET_NAMES.LEDGER}!A1`, values: ledgerRows },
-          { range: `${SHEET_NAMES.MOKJANG}!A1`, values: mokjangRows },
-          { range: `${SHEET_NAMES.BUDGET_ITEMS}!A1`, values: budgetItemRows },
-          { range: `${SHEET_NAMES.BUDGET_META}!A1`, values: budgetMetaRows },
-          { range: `${SHEET_NAMES.SETTINGS}!A1`, values: settingRows },
-          { range: `${SHEET_NAMES.DUES}!A1`, values: duesRows },
-        ],
+        data: sheetWriteSpecs.map((spec) => ({
+          range: `${spec.name}!A1`,
+          values: spec.rows,
+        })),
       }),
     }
   );
@@ -1175,6 +1187,30 @@ export async function pushAllToGoogleSheets(
     throw new Error(
       `구글 시트 데이터 저장 실패 (${updateRes.status}): ${errText.slice(0, 120)}`
     );
+  }
+
+  // 삭제되어 줄어든 꼬리 잔여 행만 정밀 클리어 (실패하더라도 최신 데이터 1..N행은 이미 안전 기록됨)
+  const tailClearRanges = sheetWriteSpecs
+    .filter((spec) => {
+      const maxRow = sheetRowCounts.get(spec.name) ?? 1000;
+      return spec.rows.length < maxRow;
+    })
+    .map((spec) => `${spec.name}!A${spec.rows.length + 1}:Z`);
+
+  if (tailClearRanges.length > 0) {
+    try {
+      await googleApiFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchClear`,
+        accessToken,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ranges: tailClearRanges }),
+        }
+      );
+    } catch {
+      // 꼬리 정리 일시 실패는 치명적이지 않으며 다음 동기화에서 자동 정리됨
+    }
   }
 
   let remoteModifiedTime: string | undefined;
@@ -1211,15 +1247,15 @@ export async function pullAllFromGoogleSheets(
   receiptLayouts: ReceiptBookLayoutsMap;
   remoteModifiedTime?: string;
 }> {
-  await ensureAllSheetTabs(accessToken, spreadsheetId);
+  const sheetRowCounts = await ensureAllSheetTabs(accessToken, spreadsheetId);
 
   const ranges = [
     `${SHEET_NAMES.LEDGER}!A1:T`,
     `${SHEET_NAMES.MOKJANG}!A1:G`,
-    `${SHEET_NAMES.BUDGET_ITEMS}!A1:J`,
-    `${SHEET_NAMES.BUDGET_META}!A1:R`,
+    `${SHEET_NAMES.BUDGET_ITEMS}!A1:K`,
+    `${SHEET_NAMES.BUDGET_META}!A1:S`,
     `${SHEET_NAMES.SETTINGS}!A1:C`,
-    `${SHEET_NAMES.DUES}!A1:I`,
+    `${SHEET_NAMES.DUES}!A1:J`,
   ];
 
   const [res, remoteMeta] = await Promise.all([
@@ -1298,6 +1334,7 @@ export async function pullAllFromGoogleSheets(
       ...(receiptMeta ? { receiptMeta } : {}),
       ...(receiptEdit ? { receiptEdit } : {}),
       createdAt: String(r[15] || new Date().toISOString()),
+      ...(r[16] ? { updatedAt: String(r[16]) } : {}),
     });
   }
 
@@ -1392,12 +1429,27 @@ export async function pullAllFromGoogleSheets(
     target.accountNumber = String(r[15] || '');
     target.accountHolder = String(r[16] || '');
     target.purposeNote = String(r[17] || '');
+    if (r[18]) {
+      try {
+        const parsedPlan = JSON.parse(String(r[18]));
+        if (parsedPlan && typeof parsedPlan === 'object') {
+          target.churchSupportPlan = parsedPlan;
+        }
+      } catch {
+        // 잘못된 JSON 무시
+      }
+    }
   }
 
   for (let i = 1; i < itemValues.length; i++) {
     const r = itemValues[i];
     if (!r || !r[0]) continue;
     const rawKey = String(r[0]).trim();
+    const rawNote = String(r[8] || '');
+    const rawAmount = Number(r[7]) || 0;
+    const isTbd =
+      String(r[10] || '').toLowerCase() === 'true' ||
+      (rawAmount === 0 && rawNote.trim() === '추후책정');
     const item: BudgetLineItem = {
       id: String(r[1] || `bg-${Date.now()}-${i}`),
       entryType: String(r[2]) === 'income' ? 'income' : 'expense',
@@ -1406,8 +1458,9 @@ export async function pullAllFromGoogleSheets(
       detailCategory: r[9] ? String(r[9]) : undefined,
       itemName: String(r[5] || ''),
       formula: String(r[6] || ''),
-      amount: Number(r[7]) || 0,
-      note: String(r[8] || ''),
+      amount: isTbd ? 0 : rawAmount,
+      ...(isTbd ? { isTbd: true } : {}),
+      note: rawNote,
     };
     if (rawKey === 'annual_budget') {
       annualDoc.items.push(item);
@@ -1491,6 +1544,7 @@ export async function pullAllFromGoogleSheets(
   // 5) 회비관리 전용 시트 파싱
   const duesValues: string[][] = valueRanges[5]?.values || [];
   let duesCarryoverBalance = 0;
+  let duesCarryoverUpdatedAt = '';
   const duesEntries: DuesEntry[] = [];
   for (let i = 1; i < duesValues.length; i++) {
     const r = duesValues[i];
@@ -1500,6 +1554,9 @@ export async function pullAllFromGoogleSheets(
       const parsedCarry = Number(r[6]);
       if (Number.isFinite(parsedCarry)) {
         duesCarryoverBalance = Math.round(parsedCarry);
+      }
+      if (r[9] || r[8]) {
+        duesCarryoverUpdatedAt = String(r[9] || r[8]);
       }
       continue;
     }
@@ -1521,6 +1578,7 @@ export async function pullAllFromGoogleSheets(
       amount: Number(r[6]) || 0,
       memo: r[7] ? String(r[7]) : undefined,
       createdAt: String(r[8] || new Date().toISOString()),
+      ...(r[9] ? { updatedAt: String(r[9]) } : {}),
     });
   }
 
@@ -1528,7 +1586,10 @@ export async function pullAllFromGoogleSheets(
     fiscalYear: safeYear,
     carryoverBalance: duesCarryoverBalance,
     entries: duesEntries,
-    updatedAt: new Date().toISOString(),
+    updatedAt:
+      duesCarryoverUpdatedAt ||
+      remoteModifiedTime ||
+      new Date().toISOString(),
   };
 
   return {

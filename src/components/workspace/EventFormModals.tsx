@@ -1,0 +1,819 @@
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import {
+  AppSnapshot,
+  ColorToken,
+  DEFAULT_EVENT_POST_DAYS,
+  DEFAULT_EVENT_PREP_DAYS,
+  EventCategory,
+  EventItem,
+  EventPlanMeta,
+  EventTemplate,
+  FiscalTerm,
+  Member,
+  PhaseDef,
+  PlanUpdatePushPayload,
+  PushAudienceGroup,
+  TaskItem,
+} from '../../types/domain';
+import {
+  resolvePushAudienceMembers,
+  summarizeEventChanges,
+} from '../../utils/audienceResolver';
+import {
+  EVENT_CATEGORY_LIST,
+  EVENT_CATEGORY_META,
+  getEventColorToken,
+} from '../../utils/planTagEngine';
+import { createId } from '../../utils/scheduleEngine';
+import {
+  addDaysIso,
+  compareIsoDates,
+  diffCalendarDays,
+  isValidIsoDate,
+} from '../../utils/temporalBridge';
+import { ChangePushComposer } from '../ChangePushComposer';
+import { EventPrepPostFields } from '../EventPrepPostFields';
+import { TaskAssigneeField, TaskAssigneeValue } from '../TaskAssigneeField';
+import { ModalActionBar, TdsModal } from '../TdsModal';
+import { TdsSwitch } from '../UiPrimitives';
+
+export interface CreateEventModalProps {
+  open: boolean;
+  activeTerm: FiscalTerm;
+  templates: EventTemplate[];
+  today: string;
+  onClose: () => void;
+  onCreateEvent: (params: {
+    title: string;
+    description: string;
+    location: string;
+    startDate: string;
+    endDate: string;
+    prepLeadDays?: number;
+    postSettleDays?: number;
+    colorToken?: ColorToken;
+    isRecruitingTf: boolean;
+    planMeta?: EventPlanMeta;
+    templateId?: string;
+  }) => void;
+}
+
+export const CreateEventModal: React.FC<CreateEventModalProps> = ({
+  open,
+  activeTerm,
+  templates,
+  today,
+  onClose,
+  onCreateEvent,
+}) => {
+  const idPrefix = useId();
+  const formId = `${idPrefix}-create-evt-form`;
+
+  const [title, setTitle] = useState('');
+  const [desc, setDesc] = useState('');
+  const [location, setLocation] = useState('');
+  const [startDate, setStartDate] = useState(addDaysIso(today, 45));
+  const [endDate, setEndDate] = useState(addDaysIso(today, 45));
+  const [prepDays, setPrepDays] = useState<number>(DEFAULT_EVENT_PREP_DAYS);
+  const [postDays, setPostDays] = useState<number>(DEFAULT_EVENT_POST_DAYS);
+  const [category, setCategory] = useState<EventCategory>('ETC');
+  const [recruit, setRecruit] = useState(false);
+  const [templateId, setTemplateId] = useState<string>(templates[0]?.id || '');
+
+  useEffect(() => {
+    if (open) {
+      setTemplateId(templates[0]?.id || '');
+    }
+  }, [open, templates]);
+
+  return (
+    <TdsModal
+      open={open}
+      onClose={onClose}
+      title="새 행사 만들기"
+      contextMeta={
+        <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+          {activeTerm.name}
+        </span>
+      }
+      footer={
+        <ModalActionBar
+          primary={
+            <button
+              type="submit"
+              form={formId}
+              className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+            >
+              행사 생성
+            </button>
+          }
+        />
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!title.trim()) return;
+          onCreateEvent({
+            title: title.trim(),
+            description: desc.trim(),
+            location: location.trim(),
+            startDate,
+            endDate: compareIsoDates(endDate, startDate) < 0 ? startDate : endDate,
+            prepLeadDays: prepDays,
+            postSettleDays: postDays,
+            colorToken: getEventColorToken(category),
+            isRecruitingTf: recruit,
+            planMeta: {
+              category,
+              purpose: desc.trim(),
+              targetAudience: '청년부 전체',
+            },
+            templateId: templateId || undefined,
+          });
+          setTitle('');
+          setDesc('');
+          setLocation('');
+          setCategory('ETC');
+          setPrepDays(DEFAULT_EVENT_PREP_DAYS);
+          setPostDays(DEFAULT_EVENT_POST_DAYS);
+          setRecruit(false);
+          onClose();
+        }}
+        className="space-y-4"
+      >
+        <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-new-evt-title`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              행사 이름
+            </label>
+            <input
+              id={`${idPrefix}-new-evt-title`}
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="예: 여름 수련회"
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-semibold outline-none focus:border-[#3182F6] focus:bg-white sm:text-[14px]"
+            />
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-new-evt-cat`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              행사 분류
+            </label>
+            <select
+              id={`${idPrefix}-new-evt-cat`}
+              value={category}
+              onChange={(e) => setCategory(e.target.value as EventCategory)}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
+            >
+              {EVENT_CATEGORY_LIST.map((cat) => (
+                <option key={cat} value={cat}>
+                  {EVENT_CATEGORY_META[cat].label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-new-evt-start`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              시작일 (D-Day)
+            </label>
+            <input
+              id={`${idPrefix}-new-evt-start`}
+              type="date"
+              required
+              value={startDate}
+              onChange={(e) => {
+                const nextStart = e.target.value;
+                setStartDate(nextStart);
+                if (
+                  isValidIsoDate(nextStart) &&
+                  (!isValidIsoDate(endDate) ||
+                    compareIsoDates(endDate, nextStart) < 0)
+                ) {
+                  setEndDate(nextStart);
+                }
+              }}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+            />
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-new-evt-end`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              종료일
+            </label>
+            <input
+              id={`${idPrefix}-new-evt-end`}
+              type="date"
+              required
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+            />
+          </div>
+        </div>
+
+        <EventPrepPostFields
+          startDate={startDate}
+          endDate={endDate}
+          prepLeadDays={prepDays}
+          postSettleDays={postDays}
+          onChangePrepDays={setPrepDays}
+          onChangePostDays={setPostDays}
+        />
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-new-evt-loc`}
+            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+          >
+            장소 (선택)
+          </label>
+          <input
+            id={`${idPrefix}-new-evt-loc`}
+            type="text"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="예: 본당 3층"
+            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] sm:text-[13px]"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-new-evt-tpl`}
+            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+          >
+            행사 템플릿
+          </label>
+          <select
+            id={`${idPrefix}-new-evt-tpl`}
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value)}
+            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
+          >
+            <option value="">빈 행사로 시작</option>
+            {templates.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {tpl.name} (업무 {tpl.tasks.length}건)
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <TdsSwitch
+          id={`${idPrefix}-new-evt-recruit`}
+          checked={recruit}
+          onChange={setRecruit}
+          label="TF 자원 모집 열기"
+        />
+      </form>
+    </TdsModal>
+  );
+};
+
+export interface EditEventModalProps {
+  open: boolean;
+  snapshot: AppSnapshot;
+  activeTerm: FiscalTerm;
+  currentMember: Member;
+  activeEvent: EventItem | null;
+  allEventTasks: TaskItem[];
+  onClose: () => void;
+  onUpdateEvent: (
+    updated: EventItem,
+    cascadeTaskDates: boolean,
+    pushPayload?: PlanUpdatePushPayload
+  ) => void;
+  onToast: (message: string) => void;
+}
+
+export const EditEventModal: React.FC<EditEventModalProps> = ({
+  open,
+  snapshot,
+  activeTerm,
+  currentMember,
+  activeEvent,
+  allEventTasks,
+  onClose,
+  onUpdateEvent,
+  onToast,
+}) => {
+  const idPrefix = useId();
+  const formId = `${idPrefix}-edit-evt-form`;
+
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState<EventCategory>('ETC');
+  const [location, setLocation] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [prepDays, setPrepDays] = useState<number>(DEFAULT_EVENT_PREP_DAYS);
+  const [postDays, setPostDays] = useState<number>(DEFAULT_EVENT_POST_DAYS);
+  const [recruit, setRecruit] = useState(false);
+  const [suggestedRolesText, setSuggestedRolesText] = useState('');
+  const [cascadeDates, setCascadeDates] = useState(true);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushTargetMode, setPushTargetMode] = useState<'GROUPS' | 'MEMBERS'>(
+    'GROUPS'
+  );
+  const [pushGroups, setPushGroups] = useState<PushAudienceGroup[]>([
+    'EVENT_TF',
+    'PRESIDENT',
+  ]);
+  const [pushMemberIds, setPushMemberIds] = useState<string[]>([]);
+  const [pushMessage, setPushMessage] = useState('');
+
+  useEffect(() => {
+    if (!open || !activeEvent) return;
+    setTitle(activeEvent.title);
+    setCategory(activeEvent.planMeta?.category || 'ETC');
+    setLocation(activeEvent.location);
+    setStartDate(activeEvent.startDate);
+    setEndDate(activeEvent.endDate);
+    setPrepDays(activeEvent.prepLeadDays ?? DEFAULT_EVENT_PREP_DAYS);
+    setPostDays(activeEvent.postSettleDays ?? DEFAULT_EVENT_POST_DAYS);
+    setRecruit(activeEvent.isRecruitingTf);
+    setSuggestedRolesText((activeEvent.customTfRoleSuggestions || []).join(', '));
+    setCascadeDates(true);
+    setPushEnabled(false);
+    setPushTargetMode('GROUPS');
+    const hasTfMembers = snapshot.tfAssignments.some(
+      (a) => a.eventId === activeEvent.id
+    );
+    setPushGroups(hasTfMembers ? ['EVENT_TF', 'PRESIDENT'] : ['PRESIDENT']);
+    setPushMemberIds([]);
+    setPushMessage('');
+  }, [open, activeEvent, snapshot.tfAssignments]);
+
+  const cascadeImpact = useMemo(() => {
+    if (!activeEvent || !startDate || startDate === activeEvent.startDate) {
+      return null;
+    }
+    let movable = 0;
+    let pinned = 0;
+    allEventTasks.forEach((t) => {
+      if (t.isDatePinned || t.offsetDaysFromEvent === null) pinned += 1;
+      else movable += 1;
+    });
+    return { movable, pinned };
+  }, [activeEvent, startDate, allEventTasks]);
+
+  return (
+    <TdsModal
+      open={open}
+      onClose={onClose}
+      title="행사 일정 · 정보 수정"
+      footer={
+        activeEvent ? (
+          <ModalActionBar
+            primary={
+              <button
+                type="submit"
+                form={formId}
+                className={`whitespace-nowrap rounded-2xl px-5 py-3 text-[14px] font-bold text-white transition ${
+                  pushEnabled
+                    ? 'bg-[#3182F6] hover:bg-[#1B64DA]'
+                    : 'bg-[#191F28] hover:bg-[#333D4B]'
+                }`}
+              >
+                {pushEnabled ? '저장 후 푸시 발송' : '변경 저장'}
+              </button>
+            }
+          />
+        ) : undefined
+      }
+    >
+      {activeEvent && (
+        <form
+          id={formId}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const updatedEvent: EventItem = {
+              ...activeEvent,
+              title: title.trim() || activeEvent.title,
+              location: location.trim(),
+              startDate,
+              endDate:
+                compareIsoDates(endDate, startDate) < 0 ? startDate : endDate,
+              prepLeadDays: prepDays,
+              postSettleDays: postDays,
+              colorToken: getEventColorToken(category),
+              isRecruitingTf: recruit,
+              customTfRoleSuggestions: (() => {
+                const list = Array.from(
+                  new Set(
+                    suggestedRolesText
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                  )
+                );
+                return list.length > 0 ? list : undefined;
+              })(),
+              planMeta: {
+                purpose: activeEvent.planMeta?.purpose || activeEvent.description,
+                targetAudience:
+                  activeEvent.planMeta?.targetAudience || '청년부 전체',
+                ...activeEvent.planMeta,
+                category,
+              },
+            };
+
+            let pushPayload: PlanUpdatePushPayload | undefined;
+            if (pushEnabled) {
+              const recipientMemberIds =
+                pushTargetMode === 'MEMBERS'
+                  ? Array.from(new Set(pushMemberIds))
+                  : resolvePushAudienceMembers(
+                      snapshot,
+                      activeTerm.id,
+                      pushGroups,
+                      { eventId: activeEvent.id, excludeMemberId: currentMember.id }
+                    ).memberIds;
+              if (recipientMemberIds.length === 0) {
+                onToast(
+                  pushTargetMode === 'MEMBERS'
+                    ? '변경 내용 푸시를 받을 회원을 1명 이상 선택해 주세요.'
+                    : '변경 내용 푸시를 받을 대상을 1개 이상 선택해 주세요.'
+                );
+                return;
+              }
+              const autoSummary = summarizeEventChanges(
+                activeEvent,
+                updatedEvent
+              );
+              pushPayload = {
+                audienceGroups: pushTargetMode === 'MEMBERS' ? [] : pushGroups,
+                recipientMemberIds,
+                title: `[계획 변경] ${updatedEvent.title}`,
+                body: pushMessage.trim() || autoSummary,
+              };
+            }
+
+            onUpdateEvent(updatedEvent, cascadeDates, pushPayload);
+            onClose();
+          }}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-edit-evt-title`}
+                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                행사 이름
+              </label>
+              <input
+                id={`${idPrefix}-edit-evt-title`}
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold sm:text-[14px]"
+              />
+            </div>
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-edit-evt-cat`}
+                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                행사 분류
+              </label>
+              <select
+                id={`${idPrefix}-edit-evt-cat`}
+                value={category}
+                onChange={(e) => setCategory(e.target.value as EventCategory)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
+              >
+                {EVENT_CATEGORY_LIST.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {EVENT_CATEGORY_META[cat].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-edit-evt-start`}
+                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                시작일 (D-Day)
+              </label>
+              <input
+                id={`${idPrefix}-edit-evt-start`}
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+              />
+            </div>
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-edit-evt-end`}
+                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                종료일
+              </label>
+              <input
+                id={`${idPrefix}-edit-evt-end`}
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+              />
+            </div>
+          </div>
+
+          <EventPrepPostFields
+            startDate={startDate}
+            endDate={endDate}
+            prepLeadDays={prepDays}
+            postSettleDays={postDays}
+            onChangePrepDays={setPrepDays}
+            onChangePostDays={setPostDays}
+          />
+
+          <div>
+            <label
+              htmlFor={`${idPrefix}-edit-evt-loc`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              장소
+            </label>
+            <input
+              id={`${idPrefix}-edit-evt-loc`}
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] sm:text-[13px]"
+            />
+          </div>
+
+          <TdsSwitch
+            id={`${idPrefix}-edit-cascade`}
+            checked={cascadeDates}
+            onChange={setCascadeDates}
+            label="하위 업무 마감일 함께 이동"
+            meta={
+              cascadeImpact ? (
+                <>
+                  <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+                    이동 {cascadeImpact.movable}건
+                  </span>
+                  <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
+                    고정 {cascadeImpact.pinned}건
+                  </span>
+                </>
+              ) : undefined
+            }
+          />
+
+          <div className="space-y-2.5">
+            <TdsSwitch
+              id={`${idPrefix}-edit-recruit`}
+              checked={recruit}
+              onChange={setRecruit}
+              label="TF 자원 모집 열기"
+            />
+            {(recruit || suggestedRolesText.trim().length > 0) && (
+              <div className="min-w-0">
+                <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+                  모집 역할 추천 (쉼표 구분)
+                </label>
+                <input
+                  type="text"
+                  value={suggestedRolesText}
+                  onChange={(e) => setSuggestedRolesText(e.target.value)}
+                  placeholder="예: TF장, 프로그램, 차량·음향, 홍보·디자인"
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[12.5px]"
+                />
+              </div>
+            )}
+          </div>
+
+          <ChangePushComposer
+            snapshot={snapshot}
+            termId={activeTerm.id}
+            activeTerm={activeTerm}
+            eventId={activeEvent.id}
+            currentMemberId={currentMember.id}
+            enabled={pushEnabled}
+            onChangeEnabled={setPushEnabled}
+            targetMode={pushTargetMode}
+            onChangeTargetMode={setPushTargetMode}
+            selectedGroups={pushGroups}
+            onChangeGroups={setPushGroups}
+            selectedMemberIds={pushMemberIds}
+            onChangeMemberIds={setPushMemberIds}
+            message={pushMessage}
+            onChangeMessage={setPushMessage}
+            autoSummary={summarizeEventChanges(activeEvent, {
+              ...activeEvent,
+              title: title.trim() || activeEvent.title,
+              location: location.trim(),
+              startDate,
+              endDate:
+                compareIsoDates(endDate, startDate) < 0 ? startDate : endDate,
+              prepLeadDays: prepDays,
+              postSettleDays: postDays,
+            })}
+          />
+        </form>
+      )}
+    </TdsModal>
+  );
+};
+
+export interface CreateTaskModalProps {
+  open: boolean;
+  snapshot: AppSnapshot;
+  activeTerm: FiscalTerm;
+  activeEvent: EventItem | null;
+  phases: PhaseDef[];
+  initialPhaseId: string;
+  nextSortOrder: number;
+  onClose: () => void;
+  onCreateTask: (task: TaskItem) => void;
+}
+
+export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
+  open,
+  snapshot,
+  activeTerm,
+  activeEvent,
+  phases,
+  initialPhaseId,
+  nextSortOrder,
+  onClose,
+  onCreateTask,
+}) => {
+  const idPrefix = useId();
+  const formId = `${idPrefix}-create-task-form`;
+
+  const [phaseId, setPhaseId] = useState('');
+  const [title, setTitle] = useState('');
+  const [assignee, setAssignee] = useState<TaskAssigneeValue>({
+    ownerKind: 'INDIVIDUAL',
+    assigneeMemberIds: [],
+  });
+  const [dueDate, setDueDate] = useState('');
+
+  useEffect(() => {
+    if (!open || !activeEvent) return;
+    setPhaseId(initialPhaseId || phases[0]?.id || '');
+    setTitle('');
+    setAssignee({ ownerKind: 'INDIVIDUAL', assigneeMemberIds: [] });
+    setDueDate(addDaysIso(activeEvent.startDate, -14));
+  }, [open, activeEvent, initialPhaseId, phases]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeEvent || !title.trim()) return;
+    const nowIso = new Date().toISOString();
+    const due = dueDate || activeEvent.startDate;
+    const uniqueAssignees = Array.from(new Set(assignee.assigneeMemberIds));
+    const task: TaskItem = {
+      id: createId('task'),
+      eventId: activeEvent.id,
+      phaseId: phaseId || phases[0]?.id || '',
+      title: title.trim(),
+      description: '',
+      ownerKind: assignee.ownerKind,
+      targetStandingRoleId:
+        assignee.ownerKind === 'STANDING_ROLE'
+          ? assignee.targetStandingRoleId
+          : undefined,
+      targetTfRoleId:
+        assignee.ownerKind === 'TF_ROLE' ? assignee.targetTfRoleId : undefined,
+      assigneeMemberIds:
+        uniqueAssignees.length > 0 ? uniqueAssignees : undefined,
+      assigneeMemberId: uniqueAssignees[0] || undefined,
+      offsetDaysFromEvent: diffCalendarDays(activeEvent.startDate, due),
+      dueDate: due,
+      isDatePinned: false,
+      status: 'TODO',
+      requiresHandoff: false,
+      handoffStatus: 'NONE',
+      checklist: [],
+      attachments: [],
+      sortOrder: nextSortOrder,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    onCreateTask(task);
+    onClose();
+  };
+
+  return (
+    <TdsModal
+      open={open}
+      onClose={onClose}
+      title="새 업무 추가"
+      contextMeta={
+        activeEvent ? (
+          <span className="truncate font-semibold text-[#4E5968]">
+            {activeEvent.title}
+          </span>
+        ) : undefined
+      }
+      footer={
+        <ModalActionBar
+          primary={
+            <button
+              type="submit"
+              form={formId}
+              className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+            >
+              업무 등록
+            </button>
+          }
+        />
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-3.5">
+        <div>
+          <label
+            htmlFor={`${idPrefix}-nt-title`}
+            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+          >
+            업무 제목
+          </label>
+          <input
+            id={`${idPrefix}-nt-title`}
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="예: 차량 대절 예약"
+            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-semibold sm:text-[14px]"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-nt-phase`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              업무 단계
+            </label>
+            <select
+              id={`${idPrefix}-nt-phase`}
+              value={phaseId}
+              onChange={(e) => setPhaseId(e.target.value)}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold sm:text-[13px]"
+            >
+              {phases.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor={`${idPrefix}-nt-due`}
+              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              마감일
+            </label>
+            <input
+              id={`${idPrefix}-nt-due`}
+              type="date"
+              required
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+            />
+          </div>
+        </div>
+
+        <TaskAssigneeField
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          eventId={activeEvent?.id}
+          frameless
+          value={assignee}
+          onChange={setAssignee}
+        />
+      </form>
+    </TdsModal>
+  );
+};

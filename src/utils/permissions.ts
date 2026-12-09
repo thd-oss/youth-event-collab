@@ -1,6 +1,8 @@
 import {
   AppSnapshot,
   DriveFolderAccessRole,
+  Member,
+  MemberStandingRole,
   StandingRoleCapabilities,
   StandingRoleDef,
   TaskItem,
@@ -337,4 +339,134 @@ export function getEffectiveDriveFolderAccess(
     isTfMember: false,
     reasonLabel: '미부여',
   };
+}
+
+/**
+ * 해당 회기에 회기 구조 관리자(canManageTerm) 권한을 보유한 멤버가 0명이 되는지 판별하는 공용 SSOT 가드.
+ * 리더 편집, 임원 직책 편집·삭제, 조직도 저장 모두 동일 규칙을 사용한다.
+ */
+export function wouldLeaveZeroTermAdmins(
+  snapshot: AppSnapshot,
+  termId: string,
+  nextMemberStandingRoles: ReadonlyArray<MemberStandingRole>,
+  nextStandingRoles?: ReadonlyArray<StandingRoleDef>,
+  nextMembers?: ReadonlyArray<Member>
+): boolean {
+  const rolesSource = nextStandingRoles ?? snapshot.standingRoles;
+  const adminRoleIds = new Set(
+    rolesSource
+      .filter((r) => r.termId === termId && r.capabilities.canManageTerm)
+      .map((r) => r.id)
+  );
+  if (adminRoleIds.size === 0) return true;
+
+  const membersSource = nextMembers ?? snapshot.members;
+  const activeMemberIds = new Set(membersSource.map((m) => m.id));
+  const adminMemberCount = new Set(
+    nextMemberStandingRoles
+      .filter(
+        (msr) =>
+          msr.termId === termId &&
+          adminRoleIds.has(msr.standingRoleId) &&
+          activeMemberIds.has(msr.memberId)
+      )
+      .map((msr) => msr.memberId)
+  ).size;
+
+  return adminMemberCount === 0;
+}
+
+/**
+ * 임원 직책 삭제 시 업무·알림 규칙·행사 템플릿에 남은 죽은 직책 ID 참조를 원자적으로 정리·재매핑한다.
+ */
+export function cleanupDeletedStandingRoleRefs(
+  snapshot: AppSnapshot,
+  deletedRoleIds: ReadonlySet<string>,
+  termId: string,
+  remainingStandingRoles: ReadonlyArray<StandingRoleDef>
+): Pick<AppSnapshot, 'tasks' | 'notificationRules' | 'eventTemplates'> {
+  if (deletedRoleIds.size === 0) {
+    return {
+      tasks: snapshot.tasks,
+      notificationRules: snapshot.notificationRules,
+      eventTemplates: snapshot.eventTemplates,
+    };
+  }
+
+  const fallbackRoleId = remainingStandingRoles
+    .filter((r) => r.termId === termId && !deletedRoleIds.has(r.id))
+    .sort((a, b) => a.sortOrder - b.sortOrder)[0]?.id;
+
+  const tasks = snapshot.tasks.map((task) => {
+    const deadTarget = Boolean(
+      task.targetStandingRoleId && deletedRoleIds.has(task.targetStandingRoleId)
+    );
+    const deadDelegated = Boolean(
+      task.delegatedStandingRoleId &&
+        deletedRoleIds.has(task.delegatedStandingRoleId)
+    );
+    if (!deadTarget && !deadDelegated) return task;
+    return {
+      ...task,
+      targetStandingRoleId: deadTarget
+        ? task.ownerKind === 'STANDING_ROLE'
+          ? fallbackRoleId
+          : undefined
+        : task.targetStandingRoleId,
+      delegatedStandingRoleId: deadDelegated
+        ? undefined
+        : task.delegatedStandingRoleId,
+    };
+  });
+
+  const notificationRules = snapshot.notificationRules.map((rule) =>
+    rule.customStandingRoleId && deletedRoleIds.has(rule.customStandingRoleId)
+      ? { ...rule, customStandingRoleId: undefined }
+      : rule
+  );
+
+  const eventTemplates = snapshot.eventTemplates.map((tpl) => {
+    if (tpl.termId !== termId) return tpl;
+    let changed = false;
+    const nextTasks = tpl.tasks.map((tt) => {
+      const deadTarget = Boolean(
+        tt.targetStandingRoleId && deletedRoleIds.has(tt.targetStandingRoleId)
+      );
+      const hasDeadRule = (tt.defaultRules || []).some(
+        (r) =>
+          r.customStandingRoleId && deletedRoleIds.has(r.customStandingRoleId)
+      );
+      if (!deadTarget && !hasDeadRule) return tt;
+      changed = true;
+      return {
+        ...tt,
+        targetStandingRoleId: deadTarget
+          ? tt.ownerKind === 'STANDING_ROLE'
+            ? fallbackRoleId
+            : undefined
+          : tt.targetStandingRoleId,
+        defaultRules: (tt.defaultRules || []).map((r) =>
+          r.customStandingRoleId && deletedRoleIds.has(r.customStandingRoleId)
+            ? { ...r, customStandingRoleId: undefined }
+            : r
+        ),
+      };
+    });
+    return changed ? { ...tpl, tasks: nextTasks } : tpl;
+  });
+
+  return { tasks, notificationRules, eventTemplates };
+}
+
+/**
+ * 이메일 미입력 신규 리더 등록 시 사용하는 단일 임시 이메일 규칙 (운영·조직도 SSOT).
+ */
+export function buildPlaceholderMemberEmail(seed: string): string {
+  const normalized = seed
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[^a-z0-9가-힣._-]/g, '');
+  const prefix = normalized || `leader${Date.now().toString(36)}`;
+  return `${prefix}@youth.church`;
 }

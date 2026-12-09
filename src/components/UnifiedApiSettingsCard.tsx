@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -7,11 +7,8 @@ import {
   Copy,
   Eye,
   EyeOff,
-  Info,
-  KeyRound,
   Link2,
   Loader2,
-  Lock,
   RefreshCw,
   RotateCcw,
   Save,
@@ -38,12 +35,15 @@ import {
 } from '../utils/unifiedApiConfig';
 
 interface UnifiedApiSettingsCardProps {
+  /** 'basic': 부서 공용 AI 접근 코드만 / 'advanced': 개인 Gemini 키 + Google OAuth만 / 'all': 전체 */
+  section?: 'all' | 'basic' | 'advanced';
   onToast: (message: string) => void;
 }
 
 const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
 
 export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
+  section = 'all',
   onToast,
 }) => {
   const uid = useId().replace(/:/g, '');
@@ -51,31 +51,6 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
   const geminiKeyInputId = `${uid}-gemini-key`;
   const geminiModelSelectId = `${uid}-gemini-model`;
   const googleClientInputId = `${uid}-google-client-id`;
-  const securityTipId = `${uid}-security-tip`;
-
-  const tipRef = useRef<HTMLDivElement | null>(null);
-  const [tipExpanded, setTipExpanded] = useState(false);
-
-  const supportsHintPopover = useMemo(() => {
-    if (typeof document === 'undefined') return false;
-    const probe = document.createElement('div') as HTMLDivElement & {
-      popover?: string;
-    };
-    if (!('popover' in probe)) return false;
-    probe.popover = 'hint';
-    return probe.popover === 'hint';
-  }, []);
-
-  useEffect(() => {
-    const tipEl = tipRef.current;
-    if (!tipEl) return;
-    const handleToggle = (e: Event) => {
-      const toggleEvent = e as Event & { newState?: string };
-      setTipExpanded(toggleEvent.newState === 'open');
-    };
-    tipEl.addEventListener('toggle', handleToggle);
-    return () => tipEl.removeEventListener('toggle', handleToggle);
-  }, []);
 
   const [config, updateConfig] = useUnifiedApiConfig();
   const [accessCode, setAccessCode] = useState(config.aiAccessCode);
@@ -104,17 +79,32 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     text: string;
   } | null>(null);
 
+  // 각 섹션이 담당하는 설정 키만 개별 동기화해, 타 섹션 저장 시 미저장 입력값이 덮어쓰이지 않도록 보호
   useEffect(() => {
     setAccessCode(config.aiAccessCode);
+  }, [config.aiAccessCode]);
+
+  useEffect(() => {
     setGeminiKey(config.geminiApiKey);
+  }, [config.geminiApiKey]);
+
+  useEffect(() => {
     setGeminiModel(config.geminiModel || DEFAULT_UNIFIED_GEMINI_MODEL);
+  }, [config.geminiModel]);
+
+  useEffect(() => {
     if (config.availableGeminiModels.length > 0) {
       setModels(config.availableGeminiModels);
     }
-    setGoogleClientId(config.googleClientIdOverride);
-  }, [config]);
+  }, [config.availableGeminiModels]);
 
   useEffect(() => {
+    setGoogleClientId(config.googleClientIdOverride);
+  }, [config.googleClientIdOverride]);
+
+  useEffect(() => {
+    // 고급 섹션만 렌더링할 때는 기본 섹션의 /api/ai-status 검증과 중복 요청하지 않음
+    if (section === 'advanced') return;
     let cancelled = false;
     void verifyServerAccessCode(config.aiAccessCode).then((status) => {
       if (!cancelled) {
@@ -124,7 +114,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [config.aiAccessCode]);
+  }, [config.aiAccessCode, section]);
 
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : '';
@@ -136,14 +126,13 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
       (serverStatus?.configured && serverStatus?.authorized) ||
       hasAccessCode
   );
-  const hasGoogleOAuth = Boolean(config.googleClientId.trim());
   const hasBuiltinGoogleOAuth = Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID);
   const isCustomOAuthOverride = config.googleClientIdSource === 'override';
   const oauthSourceLabel =
     config.googleClientIdSource === 'builtin'
-      ? '배포 기본 OAuth'
+      ? '기본 OAuth'
       : config.googleClientIdSource === 'override'
-        ? '사용자 지정 OAuth'
+        ? '사용자 지정'
         : '미등록';
 
   const handleVerifyAccessCode = async () => {
@@ -155,24 +144,13 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
       setServerStatus(status);
       if (status.available && status.configured && status.authorized) {
         updateConfig({ aiAccessCode: cleanCode });
-        setTestFeedback({
-          tone: 'success',
-          text: status.message,
-        });
+        setTestFeedback({ tone: 'success', text: status.message });
         onToast('부서 공용 AI 접근 코드가 확인되어 저장되었습니다.');
-      } else if (!status.available || !status.configured) {
-        if (cleanCode) {
+      } else {
+        if (cleanCode && (!status.available || !status.configured)) {
           updateConfig({ aiAccessCode: cleanCode });
         }
-        setTestFeedback({
-          tone: 'error',
-          text: status.message,
-        });
-      } else {
-        setTestFeedback({
-          tone: 'error',
-          text: status.message,
-        });
+        setTestFeedback({ tone: 'error', text: status.message });
       }
     } finally {
       setVerifyingCode(false);
@@ -191,15 +169,22 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
       await navigator.clipboard.writeText(shareUrl);
       setCopiedShareLink(true);
       setTimeout(() => setCopiedShareLink(false), 2000);
-      onToast('리더·임원 공유 링크를 복사했습니다.');
+      onToast('AI 자동 연결 링크를 복사했습니다.');
     } catch {
       onToast('클립보드 복사에 실패했습니다.');
     }
   };
 
-  const handleSaveAll = (e: React.FormEvent) => {
+  const handleSaveBasic = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCode = sanitizeAiAccessCode(accessCode);
+    updateConfig({ aiAccessCode: cleanCode });
+    setTestFeedback({ tone: 'success', text: 'AI 접근 코드를 저장했습니다.' });
+    onToast('AI 접근 코드를 저장했습니다.');
+  };
+
+  const handleSaveAdvanced = (e: React.FormEvent) => {
+    e.preventDefault();
     const cleanKey = sanitizeUnifiedApiKey(geminiKey);
     const rawClientId = googleClientId.trim();
 
@@ -215,7 +200,6 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
       !cleanOverride && hasBuiltinGoogleOAuth && isCustomOAuthOverride;
 
     updateConfig({
-      aiAccessCode: cleanCode,
       geminiApiKey: cleanKey,
       geminiModel: geminiModel || DEFAULT_UNIFIED_GEMINI_MODEL,
       availableGeminiModels: models,
@@ -225,13 +209,13 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     setTestFeedback({
       tone: 'success',
       text: restoredBuiltin
-        ? '배포 기본 Google OAuth로 복원되었으며 설정이 저장되었습니다.'
-        : '통합 설정이 저장되었습니다.',
+        ? '기본 OAuth로 복원해 저장했습니다.'
+        : '고급 연동 설정을 저장했습니다.',
     });
     onToast(
       restoredBuiltin
-        ? '배포 기본 Google OAuth 설정으로 복원했습니다.'
-        : '통합 설정을 저장했습니다.'
+        ? '기본 Google OAuth 설정으로 복원했습니다.'
+        : '고급 연동 설정을 저장했습니다.'
     );
   };
 
@@ -240,9 +224,9 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
     setGoogleClientId('');
     setTestFeedback({
       tone: 'success',
-      text: '배포 기본 Google OAuth 설정으로 복원했습니다.',
+      text: '기본 Google OAuth 설정으로 복원했습니다.',
     });
-    onToast('배포 기본 Google OAuth 설정으로 복원했습니다.');
+    onToast('기본 Google OAuth 설정으로 복원했습니다.');
   };
 
   const handleFetchModelsAndTest = async () => {
@@ -281,10 +265,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           geminiModel: nextModel,
           availableGeminiModels: nextModels,
         });
-        setTestFeedback({
-          tone: 'success',
-          text: connRes.message,
-        });
+        setTestFeedback({ tone: 'success', text: connRes.message });
         onToast('개인 Gemini API 연결 확인 및 저장을 완료했습니다.');
       } else {
         setTestFeedback({ tone: 'error', text: connRes.message });
@@ -298,237 +279,179 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
   const handleCopyOrigin = async () => {
     try {
       await navigator.clipboard.writeText(currentOrigin);
-      onToast('승인된 자바스크립트 원본 주소를 복사했습니다.');
+      onToast('승인 원본 주소를 복사했습니다.');
     } catch {
       onToast('클립보드 복사에 실패했습니다.');
     }
   };
 
-  const toggletipTriggerAttrs: Record<string, unknown> = supportsHintPopover
-    ? {
-        interestfor: securityTipId,
-        popovertarget: securityTipId,
-        popovertargetaction: 'show',
-      }
-    : {
-        popovertarget: securityTipId,
-      };
+  const showBasic = section === 'all' || section === 'basic';
+  const showAdvanced = section === 'all' || section === 'advanced';
 
   return (
-    <section className="@container space-y-4 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#DBEAFE] md:p-5 md:shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-[min(100%,11rem)] flex-1 items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA]"
-          >
-            <KeyRound className="h-4 w-4" />
-          </span>
-          <h3 className="text-ko-wrap min-w-0 text-[1rem] font-extrabold text-[#191F28]">
-            통합 AI · 클라우드 설정
-          </h3>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] font-bold">
-          <span
-            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 ${
-              isSharedAiReady
-                ? 'bg-[#E6F9F1] text-[#007A52]'
-                : 'bg-[#F2F4F6] text-[#8B95A1]'
-            }`}
-          >
-            <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>
-              {hasCustomGemini
-                ? '개인 AI 적용 중'
-                : isSharedAiReady
-                  ? '청년부 AI 활성화됨'
-                  : '접근 코드 필요'}
-            </span>
-          </span>
-          <span
-            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 ${
-              isCustomOAuthOverride
-                ? 'bg-[#FFF8E6] text-[#B45309]'
-                : hasGoogleOAuth
-                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                  : 'bg-[#F2F4F6] text-[#8B95A1]'
-            }`}
-          >
-            <Cloud className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>
-              Google OAuth ·{' '}
-              {config.googleClientIdSource === 'builtin'
-                ? '배포 기본'
-                : config.googleClientIdSource === 'override'
-                  ? '사용자 지정'
-                  : '미등록'}
-            </span>
-          </span>
-        </div>
-      </div>
-
-      <form onSubmit={handleSaveAll} className="space-y-4">
-        <div className="grid grid-cols-1 gap-3.5 @min-[680px]:grid-cols-2">
-          {/* 1) 부서 공용 AI 접근 코드 + 고급 개인 키 접힘 */}
-          <div className="@container min-w-0 space-y-2.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <label
-                htmlFor={accessCodeInputId}
-                className="inline-flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-extrabold text-[#191F28]"
-              >
-                <ShieldCheck
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
-                />
-                <span className="text-ko-wrap min-w-0">부서 공용 AI 접근 코드</span>
-              </label>
-              <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#1B64DA]">
-                회의록·영수증
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 @min-[400px]:grid-cols-[minmax(0,1fr)_auto]">
-              <input
-                id={accessCodeInputId}
-                type="text"
-                value={accessCode}
-                onChange={(e) => setAccessCode(e.target.value)}
-                placeholder="예: DJYOUTH2027"
-                autoComplete="off"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] sm:text-[0.8125rem]"
+    <div className="space-y-4">
+      {showBasic && (
+        <form onSubmit={handleSaveBasic} className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor={accessCodeInputId}
+              className="inline-flex min-w-0 items-center gap-1.5 text-[13.5px] font-bold text-[#191F28]"
+            >
+              <ShieldCheck
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-[#3182F6]"
               />
+              <span>부서 공용 AI 접근 코드</span>
+            </label>
+            <span
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                isSharedAiReady
+                  ? 'bg-[#E6F9F1] text-[#007A52]'
+                  : 'bg-[#F2F4F6] text-[#8B95A1]'
+              }`}
+            >
+              <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>
+                {hasCustomGemini
+                  ? '개인 AI 연결됨'
+                  : isSharedAiReady
+                    ? 'AI 활성화됨'
+                    : '코드 필요'}
+              </span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <input
+              id={accessCodeInputId}
+              type="text"
+              value={accessCode}
+              onChange={(e) => setAccessCode(e.target.value)}
+              placeholder="예: DJYOUTH2027"
+              autoComplete="off"
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:outline-none sm:text-[13px]"
+            />
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 disabled={verifyingCode}
                 onClick={() => void handleVerifyAccessCode()}
-                className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[0.75rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50 sm:flex-none"
               >
                 {verifyingCode ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                 ) : (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 )}
                 <span>코드 확인</span>
               </button>
+              <button
+                type="submit"
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] sm:flex-none"
+              >
+                <Save className="h-3.5 w-3.5 shrink-0" />
+                <span>AI 설정 저장</span>
+              </button>
             </div>
+          </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyAccessShareLink()}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6]"
+          >
+            {copiedShareLink ? (
+              <Check className="h-3.5 w-3.5 shrink-0 text-[#007A52]" />
+            ) : (
+              <Link2 className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+            )}
+            <span>
+              {copiedShareLink
+                ? '공유 링크 복사됨'
+                : 'AI 자동 연결 링크 복사'}
+            </span>
+          </button>
+        </form>
+      )}
+
+      {showAdvanced && (
+        <form onSubmit={handleSaveAdvanced} className="space-y-4">
+          {/* 개인 Gemini API 키 */}
+          <div className="space-y-2.5">
+            <label
+              htmlFor={geminiKeyInputId}
+              className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#191F28]"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#3182F6]" />
+              <span>개인 Gemini API 키 (선택)</span>
+            </label>
+
+            <div className="relative">
+              <input
+                id={geminiKeyInputId}
+                type={showKey ? 'text' : 'password'}
+                value={geminiKey}
+                onChange={(e) => setGeminiKey(e.target.value)}
+                placeholder="AIzaSy..."
+                autoComplete="off"
+                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-10 pl-3 text-[16px] font-medium text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+              />
               <button
                 type="button"
-                onClick={() => void handleCopyAccessShareLink()}
-                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6]"
+                onClick={() => setShowKey((v) => !v)}
+                aria-label={showKey ? 'API 키 숨기기' : 'API 키 보기'}
+                aria-pressed={showKey}
+                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-lg p-1 text-[#8B95A1] transition hover:text-[#333D4B]"
               >
-                {copiedShareLink ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-[#007A52]" aria-hidden="true" />
+                {showKey ? (
+                  <EyeOff className="h-4 w-4" />
                 ) : (
-                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
+                  <Eye className="h-4 w-4" />
                 )}
-                <span>
-                  {copiedShareLink
-                    ? '공유 링크 복사됨'
-                    : '리더·임원 자동 연결 링크 복사'}
-                </span>
               </button>
             </div>
 
-            <details className="tds-details">
-              <summary>
-                <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <Sparkles
-                    className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]"
-                    aria-hidden="true"
-                  />
-                  <span className="text-ko-wrap">개인 API 키 직접 연결 (선택)</span>
-                </span>
-              </summary>
-              <div className="space-y-2.5 border-t border-[#E5E8EB] bg-white p-3">
-                <div className="relative">
-                  <label htmlFor={geminiKeyInputId} className="sr-only">
-                    개인 Gemini API 키
-                  </label>
-                  <input
-                    id={geminiKeyInputId}
-                    type={showKey ? 'text' : 'password'}
-                    value={geminiKey}
-                    onChange={(e) => setGeminiKey(e.target.value)}
-                    placeholder="AIzaSy... (미입력 시 청년부 공용 AI 사용)"
-                    autoComplete="off"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-10 pl-3 text-[16px] font-medium text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[0.8125rem]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowKey((v) => !v)}
-                    aria-label={showKey ? 'API 키 숨기기' : 'API 키 보기'}
-                    aria-pressed={showKey}
-                    className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-lg p-1 text-[#8B95A1] transition hover:text-[#333D4B]"
-                  >
-                    {showKey ? (
-                      <EyeOff className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2 @min-[420px]:grid-cols-[minmax(0,1fr)_auto]">
-                  <div className="min-w-0">
-                    <label htmlFor={geminiModelSelectId} className="sr-only">
-                      Gemini 모델 선택
-                    </label>
-                    <select
-                      id={geminiModelSelectId}
-                      value={geminiModel}
-                      onChange={(e) => setGeminiModel(e.target.value)}
-                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2 text-[0.75rem] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white"
-                    >
-                      {models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.displayName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={testing || loadingModels}
-                    onClick={() => void handleFetchModelsAndTest()}
-                    className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-2 text-[0.75rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
-                  >
-                    {testing ? (
-                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>연결 테스트</span>
-                  </button>
-                </div>
-              </div>
-            </details>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <select
+                id={geminiModelSelectId}
+                aria-label="Gemini 모델 선택"
+                value={geminiModel}
+                onChange={(e) => setGeminiModel(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2 text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+              >
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.displayName}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={testing || loadingModels}
+                onClick={() => void handleFetchModelsAndTest()}
+                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+              >
+                {testing ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>연결 테스트</span>
+              </button>
+            </div>
           </div>
 
-          {/* 2) Google OAuth Client ID */}
-          <div className="@container min-w-0 space-y-2.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
+          {/* Google OAuth Client ID */}
+          <div className="space-y-2.5 border-t border-[#EFF2F5] pt-4">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <label
                 htmlFor={googleClientInputId}
-                className="inline-flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-extrabold text-[#191F28]"
+                className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#191F28]"
               >
-                <Cloud
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
-                />
-                <span className="text-ko-wrap min-w-0">Google OAuth Client ID</span>
+                <Cloud className="h-3.5 w-3.5 text-[#3182F6]" />
+                <span>Google OAuth Client ID</span>
               </label>
-              <span
-                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold ${
-                  config.googleClientIdSource === 'builtin'
-                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                    : config.googleClientIdSource === 'override'
-                      ? 'bg-[#FFF8E6] text-[#B45309]'
-                      : 'bg-[#F2F4F6] text-[#6B7684]'
-                }`}
-              >
+              <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
                 {oauthSourceLabel}
               </span>
             </div>
@@ -538,113 +461,72 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               type="text"
               value={googleClientId}
               onChange={(e) => setGoogleClientId(e.target.value)}
-              placeholder={
-                hasBuiltinGoogleOAuth
-                  ? '비워두면 배포 기본 OAuth 자동 적용'
-                  : '1234567890-xxxx.apps.googleusercontent.com'
-              }
-              className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[16px] text-[#191F28] focus:border-[#3182F6] sm:text-[0.78125rem]"
+              placeholder="사용자 지정 Client ID (선택)"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 font-mono text-[16px] text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
             />
 
-            {isCustomOAuthOverride && hasBuiltinGoogleOAuth ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FFF8E6] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[#B45309]">
-                <span className="text-ko-wrap min-w-0 flex-1">
-                  사용자 지정 OAuth 적용 중
-                </span>
+            {isCustomOAuthOverride && hasBuiltinGoogleOAuth && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FFF8E6] px-3 py-2 text-[11.5px] font-semibold text-[#B45309]">
+                <span>사용자 지정 OAuth 적용 중</span>
                 <button
                   type="button"
                   onClick={handleRestoreBuiltinOAuth}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-white px-2 py-1 font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE] transition hover:bg-[#EEF5FF]"
+                  className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]"
                 >
-                  <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>배포 기본값으로 복원</span>
+                  <RotateCcw className="h-3 w-3" />
+                  <span>기본값 복원</span>
                 </button>
               </div>
-            ) : config.googleClientIdSource === 'builtin' ? (
-              <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#EEF5FF] px-2.5 py-1.5 text-[0.6875rem] text-[#1B64DA]">
-                <span className="shrink-0 whitespace-nowrap font-bold">
-                  적용 중:
-                </span>
-                <code className="min-w-0 flex-1 break-all font-mono font-semibold [overflow-wrap:anywhere]">
-                  {BUILTIN_UNIFIED_GOOGLE_CLIENT_ID}
-                </code>
-              </div>
-            ) : null}
+            )}
 
             {currentOrigin && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 text-[0.6875rem] text-[#6B7684] ring-1 ring-[#E5E8EB]">
-                <span className="min-w-0 flex-1">
-                  <span className="whitespace-nowrap">승인 원본: </span>
-                  <code className="break-all font-mono font-semibold text-[#191F28] [overflow-wrap:anywhere]">
-                    {currentOrigin}
-                  </code>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F9FC] px-3 py-2 text-[11.5px] text-[#6B7684]">
+                <span className="min-w-0 flex-1 break-all font-mono font-semibold text-[#333D4B]">
+                  {currentOrigin}
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleCopyOrigin()}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-1 font-bold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-1 font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] hover:bg-[#F2F4F6]"
                 >
-                  <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>복사</span>
+                  <Copy className="h-3 w-3" />
+                  <span>원본 복사</span>
                 </button>
               </div>
             )}
-          </div>
-        </div>
 
-        {testFeedback && (
-          <div
-            role={testFeedback.tone === 'error' ? 'alert' : 'status'}
-            className={`flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-[0.75rem] font-semibold ${
-              testFeedback.tone === 'success'
-                ? 'bg-[#E6F9F1] text-[#007A52]'
-                : 'bg-[#FFF0F1] text-[#C81E2B]'
-            }`}
-          >
-            {testFeedback.tone === 'success' ? (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span className="text-ko-wrap min-w-0 flex-1">{testFeedback.text}</span>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="inline-flex min-w-0 items-center gap-1.5 text-[0.71875rem] font-medium text-[#6B7684]">
-            <Lock className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" aria-hidden="true" />
-            <span className="text-ko-wrap">이 기기에만 저장</span>
-            <button
-              type="button"
-              aria-label="보관 방식 자세히 보기"
-              aria-expanded={tipExpanded}
-              {...toggletipTriggerAttrs}
-              className="ui-target-btn inline-flex shrink-0 items-center justify-center rounded-full p-0.5 text-[#8B95A1] transition hover:bg-[#F2F4F6] hover:text-[#333D4B]"
-            >
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <div
-              ref={tipRef}
-              id={securityTipId}
-              role="tooltip"
-              {...({
-                popover: supportsHintPopover ? 'hint' : 'auto',
-              } as Record<string, unknown>)}
-              className="tds-toggletip"
-            >
-              이 기기 브라우저에만 저장됩니다.
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#333D4B]"
+              >
+                <Save className="h-3.5 w-3.5 shrink-0" />
+                <span>고급 설정 저장</span>
+              </button>
             </div>
           </div>
+        </form>
+      )}
 
-          <button
-            type="submit"
-            className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2.5 text-[0.8125rem] font-bold text-white transition hover:bg-[#1B64DA] @min-[420px]:w-auto"
-          >
-            <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>저장</span>
-          </button>
+      {testFeedback && (
+        <div
+          role={testFeedback.tone === 'error' ? 'alert' : 'status'}
+          className={`flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-[12px] font-semibold ${
+            testFeedback.tone === 'success'
+              ? 'bg-[#E6F9F1] text-[#007A52]'
+              : 'bg-[#FFF0F1] text-[#C81E2B]'
+          }`}
+        >
+          {testFeedback.tone === 'success' ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          ) : (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          )}
+          <span className="text-ko-wrap min-w-0 flex-1">
+            {testFeedback.text}
+          </span>
         </div>
-      </form>
-    </section>
+      )}
+    </div>
   );
 };

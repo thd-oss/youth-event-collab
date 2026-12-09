@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarRange, Send, Shield } from 'lucide-react';
+import { Layers, Send, Settings, Users } from 'lucide-react';
 import {
   AdminOperationsSubTab,
   AppSnapshot,
@@ -24,9 +24,10 @@ import {
   PageHeaderChrome,
   ResponsiveTabStrip,
   SectionHeader,
-  SubGroupHeader,
 } from '../components/UiPrimitives';
-import { TermStudioView } from './TermStudioView';
+import { AdminMembersTab } from '../components/admin/AdminMembersTab';
+import { AdminTemplatesTab } from '../components/admin/AdminTemplatesTab';
+import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 
 interface AdminOperationsViewProps {
   snapshot: AppSnapshot;
@@ -37,20 +38,11 @@ interface AdminOperationsViewProps {
   onSendCustomReminder: (payload: ManualReminderPayload) => Promise<void>;
   driveQuota: DriveQuotaInfo | null;
   onUpdateSnapshot: (updater: (prev: AppSnapshot) => AppSnapshot) => void;
-  onCreateNewTerm: (params: {
-    name: string;
-    startDate: string;
-    endDate: string;
-    advisoryTfCount: number;
-    cloneFromTermId?: string;
-  }) => void;
-  onSwitchTerm: (termId: string) => void;
+  onOpenTermSwitcher: () => void;
   onSyncMasterSheet: (direction: 'push' | 'pull') => Promise<void>;
-  onOpenOrgChart: () => void;
   onToast: (message: string) => void;
   repositoryMode?: RepositoryMode;
   cloudStatus?: CloudWorkspaceStatus | null;
-  onSyncCloudNow?: () => Promise<void>;
   onReconnectGoogle?: () => Promise<void>;
   onShareWorkspaceDriveFolder?: () => Promise<void>;
   onEnsureFinanceVault?: (
@@ -58,7 +50,6 @@ interface AdminOperationsViewProps {
   ) => Promise<{ folderId: string; folderUrl: string } | null>;
   onSyncFinanceFolderPermissions?: (revokeUnlisted?: boolean) => Promise<void>;
   onConnectWorkspaceFolder?: (folderIdOrUrl: string) => Promise<void>;
-  onSignOutGoogle?: () => Promise<void>;
   accessRequests?: AccessRequestItem[];
   pendingAccessCount?: number;
   accessRequestsLoading?: boolean;
@@ -69,10 +60,11 @@ interface AdminOperationsViewProps {
 }
 
 /**
- * IA v2.1 임원 전용 5번째 1차 탭 '운영'.
- * - [알림 발송]: 임원 수동 푸시 발송 정본 및 최근 발송 기록.
- * - [멤버 · 직책]: 가입 승인 대기 · 임원 직책 권한 · TF 역할.
- * - [회기 · 템플릿]: 새 회기 · 업무 단계 · 행사 템플릿 · Google/AI 연동.
+ * 임원 전용 '운영' 탭 (단일 1단 평탄화 4탭 구조).
+ * - [알림]: 임원 수동 알림 작성 및 발송 이력 통합 카드
+ * - [멤버]: 접근 승인 대기 · 등록된 리더십 · 임원 직책
+ * - [템플릿]: 행사 템플릿 · 업무 단계 · TF 세부 역할
+ * - [설정]: 워크스페이스 · 회기 · 권한 공유 · 재정 보안 · 마스터 시트 · 고급
  */
 export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
   snapshot,
@@ -83,20 +75,16 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
   onSendCustomReminder,
   driveQuota,
   onUpdateSnapshot,
-  onCreateNewTerm,
-  onSwitchTerm,
+  onOpenTermSwitcher,
   onSyncMasterSheet,
-  onOpenOrgChart,
   onToast,
   repositoryMode,
   cloudStatus,
-  onSyncCloudNow,
   onReconnectGoogle,
   onShareWorkspaceDriveFolder,
   onEnsureFinanceVault,
   onSyncFinanceFolderPermissions,
   onConnectWorkspaceFolder,
-  onSignOutGoogle,
   accessRequests = [],
   pendingAccessCount = 0,
   accessRequestsLoading = false,
@@ -147,15 +135,13 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
     const items: Array<{
       id: AdminOperationsSubTab;
       label: string;
-      shortLabel?: string;
       icon: React.ReactNode;
       count?: number;
     }> = [];
     if (canSendNotify) {
       items.push({
         id: 'notify',
-        label: '알림 발송',
-        shortLabel: '알림',
+        label: '알림',
         icon: <Send className="h-3.5 w-3.5" />,
       });
     }
@@ -163,16 +149,19 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
       items.push(
         {
           id: 'members',
-          label: '멤버 · 직책',
-          shortLabel: '멤버',
-          icon: <Shield className="h-3.5 w-3.5" />,
+          label: '멤버',
+          icon: <Users className="h-3.5 w-3.5" />,
           count: pendingAccessCount > 0 ? pendingAccessCount : undefined,
         },
         {
-          id: 'term',
-          label: '회기 · 템플릿',
-          shortLabel: '회기',
-          icon: <CalendarRange className="h-3.5 w-3.5" />,
+          id: 'templates',
+          label: '템플릿',
+          icon: <Layers className="h-3.5 w-3.5" />,
+        },
+        {
+          id: 'settings',
+          label: '설정',
+          icon: <Settings className="h-3.5 w-3.5" />,
         }
       );
     }
@@ -191,7 +180,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
         title="운영"
         tabs={
           tabItems.length > 1 ? (
-            <div className="w-full sm:w-auto sm:min-w-[360px]">
+            <div className="w-full sm:w-auto sm:min-w-[380px]">
               <ResponsiveTabStrip
                 variant="segment"
                 equalWidth
@@ -205,99 +194,71 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
         }
       />
 
-      {/* 1. 임원 수동 알림 발송 정본 (발송 액션 존 vs 이력 참고 존 분리) */}
+      {/* 1. 알림: 단일 통합 카드로 발송 작성과 발송 이력 통합 */}
       {effectiveSubTab === 'notify' && (
-        <div className="space-y-3 md:space-y-5">
-          <ContentZone variant="action">
-            <SectionHeader
-              title="알림 발송"
-              action={
-                <button
-                  type="button"
-                  onClick={() => setComposeOpen(true)}
-                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+        <ContentZone variant="action" className="space-y-3">
+          <SectionHeader
+            title="발송 이력"
+            badge={`${recentBroadcasts.length}건`}
+            action={
+              <button
+                type="button"
+                onClick={() => setComposeOpen(true)}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+              >
+                <Send className="h-3.5 w-3.5 shrink-0" />
+                <span>알림 작성</span>
+              </button>
+            }
+          />
+          {recentBroadcasts.length === 0 ? (
+            <EmptyStateCard
+              compact
+              icon={<Send className="h-5 w-5 text-[#8B95A1]" />}
+              title="발송 이력이 없어요"
+            />
+          ) : (
+            <div className="divide-y divide-[#E7ECF2]">
+              {recentBroadcasts.map((item, idx) => (
+                <div
+                  key={`${item.createdAt}-${idx}`}
+                  className="py-3 first:pt-1 last:pb-0.5"
                 >
-                  <Send className="h-3.5 w-3.5 shrink-0" />
-                  <span>알림 작성</span>
-                </button>
-              }
-            />
-          </ContentZone>
-
-          <ContentZone variant="reference" className="space-y-3">
-            <SubGroupHeader
-              label="발송 이력"
-              count={`${recentBroadcasts.length}건`}
-              tone="default"
-            />
-            {recentBroadcasts.length === 0 ? (
-              <EmptyStateCard
-                compact
-                icon={<Send className="h-5 w-5 text-[#8B95A1]" />}
-                title="발송 이력이 없어요"
-              />
-            ) : (
-              <div className="divide-y divide-[#E7ECF2]">
-                {recentBroadcasts.map((item, idx) => (
-                  <div
-                    key={`${item.createdAt}-${idx}`}
-                    className="py-3 first:pt-1 last:pb-0.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-[13.5px] font-semibold text-[#191F28]">
-                        {item.title}
-                      </p>
-                      <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] tabular-nums">
-                        {item.recipientCount}명 발송
-                      </span>
-                    </div>
-                    {item.body && (
-                      <p className="type-prose mt-1 line-clamp-2 text-[12.5px]">
-                        {item.body}
-                      </p>
-                    )}
-                    <p className="type-meta mt-1 text-[11px]">
-                      {new Date(item.createdAt).toLocaleString('ko-KR', {
-                        month: 'numeric',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-[13.5px] font-semibold text-[#191F28]">
+                      {item.title}
                     </p>
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F9FAFB] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] tabular-nums">
+                      {item.recipientCount}명 발송
+                    </span>
                   </div>
-                ))}
-              </div>
-            )}
-          </ContentZone>
-        </div>
+                  {item.body && (
+                    <p className="type-prose mt-1 line-clamp-2 text-[12.5px]">
+                      {item.body}
+                    </p>
+                  )}
+                  <p className="type-meta mt-1 text-[11px]">
+                    {new Date(item.createdAt).toLocaleString('ko-KR', {
+                      month: 'numeric',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </ContentZone>
       )}
 
-      {/* 3. 멤버 · 직책 · TF 역할 */}
-      {effectiveSubTab === 'members' && (
-        <TermStudioView
-          key="studio-members"
-          embeddedGroup="members"
+      {/* 2. 멤버: 접근 승인 대기 · 등록된 리더십 · 임원 직책 */}
+      {effectiveSubTab === 'members' && capabilities.canManageTerm && (
+        <AdminMembersTab
           snapshot={snapshot}
           activeTerm={activeTerm}
           currentMemberId={currentMember.id}
-          canManageTerm={capabilities.canManageTerm}
-          canManageFinance={capabilities.canManageFinance}
-          driveQuota={driveQuota}
-          onUpdateSnapshot={onUpdateSnapshot}
-          onCreateNewTerm={onCreateNewTerm}
-          onSwitchTerm={onSwitchTerm}
-          onSyncMasterSheet={onSyncMasterSheet}
-          onOpenOrgChart={onOpenOrgChart}
-          onToast={onToast}
           repositoryMode={repositoryMode}
-          cloudStatus={cloudStatus}
-          onSyncCloudNow={onSyncCloudNow}
-          onReconnectGoogle={onReconnectGoogle}
-          onShareWorkspaceDriveFolder={onShareWorkspaceDriveFolder}
-          onEnsureFinanceVault={onEnsureFinanceVault}
-          onSyncFinanceFolderPermissions={onSyncFinanceFolderPermissions}
-          onConnectWorkspaceFolder={onConnectWorkspaceFolder}
-          onSignOutGoogle={onSignOutGoogle}
           accessRequests={accessRequests}
           pendingAccessCount={pendingAccessCount}
           accessRequestsLoading={accessRequestsLoading}
@@ -305,42 +266,39 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
           onApproveAccessRequests={onApproveAccessRequests}
           onRejectAccessRequests={onRejectAccessRequests}
           onRemoveAccessRequests={onRemoveAccessRequests}
+          onUpdateSnapshot={onUpdateSnapshot}
+          onToast={onToast}
         />
       )}
 
-      {/* 4. 회기 · 업무 단계 · 행사 템플릿 · 연동 */}
-      {effectiveSubTab === 'term' && (
-        <TermStudioView
-          key="studio-term"
-          embeddedGroup="term"
+      {/* 3. 템플릿: 행사 템플릿 · 업무 단계 · TF 세부 역할 */}
+      {effectiveSubTab === 'templates' && capabilities.canManageTerm && (
+        <AdminTemplatesTab
           snapshot={snapshot}
           activeTerm={activeTerm}
-          currentMemberId={currentMember.id}
-          canManageTerm={capabilities.canManageTerm}
+          onUpdateSnapshot={onUpdateSnapshot}
+          onToast={onToast}
+        />
+      )}
+
+      {/* 4. 설정: 워크스페이스 · 회기 · 권한 공유 · 재정 보안 · 마스터 시트 · 고급 */}
+      {effectiveSubTab === 'settings' && capabilities.canManageTerm && (
+        <AdminSettingsTab
+          snapshot={snapshot}
+          activeTerm={activeTerm}
           canManageFinance={capabilities.canManageFinance}
           driveQuota={driveQuota}
-          onUpdateSnapshot={onUpdateSnapshot}
-          onCreateNewTerm={onCreateNewTerm}
-          onSwitchTerm={onSwitchTerm}
-          onSyncMasterSheet={onSyncMasterSheet}
-          onOpenOrgChart={onOpenOrgChart}
-          onToast={onToast}
           repositoryMode={repositoryMode}
           cloudStatus={cloudStatus}
-          onSyncCloudNow={onSyncCloudNow}
+          onUpdateSnapshot={onUpdateSnapshot}
+          onOpenTermSwitcher={onOpenTermSwitcher}
+          onSyncMasterSheet={onSyncMasterSheet}
           onReconnectGoogle={onReconnectGoogle}
           onShareWorkspaceDriveFolder={onShareWorkspaceDriveFolder}
           onEnsureFinanceVault={onEnsureFinanceVault}
           onSyncFinanceFolderPermissions={onSyncFinanceFolderPermissions}
           onConnectWorkspaceFolder={onConnectWorkspaceFolder}
-          onSignOutGoogle={onSignOutGoogle}
-          accessRequests={accessRequests}
-          pendingAccessCount={pendingAccessCount}
-          accessRequestsLoading={accessRequestsLoading}
-          onRefreshAccessRequests={onRefreshAccessRequests}
-          onApproveAccessRequests={onApproveAccessRequests}
-          onRejectAccessRequests={onRejectAccessRequests}
-          onRemoveAccessRequests={onRemoveAccessRequests}
+          onToast={onToast}
         />
       )}
 

@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
 import { COLOR_PALETTE, COLOR_TOKENS, ColorToken, HandoffStatus } from '../types/domain';
 
@@ -241,7 +248,6 @@ export const TdsSwitch: React.FC<TdsSwitchProps> = ({
 export interface EmptyStateCardProps {
   icon?: React.ReactNode;
   title: string;
-  description?: string;
   action?: React.ReactNode;
   secondaryAction?: React.ReactNode;
   compact?: boolean;
@@ -251,7 +257,6 @@ export interface EmptyStateCardProps {
 export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
   icon,
   title,
-  description,
   action,
   secondaryAction,
   compact = false,
@@ -275,11 +280,6 @@ export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
     <p className="text-ko-wrap text-[14.5px] font-semibold text-[#333D4B]">
       {title}
     </p>
-    {description && (
-      <p className="text-ko-wrap mt-1 max-w-sm text-[12.5px] leading-relaxed text-[#6B7684]">
-        {description}
-      </p>
-    )}
     {(action || secondaryAction) && (
       <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
         {action}
@@ -1356,102 +1356,257 @@ export interface ActionOverflowMenuProps {
   items: ReadonlyArray<ActionOverflowMenuItem>;
   buttonClassName?: string;
   align?: 'right' | 'left';
+  /** 행 내부 등 밀집 리스트에서 테두리 없는 경량 아이콘 트리거로 렌더 */
+  compact?: boolean;
 }
+
+interface MenuCoords {
+  top: number;
+  left: number;
+  openUpward: boolean;
+}
+
+const MENU_ESTIMATED_MIN_WIDTH = 176;
+const MENU_EDGE_MARGIN = 10;
+const MENU_TRIGGER_GAP = 6;
 
 /**
  * 3개 이상의 보조 액션을 수납하는 단일 `⋯` 더보기 메뉴 프리미티브.
- * 외부 클릭·Escape 키 닫기, aria-menu 속성, 모바일 44px 터치 영역을 통합 제공한다.
+ * - Portal(dialog 내부면 dialog, 일반 DOM이면 document.body) + fixed 좌표로 overflow-hidden 클리핑을 원천 차단한다.
+ * - 뷰포트 하단 여유가 부족하면 트리거 위쪽으로 자동 플립하고 가로 넘침을 보정한다.
  */
 export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
   label,
   items,
   buttonClassName = '',
   align = 'right',
+  compact = false,
 }) => {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [coords, setCoords] = useState<MenuCoords | null>(null);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const computeCoords = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+
+    const host = (trigger.closest('dialog') as HTMLElement | null) ?? document.body;
+    setPortalHost(host);
+
+    const tRect = trigger.getBoundingClientRect();
+    const menuEl = menuRef.current;
+    const menuWidth = menuEl?.offsetWidth || MENU_ESTIMATED_MIN_WIDTH;
+    const menuHeight =
+      menuEl?.offsetHeight || Math.min(340, items.length * 40 + 16);
+
+    const hRect =
+      host === document.body ? null : host.getBoundingClientRect();
+    const bounds =
+      hRect === null
+        ? {
+            left: MENU_EDGE_MARGIN,
+            top: MENU_EDGE_MARGIN,
+            right: window.innerWidth - MENU_EDGE_MARGIN,
+            bottom: window.innerHeight - MENU_EDGE_MARGIN,
+          }
+        : {
+            left: hRect.left + MENU_EDGE_MARGIN,
+            top: hRect.top + MENU_EDGE_MARGIN,
+            right: hRect.right - MENU_EDGE_MARGIN,
+            bottom: hRect.bottom - MENU_EDGE_MARGIN,
+          };
+
+    const spaceBelow = bounds.bottom - tRect.bottom - MENU_TRIGGER_GAP;
+    const spaceAbove = tRect.top - bounds.top - MENU_TRIGGER_GAP;
+    const openUpward = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+
+    const rawTop = openUpward
+      ? tRect.top - MENU_TRIGGER_GAP - menuHeight
+      : tRect.bottom + MENU_TRIGGER_GAP;
+    const viewportTop = Math.max(
+      bounds.top,
+      Math.min(rawTop, bounds.bottom - menuHeight)
+    );
+
+    const rawLeft =
+      align === 'left' ? tRect.left : tRect.right - menuWidth;
+    const viewportLeft = Math.max(
+      bounds.left,
+      Math.min(rawLeft, bounds.right - menuWidth)
+    );
+
+    // transform / will-change: transform 이 적용된 <dialog>는 position: fixed 의 containing block 이므로
+    // 뷰포트 좌표를 host 패딩 박스 기준 상대 좌표로 보정해 overflow: hidden 클리핑을 원천 차단한다.
+    let offsetLeft = 0;
+    let offsetTop = 0;
+    if (hRect !== null) {
+      const hostStyle = window.getComputedStyle(host);
+      const createsContainingBlock =
+        (hostStyle.transform && hostStyle.transform !== 'none') ||
+        hostStyle.willChange.includes('transform') ||
+        (hostStyle.filter && hostStyle.filter !== 'none') ||
+        (hostStyle.perspective && hostStyle.perspective !== 'none');
+      if (createsContainingBlock) {
+        offsetLeft = hRect.left + host.clientLeft;
+        offsetTop = hRect.top + host.clientTop;
+      }
+    }
+
+    setCoords({
+      top: viewportTop - offsetTop,
+      left: viewportLeft - offsetLeft,
+      openUpward,
+    });
+  }, [align, items.length]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setCoords(null);
+      return;
+    }
+    computeCoords();
+    const rafId = window.requestAnimationFrame(computeCoords);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [open, computeCoords]);
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      if (triggerRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
+    const onDialogCancel = (e: Event) => {
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
     };
-  }, [open]);
+    const onScrollOrResize = (e: Event) => {
+      const target = e.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+
+    const dialogEl =
+      portalHost && portalHost.tagName === 'DIALOG' ? portalHost : null;
+
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    dialogEl?.addEventListener('cancel', onDialogCancel);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      dialogEl?.removeEventListener('cancel', onDialogCancel);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [open, portalHost]);
 
   if (items.length === 0) return null;
 
+  const menuContent =
+    open && portalHost
+      ? createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label={label}
+            style={{
+              position: 'fixed',
+              top: coords ? `${coords.top}px` : '-9999px',
+              left: coords ? `${coords.left}px` : '-9999px',
+              visibility: coords ? 'visible' : 'hidden',
+              transformOrigin: coords?.openUpward
+                ? align === 'left'
+                  ? 'bottom left'
+                  : 'bottom right'
+                : align === 'left'
+                ? 'top left'
+                : 'top right',
+            }}
+            className="z-[90] max-h-[min(22rem,70dvh)] min-w-[176px] max-w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-[0_12px_32px_rgba(25,31,40,0.16)]"
+          >
+            {items.map((item) => (
+              <React.Fragment key={item.id}>
+                {item.dividerBefore && (
+                  <div
+                    role="separator"
+                    className="my-1 h-px bg-[#EFF2F5]"
+                  />
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpen(false);
+                    item.onClick();
+                  }}
+                  className={`flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-semibold whitespace-nowrap touch-manipulation transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
+                    item.tone === 'danger'
+                      ? 'text-[#C81E2B] hover:bg-[#FFF0F1] active:bg-[#FFE4E6]'
+                      : 'text-[#333D4B] hover:bg-[#F2F4F6] active:bg-[#E8ECEF]'
+                  }`}
+                >
+                  {item.icon && (
+                    <span
+                      className={`inline-flex shrink-0 items-center ${
+                        item.tone === 'danger' ? 'text-[#F04452]' : 'text-[#6B7684]'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {item.icon}
+                    </span>
+                  )}
+                  <span>{item.label}</span>
+                </button>
+              </React.Fragment>
+            ))}
+          </div>,
+          portalHost
+        )
+      : null;
+
   return (
-    <div ref={rootRef} className="relative inline-flex shrink-0">
+    <div className="relative inline-flex shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={`ui-target-btn inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] hover:text-[#191F28] active:scale-[0.97] ${buttonClassName}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className={`ui-target-btn inline-flex items-center justify-center rounded-xl touch-manipulation select-none transition-colors duration-150 active:scale-[0.96] ${
+          compact
+            ? open
+              ? 'h-8 w-8 bg-[#EEF5FF] text-[#1B64DA]'
+              : 'h-8 w-8 text-[#6B7684] hover:bg-[#F2F4F6] hover:text-[#191F28]'
+            : open
+            ? 'h-9 w-9 border border-[#BFD8FF] bg-[#EEF5FF] text-[#1B64DA]'
+            : 'h-9 w-9 border border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6] hover:text-[#191F28]'
+        } ${buttonClassName}`}
       >
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
       </button>
-
-      {open && (
-        <div
-          role="menu"
-          aria-label={label}
-          className={`absolute top-11 z-40 min-w-[168px] rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-[0_12px_32px_rgba(25,31,40,0.14)] ${
-            align === 'left' ? 'left-0' : 'right-0'
-          }`}
-        >
-          {items.map((item) => (
-            <React.Fragment key={item.id}>
-              {item.dividerBefore && (
-                <div
-                  role="separator"
-                  className="my-1 h-px bg-[#EFF2F5]"
-                />
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  item.onClick();
-                }}
-                className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-45 ${
-                  item.tone === 'danger'
-                    ? 'text-[#C81E2B] hover:bg-[#FFF0F1]'
-                    : 'text-[#333D4B] hover:bg-[#F2F4F6]'
-                }`}
-              >
-                {item.icon && (
-                  <span
-                    className={`inline-flex shrink-0 items-center ${
-                      item.tone === 'danger' ? 'text-[#F04452]' : 'text-[#6B7684]'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {item.icon}
-                  </span>
-                )}
-                <span>{item.label}</span>
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
-      )}
+      {menuContent}
     </div>
   );
 };

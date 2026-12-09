@@ -32,6 +32,7 @@ import {
 } from '../utils/temporalBridge';
 import { buildGoogleCalendarUrl } from '../utils/icalGenerator';
 import { TaskAssigneeField, TaskAssigneeValue } from './TaskAssigneeField';
+import { ConfirmActionModal } from './ConfirmActionModal';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import { TdsSwitch } from './UiPrimitives';
 
@@ -72,12 +73,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const idPrefix = useId();
   // 닫힘 슬라이드 애니메이션 동안 직전 업무 내용을 유지해 깜빡임 방지
   const [cachedTask, setCachedTask] = useState<TaskItem | null>(task);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (task) {
       setCachedTask(task);
     }
   }, [task]);
+
+  useEffect(() => {
+    if (!open) {
+      setDeleteConfirmOpen(false);
+    }
+  }, [open]);
 
   const activeTask = task || cachedTask;
 
@@ -190,6 +198,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     diffCalendarDays(today, resolvedTask.dueDate) < 0;
 
   return (
+    <>
     <TdsModal
       open={open}
       onClose={onClose}
@@ -232,7 +241,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 href={gcalUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-2 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                className="inline-flex min-h-[38px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-2 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
               >
                 <CalendarPlus className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
                 <span>캘린더</span>
@@ -240,17 +249,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               {canEdit && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `"${resolvedTask.title}" 업무를 삭제할까요?`
-                      )
-                    ) {
-                      onDeleteTask(resolvedTask.id);
-                      onClose();
-                    }
-                  }}
-                  className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#FFEBEE] px-3 py-2 text-[12px] font-semibold text-[#C81E2B] transition hover:bg-[#FFD7DC]"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#FFEBEE] px-3 py-2 text-[12px] font-semibold text-[#C81E2B] transition hover:bg-[#FFD7DC]"
                 >
                   <Trash2 className="h-3.5 w-3.5 shrink-0" />
                   <span>삭제</span>
@@ -262,7 +262,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="whitespace-nowrap rounded-xl bg-[#191F28] px-5 py-2 text-[13px] font-bold text-white transition hover:bg-[#333D4B]"
+              className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#191F28] px-5 py-2 text-[13px] font-bold text-white transition hover:bg-[#333D4B]"
             >
               완료
             </button>
@@ -371,29 +371,24 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               onChange={(checked) => patchTask({ isDatePinned: checked })}
               label="마감일 고정"
               meta={
-                <span
-                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
-                    resolvedTask.isDatePinned
-                      ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                      : 'bg-[#F2F4F6] text-[#6B7684]'
-                  }`}
-                >
-                  <Pin className="h-3 w-3 shrink-0" />
-                  <span>
-                    {resolvedTask.isDatePinned ? '고정 유지' : '행사일 연동'}
+                resolvedTask.isDatePinned ? (
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA]">
+                    <Pin className="h-3 w-3 shrink-0" />
+                    <span>고정됨</span>
                   </span>
-                </span>
+                ) : undefined
               }
             />
           </div>
         </div>
 
-        {/* 담당자 배정 */}
+        {/* 담당자 배정 (이중 보더 제거 · 구분선 평탄화) */}
         <TaskAssigneeField
           snapshot={snapshot}
           activeTerm={activeTerm}
           eventId={event.id}
           disabled={!canEdit}
+          frameless
           value={{
             ownerKind: resolvedTask.ownerKind,
             targetTfRoleId: resolvedTask.targetTfRoleId,
@@ -404,7 +399,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         />
 
         {/* 상세 메모 */}
-        <div>
+        <div className="border-t border-[#EFF2F5] pt-4">
           <label
             htmlFor={`${idPrefix}-desc`}
             className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
@@ -422,18 +417,18 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           />
         </div>
 
-        {/* 업무별 자동 알림 규칙 */}
-        <section className="rounded-2xl bg-[#F7F9FC] p-3.5 sm:p-4">
+        {/* 업무별 자동 알림 규칙 (중첩 카드 완화 · 0건 시 중복 추가 버튼 제거) */}
+        <section className="border-t border-[#EFF2F5] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="flex items-center gap-1.5 text-[13px] font-bold text-[#191F28] tabular-nums">
               <Bell className="h-4 w-4 shrink-0 text-[#F59E0B]" />
               <span>자동 알림 ({taskRules.length})</span>
             </h4>
-            {canEdit && (
+            {canEdit && taskRules.length > 0 && (
               <button
                 type="button"
                 onClick={() => handleAddRule(-3)}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-1 text-[12px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                className="inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-1 text-[12px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>규칙 추가</span>
@@ -448,7 +443,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAddRule(-3)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-dashed border-[#CFE2FF] bg-white px-3 py-2 text-[12px] font-semibold text-[#1B64DA] transition hover:border-[#3182F6] hover:bg-[#F5F9FF]"
+                    className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl border border-dashed border-[#CFE2FF] bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-[#1B64DA] transition hover:border-[#3182F6] hover:bg-[#EEF5FF]"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     <span>D-3 알림 추가</span>
@@ -456,7 +451,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAddRule(-1)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-dashed border-[#CFE2FF] bg-white px-3 py-2 text-[12px] font-semibold text-[#1B64DA] transition hover:border-[#3182F6] hover:bg-[#F5F9FF]"
+                    className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl border border-dashed border-[#CFE2FF] bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-[#1B64DA] transition hover:border-[#3182F6] hover:bg-[#EEF5FF]"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     <span>D-1 알림 추가</span>
@@ -469,7 +464,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               taskRules.map((rule) => (
                 <div
                   key={rule.id}
-                  className="@container rounded-xl border border-[#E8EDF3] bg-white p-3 text-[12px]"
+                  className="@container rounded-2xl bg-[#F7F9FC] p-3 text-[12px]"
                 >
                   <div className="space-y-2 @min-[520px]:flex @min-[520px]:flex-wrap @min-[520px]:items-center @min-[520px]:gap-2 @min-[520px]:space-y-0">
                     <div className="grid grid-cols-1 gap-2 @min-[290px]:grid-cols-2 @min-[520px]:contents">
@@ -703,5 +698,24 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         </section>
       </div>
     </TdsModal>
+
+    <ConfirmActionModal
+      open={deleteConfirmOpen}
+      title="업무 삭제"
+      targetName={resolvedTask.title}
+      impactBadges={
+        resolvedTask.checklist.length > 0
+          ? [`체크리스트 ${resolvedTask.checklist.length}건 함께 삭제`]
+          : undefined
+      }
+      confirmLabel="삭제하기"
+      onClose={() => setDeleteConfirmOpen(false)}
+      onConfirm={() => {
+        setDeleteConfirmOpen(false);
+        onDeleteTask(resolvedTask.id);
+        onClose();
+      }}
+    />
+    </>
   );
 };

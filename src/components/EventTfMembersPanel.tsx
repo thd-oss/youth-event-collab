@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Crown, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Crown, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import {
   AppSnapshot,
   EventItem,
@@ -12,12 +12,12 @@ import {
   getMemberStandingRoles,
   isAssignmentTfLead,
 } from '../utils/permissions';
+import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   ContentZone,
   EmptyStateCard,
   MemberAvatar,
   RolePill,
-  SectionHeader,
 } from './UiPrimitives';
 
 interface EventTfMembersPanelProps {
@@ -26,11 +26,6 @@ interface EventTfMembersPanelProps {
   event: EventItem;
   currentMember: Member;
   canManageTf: boolean;
-  canRemind: boolean;
-  /** 상위 통합 헤더의 '+ 멤버 배정' CTA 클릭 시 배정 폼을 여는 트리거 시그널 */
-  externalAddToggleSignal?: number;
-  /** 상위 통합 헤더에 Primary CTA가 이미 있을 때 본문 중복 파란 CTA를 숨김 */
-  hideHeaderPrimaryCta?: boolean;
   onAssignTf?: (params: {
     eventId: string;
     memberId: string;
@@ -40,14 +35,12 @@ interface EventTfMembersPanelProps {
     mode: TfAssignmentMode;
   }) => void;
   onRemoveTf?: (eventId: string, memberId: string) => void;
-  onOpenReminder: () => void;
-  onOpenTfApply?: () => void;
 }
 
 /**
- * 개별 행사 상세의 [담당 멤버] 탭.
- * - 모든 행사를 단일 담당 멤버 구조로 통합해 임원 단독·혼합·자원 참여를 자유롭게 관리한다.
- * - 관리자용 인라인 배정 폼은 '+ 멤버 배정' 클릭 시 펼쳐지며, 임원단 원클릭 빠른 추가를 지원한다.
+ * 개별 행사 작업실의 [담당 멤버] 탭.
+ * - 상단 중복 탭 제목 및 중복 알림 보내기 버튼(헤더 ⋯ 정본)을 제거하고 1줄 컨트롤 바 + 단일 Primary CTA로 통일한다.
+ * - TF 자원 참여 버튼은 관리자 배정 CTA와 충돌하지 않도록 Tonal 보조 버튼으로 분리한다.
  */
 export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   snapshot,
@@ -55,12 +48,8 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   event,
   currentMember,
   canManageTf,
-  canRemind,
-  externalAddToggleSignal = 0,
-  hideHeaderPrimaryCta = false,
   onAssignTf,
   onRemoveTf,
-  onOpenReminder,
 }) => {
   const tfRoles = useMemo(
     () =>
@@ -93,7 +82,8 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
     [tfRoles]
   );
   const memberRoleDef = useMemo(
-    () => tfRoles.find((r) => !r.capabilities.canManageEventTasks) || leadRoleDef,
+    () =>
+      tfRoles.find((r) => !r.capabilities.canManageEventTasks) || leadRoleDef,
     [tfRoles, leadRoleDef]
   );
 
@@ -125,7 +115,6 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
     [snapshot.members, assignedMemberIdSet]
   );
 
-  // 임원 빠른 추가용: 아직 미배정 임원이 남아 있는 상시 직책 목록
   const quickAddStandingEntries = useMemo(() => {
     return standingRoles
       .map((role) => {
@@ -156,29 +145,31 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   const [assignFormOpen, setAssignFormOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [selectedRoleId, setSelectedRoleId] = useState(tfRoles[0]?.id || '');
-
-  const handledSignalRef = useRef(0);
-  useEffect(() => {
-    if (
-      externalAddToggleSignal > 0 &&
-      externalAddToggleSignal !== handledSignalRef.current
-    ) {
-      handledSignalRef.current = externalAddToggleSignal;
-      setAssignFormOpen((prev) => !prev);
-    }
-  }, [externalAddToggleSignal]);
+  const effectiveSelectedRoleId = tfRoles.some((r) => r.id === selectedRoleId)
+    ? selectedRoleId
+    : tfRoles[0]?.id || '';
+  const [pendingRemove, setPendingRemove] = useState<{
+    memberId: string;
+    memberName: string;
+    roleLabel: string;
+  } | null>(null);
 
   useEffect(() => {
     setAssignFormOpen(false);
     setSelectedMemberId('');
+    setPendingRemove(null);
   }, [event.id]);
 
   const isMeAssigned = assignedMemberIdSet.has(currentMember.id);
+  const canSelfVolunteer =
+    !isMeAssigned && event.isRecruitingTf && Boolean(onAssignTf) && Boolean(tfRoles[0]);
+  const canOpenAssignForm =
+    canManageTf && availableMembers.length > 0 && tfRoles.length > 0;
 
   const handleAddMember = (e: React.FormEvent) => {
     e.preventDefault();
     if (!onAssignTf || !selectedMemberId) return;
-    const roleId = selectedRoleId || tfRoles[0]?.id;
+    const roleId = effectiveSelectedRoleId;
     if (!roleId) return;
     onAssignTf({
       eventId: event.id,
@@ -217,77 +208,54 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   };
 
   return (
-    <ContentZone variant="action" className="space-y-4">
-      <SectionHeader
-        title="담당 멤버"
-        badge={
-          <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA] tabular-nums">
-            {assignments.length}명
-          </span>
-        }
-        action={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {!isMeAssigned &&
-              event.isRecruitingTf &&
-              onAssignTf &&
-              tfRoles[0] &&
-              !hideHeaderPrimaryCta && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAssignTf({
-                      eventId: event.id,
-                      memberId: currentMember.id,
-                      tfRoleId:
-                        tfRoles[tfRoles.length - 1]?.id || tfRoles[0].id,
-                      mode: 'SELF_VOLUNTEER',
-                    })
-                  }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA]"
-                >
-                  <UserPlus className="h-3.5 w-3.5 shrink-0" />
-                  <span>TF 참여</span>
-                </button>
-              )}
-            {canManageTf &&
-              !hideHeaderPrimaryCta &&
-              availableMembers.length > 0 &&
-              tfRoles.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setAssignFormOpen((v) => !v)}
-                  className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA]"
-                >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span>멤버 배정</span>
-                </button>
-              )}
-            {canRemind &&
-              !(
-                canManageTf &&
-                !hideHeaderPrimaryCta &&
-                availableMembers.length > 0 &&
-                tfRoles.length > 0
-              ) && (
-                <button
-                  type="button"
-                  onClick={onOpenReminder}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F7F8FA]"
-                >
-                  <Bell className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
-                  <span>알림 보내기</span>
-                </button>
-              )}
-          </div>
-        }
-      />
+    <div className="space-y-2.5 md:space-y-4">
+      {/* 4탭 공통 1줄 컨트롤 바 (중복 탭 제목 제거 · 단일 Primary CTA) */}
+      <section className="flex flex-wrap items-center justify-between gap-2 px-4 py-0.5 md:px-0.5 md:py-0">
+        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#6B7684] tabular-nums">
+          <span>배정 {assignments.length}명</span>
+          {event.isRecruitingTf && (
+            <RolePill label="모집중" colorToken="blue" size="xs" />
+          )}
+        </div>
 
-      {/* 점진적 노출: 헤더 '+ 멤버 배정' 클릭 시 펼쳐지는 배정 폼 + 임원단 빠른 추가 */}
-      {assignFormOpen &&
-        canManageTf &&
-        onAssignTf &&
-        availableMembers.length > 0 &&
-        tfRoles.length > 0 && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {canSelfVolunteer && (
+            <button
+              type="button"
+              onClick={() =>
+                onAssignTf?.({
+                  eventId: event.id,
+                  memberId: currentMember.id,
+                  tfRoleId: tfRoles[tfRoles.length - 1]?.id || tfRoles[0].id,
+                  mode: 'SELF_VOLUNTEER',
+                })
+              }
+              className={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-[12px] font-bold touch-manipulation transition ${
+                canOpenAssignForm
+                  ? 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                  : 'bg-[#3182F6] text-white hover:bg-[#1B64DA]'
+              }`}
+            >
+              <UserPlus className="h-3.5 w-3.5 shrink-0" />
+              <span>TF 참여</span>
+            </button>
+          )}
+          {canOpenAssignForm && (
+            <button
+              type="button"
+              aria-expanded={assignFormOpen}
+              onClick={() => setAssignFormOpen((v) => !v)}
+              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>멤버 배정</span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      <ContentZone variant="action" className="space-y-4">
+        {assignFormOpen && canOpenAssignForm && onAssignTf && (
           <div className="space-y-2.5 rounded-2xl bg-[#F7F9FC] p-3">
             <form
               onSubmit={handleAddMember}
@@ -309,7 +277,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
 
               <select
                 aria-label="배정할 역할 선택"
-                value={selectedRoleId || tfRoles[0]?.id || ''}
+                value={effectiveSelectedRoleId}
                 onChange={(e) => setSelectedRoleId(e.target.value)}
                 className="min-h-[40px] rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:w-44 sm:text-[13px]"
               >
@@ -348,7 +316,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleQuickAddStanding()}
-                  className="inline-flex min-h-[30px] items-center gap-1 whitespace-nowrap rounded-full bg-[#F3E8FF] px-2.5 py-1 text-[11.5px] font-bold text-[#6D28D9] transition hover:bg-[#E9D5FF]"
+                  className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full bg-[#F3E8FF] px-2.5 py-1 text-[11.5px] font-bold text-[#6D28D9] transition hover:bg-[#E9D5FF]"
                 >
                   <Plus className="h-3 w-3 shrink-0" />
                   <span>임원 전체</span>
@@ -358,7 +326,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
                     key={role.id}
                     type="button"
                     onClick={() => handleQuickAddStanding(role.id)}
-                    className="inline-flex min-h-[30px] items-center gap-1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
+                    className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
                   >
                     <Plus className="h-3 w-3 shrink-0 text-[#8B95A1]" />
                     <span>{role.name}</span>
@@ -369,88 +337,113 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
           </div>
         )}
 
-      {assignments.length === 0 ? (
-        <EmptyStateCard
-          compact
-          icon={<Users className="h-5 w-5 text-[#3182F6]" />}
-          title="배정된 담당 멤버가 아직 없어요"
-        />
-      ) : (
-        <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-x-6 md:divide-y-0">
-          {assignments.map((assign) => {
-            const member = memberMap.get(assign.memberId);
-            if (!member) return null;
-            const roleLabel = getAssignmentRoleLabel(snapshot, assign);
-            const roleDef = roleMap.get(assign.tfRoleId);
-            const isLead = isAssignmentTfLead(snapshot, assign);
-            const standingRolesList = getMemberStandingRoles(
-              snapshot,
-              activeTerm.id,
-              member.id
-            ).filter((sr) => sr.name !== roleLabel);
+        {assignments.length === 0 ? (
+          <EmptyStateCard
+            compact
+            icon={<Users className="h-5 w-5 text-[#3182F6]" />}
+            title="배정된 담당 멤버가 아직 없어요"
+          />
+        ) : (
+          <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-x-6 md:divide-y-0">
+            {assignments.map((assign) => {
+              const member = memberMap.get(assign.memberId);
+              if (!member) return null;
+              const roleLabel = getAssignmentRoleLabel(snapshot, assign);
+              const roleDef = roleMap.get(assign.tfRoleId);
+              const isLead = isAssignmentTfLead(snapshot, assign);
+              const standingRolesList = getMemberStandingRoles(
+                snapshot,
+                activeTerm.id,
+                member.id
+              ).filter((sr) => sr.name !== roleLabel);
 
-            return (
-              <div
-                key={assign.id}
-                className="flex items-center justify-between gap-2.5 py-3 md:border-b md:border-[#F2F4F6]"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <MemberAvatar
-                    name={member.name}
-                    colorToken={member.avatarColor}
-                    size="sm"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-[14px] font-bold text-[#191F28]">
-                        {member.name}
-                      </span>
-                      {isLead && (
-                        <Crown
-                          aria-label="행사 총괄 리더"
-                          className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]"
-                        />
-                      )}
-                      {member.id === currentMember.id && (
-                        <span className="rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
-                          나
+              return (
+                <div
+                  key={assign.id}
+                  className="flex items-center justify-between gap-2.5 py-3 md:border-b md:border-[#F2F4F6]"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <MemberAvatar
+                      name={member.name}
+                      colorToken={member.avatarColor}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-[14px] font-bold text-[#191F28]">
+                          {member.name}
                         </span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                      <RolePill
-                        label={roleLabel}
-                        colorToken={roleDef?.colorToken || 'blue'}
-                        size="xs"
-                      />
-                      {standingRolesList.map((sr) => (
+                        {isLead && (
+                          <Crown
+                            aria-label="행사 총괄 리더"
+                            className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]"
+                          />
+                        )}
+                        {member.id === currentMember.id && (
+                          <span className="rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                            나
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
                         <RolePill
-                          key={sr.id}
-                          label={sr.name}
-                          colorToken={sr.colorToken}
+                          label={roleLabel}
+                          colorToken={roleDef?.colorToken || 'blue'}
                           size="xs"
                         />
-                      ))}
+                        {standingRolesList.map((sr) => (
+                          <RolePill
+                            key={sr.id}
+                            label={sr.name}
+                            colorToken={sr.colorToken}
+                            size="xs"
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {onRemoveTf &&
-                  (canManageTf || assign.memberId === currentMember.id) && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveTf(event.id, assign.memberId)}
-                      aria-label={`${member.name} 담당 배정 해제`}
-                      className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </ContentZone>
+                  {onRemoveTf &&
+                    (canManageTf || assign.memberId === currentMember.id) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingRemove({
+                            memberId: assign.memberId,
+                            memberName: member.name,
+                            roleLabel,
+                          })
+                        }
+                        aria-label={`${member.name} 담당 배정 해제`}
+                        className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </ContentZone>
+
+      <ConfirmActionModal
+        open={Boolean(pendingRemove)}
+        title="담당 배정 해제"
+        targetName={
+          pendingRemove
+            ? `${pendingRemove.memberName} (${pendingRemove.roleLabel})`
+            : ''
+        }
+        confirmLabel="배정 해제"
+        onClose={() => setPendingRemove(null)}
+        onConfirm={() => {
+          if (pendingRemove && onRemoveTf) {
+            onRemoveTf(event.id, pendingRemove.memberId);
+          }
+          setPendingRemove(null);
+        }}
+      />
+    </div>
   );
 };

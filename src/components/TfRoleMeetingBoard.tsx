@@ -258,12 +258,12 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                 }
               }}
               placeholder="역할명"
-              className="w-24 bg-transparent text-[12px] font-semibold text-[#191F28] outline-none"
+              className="w-24 bg-transparent text-[16px] font-semibold text-[#191F28] outline-none sm:text-[12px]"
             />
             <button
               type="button"
               onClick={handleAddCustomRole}
-              className="rounded-full bg-[#3182F6] px-2 py-0.5 text-[11px] font-bold text-white"
+              className="rounded-full bg-[#191F28] px-2.5 py-0.5 text-[11px] font-bold text-white"
             >
               추가
             </button>
@@ -271,7 +271,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
               type="button"
               aria-label="역할 추가 취소"
               onClick={() => setAddingRoleOpen(false)}
-              className="p-0.5 text-[#8B95A1] hover:text-[#191F28]"
+              className="ui-target-btn flex h-6 w-6 items-center justify-center text-[#8B95A1] hover:text-[#191F28]"
             >
               <X className="h-3 w-3" />
             </button>
@@ -354,7 +354,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                       onClick={() =>
                         handleToggleChecklistItem(role.roleKey, item.id)
                       }
-                      className="mt-0.5 shrink-0 text-[#3182F6]"
+                      className="ui-target-btn mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[#3182F6]"
                     >
                       {item.done ? (
                         <CheckCircle2 className="h-4 w-4 text-[#00A870]" />
@@ -371,19 +371,19 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                     >
                       {item.text}
                     </span>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       {item.convertedTaskId ? (
                         onOpenTask ? (
                           <button
                             type="button"
                             onClick={() => onOpenTask(item.convertedTaskId!)}
-                            className="inline-flex items-center gap-0.5 rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[10.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
+                            className="ui-target-btn inline-flex min-h-[26px] items-center gap-0.5 rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
                           >
                             <span>업무</span>
                             <ArrowUpRight className="h-3 w-3" />
                           </button>
                         ) : (
-                          <span className="inline-flex items-center rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[10.5px] font-bold text-[#007A52]">
+                          <span className="inline-flex items-center rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
                             업무 등록됨
                           </span>
                         )
@@ -398,9 +398,9 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                                 item
                               )
                             }
-                            className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[10.5px] font-bold text-[#4E5968] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+                            className="ui-target-btn inline-flex min-h-[26px] items-center rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
                           >
-                            업무 등록
+                            작업실 등록
                           </button>
                         )
                       )}
@@ -410,7 +410,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                         onClick={() =>
                           handleRemoveChecklistItem(role.roleKey, item.id)
                         }
-                        className="rounded p-0.5 text-[#B0B8C1] opacity-70 hover:bg-[#FFF0F1] hover:text-[#C81E2B] group-hover:opacity-100"
+                        className="ui-target-btn flex h-6 w-6 items-center justify-center rounded text-[#B0B8C1] opacity-75 hover:bg-[#FFF0F1] hover:text-[#C81E2B] group-hover:opacity-100"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -436,14 +436,14 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                         handleAddChecklistItem(role.roleKey);
                       }
                     }}
-                    placeholder="+ 체크 항목 입력 후 Enter"
-                    className="min-w-0 flex-1 rounded-xl border border-transparent bg-[#F7F8FA] px-2.5 py-1.5 text-[12.5px] text-[#191F28] outline-none placeholder:text-[#8B95A1] focus:border-[#3182F6] focus:bg-white"
+                    placeholder="체크 항목 추가"
+                    className="min-w-0 flex-1 rounded-xl border border-transparent bg-[#F7F8FA] px-2.5 py-1.5 text-[16px] text-[#191F28] outline-none placeholder:text-[#8B95A1] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
                   />
                   {(draftChecklistByRole[role.roleKey] || '').trim() && (
                     <button
                       type="button"
                       onClick={() => handleAddChecklistItem(role.roleKey)}
-                      className="shrink-0 rounded-xl bg-[#3182F6] px-2.5 py-1.5 text-[11.5px] font-bold text-white"
+                      className="shrink-0 rounded-xl bg-[#191F28] px-2.5 py-1.5 text-[11.5px] font-bold text-white"
                     >
                       추가
                     </button>
@@ -460,7 +460,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                 onBlur={() => onActiveMemoRoleChange(null)}
                 onChange={(e) => handleMemoChange(role.roleKey, e.target.value)}
                 placeholder={`${role.roleLabel} 메모`}
-                className="w-full resize-y rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-2 text-[12.5px] leading-relaxed text-[#191F28] outline-none placeholder:text-[#8B95A1] focus:border-[#3182F6] focus:bg-white"
+                className="w-full resize-y rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-2 text-[16px] leading-relaxed text-[#191F28] outline-none placeholder:text-[#8B95A1] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
               />
             </section>
           );

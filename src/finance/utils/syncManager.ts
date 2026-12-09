@@ -910,8 +910,13 @@ export function syncBudgetDocumentWithDepartment(
 
   if (cleanNextAuthor) {
     const curProposer = (nextDoc.proposerName || '').trim();
-    if (
+    const isLegacySampleAuthor =
       !curProposer ||
+      curProposer === '회계' ||
+      curProposer === '김동훈' ||
+      curProposer === '김송연';
+    if (
+      isLegacySampleAuthor ||
       (cleanPrevAuthor && curProposer === cleanPrevAuthor)
     ) {
       if (nextDoc.proposerName !== cleanNextAuthor) {
@@ -1721,6 +1726,12 @@ export const SyncManager = {
         }
       : {
           ...DEFAULT_SETTINGS,
+          authorName:
+            prevSettings.authorName &&
+            prevSettings.authorName !== '김동훈' &&
+            prevSettings.authorName !== '김송연'
+              ? prevSettings.authorName
+              : '',
           customExpenseCategories: [],
           customIncomeCategories: [],
           isProductionMode: true,
@@ -2147,13 +2158,16 @@ export function deriveDynamicFiscalSchema(
         subAllocations: {},
       };
     }
-    const itemAmount = Number(item.amount) || 0;
+    const itemAmount = item.isTbd ? 0 : Number(item.amount) || 0;
     categoryAllocations[cat].annualBudget += itemAmount;
     categoryAllocations[cat].monthlyBudget = Math.round(
       categoryAllocations[cat].annualBudget / MONTHS_PER_YEAR
     );
 
-    const subLabel = item.subCategory?.trim() || item.itemName.trim();
+    const subLabel =
+      item.subCategory?.trim() ||
+      item.detailCategory?.trim() ||
+      item.itemName.trim();
     if (subLabel) {
       if (!categoryAllocations[cat].itemNames.includes(subLabel)) {
         categoryAllocations[cat].itemNames.push(subLabel);
