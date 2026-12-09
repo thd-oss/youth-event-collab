@@ -54,6 +54,7 @@ interface EventsHubViewProps {
   workspaceInitialSubTab?: WorkspaceSubTab;
   workspaceSubTabNonce?: number;
   workspaceReturnOrigin: WorkspaceReturnOrigin;
+  focusedTaskSignal?: { taskId: string; nonce: number } | null;
   openCreateEventSignal?: number;
   onOpenEventWorkspace: (
     eventId: string,
@@ -64,6 +65,7 @@ interface EventsHubViewProps {
   onSelectEventInWorkspace: (eventId: string) => void;
   onOpenEventSwitcher: () => void;
   onOpenTask: (taskId: string, eventId?: string) => void;
+  onFocusTask?: (taskId: string, eventId?: string) => void;
   onCreateEvent: (params: {
     title: string;
     description: string;
@@ -128,6 +130,8 @@ interface EventsHubViewProps {
   onDeleteTask: (taskId: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
+  onAddTaskChecklistItem: (taskId: string, text: string) => void;
+  onDeleteTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
   onSendManualReminder: (payload: ManualReminderPayload) => Promise<void>;
   onAssignTf: (params: {
     eventId: string;
@@ -190,12 +194,14 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   workspaceInitialSubTab,
   workspaceSubTabNonce,
   workspaceReturnOrigin,
+  focusedTaskSignal,
   openCreateEventSignal,
   onOpenEventWorkspace,
   onExitEventWorkspace,
   onSelectEventInWorkspace,
   onOpenEventSwitcher,
   onOpenTask,
+  onFocusTask,
   onCreateEvent,
   onUpdateEvent,
   onDeleteEvent,
@@ -216,6 +222,8 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onDeleteTask,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
+  onAddTaskChecklistItem,
+  onDeleteTaskChecklistItem,
   onSendManualReminder,
   onAssignTf,
   onRemoveTf,
@@ -264,6 +272,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         openCreateSignal={openCreateEventSignal}
         initialSubTab={workspaceInitialSubTab}
         subTabNonce={workspaceSubTabNonce}
+        focusedTaskSignal={focusedTaskSignal}
         backLabel={returnBackLabel}
         onBack={onExitEventWorkspace}
         onSelectEvent={onSelectEventInWorkspace}
@@ -291,7 +300,10 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onDeleteTask={onDeleteTask}
         onToggleTaskDone={onToggleTaskDone}
         onToggleTaskChecklistItem={onToggleTaskChecklistItem}
+        onAddTaskChecklistItem={onAddTaskChecklistItem}
+        onDeleteTaskChecklistItem={onDeleteTaskChecklistItem}
         onOpenTask={(tId, evtId) => onOpenTask(tId, evtId)}
+        onFocusTask={onFocusTask}
         onSendManualReminder={onSendManualReminder}
         driveQuota={driveQuota}
         onUploadDriveFile={onUploadDriveFile}

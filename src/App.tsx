@@ -416,6 +416,10 @@ export default function App() {
     useState<AdminOperationsSubTab>('requests');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [focusedTaskSignal, setFocusedTaskSignal] = useState<{
+    taskId: string;
+    nonce: number;
+  } | null>(null);
   const [hasMountedTaskModal, setHasMountedTaskModal] = useState(false);
   useEffect(() => {
     if (openTaskId) setHasMountedTaskModal(true);
@@ -836,9 +840,13 @@ export default function App() {
     }
   }, [workspaceReturnOrigin]);
 
-  /** 모든 화면(알림·허브·일정표·작업실)에서 업무 클릭 시 해당 행사의 작업실로 일원화 진입 */
+  /** 모든 화면(알림·허브·일정표·회의록·작업실)에서 업무 클릭 시 해당 행사의 작업실로 일원화 진입 */
   const openTaskInWorkspace = useCallback(
-    (taskId: string, fallbackEventId?: string) => {
+    (
+      taskId: string,
+      fallbackEventId?: string,
+      options?: { openModal?: boolean }
+    ) => {
       const targetTask = snapshot?.tasks.find((t) => t.id === taskId);
       const targetEventId = targetTask?.eventId || fallbackEventId;
       if (targetEventId) {
@@ -846,6 +854,7 @@ export default function App() {
       }
       setWorkspaceInitialSubTab('tasks');
       setWorkspaceSubTabNonce((n) => n + 1);
+      setFocusedTaskSignal({ taskId, nonce: Date.now() });
       const resolvedOrigin: WorkspaceReturnOrigin =
         activeTab === 'hub' ||
         activeTab === 'meetings' ||
@@ -856,7 +865,9 @@ export default function App() {
       setWorkspaceReturnOrigin(resolvedOrigin);
       setIsEventWorkspaceOpen(true);
       setActiveTab('events');
-      setOpenTaskId(taskId);
+      if (options?.openModal !== false) {
+        setOpenTaskId(taskId);
+      }
     },
     [snapshot?.tasks, activeTab]
   );
@@ -2040,6 +2051,33 @@ export default function App() {
         const nextChecklist = t.checklist.map((c) =>
           c.id === itemId ? { ...c, done: !c.done } : c
         );
+        return applyTaskChecklistUpdate(t, nextChecklist);
+      }),
+    }));
+  };
+
+  const handleAddTaskChecklistItem = (taskId: string, text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const nextChecklist = [
+          ...t.checklist,
+          { id: createId('chk'), text: trimmed, done: false },
+        ];
+        return applyTaskChecklistUpdate(t, nextChecklist);
+      }),
+    }));
+  };
+
+  const handleDeleteTaskChecklistItem = (taskId: string, itemId: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const nextChecklist = t.checklist.filter((c) => c.id !== itemId);
         return applyTaskChecklistUpdate(t, nextChecklist);
       }),
     }));
@@ -4604,12 +4642,16 @@ export default function App() {
               workspaceInitialSubTab={workspaceInitialSubTab}
               workspaceSubTabNonce={workspaceSubTabNonce}
               workspaceReturnOrigin={workspaceReturnOrigin}
+              focusedTaskSignal={focusedTaskSignal}
               openCreateEventSignal={createEventSignal}
               onOpenEventWorkspace={openEventWorkspace}
               onExitEventWorkspace={exitEventWorkspace}
               onSelectEventInWorkspace={setSelectedEventId}
               onOpenEventSwitcher={() => setEventSwitcherOpen(true)}
               onOpenTask={(tId, evtId) => openTaskInWorkspace(tId, evtId)}
+              onFocusTask={(tId, evtId) =>
+                openTaskInWorkspace(tId, evtId, { openModal: false })
+              }
               onCreateEvent={handleCreateEvent}
               onUpdateEvent={handleUpdateEvent}
               onDeleteEvent={handleDeleteEvent}
@@ -4640,6 +4682,8 @@ export default function App() {
               onDeleteTask={handleDeleteTask}
               onToggleTaskDone={handleToggleTaskDone}
               onToggleTaskChecklistItem={handleToggleTaskChecklistItem}
+              onAddTaskChecklistItem={handleAddTaskChecklistItem}
+              onDeleteTaskChecklistItem={handleDeleteTaskChecklistItem}
               onSendManualReminder={handleSendManualReminder}
               onAssignTf={handleAssignTf}
               onRemoveTf={handleRemoveTf}
@@ -4666,7 +4710,9 @@ export default function App() {
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
-              onOpenTask={(tId, evtId) => openTaskInWorkspace(tId, evtId)}
+              onOpenTask={(tId, evtId) =>
+                openTaskInWorkspace(tId, evtId, { openModal: false })
+              }
               onSelectEvent={(evtId, subTab) =>
                 openEventWorkspace(evtId, subTab || 'tasks', 'meetings')
               }
@@ -5351,8 +5397,6 @@ export default function App() {
                 ],
               }))
             }
-            onSendTaskReminder={handleSendManualReminder}
-            onToast={showToast}
           />
         </Suspense>
       )}

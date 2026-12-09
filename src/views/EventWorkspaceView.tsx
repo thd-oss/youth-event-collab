@@ -90,6 +90,7 @@ interface EventWorkspaceViewProps {
   openCreateSignal?: number;
   initialSubTab?: WorkspaceSubTab;
   subTabNonce?: number;
+  focusedTaskSignal?: { taskId: string; nonce: number } | null;
   backLabel?: string;
   onBack?: () => void;
   onSelectEvent: (eventId: string) => void;
@@ -151,7 +152,10 @@ interface EventWorkspaceViewProps {
   onDeleteTask?: (taskId: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
+  onAddTaskChecklistItem?: (taskId: string, text: string) => void;
+  onDeleteTaskChecklistItem?: (taskId: string, itemId: string) => void;
   onOpenTask: (taskId: string, eventId?: string) => void;
+  onFocusTask?: (taskId: string, eventId?: string) => void;
   onSendManualReminder: (params: ManualReminderPayload) => Promise<void>;
   driveQuota: DriveQuotaInfo | null;
   onUploadDriveFile: (params: {
@@ -199,6 +203,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   openCreateSignal = 0,
   initialSubTab,
   subTabNonce = 0,
+  focusedTaskSignal = null,
   backLabel,
   onBack,
   onSelectEvent,
@@ -220,7 +225,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onDeleteTask,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
+  onAddTaskChecklistItem,
+  onDeleteTaskChecklistItem,
   onOpenTask,
+  onFocusTask,
   onSendManualReminder,
   driveQuota,
   onUploadDriveFile,
@@ -299,6 +307,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [selectedExecRoleId, setSelectedExecRoleId] = useState<string | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  const [reminderTargetTask, setReminderTargetTask] = useState<TaskItem | null>(
+    null
+  );
+  const [addingChecklistTaskId, setAddingChecklistTaskId] = useState<
+    string | null
+  >(null);
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
   // 체크리스트가 있는 업무는 기본 펼침(접힌 업무 ID만 추적)
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<string[]>([]);
   // 단계별 수동 접힘/펼침 오버라이드 (완료 단계는 기본 자동 접힘)
@@ -320,12 +335,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setQuickAddTitle('');
   };
 
-  // 다른 서브탭으로 전환 시 열려 있던 빈/열린 빠른 추가 창을 정리해 재진입 시 키보드 자동 호출을 차단
+  // 다른 서브탭으로 전환 시 열려 있던 빠른 추가 창(업무·체크리스트)을 정리해 재진입 시 키보드 자동 호출을 차단
   useEffect(() => {
-    if (subTab !== 'tasks' && quickAddPhaseId !== null) {
-      closeQuickAdd();
+    if (subTab !== 'tasks') {
+      if (quickAddPhaseId !== null) closeQuickAdd();
+      if (addingChecklistTaskId !== null) setAddingChecklistTaskId(null);
     }
-  }, [subTab, quickAddPhaseId]);
+  }, [subTab, quickAddPhaseId, addingChecklistTaskId]);
 
   // 바깥 영역을 터치·클릭했을 때 입력 내용이 비어 있으면 즉시 닫기
   useEffect(() => {
@@ -364,7 +380,40 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setPhaseOpenOverrides({});
     setQuickAddPhaseId(null);
     setQuickAddTitle('');
+    setAddingChecklistTaskId(null);
+    setHighlightedTaskId(null);
   }, [activeEvent?.id]);
+
+  // 회의록 등에서 특정 업무·체크목록 링크로 진입 시 해당 단계와 체크리스트를 자동 펼치고 스크롤 포커스
+  useEffect(() => {
+    if (!focusedTaskSignal || !activeEvent) return;
+    const target = snapshot.tasks.find(
+      (t) => t.id === focusedTaskSignal.taskId && t.eventId === activeEvent.id
+    );
+    if (!target) return;
+    setSubTab('tasks');
+    setSelectedPhaseId(null);
+    setMineOnly(false);
+    setIncompleteOnly(false);
+    setSelectedExecRoleId(null);
+    setScopeFilter('all');
+    setPhaseOpenOverrides((prev) => ({ ...prev, [target.phaseId]: true }));
+    setCollapsedTaskIds((prev) => prev.filter((id) => id !== target.id));
+    setHighlightedTaskId(target.id);
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.querySelector(
+        `[data-task-row-id="${target.id}"]`
+      ) as HTMLElement | null;
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedTaskId((curr) => (curr === target.id ? null : curr));
+    }, 2400);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusedTaskSignal, activeEvent?.id]);
 
   const [newEvtTitle, setNewEvtTitle] = useState('');
   const [newEvtDesc, setNewEvtDesc] = useState('');
@@ -683,10 +732,19 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const expandableChecklistTaskIds = useMemo(
     () =>
       filteredTasks
-        .filter((t) => t.status !== 'DONE' && t.checklist.some((c) => !c.done))
+        .filter((t) => t.checklist.length > 0)
         .map((t) => t.id),
     [filteredTasks]
   );
+
+  const reminderTargetOwnerIds = useMemo(() => {
+    if (!reminderTargetTask) return [];
+    return resolveTaskOwnerMembers(
+      snapshot,
+      activeTerm.id,
+      reminderTargetTask
+    ).map((m) => m.id);
+  }, [reminderTargetTask, snapshot, activeTerm.id]);
 
   const hasAnyExpandedChecklist = expandableChecklistTaskIds.some(
     (id) => !collapsedTaskIds.includes(id)
@@ -828,7 +886,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             onOpenEventSwitcher={onOpenEventSwitcher}
             onOpenEditEvent={openEditEventModal}
             onOpenDeleteEvent={() => setDeleteConfirmOpen(true)}
-            onOpenReminder={() => setReminderModalOpen(true)}
+            onOpenReminder={() => {
+              setReminderTargetTask(null);
+              setReminderModalOpen(true);
+            }}
           />
 
           {subTab === 'tasks' ? (
@@ -1035,6 +1096,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         isExpanded={
                                           !collapsedTaskIds.includes(task.id)
                                         }
+                                        isAddingChecklist={
+                                          addingChecklistTaskId === task.id
+                                        }
+                                        isHighlighted={
+                                          highlightedTaskId === task.id
+                                        }
+                                        canEdit={canManage}
+                                        canRemind={canRemind}
                                         canDelete={canManage}
                                         onToggleExpand={
                                           handleToggleTaskChecklistExpand
@@ -1043,7 +1112,31 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         onToggleChecklistItem={
                                           onToggleTaskChecklistItem
                                         }
-                                        onOpenTask={onOpenTask}
+                                        onStartAddChecklist={(tId) => {
+                                          if (!quickAddTitle.trim()) {
+                                            closeQuickAdd();
+                                          }
+                                          setCollapsedTaskIds((prev) =>
+                                            prev.filter((id) => id !== tId)
+                                          );
+                                          setAddingChecklistTaskId(tId);
+                                        }}
+                                        onCloseAddChecklist={() =>
+                                          setAddingChecklistTaskId(null)
+                                        }
+                                        onAddChecklistItem={
+                                          onAddTaskChecklistItem
+                                        }
+                                        onDeleteChecklistItem={
+                                          onDeleteTaskChecklistItem
+                                        }
+                                        onOpenTaskReminder={(targetTask) => {
+                                          setReminderTargetTask(targetTask);
+                                          setReminderModalOpen(true);
+                                        }}
+                                        onOpenTaskSettings={(tId) =>
+                                          onOpenTask(tId, activeEvent.id)
+                                        }
                                         onDeleteTask={onDeleteTask}
                                       />
                                     );
@@ -1153,7 +1246,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               onSendActionToWorkspace={onSendMeetingActionToWorkspace}
               onConvertActionToTask={onConvertMeetingActionToTask}
               onConvertRoleChecklistToTask={onConvertRoleChecklistToTask}
-              onOpenTask={onOpenTask}
+              onOpenTask={(tId, evtId) =>
+                onFocusTask ? onFocusTask(tId, evtId) : onOpenTask(tId, evtId)
+              }
               onUploadAudioToDrive={onUploadDriveFile}
               onToast={onToast}
             />
@@ -1167,7 +1262,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               canRemind={canRemind}
               onAssignTf={onAssignTf}
               onRemoveTf={onRemoveTf}
-              onOpenReminder={() => setReminderModalOpen(true)}
+              onOpenReminder={() => {
+                setReminderTargetTask(null);
+                setReminderModalOpen(true);
+              }}
               onOpenTfApply={onOpenTfApply}
             />
           ) : (
@@ -1193,17 +1291,39 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </>
       )}
 
-      {/* 공용 회원 지정 · 대상 그룹 알림 발송 모달 */}
+      {/* 공용 회원 지정 · 대상 그룹 알림 발송 모달 (행사 전체 + 개별 업무 공용) */}
       <ManualReminderModal
         open={reminderModalOpen}
-        onClose={() => setReminderModalOpen(false)}
+        onClose={() => {
+          setReminderModalOpen(false);
+          setReminderTargetTask(null);
+        }}
         snapshot={snapshot}
         activeTerm={activeTerm}
         currentMember={currentMember}
         eventId={activeEvent?.id}
-        contextLabel={activeEvent?.title}
+        taskId={reminderTargetTask?.id}
+        contextLabel={
+          reminderTargetTask && activeEvent
+            ? `${activeEvent.title} · ${reminderTargetTask.title}`
+            : activeEvent?.title
+        }
         titlePrefix={activeEvent ? `[${activeEvent.title}]` : undefined}
         initialTargetMode="MEMBERS"
+        initialMemberIds={
+          reminderTargetTask ? reminderTargetOwnerIds : undefined
+        }
+        initialTitle={reminderTargetTask?.title}
+        initialBody={
+          reminderTargetTask
+            ? `"${reminderTargetTask.title}" 마감일(${reminderTargetTask.dueDate})을 확인해 주세요.`
+            : undefined
+        }
+        extraPreset={
+          reminderTargetTask && reminderTargetOwnerIds.length > 0
+            ? { label: '이 업무 담당자', memberIds: reminderTargetOwnerIds }
+            : undefined
+        }
         onSend={onSendManualReminder}
         onToast={onToast}
       />
