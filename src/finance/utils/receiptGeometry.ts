@@ -21,26 +21,26 @@ export interface ReceiptSlotGeometry {
 }
 
 /**
- * A4 영수증철(.a4-page-receipt: 210×297mm, @page margin 14mm) 내
+ * A4 영수증철(.a4-page-receipt: 210×297mm 용지 - 시스템 기본 여백 10mm = 190×274mm 실인쇄 캔버스) 내
  * 단일 카드 이미지 가용 박스의 물리 치수 단일 진실 공급원(SSOT)
  */
 export const RECEIPT_SLOT_GEOMETRY: Record<ReceiptDensity, ReceiptSlotGeometry> =
   {
     2: {
-      widthMm: 84.4,
-      heightMm: 215.6,
-      aspectHW: 215.6 / 84.4,
+      widthMm: 88.4,
+      heightMm: 221.1,
+      aspectHW: 221.1 / 88.4,
       overflowThresholdHW: 3.2,
-      canvasWidthPx: 997,
-      canvasHeightPx: 2546,
+      canvasWidthPx: 1044,
+      canvasHeightPx: 2611,
     },
     4: {
-      widthMm: 84.4,
-      heightMm: 94.5,
-      aspectHW: 94.5 / 84.4,
+      widthMm: 88.4,
+      heightMm: 97.2,
+      aspectHW: 97.2 / 88.4,
       overflowThresholdHW: 1.55,
-      canvasWidthPx: 997,
-      canvasHeightPx: 1116,
+      canvasWidthPx: 1044,
+      canvasHeightPx: 1148,
     },
   };
 

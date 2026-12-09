@@ -84,7 +84,7 @@ export const A4ScalePreview: React.FC<A4ScalePreviewProps> = ({
         }
         className="a4-scale-inner"
       >
-        {children}
+        <div className="a4-paper-stage">{children}</div>
       </div>
     </div>
   );

@@ -739,7 +739,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   const hasAnyReceiptEvidence = allExpenseEvidenceItems.length > 0;
 
   return (
-    <div className="space-y-2.5 md:space-y-4 pb-24 sm:pb-12 print-container">
+    <div className="space-y-2.5 md:space-y-4 pb-24 sm:pb-12 print:space-y-0 print:pb-0 print-container">
       {/* =====================================================================
           1. 탈박스 상단 헤더 + 1차 작업 단계 탭 (@media print 시 완벽 숨김: .no-print)
          ===================================================================== */}
@@ -1240,7 +1240,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           screenMode === 'a4_preview' && a4ZoomMode === 'actual' ? 0 : undefined
         }
         aria-label={screenMode === 'a4_preview' ? 'A4 미리보기' : undefined}
-        className={`max-w-[980px] mx-auto space-y-6 px-3 md:px-0 print:px-0 print-force-show ${
+        className={`max-w-[980px] mx-auto space-y-6 px-3 md:px-0 print:space-y-0 print:px-0 print:max-w-none print-force-show ${
           screenMode === 'a4_preview'
             ? a4ZoomMode === 'actual'
               ? 'block overflow-x-auto max-w-full print:overflow-visible'

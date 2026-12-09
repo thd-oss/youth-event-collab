@@ -2534,7 +2534,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   ];
 
   return (
-    <div className="space-y-3.5 md:space-y-4 pb-24 sm:pb-12 print:pb-0 print-container">
+    <div className="space-y-3.5 md:space-y-4 pb-24 sm:pb-12 print:space-y-0 print:pb-0 print-container">
       {/* =====================================================================
           Level 1: 탈박스 상단 헤더 (.no-print)
          ===================================================================== */}

@@ -776,11 +776,39 @@ details.tds-details:not([open])::details-content {
   filter: grayscale(100%) contrast(145%) brightness(105%);
 }
 
-.a4-page {
-  width: 210mm;
-  min-height: 297mm;
-  padding: 14mm;
+:root {
+  --a4-paper-width: 210mm;
+  --a4-paper-height: 297mm;
+  --a4-system-margin: 10mm;
+  --a4-printable-width: calc(
+    var(--a4-paper-width) - (var(--a4-system-margin) * 2)
+  );
+  --a4-printable-height: calc(
+    var(--a4-paper-height) - (var(--a4-system-margin) * 2)
+  );
+  --a4-safe-print-height: 274mm;
+}
+
+/* 화면 미리보기용 A4 하얀 대지 (210×297mm 실용지 + 시스템 기본 인쇄 여백 10mm 시각화) */
+.a4-paper-stage {
+  width: var(--a4-paper-width);
+  min-height: var(--a4-paper-height);
+  padding: var(--a4-system-margin);
   margin: 0 auto;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  box-shadow:
+    0 0 0 1px #E5E8EB,
+    0 8px 24px rgba(15, 23, 42, 0.06);
+  position: relative;
+}
+
+/* 시스템 기본 인쇄 여백(상하좌우 10mm)을 제외한 실인쇄 서류 본체 (190×277mm) */
+.a4-page {
+  width: var(--a4-printable-width);
+  min-height: var(--a4-printable-height);
+  padding: 0;
+  margin: 0;
   box-sizing: border-box;
   background: #FFFFFF;
   color: #191F28;
@@ -788,13 +816,13 @@ details.tds-details:not([open])::details-content {
 }
 
 .a4-page-receipt {
-  height: 297mm;
+  height: var(--a4-safe-print-height);
+  min-height: var(--a4-safe-print-height);
   overflow: hidden;
 }
 
 @page {
   size: A4 portrait;
-  margin: 14mm;
 }
 
 @media print {
@@ -804,6 +832,14 @@ details.tds-details:not([open])::details-content {
 
   .print-force-show {
     display: block !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-force-show > * {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
   }
 
   .growable-textarea {
@@ -846,6 +882,20 @@ details.tds-details:not([open])::details-content {
     background: #FFFFFF !important;
   }
 
+  .print-container > * {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  .a4-paper-stage {
+    width: auto !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+  }
+
   .a4-page {
     width: 100% !important;
     min-height: auto !important;
@@ -867,7 +917,8 @@ details.tds-details:not([open])::details-content {
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
-    height: 268.5mm !important;
+    height: var(--a4-safe-print-height) !important;
+    min-height: var(--a4-safe-print-height) !important;
     overflow: hidden !important;
   }
 
