@@ -17,7 +17,6 @@ import {
   EventPlanMeta,
   EventsHubSubTab,
   FiscalTerm,
-  HandoffStatus,
   MeetingActionItem,
   MeetingNote,
   MeetingRoleChecklistItem,
@@ -34,7 +33,6 @@ import {
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { ManualReminderPayload } from '../components/ManualReminderModal';
-import type { CreateExecRequestParams } from '../components/EventExecRequestsPanel';
 import { WorkspaceSubTab } from '../components/WorkspaceCompactHeader';
 import { PageHeaderChrome, ResponsiveTabStrip } from '../components/UiPrimitives';
 import { AnnualPlanView } from './AnnualPlanView';
@@ -130,13 +128,15 @@ interface EventsHubViewProps {
   onOpenFinanceMode?: () => void;
   onCreateTask: (task: TaskItem) => void;
   onDeleteTask: (taskId: string) => void;
-  onCreateExecRequest?: (params: CreateExecRequestParams) => Promise<void> | void;
-  onHandoffTransition?: (task: TaskItem, nextStatus: HandoffStatus) => void;
-  onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
   onAddTaskChecklistItem: (taskId: string, text: string) => void;
   onDeleteTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
+  onToggleTaskChecklistAssignee?: (
+    taskId: string,
+    checklistItemId: string,
+    memberId: string
+  ) => void;
   onSendManualReminder: (payload: ManualReminderPayload) => Promise<void>;
   onAssignTf: (params: {
     eventId: string;
@@ -225,13 +225,11 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onOpenFinanceMode,
   onCreateTask,
   onDeleteTask,
-  onCreateExecRequest,
-  onHandoffTransition,
-  onDelegateHandoff,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onAddTaskChecklistItem,
   onDeleteTaskChecklistItem,
+  onToggleTaskChecklistAssignee,
   onSendManualReminder,
   onAssignTf,
   onRemoveTf,
@@ -306,13 +304,11 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onSendMeetingActionToWorkspace={onSendMeetingActionToWorkspace}
         onCreateTask={onCreateTask}
         onDeleteTask={onDeleteTask}
-        onCreateExecRequest={onCreateExecRequest}
-        onHandoffTransition={onHandoffTransition}
-        onDelegateHandoff={onDelegateHandoff}
         onToggleTaskDone={onToggleTaskDone}
         onToggleTaskChecklistItem={onToggleTaskChecklistItem}
         onAddTaskChecklistItem={onAddTaskChecklistItem}
         onDeleteTaskChecklistItem={onDeleteTaskChecklistItem}
+        onToggleTaskChecklistAssignee={onToggleTaskChecklistAssignee}
         onOpenTask={(tId, evtId) => onOpenTask(tId, evtId)}
         onFocusTask={onFocusTask}
         onSendManualReminder={onSendManualReminder}

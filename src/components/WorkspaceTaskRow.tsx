@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  Check,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -9,6 +10,7 @@ import {
   Settings2,
   Square,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { Member, TaskItem } from '../types/domain';
@@ -25,6 +27,12 @@ interface WorkspaceTaskRowProps {
   ownerLabel: string;
   ownerColorToken: string;
   members: Member[];
+  /** 체크리스트 항목별 지정 가능한 후보 회원 (행사 담당자 + 회장) */
+  candidateMembers?: Member[];
+  /** 기존 배정 회원 이름 해석용 전체 멤버 목록 */
+  allMembers?: Member[];
+  /** 대표 소통 창구(회장) 회원 ID 목록 */
+  presidentMemberIds?: string[];
   ruleCount: number;
   today: string;
   isExpanded: boolean;
@@ -40,6 +48,11 @@ interface WorkspaceTaskRowProps {
   onCloseAddChecklist: () => void;
   onAddChecklistItem?: (taskId: string, text: string) => void;
   onDeleteChecklistItem?: (taskId: string, itemId: string) => void;
+  onToggleChecklistAssignee?: (
+    taskId: string,
+    itemId: string,
+    memberId: string
+  ) => void;
   onOpenTaskReminder?: (task: TaskItem) => void;
   onOpenTaskSettings: (taskId: string) => void;
   onDeleteTask?: (taskId: string) => void;
@@ -56,6 +69,9 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   ownerLabel,
   ownerColorToken,
   members,
+  candidateMembers = [],
+  allMembers = [],
+  presidentMemberIds = [],
   ruleCount,
   today,
   isExpanded,
@@ -71,15 +87,63 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   onCloseAddChecklist,
   onAddChecklistItem,
   onDeleteChecklistItem,
+  onToggleChecklistAssignee,
   onOpenTaskReminder,
   onOpenTaskSettings,
   onDeleteTask,
 }) => {
   const [newCheckText, setNewCheckText] = useState('');
+  const [openAssigneeItemId, setOpenAssigneeItemId] = useState<string | null>(
+    null
+  );
   const checkFormRef = useRef<HTMLFormElement | null>(null);
   const checkInputRef = useRef<HTMLInputElement | null>(null);
   const newCheckTextRef = useRef('');
   newCheckTextRef.current = newCheckText;
+
+  const presidentSet = useMemo(
+    () => new Set(presidentMemberIds),
+    [presidentMemberIds]
+  );
+
+  const memberById = useMemo(() => {
+    const map = new Map<string, Member>();
+    allMembers.forEach((m) => map.set(m.id, m));
+    candidateMembers.forEach((m) => map.set(m.id, m));
+    members.forEach((m) => map.set(m.id, m));
+    return map;
+  }, [allMembers, candidateMembers, members]);
+
+  useEffect(() => {
+    if (!isExpanded && openAssigneeItemId !== null) {
+      setOpenAssigneeItemId(null);
+    }
+  }, [isExpanded, openAssigneeItemId]);
+
+  useEffect(() => {
+    if (!openAssigneeItemId) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(`[data-checklist-assignee-area="${openAssigneeItemId}"]`)
+      ) {
+        return;
+      }
+      setOpenAssigneeItemId(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenAssigneeItemId(null);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openAssigneeItemId]);
 
   // 추가 모드가 켜질 때만 명시적으로 포커스 (autoFocus 제거로 탭 재진입 시 자판 자동 호출 차단)
   useEffect(() => {
@@ -369,45 +433,175 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
               aria-label={`${task.title} 체크리스트`}
               className="divide-y divide-[#F3F5F8]"
             >
-              {task.checklist.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-start justify-between gap-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onToggleChecklistItem(task.id, item.id)}
-                    className="flex min-h-[38px] min-w-0 flex-1 items-start gap-2.5 py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] sm:min-h-[34px] sm:gap-2 sm:text-[13px]"
-                  >
-                    {item.done ? (
-                      <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#00A870]" />
-                    ) : (
-                      <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-[#3182F6]" />
-                    )}
-                    <span
-                      className={`text-ko-wrap min-w-0 flex-1 ${
-                        item.done
-                          ? 'text-[#8B95A1] line-through'
-                          : 'text-[#333D4B] hover:text-[#191F28]'
-                      }`}
-                    >
-                      {item.text}
-                    </span>
-                  </button>
+              {task.checklist.map((item) => {
+                const assignedIds = item.assigneeMemberIds || [];
+                const assignedMembers = assignedIds
+                  .map((id) => memberById.get(id))
+                  .filter((m): m is Member => Boolean(m));
+                const hasPresidentAssigned = assignedMembers.some((m) =>
+                  presidentSet.has(m.id)
+                );
+                const canAssignItem =
+                  canEdit &&
+                  Boolean(onToggleChecklistAssignee) &&
+                  candidateMembers.length > 0;
+                const isPickerOpen = openAssigneeItemId === item.id;
+                const assignedSummary =
+                  assignedMembers.length === 1
+                    ? assignedMembers[0].name
+                    : assignedMembers.length > 1
+                    ? `${assignedMembers[0].name} 외 ${assignedMembers.length - 1}`
+                    : '';
 
-                  {canEdit && onDeleteChecklistItem && (
-                    <button
-                      type="button"
-                      aria-label={`${item.text} 체크 항목 삭제`}
-                      title="체크 항목 삭제"
-                      onClick={() => onDeleteChecklistItem(task.id, item.id)}
-                      className="ui-target-btn mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#C4CCD4] touch-manipulation transition-colors duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </li>
-              ))}
+                return (
+                  <li
+                    key={item.id}
+                    data-checklist-assignee-area={item.id}
+                    className="space-y-1"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleChecklistItem(task.id, item.id)}
+                        className="flex min-h-[38px] min-w-0 flex-1 items-start gap-2.5 py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] sm:min-h-[34px] sm:gap-2 sm:text-[13px]"
+                      >
+                        {item.done ? (
+                          <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#00A870]" />
+                        ) : (
+                          <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-[#3182F6]" />
+                        )}
+                        <span
+                          className={`text-ko-wrap min-w-0 flex-1 ${
+                            item.done
+                              ? 'text-[#8B95A1] line-through'
+                              : 'text-[#333D4B] hover:text-[#191F28]'
+                          }`}
+                        >
+                          {item.text}
+                        </span>
+                      </button>
+
+                      <div className="mt-1 flex shrink-0 items-center gap-1">
+                        {assignedMembers.length > 0 ? (
+                          canAssignItem ? (
+                            <button
+                              type="button"
+                              aria-expanded={isPickerOpen}
+                              aria-label={`${item.text} 담당자 변경 (${assignedSummary})`}
+                              title="체크리스트 담당자 변경"
+                              onClick={() =>
+                                setOpenAssigneeItemId((prev) =>
+                                  prev === item.id ? null : item.id
+                                )
+                              }
+                              className={`inline-flex h-6 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold touch-manipulation transition-colors duration-150 ${
+                                hasPresidentAssigned
+                                  ? 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                              }`}
+                            >
+                              {assignedSummary}
+                            </button>
+                          ) : (
+                            <span
+                              className={`inline-flex h-6 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold ${
+                                hasPresidentAssigned
+                                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                  : 'bg-[#F2F4F6] text-[#4E5968]'
+                              }`}
+                            >
+                              {assignedSummary}
+                            </span>
+                          )
+                        ) : (
+                          canAssignItem && (
+                            <button
+                              type="button"
+                              aria-expanded={isPickerOpen}
+                              aria-label={`${item.text} 담당자 지정`}
+                              title="체크리스트 담당자 지정"
+                              onClick={() =>
+                                setOpenAssigneeItemId((prev) =>
+                                  prev === item.id ? null : item.id
+                                )
+                              }
+                              className={`ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md touch-manipulation transition-colors duration-150 ${
+                                isPickerOpen
+                                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                  : 'text-[#C4CCD4] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
+                              }`}
+                            >
+                              <UserPlus className="h-3.5 w-3.5" />
+                            </button>
+                          )
+                        )}
+
+                        {canEdit && onDeleteChecklistItem && (
+                          <button
+                            type="button"
+                            aria-label={`${item.text} 체크 항목 삭제`}
+                            title="체크 항목 삭제"
+                            onClick={() =>
+                              onDeleteChecklistItem(task.id, item.id)
+                            }
+                            className="ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#C4CCD4] touch-manipulation transition-colors duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isPickerOpen && canAssignItem && (
+                      <div
+                        role="group"
+                        aria-label={`${item.text} 담당자 후보`}
+                        className="flex flex-wrap items-center gap-1.5 pb-2 pl-6 pt-0.5"
+                      >
+                        {candidateMembers.map((candidate) => {
+                          const selected = assignedIds.includes(candidate.id);
+                          const isPres = presidentSet.has(candidate.id);
+                          return (
+                            <button
+                              key={candidate.id}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                onToggleChecklistAssignee?.(
+                                  task.id,
+                                  item.id,
+                                  candidate.id
+                                )
+                              }
+                              className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition-colors duration-150 ${
+                                selected
+                                  ? 'border-[#3182F6] bg-[#3182F6] text-white'
+                                  : isPres
+                                  ? 'border-[#CFE2FF] bg-[#F5F9FF] text-[#1B64DA] hover:border-[#3182F6] hover:bg-[#EEF5FF]'
+                                  : 'border-[#E2E7EE] bg-white text-[#333D4B] hover:border-[#B0B8C1] hover:bg-[#F7F9FC]'
+                              }`}
+                            >
+                              {selected && (
+                                <Check className="h-3 w-3 shrink-0 stroke-[2.75]" />
+                              )}
+                              <span>{candidate.name}</span>
+                              {isPres && (
+                                <span
+                                  className={`text-[10.5px] ${
+                                    selected ? 'text-white/85' : 'text-[#3182F6]'
+                                  }`}
+                                >
+                                  회장
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
 

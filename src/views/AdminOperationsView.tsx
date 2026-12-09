@@ -1,21 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import {
-  CalendarRange,
-  CheckCircle2,
-  Inbox,
-  Paperclip,
-  Send,
-  Shield,
-} from 'lucide-react';
+import { CalendarRange, Send, Shield } from 'lucide-react';
 import {
   AdminOperationsSubTab,
   AppSnapshot,
-  COLOR_PALETTE,
   DriveQuotaInfo,
-  EventItem,
   FiscalTerm,
   Member,
-  TaskItem,
 } from '../types/domain';
 import {
   AccessRequestItem,
@@ -23,17 +13,7 @@ import {
   CloudWorkspaceStatus,
   RepositoryMode,
 } from '../repositories/DataRepository';
-import {
-  getMemberEffectiveCapabilities,
-  getPrimaryTfContactStandingRole,
-} from '../utils/permissions';
-import { getEventModeColorToken } from '../utils/planTagEngine';
-import {
-  compareIsoDates,
-  formatDDayLabel,
-  formatKoreanShortDate,
-  todayPlainDateIso,
-} from '../utils/temporalBridge';
+import { getMemberEffectiveCapabilities } from '../utils/permissions';
 import {
   ManualReminderModal,
   ManualReminderPayload,
@@ -41,11 +21,8 @@ import {
 import {
   ContentZone,
   EmptyStateCard,
-  EventGroupBlock,
-  HandoffStatusBadge,
   PageHeaderChrome,
   ResponsiveTabStrip,
-  RolePill,
   SectionHeader,
   SubGroupHeader,
 } from '../components/UiPrimitives';
@@ -57,13 +34,6 @@ interface AdminOperationsViewProps {
   currentMember: Member;
   subTab: AdminOperationsSubTab;
   onChangeSubTab: (tab: AdminOperationsSubTab) => void;
-  onSelectEvent?: (eventId: string) => void;
-  onOpenTask: (taskId: string) => void;
-  onQuickHandoffAction: (
-    taskId: string,
-    nextStatus: 'COMPLETED' | 'REVISION_NEEDED'
-  ) => void;
-  onDelegateHandoff?: (taskId: string, delegatedStandingRoleId?: string) => void;
   onSendCustomReminder: (payload: ManualReminderPayload) => Promise<void>;
   driveQuota: DriveQuotaInfo | null;
   onUpdateSnapshot: (updater: (prev: AppSnapshot) => AppSnapshot) => void;
@@ -98,11 +68,8 @@ interface AdminOperationsViewProps {
   onRemoveAccessRequests?: (emails: string[]) => Promise<void>;
 }
 
-type RequestStatusFilter = 'actionable' | 'scheduled' | 'completed';
-
 /**
  * IA v2.1 임원 전용 5번째 1차 탭 '운영'.
- * - [지원 요청]: TF→임원 지원 요청의 영구 정본 (대기·예정·완료 전체 이력 조회 및 회장 배분/처리).
  * - [알림 발송]: 임원 수동 푸시 발송 정본 및 최근 발송 기록.
  * - [멤버 · 직책]: 가입 승인 대기 · 임원 직책 권한 · TF 역할.
  * - [회기 · 템플릿]: 새 회기 · 업무 단계 · 행사 템플릿 · Google/AI 연동.
@@ -113,10 +80,6 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
   currentMember,
   subTab,
   onChangeSubTab,
-  onSelectEvent,
-  onOpenTask,
-  onQuickHandoffAction,
-  onDelegateHandoff,
   onSendCustomReminder,
   driveQuota,
   onUpdateSnapshot,
@@ -142,126 +105,12 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
   onRejectAccessRequests,
   onRemoveAccessRequests,
 }) => {
-  const today = todayPlainDateIso();
-  const [reqFilter, setReqFilter] = useState<RequestStatusFilter>('actionable');
   const [composeOpen, setComposeOpen] = useState(false);
 
   const capabilities = useMemo(
     () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
     [snapshot, activeTerm.id, currentMember.id]
   );
-
-  const termEvents = useMemo(
-    () => snapshot.events.filter((e) => e.termId === activeTerm.id),
-    [snapshot.events, activeTerm.id]
-  );
-  const eventMap = useMemo(
-    () => new Map(termEvents.map((e) => [e.id, e])),
-    [termEvents]
-  );
-
-  const termStandingRoles = useMemo(
-    () =>
-      snapshot.standingRoles
-        .filter((r) => r.termId === activeTerm.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [snapshot.standingRoles, activeTerm.id]
-  );
-
-  const myStandingRoleIds = useMemo(
-    () => new Set(capabilities.standingRoles.map((r) => r.id)),
-    [capabilities.standingRoles]
-  );
-
-  const primaryContactRole = useMemo(
-    () => getPrimaryTfContactStandingRole(snapshot, activeTerm.id),
-    [snapshot, activeTerm.id]
-  );
-
-  const getRoleHolderNames = (roleId: string) =>
-    snapshot.memberStandingRoles
-      .filter(
-        (msr) => msr.termId === activeTerm.id && msr.standingRoleId === roleId
-      )
-      .map((msr) => snapshot.members.find((m) => m.id === msr.memberId)?.name)
-      .filter(Boolean)
-      .join('·');
-
-  // 영구 정본: 대기 / 예정 / 완료 전체 이력 분류
-  const { actionableList, scheduledList, completedList } = useMemo(() => {
-    const actionable: TaskItem[] = [];
-    const scheduled: TaskItem[] = [];
-    const completed: TaskItem[] = [];
-
-    const relevant = snapshot.tasks
-      .filter((t) => eventMap.has(t.eventId) && t.ownerKind === 'STANDING_ROLE')
-      .filter((t) => {
-        if (capabilities.isPrimaryTfContact || capabilities.canManageAllEvents) {
-          return Boolean(t.requiresHandoff || t.targetStandingRoleId);
-        }
-        if (t.requiresHandoff) {
-          return Boolean(
-            t.delegatedStandingRoleId &&
-              myStandingRoleIds.has(t.delegatedStandingRoleId)
-          );
-        }
-        return Boolean(
-          t.targetStandingRoleId && myStandingRoleIds.has(t.targetStandingRoleId)
-        );
-      })
-      .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate));
-
-    relevant.forEach((t) => {
-      if (t.status === 'DONE' || t.handoffStatus === 'COMPLETED') {
-        completed.push(t);
-      } else if (
-        t.handoffStatus === 'REQUESTED' ||
-        t.handoffStatus === 'REVISION_NEEDED'
-      ) {
-        actionable.push(t);
-      } else {
-        scheduled.push(t);
-      }
-    });
-
-    return {
-      actionableList: actionable,
-      scheduledList: scheduled,
-      completedList: completed.reverse(),
-    };
-  }, [
-    snapshot.tasks,
-    eventMap,
-    capabilities.isPrimaryTfContact,
-    capabilities.canManageAllEvents,
-    myStandingRoleIds,
-  ]);
-
-  const activeRequestItems =
-    reqFilter === 'actionable'
-      ? actionableList
-      : reqFilter === 'scheduled'
-      ? scheduledList
-      : completedList;
-
-  // 지원 요청 목록을 행사(상위) → 세부 지원 요청(하위)으로 계열화
-  const groupedRequestEvents = useMemo(() => {
-    const groupMap = new Map<
-      string,
-      { event: EventItem; tasks: TaskItem[] }
-    >();
-    activeRequestItems.forEach((task) => {
-      const evt = eventMap.get(task.eventId);
-      if (!evt) return;
-      const existing = groupMap.get(evt.id);
-      if (existing) {
-        existing.tasks.push(task);
-      } else {
-        groupMap.set(evt.id, { event: evt, tasks: [task] });
-      }
-    });
-    return Array.from(groupMap.values());
-  }, [activeRequestItems, eventMap]);
 
   // 최근 수동 발송 기록 (중복 수신자 묶어서 최근 발송 건 표시)
   const recentBroadcasts = useMemo(() => {
@@ -301,15 +150,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
       shortLabel?: string;
       icon: React.ReactNode;
       count?: number;
-    }> = [
-      {
-        id: 'requests',
-        label: '지원 요청',
-        shortLabel: '요청',
-        icon: <Inbox className="h-3.5 w-3.5" />,
-        count: actionableList.length > 0 ? actionableList.length : undefined,
-      },
-    ];
+    }> = [];
     if (canSendNotify) {
       items.push({
         id: 'notify',
@@ -336,253 +177,35 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
       );
     }
     return items;
-  }, [
-    actionableList.length,
-    canSendNotify,
-    capabilities.canManageTerm,
-    pendingAccessCount,
-  ]);
+  }, [canSendNotify, capabilities.canManageTerm, pendingAccessCount]);
 
   const effectiveSubTab: AdminOperationsSubTab = tabItems.some(
     (t) => t.id === subTab
   )
     ? subTab
-    : tabItems[0]?.id || 'requests';
+    : tabItems[0]?.id || 'notify';
 
   return (
     <div className="space-y-2.5 md:space-y-4">
       <PageHeaderChrome
         title="운영"
         tabs={
-          <div className="w-full sm:w-auto sm:min-w-[440px]">
-            <ResponsiveTabStrip
-              variant="segment"
-              equalWidth
-              ariaLabel="임원 운영 메뉴"
-              value={effectiveSubTab}
-              onChange={onChangeSubTab}
-              items={tabItems}
-            />
-          </div>
+          tabItems.length > 1 ? (
+            <div className="w-full sm:w-auto sm:min-w-[360px]">
+              <ResponsiveTabStrip
+                variant="segment"
+                equalWidth
+                ariaLabel="임원 운영 메뉴"
+                value={effectiveSubTab}
+                onChange={onChangeSubTab}
+                items={tabItems}
+              />
+            </div>
+          ) : undefined
         }
       />
 
-      {/* 1. 지원 요청 영구 정본 (대기=Action 순백 / 예정·완료=Reference 틴트) */}
-      {effectiveSubTab === 'requests' && (
-        <div className="space-y-2.5 md:space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-0.5">
-            <div
-              role="tablist"
-              aria-label="지원 요청 상태"
-              className="inline-flex items-center gap-1 rounded-xl bg-[#E6EAF0]/90 p-1 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
-            >
-              {(
-                [
-                  { id: 'actionable', label: '대기', count: actionableList.length },
-                  { id: 'scheduled', label: '예정', count: scheduledList.length },
-                  { id: 'completed', label: '완료', count: completedList.length },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={reqFilter === tab.id}
-                  onClick={() => setReqFilter(tab.id)}
-                  className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
-                    reqFilter === tab.id
-                      ? 'bg-white text-[#191F28] shadow-2xs'
-                      : 'text-[#6B7684] hover:text-[#191F28]'
-                  }`}
-                >
-                  {tab.label} {tab.count}
-                </button>
-              ))}
-            </div>
-
-            {capabilities.standingRoles.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1">
-                {capabilities.standingRoles.map((r) => (
-                  <RolePill
-                    key={r.id}
-                    label={r.name}
-                    colorToken={r.colorToken}
-                    size="xs"
-                    prefixDot
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          <ContentZone variant={reqFilter === 'actionable' ? 'action' : 'reference'}>
-            {groupedRequestEvents.length === 0 ? (
-              <EmptyStateCard
-                compact
-                icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
-                title={
-                  reqFilter === 'actionable'
-                    ? '대기 중인 요청이 없어요'
-                    : reqFilter === 'scheduled'
-                    ? '예정된 요청이 없어요'
-                    : '완료된 요청이 없어요'
-                }
-              />
-            ) : (
-              <div className="divide-y divide-[#ECEFF3]">
-                {groupedRequestEvents.map(({ event: evt, tasks }) => {
-                  const palette =
-                    COLOR_PALETTE[getEventModeColorToken(evt)] ||
-                    COLOR_PALETTE.blue;
-
-                  return (
-                    <EventGroupBlock
-                      key={evt.id}
-                      title={evt.title}
-                      dotColor={palette.dot}
-                      meta={
-                        <span className="text-[12px] font-bold text-[#8B95A1] tabular-nums">
-                          {tasks.length}
-                        </span>
-                      }
-                      dDayLabel={formatDDayLabel(evt.startDate, today)}
-                      onClick={
-                        onSelectEvent ? () => onSelectEvent(evt.id) : undefined
-                      }
-                    >
-                      {tasks.map((task) => {
-                        const delegatedRole = task.delegatedStandingRoleId
-                          ? termStandingRoles.find(
-                              (r) => r.id === task.delegatedStandingRoleId
-                            )
-                          : undefined;
-                        const canDelegate =
-                          reqFilter !== 'completed' &&
-                          capabilities.isPrimaryTfContact &&
-                          Boolean(onDelegateHandoff) &&
-                          termStandingRoles.length > 1;
-                        const showStatusBadge =
-                          task.handoffStatus === 'REVISION_NEEDED';
-
-                        return (
-                          <div
-                            key={task.id}
-                            className="@container flex flex-col gap-2 py-2.5 first:pt-2 last:pb-1 @min-[520px]:flex-row @min-[520px]:items-center @min-[520px]:justify-between"
-                          >
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenTask(task.id)}
-                                  className="text-ko-wrap min-w-0 text-left text-[13.5px] font-medium leading-snug text-[#333D4B] transition-colors hover:text-[#1B64DA]"
-                                >
-                                  {task.title}
-                                </button>
-                                {delegatedRole && (
-                                  <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1B64DA]">
-                                    {delegatedRole.name}
-                                  </span>
-                                )}
-                                {showStatusBadge && (
-                                  <HandoffStatusBadge
-                                    status={task.handoffStatus}
-                                    compact
-                                  />
-                                )}
-                              </div>
-
-                              <div className="type-meta flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
-                                <span className="whitespace-nowrap font-medium tabular-nums">
-                                  {formatKoreanShortDate(task.dueDate)} ·{' '}
-                                  {formatDDayLabel(task.dueDate, today)}
-                                </span>
-                                {task.attachments.length > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 tabular-nums">
-                                    <Paperclip className="h-3 w-3 text-[#8B95A1]" />
-                                    {task.attachments.length}
-                                  </span>
-                                )}
-                                {canDelegate && onDelegateHandoff && (
-                                  <>
-                                    <span
-                                      aria-hidden="true"
-                                      className="text-[#D1D6DB]"
-                                    >
-                                      ·
-                                    </span>
-                                    <select
-                                      aria-label={`${task.title} 담당 배분`}
-                                      value={task.delegatedStandingRoleId || ''}
-                                      onChange={(e) =>
-                                        onDelegateHandoff(
-                                          task.id,
-                                          e.target.value || undefined
-                                        )
-                                      }
-                                      className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] transition-colors hover:bg-[#E5E8EB] focus:outline-2 focus:outline-[#3182F6]"
-                                    >
-                                      <option value="">
-                                        {primaryContactRole?.name || '회장'} 직접
-                                      </option>
-                                      {termStandingRoles
-                                        .filter(
-                                          (r) => r.id !== primaryContactRole?.id
-                                        )
-                                        .map((r) => {
-                                          const holders = getRoleHolderNames(
-                                            r.id
-                                          );
-                                          return (
-                                            <option key={r.id} value={r.id}>
-                                              {r.name}
-                                              {holders ? ` (${holders})` : ''} 배분
-                                            </option>
-                                          );
-                                        })}
-                                    </select>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-
-                            {reqFilter === 'actionable' && (
-                              <div className="grid shrink-0 grid-cols-2 gap-1.5 @min-[520px]:flex @min-[520px]:items-center">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onQuickHandoffAction(
-                                      task.id,
-                                      'REVISION_NEEDED'
-                                    )
-                                  }
-                                  className="min-h-[34px] whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1 text-[12px] font-semibold text-[#4E5968] transition hover:border-[#FECDD3] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
-                                >
-                                  보완 요청
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onQuickHandoffAction(task.id, 'COMPLETED')
-                                  }
-                                  className="min-h-[34px] whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1 text-[12px] font-semibold text-white transition hover:bg-[#1B64DA]"
-                                >
-                                  지원 완료
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </EventGroupBlock>
-                  );
-                })}
-              </div>
-            )}
-          </ContentZone>
-        </div>
-      )}
-
-      {/* 2. 임원 수동 알림 발송 정본 (발송 액션 존 vs 이력 참고 존 분리) */}
+      {/* 1. 임원 수동 알림 발송 정본 (발송 액션 존 vs 이력 참고 존 분리) */}
       {effectiveSubTab === 'notify' && (
         <div className="space-y-3 md:space-y-5">
           <ContentZone variant="action">

@@ -225,6 +225,8 @@ export interface TaskChecklistItem {
   id: string;
   text: string;
   done: boolean;
+  /** 체크리스트 항목별 개별 담당 회원 ID 목록 (TF 멤버 또는 회장) */
+  assigneeMemberIds?: string[];
 }
 
 export interface TaskAttachmentLink {
@@ -696,7 +698,7 @@ export type ActiveTab =
 
 export type EventsHubSubTab = 'list' | 'calendar' | 'tf_apply';
 export type DepartmentSubTab = 'org' | 'rotations' | 'budget';
-export type AdminOperationsSubTab = 'requests' | 'notify' | 'members' | 'term';
+export type AdminOperationsSubTab = 'notify' | 'members' | 'term';
 export type WorkspaceReturnOrigin =
   | 'hub'
   | 'events'

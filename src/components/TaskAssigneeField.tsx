@@ -6,7 +6,12 @@ import {
   Member,
   TaskOwnerKind,
 } from '../types/domain';
-import { resolveTaskOwnerMembers } from '../utils/scheduleEngine';
+import {
+  getEventScopedCandidateMemberIds,
+  resolveTaskOwnerMembers,
+} from '../utils/scheduleEngine';
+import { getPrimaryTfContactStandingRole } from '../utils/permissions';
+import { getEventOperationMode } from '../utils/planTagEngine';
 import { MemberMultiSelectPicker } from './MemberMultiSelectPicker';
 import { RolePill } from './UiPrimitives';
 
@@ -15,7 +20,6 @@ export interface TaskAssigneeValue {
   targetTfRoleId?: string;
   targetStandingRoleId?: string;
   assigneeMemberIds: string[];
-  requiresHandoff?: boolean;
 }
 
 interface TaskAssigneeFieldProps {
@@ -59,6 +63,41 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
     [snapshot.standingRoles, activeTerm.id]
   );
 
+  const activeEvent = useMemo(
+    () => (eventId ? snapshot.events.find((e) => e.id === eventId) : undefined),
+    [snapshot.events, eventId]
+  );
+  const isTfLedEvent = activeEvent
+    ? getEventOperationMode(activeEvent) === 'TF_LED'
+    : false;
+
+  const eventCandidateScope = useMemo(
+    () =>
+      eventId
+        ? getEventScopedCandidateMemberIds(snapshot, activeTerm.id, eventId)
+        : null,
+    [snapshot, activeTerm.id, eventId]
+  );
+
+  const primaryContactRole = useMemo(
+    () => getPrimaryTfContactStandingRole(snapshot, activeTerm.id),
+    [snapshot, activeTerm.id]
+  );
+
+  // TF 주관 행사에서는 역할 연동 임원 직책을 대표 소통 창구(회장)로 일원화 (기존 배정 레거시 직책은 보존)
+  const visibleStandingRoles = useMemo(() => {
+    if (!isTfLedEvent) return standingRoles;
+    return standingRoles.filter(
+      (r) =>
+        r.id === primaryContactRole?.id || r.id === value.targetStandingRoleId
+    );
+  }, [
+    isTfLedEvent,
+    standingRoles,
+    primaryContactRole?.id,
+    value.targetStandingRoleId,
+  ]);
+
   const memberNameById = useMemo(
     () => new Map(snapshot.members.map((m) => [m.id, m.name])),
     [snapshot.members]
@@ -87,7 +126,6 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
       ownerKind: value.ownerKind,
       targetTfRoleId: value.targetTfRoleId,
       targetStandingRoleId: value.targetStandingRoleId,
-      requiresHandoff: false,
       assigneeMemberId: value.assigneeMemberIds[0],
       assigneeMemberIds: value.assigneeMemberIds,
     });
@@ -114,7 +152,6 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
         ownerKind: 'INDIVIDUAL',
         targetTfRoleId: undefined,
         targetStandingRoleId: undefined,
-        requiresHandoff: false,
       });
       return;
     }
@@ -126,7 +163,6 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
         ownerKind: 'TF_ROLE',
         targetTfRoleId: roleId,
         targetStandingRoleId: undefined,
-        requiresHandoff: false,
       });
       return;
     }
@@ -138,7 +174,6 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
         ownerKind: 'STANDING_ROLE',
         targetStandingRoleId: roleId,
         targetTfRoleId: undefined,
-        requiresHandoff: false,
       });
     }
   };
@@ -163,11 +198,13 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
         </div>
       </div>
 
-      {/* 2. 최우선 1차 영역: 사람 직접 복수 선택 */}
+      {/* 2. 최우선 1차 영역: 사람 직접 복수 선택 (행사 담당자 + 회장) */}
       <MemberMultiSelectPicker
         snapshot={snapshot}
         activeTerm={activeTerm}
         eventId={eventId}
+        allowedMemberIds={eventCandidateScope?.candidateIds}
+        presidentMemberIds={eventCandidateScope?.presidentIds}
         compact
         frameless
         showPushBadge={false}
@@ -205,9 +242,9 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
                   ))}
                 </optgroup>
               )}
-              {standingRoles.length > 0 && (
-                <optgroup label="임원 직책">
-                  {standingRoles.map((r) => (
+              {visibleStandingRoles.length > 0 && (
+                <optgroup label={isTfLedEvent ? '대표 소통 창구' : '임원 직책'}>
+                  {visibleStandingRoles.map((r) => (
                     <option key={r.id} value={`standing:${r.id}`}>
                       임원 · {r.name}
                       {getStandingHolderLabel(r.id)}

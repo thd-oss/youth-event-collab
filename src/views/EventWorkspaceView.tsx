@@ -14,7 +14,6 @@ import {
   EventOperationMode,
   EventPlanMeta,
   FiscalTerm,
-  HandoffStatus,
   MeetingActionItem,
   MeetingNote,
   MeetingRoleChecklistItem,
@@ -43,9 +42,11 @@ import {
 } from '../utils/permissions';
 import {
   createId,
+  getEventScopedCandidateMemberIds,
   getTaskOwnerLabel,
   getTasksProgress,
   pickDefaultWorkspaceEvent,
+  resolveTaskAndChecklistOwnerMembers,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
@@ -79,10 +80,6 @@ import {
   WorkspaceScopeFilter,
 } from '../components/WorkspaceFilterBar';
 import { WorkspaceTaskRow } from '../components/WorkspaceTaskRow';
-import {
-  CreateExecRequestParams,
-  EventExecRequestsPanel,
-} from '../components/EventExecRequestsPanel';
 import { EventTfMembersPanel } from '../components/EventTfMembersPanel';
 import { EmptyStateCard, TdsSwitch } from '../components/UiPrimitives';
 
@@ -154,13 +151,15 @@ interface EventWorkspaceViewProps {
   ) => void;
   onCreateTask: (task: TaskItem) => void;
   onDeleteTask?: (taskId: string) => void;
-  onCreateExecRequest?: (params: CreateExecRequestParams) => Promise<void> | void;
-  onHandoffTransition?: (task: TaskItem, nextStatus: HandoffStatus) => void;
-  onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
   onAddTaskChecklistItem?: (taskId: string, text: string) => void;
   onDeleteTaskChecklistItem?: (taskId: string, itemId: string) => void;
+  onToggleTaskChecklistAssignee?: (
+    taskId: string,
+    itemId: string,
+    memberId: string
+  ) => void;
   onOpenTask: (taskId: string, eventId?: string) => void;
   onFocusTask?: (taskId: string, eventId?: string) => void;
   onSendManualReminder: (params: ManualReminderPayload) => Promise<void>;
@@ -230,13 +229,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onSendMeetingActionToWorkspace,
   onCreateTask,
   onDeleteTask,
-  onCreateExecRequest,
-  onHandoffTransition,
-  onDelegateHandoff,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onAddTaskChecklistItem,
   onDeleteTaskChecklistItem,
+  onToggleTaskChecklistAssignee,
   onOpenTask,
   onFocusTask,
   onSendManualReminder,
@@ -394,23 +391,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setHighlightedTaskId(null);
   }, [activeEvent?.id]);
 
-  // 회의록·운영 탭 등에서 특정 업무·요청 링크로 진입 시 해당 탭/단계/체크리스트 자동 펼침 및 스크롤 포커스
+  // 회의록·알림 등에서 특정 업무 링크로 진입 시 해당 단계/체크리스트 자동 펼침 및 스크롤 포커스
   useEffect(() => {
     if (!focusedTaskSignal || !activeEvent) return;
     const target = snapshot.tasks.find(
       (t) => t.id === focusedTaskSignal.taskId && t.eventId === activeEvent.id
     );
     if (!target) return;
-    if (target.requiresHandoff) {
-      setSubTab('requests');
-      const scrollTimer = window.setTimeout(() => {
-        const el = document.querySelector(
-          `[data-exec-request-id="${target.id}"]`
-        ) as HTMLElement | null;
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 120);
-      return () => window.clearTimeout(scrollTimer);
-    }
     setSubTab('tasks');
     setSelectedPhaseId(null);
     setMineOnly(false);
@@ -485,7 +472,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const [newTaskAssignee, setNewTaskAssignee] = useState<TaskAssigneeValue>({
     ownerKind: 'INDIVIDUAL',
     assigneeMemberIds: [],
-    requiresHandoff: false,
   });
   const [newTaskDue, setNewTaskDue] = useState('');
 
@@ -501,23 +487,32 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     return snapshot.tfAssignments.filter((a) => a.eventId === activeEvent.id);
   }, [snapshot.tfAssignments, activeEvent]);
 
-  const allEventRawTasks = useMemo(() => {
+  const allEventTasks = useMemo(() => {
     if (!activeEvent) return [];
     return snapshot.tasks
       .filter((t) => t.eventId === activeEvent.id)
       .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate));
   }, [snapshot.tasks, activeEvent]);
 
-  // 단독 [임원 요청] 항목과 순수 [업무] 항목을 완전히 분리
-  const eventExecRequests = useMemo(
-    () => allEventRawTasks.filter((t) => Boolean(t.requiresHandoff)),
-    [allEventRawTasks]
+  // 이 행사 업무·체크리스트 담당자 및 알림 수신 후보 (해당 행사 담당자 + 회장)
+  const eventCandidateScope = useMemo(
+    () =>
+      activeEvent
+        ? getEventScopedCandidateMemberIds(
+            snapshot,
+            activeTerm.id,
+            activeEvent.id
+          )
+        : { candidateIds: [], eventOwnerIds: [], presidentIds: [] },
+    [snapshot, activeTerm.id, activeEvent]
   );
 
-  const allEventTasks = useMemo(
-    () => allEventRawTasks.filter((t) => !t.requiresHandoff),
-    [allEventRawTasks]
-  );
+  const eventCandidateMembers = useMemo(() => {
+    const byId = new Map(snapshot.members.map((m) => [m.id, m]));
+    return eventCandidateScope.candidateIds
+      .map((id) => byId.get(id))
+      .filter((m): m is Member => Boolean(m));
+  }, [snapshot.members, eventCandidateScope.candidateIds]);
 
   // D-Day 변경 시 이동/고정 영향 건수 동적 집계
   const cascadeImpact = useMemo(() => {
@@ -526,14 +521,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     }
     let movable = 0;
     let pinned = 0;
-    allEventRawTasks.forEach((t) => {
+    allEventTasks.forEach((t) => {
       if (t.isDatePinned || t.offsetDaysFromEvent === null) pinned += 1;
       else movable += 1;
     });
     return { movable, pinned };
-  }, [activeEvent, editStart, allEventRawTasks]);
+  }, [activeEvent, editStart, allEventTasks]);
 
-  // 임원(상시 직책)별 지원 현황 요약 스트립 계산
+  // 임원(상시 직책)별 업무 현황 요약 계산
   const execSupportSummary = useMemo(() => {
     return standingRoles
       .map((role) => {
@@ -541,14 +536,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           (t) => t.ownerKind === 'STANDING_ROLE' && t.targetStandingRoleId === role.id
         );
         if (tasks.length === 0) return null;
-        const requested = tasks.filter(
-          (t) => t.handoffStatus === 'REQUESTED' || t.handoffStatus === 'REVISION_NEEDED'
-        ).length;
         const done = tasks.filter((t) => t.status === 'DONE').length;
         return {
           role,
           total: tasks.length,
-          requested,
           done,
           allDone: done === tasks.length,
         };
@@ -559,7 +550,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const myTasksCount = useMemo(
     () =>
       allEventTasks.filter((t) =>
-        resolveTaskOwnerMembers(snapshot, activeTerm.id, t).some(
+        resolveTaskAndChecklistOwnerMembers(snapshot, activeTerm.id, t).some(
           (m) => m.id === currentMember.id
         )
       ).length,
@@ -580,7 +571,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       if (incompleteOnly && t.status === 'DONE') return false;
       if (
         mineOnly &&
-        !resolveTaskOwnerMembers(snapshot, activeTerm.id, t).some(
+        !resolveTaskAndChecklistOwnerMembers(snapshot, activeTerm.id, t).some(
           (m) => m.id === currentMember.id
         )
       ) {
@@ -642,7 +633,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setNewTaskAssignee({
       ownerKind: 'INDIVIDUAL',
       assigneeMemberIds: [],
-      requiresHandoff: false,
     });
     setNewTaskDue(addDaysIso(activeEvent.startDate, -14));
     setCreateTaskOpen(true);
@@ -680,7 +670,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       handoffStatus: 'NONE',
       checklist: [],
       attachments: [],
-      sortOrder: allEventRawTasks.length + 1,
+      sortOrder: allEventTasks.length + 1,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -765,7 +755,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   const reminderTargetOwnerIds = useMemo(() => {
     if (!reminderTargetTask) return [];
-    return resolveTaskOwnerMembers(
+    return resolveTaskAndChecklistOwnerMembers(
       snapshot,
       activeTerm.id,
       reminderTargetTask
@@ -795,16 +785,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const activeEventMode: EventOperationMode = activeEvent
     ? getEventOperationMode(activeEvent)
     : 'TF_LED';
-
-  useEffect(() => {
-    if (
-      subTab === 'requests' &&
-      activeEventMode === 'EXEC_ONLY' &&
-      eventExecRequests.length === 0
-    ) {
-      setSubTab('tasks');
-    }
-  }, [subTab, activeEventMode, eventExecRequests.length]);
 
   const tfMembers = useMemo(
     () =>
@@ -907,7 +887,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             subTab={subTab}
             onChangeSubTab={setSubTab}
             allEventTasksCount={allEventTasks.length}
-            eventExecRequestsCount={eventExecRequests.length}
             eventMeetingNotesCount={eventMeetingNotesCount}
             eventFilesCount={eventFilesCount}
             memberTabCount={
@@ -1128,6 +1107,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         ownerLabel={owner.label}
                                         ownerColorToken={owner.colorToken}
                                         members={members}
+                                        candidateMembers={eventCandidateMembers}
+                                        allMembers={snapshot.members}
+                                        presidentMemberIds={
+                                          eventCandidateScope.presidentIds
+                                        }
                                         ruleCount={ruleCount}
                                         today={today}
                                         isExpanded={
@@ -1166,6 +1150,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         }
                                         onDeleteChecklistItem={
                                           onDeleteTaskChecklistItem
+                                        }
+                                        onToggleChecklistAssignee={
+                                          onToggleTaskChecklistAssignee
                                         }
                                         onOpenTaskReminder={(targetTask) => {
                                           setReminderTargetTask(targetTask);
@@ -1269,29 +1256,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 </div>
               )}
             </div>
-          ) : subTab === 'requests' ? (
-            <EventExecRequestsPanel
-              snapshot={snapshot}
-              activeTerm={activeTerm}
-              event={activeEvent}
-              currentMember={currentMember}
-              requests={eventExecRequests}
-              canCreate={canManage}
-              onCreateRequest={
-                onCreateExecRequest ||
-                (() => {
-                  onToast('임원 요청 기능을 사용할 수 없습니다.');
-                })
-              }
-              onHandoffTransition={
-                onHandoffTransition ||
-                (() => {
-                  onToast('임원 요청 상태를 변경할 수 없습니다.');
-                })
-              }
-              onDelegateHandoff={onDelegateHandoff}
-              onDeleteRequest={onDeleteTask}
-            />
           ) : subTab === 'meetings' ? (
             <MeetingNotesPanel
               snapshot={snapshot}
@@ -1351,7 +1315,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         </>
       )}
 
-      {/* 공용 회원 지정 · 대상 그룹 알림 발송 모달 (행사 전체 + 개별 업무 공용) */}
+      {/* 행사 전용 알림 발송 모달 (수신 대상: 회장 + 해당 행사 담당자) */}
       <ManualReminderModal
         open={reminderModalOpen}
         onClose={() => {
@@ -1369,6 +1333,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             : activeEvent?.title
         }
         titlePrefix={activeEvent ? `[${activeEvent.title}]` : undefined}
+        allowGroups={false}
+        allowedMemberIds={eventCandidateScope.candidateIds}
+        presidentMemberIds={eventCandidateScope.presidentIds}
         initialTargetMode="MEMBERS"
         initialMemberIds={
           reminderTargetTask ? reminderTargetOwnerIds : undefined
@@ -2239,10 +2206,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           {execSupportSummary.length > 0 && (
             <div className="space-y-2">
               <p className="text-[12px] font-semibold text-[#8B95A1]">
-                임원 지원별 보기
+                임원 직책별 보기
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {execSupportSummary.map(({ role, requested, done, total, allDone }) => {
+                {execSupportSummary.map(({ role, done, total, allDone }) => {
                   const active = selectedExecRoleId === role.id;
                   return (
                     <button
@@ -2262,11 +2229,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                     >
                       {role.name}{' '}
                       <span className="opacity-75 tabular-nums">
-                        {allDone
-                          ? '완료'
-                          : requested > 0
-                          ? `요청 ${requested}`
-                          : `${done}/${total}`}
+                        {allDone ? '완료' : `${done}/${total}`}
                       </span>
                     </button>
                   );

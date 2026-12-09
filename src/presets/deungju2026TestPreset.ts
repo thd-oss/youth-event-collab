@@ -626,28 +626,25 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
           return {
             ...t,
             status: 'DONE' as const,
-            handoffStatus: t.requiresHandoff ? ('COMPLETED' as const) : t.handoffStatus,
           };
         }
-        // 진행 중인 11~12월 행사에는 실제 테스트용 진행/요청 상태를 부여
+        // 진행 중인 11~12월 행사에는 실제 테스트용 진행 상태를 부여
         if (bp.id === 'evt_2026_11_advent' && idx === 0) {
           return { ...t, status: 'DONE' as const };
         }
-        if (bp.id === 'evt_2026_11_advent' && t.requiresHandoff && idx === 1) {
+        if (bp.id === 'evt_2026_11_advent' && idx === 1) {
           return {
             ...t,
             status: 'IN_PROGRESS' as const,
-            handoffStatus: 'REQUESTED' as const,
           };
         }
         if (bp.id === 'evt_2026_12_volunteer' && idx === 0) {
           return { ...t, status: 'IN_PROGRESS' as const };
         }
-        if (bp.id === 'evt_2026_12_volunteer' && t.requiresHandoff && idx === 1) {
+        if (bp.id === 'evt_2026_12_volunteer' && idx === 1) {
           return {
             ...t,
             status: 'IN_PROGRESS' as const,
-            handoffStatus: 'REQUESTED' as const,
           };
         }
         return t;
@@ -734,12 +731,6 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
 
   // 샘플 댓글 및 알림(각 시점 입장 시 바로 맥락 확인 가능)
   const volunteerFirstTask = tasks.find((t) => t.eventId === 'evt_2026_12_volunteer');
-  const volunteerHandoffTask = tasks.find(
-    (t) => t.eventId === 'evt_2026_12_volunteer' && t.handoffStatus === 'REQUESTED'
-  );
-  const adventHandoffTask = tasks.find(
-    (t) => t.eventId === 'evt_2026_11_advent' && t.handoffStatus === 'REQUESTED'
-  );
 
   const taskComments: TaskComment[] = volunteerFirstTask
     ? [
@@ -780,44 +771,6 @@ export function createDeungju2026TestSnapshot(): AppSnapshot {
       isRead: false,
       createdAt: nowIso,
     },
-    ...(volunteerHandoffTask
-      ? [
-          {
-            id: createId('nlog'),
-            workspaceId,
-            termId,
-            eventId: 'evt_2026_12_volunteer',
-            taskId: volunteerHandoffTask.id,
-            recipientMemberId: 'mem_wangyu',
-            senderMemberId: 'mem_subin',
-            channel: 'IN_APP' as const,
-            kind: 'HANDOFF' as const,
-            title: '[연말 토요봉사프로젝트 (DIY·대청소)] 지원 요청 도착',
-            body: `이수빈님이 "${volunteerHandoffTask.title}" 지원을 요청했습니다.`,
-            isRead: false,
-            createdAt: nowIso,
-          },
-        ]
-      : []),
-    ...(adventHandoffTask
-      ? [
-          {
-            id: createId('nlog'),
-            workspaceId,
-            termId,
-            eventId: 'evt_2026_11_advent',
-            taskId: adventHandoffTask.id,
-            recipientMemberId: 'mem_wangyu',
-            senderMemberId: 'mem_yeeun',
-            channel: 'IN_APP' as const,
-            kind: 'HANDOFF' as const,
-            title: '[대림절 묵상집 & 기도회] 지원 요청 도착',
-            body: `김예은님이 "${adventHandoffTask.title}" 지원을 요청했습니다.`,
-            isRead: false,
-            createdAt: nowIso,
-          },
-        ]
-      : []),
   ];
 
   const driveFolders: DriveFolderItem[] = [

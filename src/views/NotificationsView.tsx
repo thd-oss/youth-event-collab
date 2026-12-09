@@ -25,7 +25,6 @@ type LogFilter =
   | 'all'
   | 'unread'
   | 'PLAN_UPDATE'
-  | 'HANDOFF'
   | 'AUTO_SCHEDULE'
   | 'MANUAL_REMINDER';
 
@@ -84,10 +83,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   }, [filteredLogs]);
 
   const kindLabel = (kind: NotificationLog['kind']) => {
-    if (kind === 'HANDOFF') return { label: '지원 요청', token: 'blue' as const };
+    if (kind === 'HANDOFF') return { label: '업무 알림', token: 'blue' as const };
     if (kind === 'PLAN_UPDATE') return { label: '일정 변경', token: 'amber' as const };
     if (kind === 'MANUAL_REMINDER')
-      return { label: '수동 알림', token: 'violet' as const };
+      return { label: '알림', token: 'violet' as const };
     return { label: '일정 알림', token: 'emerald' as const };
   };
 
@@ -139,9 +138,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           items={[
             { id: 'all', label: '전체', count: myLogs.length },
             { id: 'unread', label: '안 읽음', count: unreadCount },
-            { id: 'HANDOFF', label: '지원 요청' },
             { id: 'PLAN_UPDATE', label: '일정 변경' },
-            { id: 'MANUAL_REMINDER', label: '수동 알림' },
+            { id: 'MANUAL_REMINDER', label: '알림' },
           ]}
         />
 

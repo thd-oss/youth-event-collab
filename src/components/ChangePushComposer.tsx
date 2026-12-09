@@ -9,6 +9,7 @@ import {
   PUSH_AUDIENCE_OPTIONS,
   resolvePushAudienceMembers,
 } from '../utils/audienceResolver';
+import { getEventScopedCandidateMemberIds } from '../utils/scheduleEngine';
 import { MemberMultiSelectPicker } from './MemberMultiSelectPicker';
 import { ResponsiveTabStrip, TdsSwitch } from './UiPrimitives';
 
@@ -199,6 +200,13 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
   const supportsMemberPicker = Boolean(
     resolvedTerm && onChangeTargetMode && onChangeMemberIds
   );
+  const eventCandidateScope = useMemo(
+    () =>
+      eventId && resolvedTerm
+        ? getEventScopedCandidateMemberIds(snapshot, resolvedTerm.id, eventId)
+        : null,
+    [snapshot, resolvedTerm, eventId]
+  );
 
   return (
     <div
@@ -249,6 +257,8 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
               snapshot={snapshot}
               activeTerm={resolvedTerm}
               eventId={eventId}
+              allowedMemberIds={eventCandidateScope?.candidateIds}
+              presidentMemberIds={eventCandidateScope?.presidentIds}
               compact
               selectedMemberIds={selectedMemberIds}
               onChangeSelectedIds={onChangeMemberIds!}

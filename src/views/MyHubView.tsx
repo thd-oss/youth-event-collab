@@ -3,9 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   CheckSquare,
-  ChevronRight,
   Circle,
-  Inbox,
   Paperclip,
 } from 'lucide-react';
 import {
@@ -16,16 +14,12 @@ import {
   Member,
   TaskItem,
 } from '../types/domain';
-import {
-  getMemberEffectiveCapabilities,
-  getPrimaryTfContactStandingRole,
-} from '../utils/permissions';
 import { getEventModeColorToken } from '../utils/planTagEngine';
 import {
   getEventProgress,
   getMemberTermTfEvents,
   getTaskProgress,
-  resolveTaskOwnerMembers,
+  resolveTaskAndChecklistOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
   compareIsoDates,
@@ -37,7 +31,6 @@ import {
   ContentZone,
   EmptyStateCard,
   EventGroupBlock,
-  HandoffStatusBadge,
   SectionHeader,
 } from '../components/UiPrimitives';
 import { HomeMokjangBudgetCard } from '../components/HomeMokjangBudgetCard';
@@ -53,14 +46,12 @@ interface MyHubViewProps {
   onOpenRotations: () => void;
   onOpenBudgetStatusTab: () => void;
   onOpenTfApply: () => void;
-  onOpenAdminRequests?: () => void;
   onOpenFinanceMode?: () => void;
 }
 
 /**
  * IA v2.1 통합 '홈' 대시보드.
  * - 매주/상시 확인하는 ① 이번 주 정기 순번표 ② 목장 사역비(심방비·회식비 집행률 실시간 게이지) ③ 내 담당 업무 ④ 참여 중인 행사 TF를 0~1탭으로 제공.
- * - 임원에게 대기 중인 TF 지원 요청이 있으면 1줄 포털 배너로 '운영 > 지원 요청' 정본에 직결한다.
  */
 export const MyHubView: React.FC<MyHubViewProps> = ({
   snapshot,
@@ -72,16 +63,10 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   onOpenRotations,
   onOpenBudgetStatusTab,
   onOpenTfApply,
-  onOpenAdminRequests,
   onOpenFinanceMode,
 }) => {
   const today = todayPlainDateIso();
   const [bucketFilter, setBucketFilter] = useState<'all' | 'week'>('all');
-
-  const capabilities = useMemo(
-    () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
-    [snapshot, activeTerm.id, currentMember.id]
-  );
 
   const termEvents = useMemo(
     () => snapshot.events.filter((e) => e.termId === activeTerm.id),
@@ -97,51 +82,12 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     [snapshot, activeTerm.id, currentMember.id]
   );
 
-  const myStandingRoleIds = useMemo(
-    () => new Set(capabilities.standingRoles.map((r) => r.id)),
-    [capabilities.standingRoles]
-  );
-
-  const primaryContactRole = useMemo(
-    () => getPrimaryTfContactStandingRole(snapshot, activeTerm.id),
-    [snapshot, activeTerm.id]
-  );
-
-  // 임원 대기 지원 요청 카운트 (운영 > 지원 요청 정본으로 연결)
-  const actionableHandoffCount = useMemo(() => {
-    if (!capabilities.canReceiveHandoff || myStandingRoleIds.size === 0) return 0;
-    return snapshot.tasks.filter((t) => {
-      if (
-        !eventMap.has(t.eventId) ||
-        t.ownerKind !== 'STANDING_ROLE' ||
-        t.status === 'DONE' ||
-        t.handoffStatus === 'COMPLETED'
-      ) {
-        return false;
-      }
-      const isActionable =
-        t.handoffStatus === 'REQUESTED' || t.handoffStatus === 'REVISION_NEEDED';
-      if (!isActionable) return false;
-      if (capabilities.isPrimaryTfContact) return Boolean(t.requiresHandoff);
-      return Boolean(
-        t.delegatedStandingRoleId &&
-          myStandingRoleIds.has(t.delegatedStandingRoleId)
-      );
-    }).length;
-  }, [
-    snapshot.tasks,
-    eventMap,
-    capabilities.canReceiveHandoff,
-    capabilities.isPrimaryTfContact,
-    myStandingRoleIds,
-  ]);
-
   // 내 미완료 업무 ∪ 내 참여 TF 행사를 '행사(상위) → 세부 체크리스트(하위)'로 단일 계열화
   const { totalOpenCount, urgentOpenCount, eventTodoGroups } = useMemo(() => {
     const myOpen = snapshot.tasks
       .filter((t) => eventMap.has(t.eventId) && t.status !== 'DONE')
       .filter((t) =>
-        resolveTaskOwnerMembers(snapshot, activeTerm.id, t).some(
+        resolveTaskAndChecklistOwnerMembers(snapshot, activeTerm.id, t).some(
           (m) => m.id === currentMember.id
         )
       )
@@ -301,7 +247,6 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               {task.attachments.length}
             </span>
           )}
-          <HandoffStatusBadge status={task.handoffStatus} compact />
           <span
             className={`shrink-0 whitespace-nowrap text-[11.5px] tabular-nums ${
               isOverdue
@@ -324,27 +269,6 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
       <header className="flex items-center justify-between gap-2 px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-0">
         <h2 className="type-page-title text-ko-wrap">홈</h2>
       </header>
-
-      {/* 임원 대기 지원 요청 1줄 포털 배너 (미처리 > 0건 시에만 노출) */}
-      {actionableHandoffCount > 0 && onOpenAdminRequests && (
-        <div>
-          <button
-            type="button"
-            onClick={onOpenAdminRequests}
-            className="flex w-full items-center justify-between gap-2 bg-[#EDF4FF] px-4 py-3 text-left transition hover:bg-[#E2EEFF] md:rounded-2xl"
-          >
-            <span className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#1B64DA]">
-              <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {capabilities.isPrimaryTfContact
-                  ? `${primaryContactRole?.name || '회장'} 지원 요청 ${actionableHandoffCount}건`
-                  : `지원 요청 ${actionableHandoffCount}건`}
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-[#1B64DA]" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {/* 2컬럼 그리드: 좌측 Action(순백) vs 우측 Reference(미세 틴트) + Metric(재정 KPI) */}
       <div className="grid grid-cols-1 gap-2.5 md:gap-6 @3xl/main:grid-cols-[minmax(0,1.45fr)_minmax(19.5rem,1fr)] @3xl/main:items-start">

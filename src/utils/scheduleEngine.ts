@@ -16,6 +16,7 @@ import {
   getPrimaryTfContactStandingRole,
   isAssignmentTfLead,
 } from './permissions';
+import { getEventOperationMode } from './planTagEngine';
 
 export function createId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -46,6 +47,92 @@ export function getTaskExplicitAssigneeIds(
   return ids;
 }
 
+/** 현재 회기의 대표 소통 창구(회장) 보유 회원 ID 목록 */
+export function getPrimaryContactMemberIds(
+  snapshot: AppSnapshot,
+  termId: string
+): string[] {
+  const primaryRole = getPrimaryTfContactStandingRole(snapshot, termId);
+  if (!primaryRole) return [];
+  const validIds = new Set(snapshot.members.map((m) => m.id));
+  return Array.from(
+    new Set(
+      snapshot.memberStandingRoles
+        .filter(
+          (msr) =>
+            msr.termId === termId &&
+            msr.standingRoleId === primaryRole.id &&
+            validIds.has(msr.memberId)
+        )
+        .map((msr) => msr.memberId)
+    )
+  );
+}
+
+/**
+ * 특정 행사의 실제 담당자(행사 표기용) 회원 ID 목록.
+ * - TF 주관 행사: 해당 행사에 직접 TF로 참여한 멤버만 반환 (회장이 지원하지 않았으면 미포함).
+ * - 임원 주관(EXEC_ONLY) 행사: 주관 상시 직책 보유 임원 반환.
+ */
+export function getEventOwnerMemberIds(
+  snapshot: AppSnapshot,
+  termId: string,
+  eventId: string
+): string[] {
+  const event = snapshot.events.find((e) => e.id === eventId);
+  if (!event) return [];
+  const validIds = new Set(snapshot.members.map((m) => m.id));
+
+  if (getEventOperationMode(event) === 'EXEC_ONLY') {
+    const leadRoleIds = event.planMeta?.leadStandingRoleIds || [];
+    const termStandingRoleIds = snapshot.standingRoles
+      .filter((r) => r.termId === termId)
+      .map((r) => r.id);
+    const targetRoleSet = new Set(
+      leadRoleIds.length > 0 ? leadRoleIds : termStandingRoleIds
+    );
+    return Array.from(
+      new Set(
+        snapshot.memberStandingRoles
+          .filter(
+            (msr) =>
+              msr.termId === termId &&
+              targetRoleSet.has(msr.standingRoleId) &&
+              validIds.has(msr.memberId)
+          )
+          .map((msr) => msr.memberId)
+      )
+    );
+  }
+
+  return Array.from(
+    new Set(
+      snapshot.tfAssignments
+        .filter((a) => a.eventId === eventId && validIds.has(a.memberId))
+        .map((a) => a.memberId)
+    )
+  );
+}
+
+/**
+ * 행사 내부(업무 담당자·체크리스트 담당자·알림 수신 대상)에서 선택 가능한 후보 회원 ID 목록.
+ * - 기본 범위: 해당 행사 담당자(TF 멤버 또는 주관 임원) + 회장(목양팀·대외 소통 대표 창구)로 제한.
+ */
+export function getEventScopedCandidateMemberIds(
+  snapshot: AppSnapshot,
+  termId: string,
+  eventId: string
+): {
+  candidateIds: string[];
+  eventOwnerIds: string[];
+  presidentIds: string[];
+} {
+  const eventOwnerIds = getEventOwnerMemberIds(snapshot, termId, eventId);
+  const presidentIds = getPrimaryContactMemberIds(snapshot, termId);
+  const candidateIds = Array.from(new Set([...eventOwnerIds, ...presidentIds]));
+  return { candidateIds, eventOwnerIds, presidentIds };
+}
+
 /** 업무의 역할 슬롯(상시 직책/TF 역할/개인) 및 공동 담당 회원을 현재 회기 기준 실제 멤버 목록으로 동적 해석 */
 export function resolveTaskOwnerMembers(
   snapshot: AppSnapshot,
@@ -56,8 +143,6 @@ export function resolveTaskOwnerMembers(
     | 'ownerKind'
     | 'targetTfRoleId'
     | 'targetStandingRoleId'
-    | 'delegatedStandingRoleId'
-    | 'requiresHandoff'
     | 'assigneeMemberId'
     | 'assigneeMemberIds'
   >
@@ -69,19 +154,12 @@ export function resolveTaskOwnerMembers(
   if (task.ownerKind === 'INDIVIDUAL') {
     explicitIds.forEach((id) => ids.add(id));
   } else if (task.ownerKind === 'STANDING_ROLE') {
-    // 회장이 내부 실무 임원에게 배분한 경우 배분 대상 직책 우선, 미배분 핸드오프 요청은 대표 창구(회장)로 일원화
-    const effectiveStandingRoleId =
-      task.delegatedStandingRoleId ||
-      (task.requiresHandoff
-        ? getPrimaryTfContactStandingRole(snapshot, termId)?.id
-        : undefined) ||
-      task.targetStandingRoleId;
-
-    if (effectiveStandingRoleId) {
+    if (task.targetStandingRoleId) {
       snapshot.memberStandingRoles
         .filter(
           (msr) =>
-            msr.termId === termId && msr.standingRoleId === effectiveStandingRoleId
+            msr.termId === termId &&
+            msr.standingRoleId === task.targetStandingRoleId
         )
         .forEach((msr) => ids.add(msr.memberId));
     }
@@ -104,6 +182,35 @@ export function resolveTaskOwnerMembers(
     .filter((m): m is Member => Boolean(m));
 }
 
+/** 업무 담당자 + 하위 체크리스트 개별 담당자 전체 합집합을 실제 멤버 목록으로 해석 */
+export function resolveTaskAndChecklistOwnerMembers(
+  snapshot: AppSnapshot,
+  termId: string,
+  task: Pick<
+    TaskItem,
+    | 'eventId'
+    | 'ownerKind'
+    | 'targetTfRoleId'
+    | 'targetStandingRoleId'
+    | 'assigneeMemberId'
+    | 'assigneeMemberIds'
+    | 'checklist'
+  >
+): Member[] {
+  const memberMap = new Map(snapshot.members.map((m) => [m.id, m]));
+  const ids = new Set<string>(
+    resolveTaskOwnerMembers(snapshot, termId, task).map((m) => m.id)
+  );
+  (task.checklist || []).forEach((item) => {
+    (item.assigneeMemberIds || []).forEach((id) => {
+      if (id) ids.add(id);
+    });
+  });
+  return Array.from(ids)
+    .map((id) => memberMap.get(id))
+    .filter((m): m is Member => Boolean(m));
+}
+
 /** 알림 규칙의 recipientMode를 실제 수신자 Member[]로 해석 */
 export function resolveRuleRecipients(
   snapshot: AppSnapshot,
@@ -117,7 +224,7 @@ export function resolveRuleRecipients(
   const memberMap = new Map(snapshot.members.map((m) => [m.id, m]));
 
   if (rule.recipientMode === 'TASK_OWNER') {
-    return resolveTaskOwnerMembers(snapshot, termId, task);
+    return resolveTaskAndChecklistOwnerMembers(snapshot, termId, task);
   }
 
   if (rule.recipientMode === 'CUSTOM_MEMBERS') {
@@ -167,34 +274,11 @@ export function getTaskOwnerLabel(
   task: TaskItem
 ): { label: string; badgeType: 'standing' | 'tf' | 'member'; colorToken: string } {
   if (task.ownerKind === 'STANDING_ROLE') {
-    if (task.delegatedStandingRoleId) {
-      const delegated = snapshot.standingRoles.find(
-        (r) => r.id === task.delegatedStandingRoleId
-      );
-      return {
-        label: delegated ? `회장 → ${delegated.name}` : '임원 배분',
-        badgeType: 'standing',
-        colorToken: delegated?.colorToken || 'blue',
-      };
-    }
     const role = task.targetStandingRoleId
       ? snapshot.standingRoles.find((r) => r.id === task.targetStandingRoleId)
       : undefined;
-    if (task.requiresHandoff) {
-      const event = snapshot.events.find((e) => e.id === task.eventId);
-      const primary = event
-        ? getPrimaryTfContactStandingRole(snapshot, event.termId)
-        : undefined;
-      if (primary) {
-        return {
-          label: `${primary.name} 창구`,
-          badgeType: 'standing',
-          colorToken: primary.colorToken || 'blue',
-        };
-      }
-    }
     return {
-      label: role ? `${role.name}` : '임원 창구',
+      label: role ? `${role.name}` : '임원',
       badgeType: 'standing',
       colorToken: role?.colorToken || 'slate',
     };
@@ -276,8 +360,8 @@ export function instantiateFromTemplate(
       dueDate,
       isDatePinned: false,
       status: 'TODO',
-      requiresHandoff: tpl.requiresHandoff,
-      handoffStatus: tpl.requiresHandoff ? 'DRAFT' : 'NONE',
+      requiresHandoff: false,
+      handoffStatus: 'NONE',
       checklist: tpl.defaultChecklist.map((text) => ({
         id: createId('chk'),
         text,
@@ -444,10 +528,6 @@ export function applyTaskChecklistUpdate(
     ...task,
     checklist: nextChecklist,
     status: nextStatus,
-    handoffStatus:
-      task.requiresHandoff && nextStatus === 'DONE'
-        ? 'COMPLETED'
-        : task.handoffStatus,
     updatedAt,
   };
 }

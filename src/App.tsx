@@ -45,7 +45,6 @@ import {
   EventOperationMode,
   EventPlanMeta,
   EventsHubSubTab,
-  HandoffStatus,
   MeetingActionItem,
   MeetingNote,
   MeetingNoteScope,
@@ -101,9 +100,11 @@ import {
 import {
   DRIVE_ACCESS_ROLE_LABELS,
   NAV_LABELS,
-  ROLE_TERMS,
 } from './constants/terminology';
-import { getEventModeColorToken } from './utils/planTagEngine';
+import {
+  getEventModeColorToken,
+  getEventOperationMode,
+} from './utils/planTagEngine';
 import { buildRotationNotificationContent } from './utils/rotationEngine';
 import {
   buildDefaultTermPreset,
@@ -114,15 +115,16 @@ import {
   getMemberEffectiveCapabilities,
   getMemberStandingRoles,
   getPrimaryTfContactStandingRole,
-  isAssignmentTfLead,
 } from './utils/permissions';
 import {
   applyTaskChecklistUpdate,
   cascadeRecalculateTaskDates,
   createId,
   getEventProgress,
+  getPrimaryContactMemberIds,
   instantiateFromTemplate,
   pickDefaultWorkspaceEvent,
+  resolveTaskAndChecklistOwnerMembers,
   resolveTaskOwnerMembers,
 } from './utils/scheduleEngine';
 import {
@@ -150,7 +152,6 @@ import {
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
-import type { CreateExecRequestParams } from './components/EventExecRequestsPanel';
 import type { WorkspaceSubTab } from './components/WorkspaceCompactHeader';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
@@ -414,7 +415,7 @@ export default function App() {
   const [departmentSubTab, setDepartmentSubTab] =
     useState<DepartmentSubTab>('org');
   const [adminSubTab, setAdminSubTab] =
-    useState<AdminOperationsSubTab>('requests');
+    useState<AdminOperationsSubTab>('notify');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [focusedTaskSignal, setFocusedTaskSignal] = useState<{
@@ -853,8 +854,7 @@ export default function App() {
       if (targetEventId) {
         setSelectedEventId(targetEventId);
       }
-      const isExecRequest = Boolean(targetTask?.requiresHandoff);
-      setWorkspaceInitialSubTab(isExecRequest ? 'requests' : 'tasks');
+      setWorkspaceInitialSubTab('tasks');
       setWorkspaceSubTabNonce((n) => n + 1);
       setFocusedTaskSignal({ taskId, nonce: Date.now() });
       const resolvedOrigin: WorkspaceReturnOrigin =
@@ -867,7 +867,7 @@ export default function App() {
       setWorkspaceReturnOrigin(resolvedOrigin);
       setIsEventWorkspaceOpen(true);
       setActiveTab('events');
-      if (!isExecRequest && options?.openModal !== false) {
+      if (options?.openModal !== false) {
         setOpenTaskId(taskId);
       }
     },
@@ -2035,10 +2035,6 @@ export default function App() {
         return {
           ...t,
           status: nextStatus,
-          handoffStatus:
-            t.requiresHandoff && nextStatus === 'DONE'
-              ? 'COMPLETED'
-              : t.handoffStatus,
           updatedAt: new Date().toISOString(),
         };
       }),
@@ -2085,293 +2081,236 @@ export default function App() {
     }));
   };
 
-  /** 단독 [임원 요청] 생성 + 대표 창구(회장) 즉시 접수 및 알림 발송 */
-  const handleCreateExecRequest = async (params: CreateExecRequestParams) => {
-    const base = snapshotRef.current || snapshot;
-    if (!base || !activeTerm || !currentMember) return;
-    const event = base.events.find((e) => e.id === params.eventId);
-    if (!event) return;
-
-    const primaryContactRole = getPrimaryTfContactStandingRole(
-      base,
+  /**
+   * TF가 행사 업무 또는 체크리스트의 담당자로 회장(대표 소통 창구)을 새로 지정했을 때만 알림 발송.
+   */
+  const dispatchPresidentAssignmentNotice = async (params: {
+    latestSnapshot: AppSnapshot;
+    eventId: string;
+    taskId: string;
+    taskTitle: string;
+    checklistText?: string;
+    recipientIds: string[];
+  }) => {
+    if (!activeTerm || !currentMember || params.recipientIds.length === 0) return;
+    const event = params.latestSnapshot.events.find(
+      (e) => e.id === params.eventId
+    );
+    const primaryRole = getPrimaryTfContactStandingRole(
+      params.latestSnapshot,
       activeTerm.id
     );
-    const fallbackStandingRole = base.standingRoles
-      .filter((r) => r.termId === activeTerm.id)
-      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
-    const firstPhase = base.phases
-      .filter((p) => p.termId === activeTerm.id)
-      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+    const roleName = primaryRole?.name || '회장';
+    const recipientNames = params.recipientIds
+      .map(
+        (id) =>
+          params.latestSnapshot.members.find((m) => m.id === id)?.name || ''
+      )
+      .filter(Boolean)
+      .join('·');
 
-    const dueDate = params.dueDate || event.startDate;
-    const nowIso = new Date().toISOString();
-    const requestId = createId('req');
-    const eventTaskCount = base.tasks.filter(
-      (t) => t.eventId === event.id
-    ).length;
+    const title = params.checklistText
+      ? `[${event?.title || '행사'}] 체크리스트 담당 지정`
+      : `[${event?.title || '행사'}] 업무 담당 지정`;
+    const body = params.checklistText
+      ? `${currentMember.name}님이 "${params.taskTitle}" · "${params.checklistText}" 담당자로 지정했습니다.`
+      : `${currentMember.name}님이 "${params.taskTitle}" 업무 담당자로 지정했습니다.`;
 
-    const newRequestTask: TaskItem = {
-      id: requestId,
-      eventId: event.id,
-      phaseId: firstPhase?.id || '',
-      title: params.title.trim(),
-      description: params.description.trim(),
-      ownerKind: 'STANDING_ROLE',
-      targetStandingRoleId:
-        primaryContactRole?.id || fallbackStandingRole?.id,
-      offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
-      dueDate,
-      isDatePinned: false,
-      status: 'IN_PROGRESS',
-      requiresHandoff: true,
-      handoffStatus: 'REQUESTED',
-      checklist: [],
-      attachments: [],
-      sortOrder: eventTaskCount + 1,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    const committed = await commitSnapshot(
-      (prev) => ({
-        ...prev,
-        tasks: [...prev.tasks, newRequestTask],
-      }),
-      { immediate: true }
-    );
-    const latest = committed || snapshotRef.current || base;
-
-    const recipients = primaryContactRole
-      ? Array.from(
-          new Set(
-            latest.memberStandingRoles
-              .filter(
-                (msr) =>
-                  msr.termId === activeTerm.id &&
-                  msr.standingRoleId === primaryContactRole.id
-              )
-              .map((msr) => msr.memberId)
-          )
-        )
-      : [];
-
-    if (recipients.length > 0) {
-      await enqueueRepoOperation(async () => {
-        await repo.dispatchReminder({
-          workspaceId: latest.workspace.id,
-          termId: activeTerm.id,
-          eventId: event.id,
-          taskId: requestId,
-          recipientMemberIds: recipients,
-          senderMemberId: currentMember.id,
-          kind: 'HANDOFF',
-          title: `[${event.title}] 지원 요청 도착 (${primaryContactRole?.name || '회장'} 창구)`,
-          body: `${currentMember.name}님이 "${newRequestTask.title}" 지원을 요청했습니다.`,
-        });
-        const refreshed = await repo.loadSnapshot();
-        applySnapshotState(refreshed);
+    await enqueueRepoOperation(async () => {
+      await repo.dispatchReminder({
+        workspaceId: params.latestSnapshot.workspace.id,
+        termId: activeTerm.id,
+        eventId: params.eventId,
+        taskId: params.taskId,
+        recipientMemberIds: params.recipientIds,
+        senderMemberId: currentMember.id,
+        kind: 'MANUAL_REMINDER',
+        title,
+        body,
       });
-    }
+      const refreshed = await repo.loadSnapshot();
+      applySnapshotState(refreshed);
+    });
 
     showToast(
-      `${primaryContactRole?.name || '회장'}(임원 대표 창구)에게 요청을 보냈습니다.`
+      recipientNames
+        ? `${roleName}(${recipientNames})에게 담당 지정 알림을 보냈습니다.`
+        : `${roleName}에게 담당 지정 알림을 보냈습니다.`
     );
   };
 
-  const handleHandoffTransition = async (
-    task: TaskItem,
-    nextStatus: HandoffStatus
-  ) => {
-    if (!snapshotRef.current || !activeTerm || !currentMember) return;
-
-    const committed = await commitSnapshot(
-      (prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((t) =>
-          t.id === task.id
-            ? {
-                ...t,
-                handoffStatus: nextStatus,
-                status:
-                  nextStatus === 'COMPLETED'
-                    ? 'DONE'
-                    : nextStatus === 'REQUESTED'
-                    ? 'IN_PROGRESS'
-                    : t.status,
-                updatedAt: new Date().toISOString(),
-              }
-            : t
-        ),
-      }),
-      { immediate: true }
-    );
-    const latest = committed || snapshotRef.current;
-    if (!latest) return;
-    const event = latest.events.find((e) => e.id === task.eventId);
-
-    // 알림 대상 결정 (#5): 요청 시 → 대표 창구(회장) 단일 접수, 완료/보완요청 시 → 행사 TF장(isAssignmentTfLead)
-    let recipients: string[] = [];
-    let title = '';
-    let body = '';
-
-    const primaryContactRole = getPrimaryTfContactStandingRole(latest, activeTerm.id);
-
-    if (nextStatus === 'REQUESTED') {
-      if (primaryContactRole) {
-        recipients = Array.from(
-          new Set(
-            latest.memberStandingRoles
-              .filter(
-                (msr) =>
-                  msr.termId === activeTerm.id &&
-                  msr.standingRoleId === primaryContactRole.id
+  const handleCreateTask = (newTask: TaskItem) => {
+    const base = snapshotRef.current || snapshot;
+    const event = base?.events.find((e) => e.id === newTask.eventId);
+    const presidentIds =
+      base && activeTerm ? getPrimaryContactMemberIds(base, activeTerm.id) : [];
+    const newlyAssignedPresidentIds =
+      base &&
+      activeTerm &&
+      currentMember &&
+      event &&
+      getEventOperationMode(event) === 'TF_LED'
+        ? (() => {
+            const owners = new Set(
+              resolveTaskAndChecklistOwnerMembers(base, activeTerm.id, newTask).map(
+                (m) => m.id
               )
-              .map((msr) => msr.memberId)
-          )
-        );
-      } else {
-        recipients = resolveTaskOwnerMembers(latest, activeTerm.id, task).map(
-          (m) => m.id
-        );
-      }
-      title = `[${event?.title || '행사'}] 지원 요청 도착 (${primaryContactRole?.name || '회장'} 창구)`;
-      body = `${currentMember.name}님이 "${task.title}" 지원을 요청했습니다.`;
-    } else {
-      recipients = Array.from(
-        new Set(
-          latest.tfAssignments
-            .filter((a) => a.eventId === task.eventId && isAssignmentTfLead(latest, a))
-            .map((a) => a.memberId)
-        )
-      );
-      title =
-        nextStatus === 'COMPLETED'
-          ? `[${event?.title || '행사'}] 임원 지원 완료`
-          : `[${event?.title || '행사'}] 자료 보완 요청`;
-      body = `${currentMember.name}님이 "${task.title}" 상태를 ${
-        nextStatus === 'COMPLETED' ? '지원 완료' : '보완 필요'
-      }(으)로 변경했습니다.`;
-    }
+            );
+            return presidentIds.filter(
+              (pid) => owners.has(pid) && pid !== currentMember.id
+            );
+          })()
+        : [];
 
-    if (recipients.length > 0) {
-      await enqueueRepoOperation(async () => {
-        await repo.dispatchReminder({
-          workspaceId: latest.workspace.id,
-          termId: activeTerm.id,
-          eventId: task.eventId,
-          taskId: task.id,
-          recipientMemberIds: recipients,
-          senderMemberId: currentMember.id,
-          kind: 'HANDOFF',
-          title,
-          body,
+    if (newlyAssignedPresidentIds.length > 0) {
+      void (async () => {
+        const committed = await commitSnapshot(
+          (prev) => ({
+            ...prev,
+            tasks: [...prev.tasks, newTask],
+          }),
+          { immediate: true }
+        );
+        const latest = committed || snapshotRef.current || base;
+        if (!latest) return;
+        await dispatchPresidentAssignmentNotice({
+          latestSnapshot: latest,
+          eventId: newTask.eventId,
+          taskId: newTask.id,
+          taskTitle: newTask.title,
+          recipientIds: newlyAssignedPresidentIds,
         });
-        const refreshed = await repo.loadSnapshot();
-        applySnapshotState(refreshed);
-      });
-    }
-
-    showToast(
-      nextStatus === 'REQUESTED'
-        ? `${primaryContactRole?.name || '회장'}(임원 대표 창구)에게 지원 요청을 보냈습니다.`
-        : nextStatus === 'COMPLETED'
-        ? '지원 완료 처리 및 TF 알림을 보냈습니다.'
-        : '보완 요청 알림을 TF에 보냈습니다.'
-    );
-  };
-
-  const handleDelegateHandoff = async (
-    task: TaskItem,
-    delegatedStandingRoleId?: string
-  ) => {
-    if (!snapshot || !activeTerm || !currentMember) return;
-    const nowIso = new Date().toISOString();
-    const committed = await commitSnapshot(
-      (prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((t) =>
-          t.id === task.id
-            ? {
-                ...t,
-                delegatedStandingRoleId: delegatedStandingRoleId || undefined,
-                delegatedByMemberId: delegatedStandingRoleId
-                  ? currentMember.id
-                  : undefined,
-                delegatedAt: delegatedStandingRoleId ? nowIso : undefined,
-                updatedAt: nowIso,
-              }
-            : t
-        ),
-      }),
-      { immediate: true }
-    );
-    const latest = committed || snapshotRef.current;
-    if (!latest) return;
-
-    if (!delegatedStandingRoleId) {
-      showToast('회장 직접 처리로 변경했습니다.');
+      })();
       return;
     }
 
-    const delegatedRole = latest.standingRoles.find(
-      (r) => r.id === delegatedStandingRoleId
-    );
-    const event = latest.events.find((e) => e.id === task.eventId);
-    const recipients = Array.from(
-      new Set(
-        latest.memberStandingRoles
-          .filter(
-            (msr) =>
-              msr.termId === activeTerm.id &&
-              msr.standingRoleId === delegatedStandingRoleId
-          )
-          .map((msr) => msr.memberId)
-      )
-    );
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: [...prev.tasks, newTask],
+    }));
+    showToast('새 업무를 등록했습니다.');
+  };
 
-    if (recipients.length > 0) {
-      await enqueueRepoOperation(async () => {
-        await repo.dispatchReminder({
-          workspaceId: latest.workspace.id,
-          termId: activeTerm.id,
-          eventId: task.eventId,
-          taskId: task.id,
-          recipientMemberIds: recipients,
-          senderMemberId: currentMember.id,
-          kind: 'HANDOFF',
-          title: `[회장 배분] [${event?.title || '행사'}] ${task.title}`,
-          body: `${currentMember.name}님이 "${task.title}" 지원 요청을 ${
-            delegatedRole?.name || ROLE_TERMS.standing
-          }에게 배분했습니다.`,
+  const handleUpdateTask = (updated: TaskItem) => {
+    const base = snapshotRef.current || snapshot;
+    const prevTask = base?.tasks.find((t) => t.id === updated.id);
+    const presidentIds =
+      base && activeTerm ? getPrimaryContactMemberIds(base, activeTerm.id) : [];
+
+    const newlyAssignedPresidentIds =
+      base && activeTerm && currentMember && prevTask && presidentIds.length > 0
+        ? (() => {
+            const prevOwners = new Set(
+              resolveTaskOwnerMembers(base, activeTerm.id, prevTask).map(
+                (m) => m.id
+              )
+            );
+            const nextOwners = new Set(
+              resolveTaskOwnerMembers(base, activeTerm.id, updated).map(
+                (m) => m.id
+              )
+            );
+            return presidentIds.filter(
+              (pid) =>
+                !prevOwners.has(pid) &&
+                nextOwners.has(pid) &&
+                pid !== currentMember.id
+            );
+          })()
+        : [];
+
+    if (newlyAssignedPresidentIds.length > 0) {
+      void (async () => {
+        const committed = await commitSnapshot(
+          (prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)),
+          }),
+          { immediate: true }
+        );
+        const latest = committed || snapshotRef.current || base;
+        if (!latest) return;
+        await dispatchPresidentAssignmentNotice({
+          latestSnapshot: latest,
+          eventId: updated.eventId,
+          taskId: updated.id,
+          taskTitle: updated.title,
+          recipientIds: newlyAssignedPresidentIds,
         });
-        const refreshed = await repo.loadSnapshot();
-        applySnapshotState(refreshed);
-      });
+      })();
+      return;
     }
 
-    showToast(
-      `${delegatedRole?.name || ROLE_TERMS.standing}에게 내부 배분 및 알림을 보냈습니다.`
-    );
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)),
+    }));
   };
 
-  const handleQuickHandoffFromHub = (
+  const handleToggleTaskChecklistAssignee = (
     taskId: string,
-    nextStatus: 'COMPLETED' | 'REVISION_NEEDED'
+    itemId: string,
+    memberId: string
   ) => {
-    const task = snapshot?.tasks.find((t) => t.id === taskId);
-    if (task) {
-      void handleHandoffTransition(task, nextStatus);
-    }
-  };
+    const base = snapshotRef.current || snapshot;
+    const targetTask = base?.tasks.find((t) => t.id === taskId);
+    const targetItem = targetTask?.checklist.find((c) => c.id === itemId);
+    if (!base || !targetTask || !targetItem) return;
 
-  const handleDelegateHandoffFromHub = (
-    taskId: string,
-    delegatedStandingRoleId?: string
-  ) => {
-    const task = snapshot?.tasks.find((t) => t.id === taskId);
-    if (task) {
-      void handleDelegateHandoff(task, delegatedStandingRoleId);
+    const currentIds = targetItem.assigneeMemberIds || [];
+    const isAdding = !currentIds.includes(memberId);
+    const nextIds = isAdding
+      ? [...currentIds, memberId]
+      : currentIds.filter((id) => id !== memberId);
+
+    const presidentIds = activeTerm
+      ? getPrimaryContactMemberIds(base, activeTerm.id)
+      : [];
+    const shouldNotifyPresident =
+      isAdding &&
+      Boolean(currentMember) &&
+      presidentIds.includes(memberId) &&
+      memberId !== currentMember?.id;
+
+    const applyAssigneeUpdate = (prev: AppSnapshot): AppSnapshot => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        return {
+          ...t,
+          checklist: t.checklist.map((c) =>
+            c.id === itemId
+              ? {
+                  ...c,
+                  assigneeMemberIds: nextIds.length > 0 ? nextIds : undefined,
+                }
+              : c
+          ),
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    });
+
+    if (shouldNotifyPresident) {
+      void (async () => {
+        const committed = await commitSnapshot(applyAssigneeUpdate, {
+          immediate: true,
+        });
+        const latest = committed || snapshotRef.current || base;
+        if (!latest) return;
+        await dispatchPresidentAssignmentNotice({
+          latestSnapshot: latest,
+          eventId: targetTask.eventId,
+          taskId: targetTask.id,
+          taskTitle: targetTask.title,
+          checklistText: targetItem.text,
+          recipientIds: [memberId],
+        });
+      })();
+      return;
     }
+
+    commitSnapshot(applyAssigneeUpdate);
   };
 
   const handleCreateEvent = (params: {
@@ -3929,7 +3868,6 @@ export default function App() {
   const isExecutiveNav = Boolean(
     capabilities &&
       (capabilities.canManageTerm ||
-        capabilities.canReceiveHandoff ||
         capabilities.canSendReminders ||
         capabilities.canManageAllEvents)
   );
@@ -3940,33 +3878,6 @@ export default function App() {
       setActiveTab('hub');
     }
   }, [activeTab, capabilities, isExecutiveNav]);
-
-  // 임원 '운영' 탭 전용 배지: 대기 중인 TF 지원 요청 + 가입 승인 대기 (🔔 개인 미읽음 알림과 이중 카운트 금지)
-  const actionableHandoffBadgeCount = useMemo(() => {
-    if (!snapshot || !activeTerm || !capabilities?.canReceiveHandoff) return 0;
-    const termEventIds = new Set(
-      snapshot.events.filter((e) => e.termId === activeTerm.id).map((e) => e.id)
-    );
-    const myRoleIds = new Set(capabilities.standingRoles.map((r) => r.id));
-    if (myRoleIds.size === 0) return 0;
-    return snapshot.tasks.filter((t) => {
-      if (
-        !termEventIds.has(t.eventId) ||
-        t.ownerKind !== 'STANDING_ROLE' ||
-        t.status === 'DONE' ||
-        t.handoffStatus === 'COMPLETED'
-      ) {
-        return false;
-      }
-      const isActionable =
-        t.handoffStatus === 'REQUESTED' || t.handoffStatus === 'REVISION_NEEDED';
-      if (!isActionable) return false;
-      if (capabilities.isPrimaryTfContact) return Boolean(t.requiresHandoff);
-      return Boolean(
-        t.delegatedStandingRoleId && myRoleIds.has(t.delegatedStandingRoleId)
-      );
-    }).length;
-  }, [snapshot, activeTerm, capabilities]);
 
   const isPopoutMeeting =
     typeof window !== 'undefined' &&
@@ -4086,9 +3997,7 @@ export default function App() {
     capabilities.standingRoles.map((r) => r.name).join(' · ') || '회계 권한';
   const isFinanceMode = appMode === 'finance' && canSwitchWorkspaceMode;
 
-  const adminBadgeCount =
-    actionableHandoffBadgeCount +
-    (capabilities.canManageTerm ? pendingAccessCount : 0);
+  const adminBadgeCount = capabilities.canManageTerm ? pendingAccessCount : 0;
 
   // IA v2.1 단일 1차 네비게이션 (데스크톱 좌측 = 모바일 하단 100% 1:1 대칭: 일반 4탭 / 임원 5탭)
   const primaryNavItems: Array<{
@@ -4705,14 +4614,6 @@ export default function App() {
                 setEventsSubTab('tf_apply');
                 setActiveTab('events');
               }}
-              onOpenAdminRequests={
-                isExecutiveNav
-                  ? () => {
-                      setAdminSubTab('requests');
-                      setActiveTab('admin');
-                    }
-                  : undefined
-              }
               onOpenFinanceMode={
                 capabilities.canManageFinance
                   ? () => handleOpenFinanceMode('mokjang_share')
@@ -4767,25 +4668,13 @@ export default function App() {
                   ? () => handleOpenFinanceMode('mokjang_share')
                   : undefined
               }
-              onCreateTask={(newTask) => {
-                commitSnapshot((prev) => ({
-                  ...prev,
-                  tasks: [...prev.tasks, newTask],
-                }));
-                showToast('새 업무를 등록했습니다.');
-              }}
+              onCreateTask={handleCreateTask}
               onDeleteTask={handleDeleteTask}
-              onCreateExecRequest={handleCreateExecRequest}
-              onHandoffTransition={(task, nextStatus) => {
-                void handleHandoffTransition(task, nextStatus);
-              }}
-              onDelegateHandoff={(task, delegatedStandingRoleId) => {
-                void handleDelegateHandoff(task, delegatedStandingRoleId);
-              }}
               onToggleTaskDone={handleToggleTaskDone}
               onToggleTaskChecklistItem={handleToggleTaskChecklistItem}
               onAddTaskChecklistItem={handleAddTaskChecklistItem}
               onDeleteTaskChecklistItem={handleDeleteTaskChecklistItem}
+              onToggleTaskChecklistAssignee={handleToggleTaskChecklistAssignee}
               onSendManualReminder={handleSendManualReminder}
               onAssignTf={handleAssignTf}
               onRemoveTf={handleRemoveTf}
@@ -4857,12 +4746,6 @@ export default function App() {
               currentMember={currentMember}
               subTab={adminSubTab}
               onChangeSubTab={setAdminSubTab}
-              onSelectEvent={(evtId) =>
-                openEventWorkspace(evtId, 'tasks', 'admin')
-              }
-              onOpenTask={(tId) => openTaskInWorkspace(tId)}
-              onQuickHandoffAction={handleQuickHandoffFromHub}
-              onDelegateHandoff={handleDelegateHandoffFromHub}
               onSendCustomReminder={handleSendManualReminder}
               driveQuota={driveQuota}
               onUpdateSnapshot={commitSnapshot}
@@ -5475,14 +5358,7 @@ export default function App() {
             currentMember={currentMember}
             task={openTask}
             onClose={() => setOpenTaskId(null)}
-            onUpdateTask={(updated) =>
-              commitSnapshot((prev) => ({
-                ...prev,
-                tasks: prev.tasks.map((t) =>
-                  t.id === updated.id ? updated : t
-                ),
-              }))
-            }
+            onUpdateTask={handleUpdateTask}
             onDeleteTask={handleDeleteTask}
             onSaveTaskRules={(taskId, rules) =>
               commitSnapshot((prev) => ({

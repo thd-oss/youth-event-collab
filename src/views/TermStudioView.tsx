@@ -962,7 +962,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
       targetStandingRoleId: standingRoles[0]?.id,
       targetTfRoleId: standingRoles[0] ? undefined : tfRoles[0]?.id,
       offsetDaysFromEvent: -14,
-      requiresHandoff: Boolean(standingRoles[0]),
+      requiresHandoff: false,
       defaultChecklist: [],
       defaultRules: [
         {
@@ -1292,10 +1292,9 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                 .filter((m): m is Member => Boolean(m));
 
               const capLabels = [
-                role.capabilities.isPrimaryTfContact && 'TF 대표 창구',
+                role.capabilities.isPrimaryTfContact && '대표 소통 창구',
                 role.capabilities.canManageTerm && '구조 편집',
                 role.capabilities.canManageAllEvents && '전 행사 관리',
-                role.capabilities.canReceiveHandoff && '지원 요청 수신',
                 role.capabilities.canSendReminders && '전역 알림',
                 role.capabilities.canManageFinance && '회계·사역비',
               ].filter((x): x is string => Boolean(x));
@@ -1848,7 +1847,7 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                                           nextKind === 'TF_ROLE'
                                             ? tfRoles[0]?.id
                                             : undefined,
-                                        requiresHandoff: nextKind === 'STANDING_ROLE',
+                                        requiresHandoff: false,
                                       });
                                     }}
                                     className="min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#333D4B] focus:border-[#3182F6] focus:outline-none @min-[820px]:w-full"
@@ -3330,24 +3329,11 @@ export const TermStudioView: React.FC<TermStudioViewProps> = ({
                     capabilities: {
                       ...editingSr.capabilities,
                       isPrimaryTfContact: v,
-                      canReceiveHandoff: v ? true : editingSr.capabilities.canReceiveHandoff,
                     },
                   })
                 }
-                label="TF–임원 대표 소통 창구 (단일 접수)"
-                meta={<PermissionTag>회장 대표 접수함</PermissionTag>}
-              />
-              <TdsSwitch
-                id={`${idPrefix}-cap-handoff`}
-                checked={editingSr.capabilities.canReceiveHandoff}
-                onChange={(v) =>
-                  setEditingSr({
-                    ...editingSr,
-                    capabilities: { ...editingSr.capabilities, canReceiveHandoff: v },
-                  })
-                }
-                label="지원 요청(핸드오프) 수신"
-                meta={<PermissionTag>홈 지원 요청함</PermissionTag>}
+                label="목양팀·행사 대표 소통 창구"
+                meta={<PermissionTag>전 행사 업무 담당 가능</PermissionTag>}
               />
               <TdsSwitch
                 id={`${idPrefix}-cap-remind`}

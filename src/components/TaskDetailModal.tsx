@@ -19,8 +19,9 @@ import { REMINDER_RECIPIENT_MODE_LABELS } from '../constants/terminology';
 import { canManageEventTasks } from '../utils/permissions';
 import {
   createId,
+  getEventScopedCandidateMemberIds,
   getTaskExplicitAssigneeIds,
-  resolveTaskOwnerMembers,
+  resolveTaskAndChecklistOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
   diffCalendarDays,
@@ -55,7 +56,7 @@ const STATUS_OPTIONS: Array<{ value: TaskStatus; label: string }> = [
 /**
  * 업무 세부 설정 전용 단일 바텀시트/모달.
  * - 체크리스트 추가·완료·삭제와 수동 알림은 작업실 목록 행에서 직접 처리하고,
- *   이 시트는 세부 설정(상태·핸드오프·제목·단계·마감일/고정·담당자·메모·자동 알림 규칙·삭제)만 담당한다.
+ *   이 시트는 세부 설정(상태·제목·단계·마감일/고정·담당자·메모·자동 알림 규칙·삭제)만 담당한다.
  */
 export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   open,
@@ -117,12 +118,18 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   );
 
   const explicitAssigneeIds = getTaskExplicitAssigneeIds(resolvedTask);
-  const resolvedOwners = resolveTaskOwnerMembers(
+  const resolvedOwners = resolveTaskAndChecklistOwnerMembers(
     snapshot,
     activeTerm.id,
     resolvedTask
   );
   const resolvedOwnerIds = resolvedOwners.map((m) => m.id);
+  const eventCandidateScope = getEventScopedCandidateMemberIds(
+    snapshot,
+    activeTerm.id,
+    event.id
+  );
+  const presidentIdSet = new Set(eventCandidateScope.presidentIds);
   const taskRules = snapshot.notificationRules.filter(
     (r) => r.taskId === resolvedTask.id
   );
@@ -639,38 +646,54 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
                   {rule.recipientMode === 'CUSTOM_MEMBERS' && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#E5E8EB]/60 pt-2.5">
-                      {snapshot.members.map((m) => {
+                      {(() => {
                         const selectedIds = rule.customMemberIds || [];
-                        const active = selectedIds.includes(m.id);
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            disabled={!canEdit}
-                            aria-pressed={active}
-                            onClick={() => {
-                              const nextIds = active
-                                ? selectedIds.filter((id) => id !== m.id)
-                                : [...selectedIds, m.id];
-                              onSaveTaskRules(
-                                resolvedTask.id,
-                                taskRules.map((r) =>
-                                  r.id === rule.id
-                                    ? { ...r, customMemberIds: nextIds }
-                                    : r
-                                )
-                              );
-                            }}
-                            className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed ${
-                              active
-                                ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                                : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#B0B8C1]'
-                            }`}
-                          >
-                            {m.name}
-                          </button>
+                        const scopedIds = Array.from(
+                          new Set([
+                            ...eventCandidateScope.candidateIds,
+                            ...selectedIds,
+                          ])
                         );
-                      })}
+                        const memberMap = new Map(
+                          snapshot.members.map((mem) => [mem.id, mem])
+                        );
+                        return scopedIds
+                          .map((id) => memberMap.get(id))
+                          .filter((mem): mem is Member => Boolean(mem))
+                          .map((m) => {
+                            const active = selectedIds.includes(m.id);
+                            const isPres = presidentIdSet.has(m.id);
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                disabled={!canEdit}
+                                aria-pressed={active}
+                                onClick={() => {
+                                  const nextIds = active
+                                    ? selectedIds.filter((id) => id !== m.id)
+                                    : [...selectedIds, m.id];
+                                  onSaveTaskRules(
+                                    resolvedTask.id,
+                                    taskRules.map((r) =>
+                                      r.id === rule.id
+                                        ? { ...r, customMemberIds: nextIds }
+                                        : r
+                                    )
+                                  );
+                                }}
+                                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed ${
+                                  active
+                                    ? 'border-[#3182F6] bg-[#3182F6] text-white'
+                                    : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#B0B8C1]'
+                                }`}
+                              >
+                                {m.name}
+                                {isPres ? ' · 회장' : ''}
+                              </button>
+                            );
+                          });
+                      })()}
                     </div>
                   )}
                 </div>

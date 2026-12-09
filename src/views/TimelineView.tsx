@@ -48,7 +48,6 @@ import {
 } from '../utils/planTagEngine';
 import {
   EmptyStateCard,
-  HandoffStatusBadge,
   SectionHeader,
 } from '../components/UiPrimitives';
 
@@ -1333,7 +1332,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         <span className="whitespace-nowrap text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
                           {formatCompactMd(task.dueDate)}
                         </span>
-                        <HandoffStatusBadge status={task.handoffStatus} compact />
                       </div>
                     </button>
                   );
@@ -1594,7 +1592,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           {owner.label}
                         </span>
                       </div>
-                      <HandoffStatusBadge status={task.handoffStatus} compact />
                     </div>
                   </button>
                 );

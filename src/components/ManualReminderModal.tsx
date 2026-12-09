@@ -49,6 +49,10 @@ interface ManualReminderModalProps {
   initialBody?: string;
   /** 업무 담당자 등 추가 빠른 선택 프리셋 */
   extraPreset?: MemberMultiSelectPreset;
+  /** 선택 가능한 후보 회원 ID 범위를 제한할 때 전달 (예: 회장 + 해당 행사 담당자) */
+  allowedMemberIds?: string[];
+  /** 대표 소통 창구(회장) 회원 ID 목록 */
+  presidentMemberIds?: string[];
   /** 그룹 선택 탭 표시 여부 (기본 true) */
   allowGroups?: boolean;
   onSend: (payload: ManualReminderPayload) => Promise<void>;
@@ -75,6 +79,8 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
   initialTitle = '',
   initialBody = '',
   extraPreset,
+  allowedMemberIds,
+  presidentMemberIds,
   allowGroups = true,
   onSend,
   onToast,
@@ -242,6 +248,8 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             snapshot={snapshot}
             activeTerm={activeTerm}
             eventId={eventId}
+            allowedMemberIds={allowedMemberIds}
+            presidentMemberIds={presidentMemberIds}
             selectedMemberIds={selectedMemberIds}
             onChangeSelectedIds={setSelectedMemberIds}
             extraPreset={extraPreset}

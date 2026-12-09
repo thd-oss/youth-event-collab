@@ -16,6 +16,10 @@ interface MemberMultiSelectPickerProps {
   onChangeSelectedIds: (nextIds: string[]) => void;
   /** 행사 워크스페이스 내에서 열렸을 때 해당 행사 TF 멤버 빠른 선택 지원 */
   eventId?: string;
+  /** 선택 가능한 후보 회원 ID 범위를 제한할 때 전달 (예: 회장 + 해당 행사 담당자) */
+  allowedMemberIds?: string[];
+  /** 대표 소통 창구(회장) 회원 ID 목록 (빠른 토글 칩 및 배지 표기용) */
+  presidentMemberIds?: string[];
   /** 모달 내 담당자 선택 등 좁은 영역용 컴팩트 모드 */
   compact?: boolean;
   /** 상위 카드 내부에 삽입할 때 중복 외곽 테두리·배경 제거 */
@@ -36,6 +40,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
   selectedMemberIds,
   onChangeSelectedIds,
   eventId,
+  allowedMemberIds,
+  presidentMemberIds = [],
   compact = false,
   frameless = false,
   showPushBadge = true,
@@ -71,9 +77,35 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     [snapshot.memberStandingRoles, activeTerm.id]
   );
 
+  const isScoped = allowedMemberIds !== undefined;
+  const presidentSet = useMemo(
+    () => new Set(presidentMemberIds),
+    [presidentMemberIds]
+  );
+
+  const scopedPresidentIds = useMemo(
+    () =>
+      presidentMemberIds.filter((id) =>
+        snapshot.members.some((m) => m.id === id)
+      ),
+    [presidentMemberIds, snapshot.members]
+  );
+
   const memberMetaList = useMemo(() => {
     const tfRoleMap = new Map(snapshot.tfRoles.map((r) => [r.id, r.name]));
-    return snapshot.members.map((member) => {
+    const memberById = new Map(snapshot.members.map((m) => [m.id, m]));
+
+    let sourceMembers = snapshot.members;
+    if (isScoped) {
+      const orderedIds = Array.from(
+        new Set([...(allowedMemberIds || []), ...selectedMemberIds])
+      );
+      sourceMembers = orderedIds
+        .map((id) => memberById.get(id))
+        .filter((m): m is (typeof snapshot.members)[number] => Boolean(m));
+    }
+
+    return sourceMembers.map((member) => {
       const standingNames = getMemberStandingRoles(
         snapshot,
         activeTerm.id,
@@ -84,7 +116,9 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
             (a) => a.eventId === eventId && a.memberId === member.id
           )
         : undefined;
-      const tfRoleName = tfAssign ? tfRoleMap.get(tfAssign.tfRoleId) : undefined;
+      const tfRoleName = tfAssign
+        ? tfAssign.customRoleLabel?.trim() || tfRoleMap.get(tfAssign.tfRoleId)
+        : undefined;
       const roleSummary = [
         ...standingNames,
         ...(tfRoleName ? [`TF ${tfRoleName}`] : []),
@@ -94,9 +128,18 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
         member,
         roleSummary: roleSummary || '청년부 리더',
         isEventTf: Boolean(tfAssign),
+        isPresident: presidentSet.has(member.id),
       };
     });
-  }, [snapshot, activeTerm.id, eventId]);
+  }, [
+    snapshot,
+    activeTerm.id,
+    eventId,
+    isScoped,
+    allowedMemberIds,
+    selectedMemberIds,
+    presidentSet,
+  ]);
 
   const filteredList = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -120,18 +163,21 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     onChangeSelectedIds(Array.from(next));
   };
 
+  const visibleMemberIdSet = useMemo(
+    () => new Set(memberMetaList.map(({ member }) => member.id)),
+    [memberMetaList]
+  );
+
   const extraPresetIds = useMemo(
     () =>
       extraPreset
         ? Array.from(
             new Set(
-              extraPreset.memberIds.filter((id) =>
-                snapshot.members.some((m) => m.id === id)
-              )
+              extraPreset.memberIds.filter((id) => visibleMemberIdSet.has(id))
             )
           )
         : [],
-    [extraPreset, snapshot.members]
+    [extraPreset, visibleMemberIdSet]
   );
 
   const isExtraPresetSelected =
@@ -144,14 +190,37 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     selectedMemberIds.length === eventTfMemberIds.length &&
     eventTfMemberIds.every((id) => selectedSet.has(id));
 
+  const isPresidentIncluded =
+    scopedPresidentIds.length > 0 &&
+    scopedPresidentIds.every((id) => selectedSet.has(id));
+
   const isStandingSelected =
     standingMemberIds.length > 0 &&
     selectedMemberIds.length === standingMemberIds.length &&
     standingMemberIds.every((id) => selectedSet.has(id));
 
+  const allCandidateIds = useMemo(
+    () => memberMetaList.map(({ member }) => member.id),
+    [memberMetaList]
+  );
+
   const isAllSelected =
-    snapshot.members.length > 0 &&
-    selectedMemberIds.length === snapshot.members.length;
+    allCandidateIds.length > 0 &&
+    selectedMemberIds.length === allCandidateIds.length &&
+    allCandidateIds.every((id) => selectedSet.has(id));
+
+  const showSearchInput = !isScoped || memberMetaList.length > 6;
+
+  const togglePresidents = () => {
+    if (disabled || scopedPresidentIds.length === 0) return;
+    const next = new Set(selectedMemberIds);
+    if (isPresidentIncluded) {
+      scopedPresidentIds.forEach((id) => next.delete(id));
+    } else {
+      scopedPresidentIds.forEach((id) => next.add(id));
+    }
+    onChangeSelectedIds(Array.from(next));
+  };
 
   return (
     <div
@@ -163,35 +232,37 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
             }`
       } ${disabled ? 'opacity-70' : ''}`}
     >
-      {/* 검색 입력 */}
-      <div className="relative">
-        <label htmlFor={searchInputId} className="sr-only">
-          {searchLabel}
-        </label>
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
-        />
-        <input
-          id={searchInputId}
-          type="text"
-          disabled={disabled}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="이름, 이메일, 직책 검색"
-          className="w-full rounded-xl border border-[#E5E8EB] bg-white py-2 pr-9 pl-8 text-[0.8125rem] text-[#191F28] focus:border-[#3182F6] disabled:cursor-not-allowed"
-        />
-        {query && !disabled && (
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            aria-label="검색어 지우기"
-            className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] transition hover:bg-[#F2F4F6] hover:text-[#4E5968]"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      {/* 검색 입력 (후보가 적게 제한된 행사 범위에서는 생략) */}
+      {showSearchInput && (
+        <div className="relative">
+          <label htmlFor={searchInputId} className="sr-only">
+            {searchLabel}
+          </label>
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+          />
+          <input
+            id={searchInputId}
+            type="text"
+            disabled={disabled}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="이름, 이메일, 직책 검색"
+            className="w-full rounded-xl border border-[#E5E8EB] bg-white py-2 pr-9 pl-8 text-[16px] text-[#191F28] focus:border-[#3182F6] disabled:cursor-not-allowed sm:text-[0.8125rem]"
+          />
+          {query && !disabled && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="검색어 지우기"
+              className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] transition hover:bg-[#F2F4F6] hover:text-[#4E5968]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 빠른 선택 프리셋 + 선택 현황 통합 바 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -226,7 +297,22 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               이 행사 TF ({eventTfMemberIds.length})
             </button>
           )}
-          {standingMemberIds.length > 0 && (
+          {isScoped && scopedPresidentIds.length > 0 && (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={isPresidentIncluded}
+              onClick={togglePresidents}
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold transition disabled:cursor-not-allowed ${
+                isPresidentIncluded
+                  ? 'border-[#3182F6] bg-[#3182F6] text-white'
+                  : 'border-[#CFE2FF] bg-white text-[#1B64DA] hover:bg-[#EEF5FF]'
+              }`}
+            >
+              회장 {isPresidentIncluded ? '✓' : '+'}
+            </button>
+          )}
+          {!isScoped && standingMemberIds.length > 0 && (
             <button
               type="button"
               disabled={disabled}
@@ -241,19 +327,19 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               임원단 ({standingMemberIds.length})
             </button>
           )}
-          {!compact && (
+          {!compact && allCandidateIds.length > 1 && (
             <button
               type="button"
               disabled={disabled}
               aria-pressed={isAllSelected}
-              onClick={() => onChangeSelectedIds(snapshot.members.map((m) => m.id))}
+              onClick={() => onChangeSelectedIds(allCandidateIds)}
               className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
                 isAllSelected
                   ? 'border-[#191F28] bg-[#191F28] text-white'
                   : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
               }`}
             >
-              전체 ({snapshot.members.length})
+              전체 ({allCandidateIds.length})
             </button>
           )}
         </div>
@@ -302,7 +388,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
             )}
           </div>
         ) : (
-          filteredList.map(({ member, roleSummary }) => {
+          filteredList.map(({ member, roleSummary, isPresident }) => {
             const checked = selectedSet.has(member.id);
             const checkboxId = `${uid}-member-${member.id}`;
             return (
@@ -349,15 +435,25 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                         />
                       }
                       trailing={
-                        showPushBadge && member.pushEnabled ? (
-                          <span
-                            aria-label="웹 푸시 수신 가능"
-                            className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#007A52]"
-                          >
-                            <BellRing className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                            <span>푸시</span>
-                          </span>
-                        ) : undefined
+                        <div className="flex shrink-0 items-center gap-1">
+                          {isScoped && isPresident && (
+                            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[0.6875rem] font-bold text-[#1B64DA]">
+                              대표 창구
+                            </span>
+                          )}
+                          {showPushBadge && member.pushEnabled && (
+                            <span
+                              aria-label="웹 푸시 수신 가능"
+                              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#007A52]"
+                            >
+                              <BellRing
+                                className="h-2.5 w-2.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>푸시</span>
+                            </span>
+                          )}
+                        </div>
                       }
                     />
                     {!compact && (

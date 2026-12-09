@@ -80,7 +80,6 @@ export function generateIcsContent(
     const dtStart = toIcsDateValue(task.dueDate);
     const dtEnd = toIcsDateValue(addDaysIso(task.dueDate, 1));
     const owner = getTaskOwnerLabel(snapshot, task);
-    const handoffPrefix = task.requiresHandoff ? '[임원요청] ' : '';
     const statusLabel = task.status === 'DONE' ? '✅ ' : '';
     lines.push(
       'BEGIN:VEVENT',
@@ -88,7 +87,7 @@ export function generateIcsContent(
       `DTSTAMP:${nowStamp}`,
       `DTSTART;VALUE=DATE:${dtStart}`,
       `DTEND;VALUE=DATE:${dtEnd}`,
-      `SUMMARY:${escapeIcsText(`${statusLabel}${handoffPrefix}[${event.title}] ${task.title}`)}`,
+      `SUMMARY:${escapeIcsText(`${statusLabel}[${event.title}] ${task.title}`)}`,
       `DESCRIPTION:${escapeIcsText(`담당: ${owner.label}\n${task.description || ''}`)}`,
       'BEGIN:VALARM',
       'ACTION:DISPLAY',

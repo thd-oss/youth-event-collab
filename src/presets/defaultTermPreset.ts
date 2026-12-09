@@ -217,28 +217,27 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         {
           id: createId('tplt'),
           phaseId: phPlan,
-          title: '기획안 검토 및 최종 방향 승인 요청',
-          description: 'TF 기획안을 공유하고 교역자 보고 및 일정 확정을 요청합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srPresident,
+          title: '기획안 검토 및 교역자 공유',
+          description: 'TF 기획안을 정리하고 일정 및 주요 방향을 확정합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfLead,
           offsetDaysFromEvent: -30,
-          requiresHandoff: true,
+          requiresHandoff: false,
           defaultChecklist: ['기획안 링크 첨부', '교역자 확인 여부 체크'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -3, sendTimeKst: '09:00', recipientMode: 'TF_LEADS' },
-            { triggerKind: 'ON_HANDOFF_EVENT', offsetDays: 0, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
           ],
         },
         {
           id: createId('tplt'),
           phaseId: phPrep,
-          title: '장소 대관 및 차량·숙소 예약 요청',
-          description: '예상 인원과 필요 공간·차량 사양을 총무에게 전달해 예약을 확정합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srGeneral,
+          title: '장소 대관 및 차량·숙소 예약',
+          description: '예상 인원과 필요 공간·차량 사양을 확인해 예약을 확정합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfOps,
           offsetDaysFromEvent: -28,
-          requiresHandoff: true,
-          defaultChecklist: ['장소 후보 및 사용 시간 전달', '차량/셔틀 필요 대수 전달', '계약금 일정 확인'],
+          requiresHandoff: false,
+          defaultChecklist: ['장소 후보 및 사용 시간 확인', '차량/셔틀 필요 대수 확인', '계약금 일정 확인'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -7, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
             { triggerKind: 'BEFORE_DUE', offsetDays: -2, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
@@ -247,13 +246,13 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         {
           id: createId('tplt'),
           phaseId: phPrep,
-          title: '세부 예산안 검토 및 특별예산 청구 요청',
-          description: '항목별 단가·수량 산출 근거를 정리해 회계에게 예산 청구 진행을 요청합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srTreasurer,
+          title: '세부 예산안 작성 및 검토',
+          description: '항목별 단가·수량 산출 근거와 예산 집행 계획을 정리합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfLead,
           offsetDaysFromEvent: -21,
-          requiresHandoff: true,
-          defaultChecklist: ['세부 예산 산출표 첨부', '자체 회비(등록비) 계획 명시', '입금 필요 기한 공유'],
+          requiresHandoff: false,
+          defaultChecklist: ['세부 예산 산출표 첨부', '자체 회비(등록비) 계획 명시', '지출 예정 기한 정리'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -5, sendTimeKst: '09:00', recipientMode: 'TF_LEADS' },
             { triggerKind: 'BEFORE_DUE', offsetDays: -1, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
@@ -276,13 +275,13 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         {
           id: createId('tplt'),
           phaseId: phPr,
-          title: '참가 신청폼 오픈 및 주보·공식 공지 요청',
-          description: '신청 항목과 홍보물을 서기에게 전달해 공식 신청 접수와 공지를 진행합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srSecretary,
+          title: '참가 신청폼 오픈 및 주보·공식 공지',
+          description: '신청 항목과 홍보물을 정리해 공식 신청 접수와 공지를 진행합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfPr,
           offsetDaysFromEvent: -18,
-          requiresHandoff: true,
-          defaultChecklist: ['신청폼 질문 항목 정리', '홍보 이미지 전달', '신청 마감일 확정'],
+          requiresHandoff: false,
+          defaultChecklist: ['신청폼 질문 항목 정리', '홍보 이미지 공유', '신청 마감일 확정'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -3, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
           ],
@@ -290,12 +289,12 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         {
           id: createId('tplt'),
           phaseId: phPrep,
-          title: '비품·간식·현장 물품 리스트 전달 및 발주 요청',
-          description: '현장에 필요한 물품·간식·식사 수량을 확정해 총무에게 발주를 요청합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srGeneral,
+          title: '비품·간식·현장 물품 리스트 확정 및 구매',
+          description: '현장에 필요한 물품·간식·식사 수량을 확정해 준비합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfOps,
           offsetDaysFromEvent: -7,
-          requiresHandoff: true,
+          requiresHandoff: false,
           defaultChecklist: ['최종 확정 인원 기준 수량 계산', '구매 링크 또는 수령 장소 정리'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -3, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
@@ -319,11 +318,11 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
           id: createId('tplt'),
           phaseId: phSettle,
           title: '영수증 취합 및 행사 지출 정산 제출',
-          description: '개인 선결제 내역과 모든 영수증을 취합해 회계에게 정산 마감을 요청합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srTreasurer,
+          description: '개인 선결제 내역과 모든 영수증을 취합해 정산을 마감합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfLead,
           offsetDaysFromEvent: 5,
-          requiresHandoff: true,
+          requiresHandoff: false,
           defaultChecklist: ['모든 영수증 사진 취합', '개인 선결제 계좌 정보 정리'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -2, sendTimeKst: '09:00', recipientMode: 'TF_LEADS' },
@@ -356,13 +355,13 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         {
           id: createId('tplt'),
           phaseId: phPrep,
-          title: '교회 공간 사용 신청 및 다과·비품 지원 요청',
-          description: '사용할 예배실/교육관 대관과 필요 비품을 총무에게 요청합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srGeneral,
+          title: '교회 공간 사용 신청 및 다과·비품 준비',
+          description: '사용할 예배실/교육관 대관과 필요 비품을 준비합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfOps,
           offsetDaysFromEvent: -14,
-          requiresHandoff: true,
-          defaultChecklist: ['사용 공간 및 시간 확정', '다과/비품 수량 전달'],
+          requiresHandoff: false,
+          defaultChecklist: ['사용 공간 및 시간 확정', '다과/비품 수량 정리'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -3, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
           ],
@@ -370,13 +369,13 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         {
           id: createId('tplt'),
           phaseId: phPr,
-          title: '홍보 안내문 배포 및 참가 인원 취합 요청',
-          description: '홍보 포스터와 신청 링크를 서기에게 전달해 공지합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srSecretary,
+          title: '홍보 안내문 배포 및 참가 인원 취합',
+          description: '홍보 포스터와 신청 링크를 정리해 공지합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfPr,
           offsetDaysFromEvent: -10,
-          requiresHandoff: true,
-          defaultChecklist: ['홍보 문구 확정', '신청 마감일 전달'],
+          requiresHandoff: false,
+          defaultChecklist: ['홍보 문구 확정', '신청 마감일 확정'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -2, sendTimeKst: '09:00', recipientMode: 'TASK_OWNER' },
           ],
@@ -399,12 +398,12 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
           id: createId('tplt'),
           phaseId: phSettle,
           title: '지출 영수증 제출 및 회계 정산 완료',
-          description: '집행 내역과 영수증을 회계에게 전달해 정산합니다.',
-          ownerKind: 'STANDING_ROLE',
-          targetStandingRoleId: srTreasurer,
+          description: '집행 내역과 영수증을 취합해 정산합니다.',
+          ownerKind: 'TF_ROLE',
+          targetTfRoleId: tfLead,
           offsetDaysFromEvent: 4,
-          requiresHandoff: true,
-          defaultChecklist: ['영수증 사진 전달', '계좌 정보 공유'],
+          requiresHandoff: false,
+          defaultChecklist: ['영수증 사진 정리', '계좌 정보 공유'],
           defaultRules: [
             { triggerKind: 'BEFORE_DUE', offsetDays: -1, sendTimeKst: '09:00', recipientMode: 'TF_LEADS' },
           ],
@@ -783,13 +782,9 @@ export function createDemoSnapshot(): AppSnapshot {
   }
   if (instChristmas.tasks[1]) {
     instChristmas.tasks[1].status = 'IN_PROGRESS';
-    instChristmas.tasks[1].handoffStatus = 'REQUESTED';
     instChristmas.tasks[1].attachments = [
-      { id: createId('att'), label: '본당 사용·다과 요청 시트', url: 'https://docs.google.com' },
+      { id: createId('att'), label: '본당 사용·다과 준비 시트', url: 'https://docs.google.com' },
     ];
-  }
-  if (instChristmas.tasks[2]) {
-    instChristmas.tasks[2].handoffStatus = 'REQUESTED';
   }
 
   if (instRetreat.tasks[0]) {
@@ -797,18 +792,15 @@ export function createDemoSnapshot(): AppSnapshot {
   }
   if (instRetreat.tasks[1]) {
     instRetreat.tasks[1].status = 'DONE';
-    instRetreat.tasks[1].handoffStatus = 'COMPLETED';
   }
   if (instRetreat.tasks[2]) {
     instRetreat.tasks[2].status = 'IN_PROGRESS';
-    instRetreat.tasks[2].handoffStatus = 'REQUESTED';
     instRetreat.tasks[2].attachments = [
       { id: createId('att'), label: '가평 수양관 견적서 PDF', url: 'https://drive.google.com' },
     ];
   }
   if (instRetreat.tasks[3]) {
     instRetreat.tasks[3].status = 'IN_PROGRESS';
-    instRetreat.tasks[3].handoffStatus = 'REQUESTED';
     instRetreat.tasks[3].attachments = [
       { id: createId('att'), label: '겨울수련회 세부예산안 초안', url: 'https://docs.google.com' },
     ];
@@ -900,43 +892,13 @@ export function createDemoSnapshot(): AppSnapshot {
       id: createId('nlog'),
       workspaceId,
       termId,
-      eventId: evtWinterRetreat.id,
-      taskId: instRetreat.tasks[3]?.id,
-      recipientMemberId: 'mem_seojun',
-      senderMemberId: 'mem_subin',
-      channel: 'IN_APP',
-      kind: 'HANDOFF',
-      title: '[겨울 수련회] 회계 직책 지원 요청 도착',
-      body: '오수빈(TF장)님이 "세부 예산안 검토 및 특별예산 청구 요청"을 제출했습니다.',
-      isRead: false,
-      createdAt: nowIso,
-    },
-    {
-      id: createId('nlog'),
-      workspaceId,
-      termId,
-      eventId: evtChristmas.id,
-      taskId: instChristmas.tasks[1]?.id,
-      recipientMemberId: 'mem_dohyun',
-      senderMemberId: 'mem_yujin',
-      channel: 'IN_APP',
-      kind: 'HANDOFF',
-      title: '[성탄 찬양제] 총무 직책 지원 요청 도착',
-      body: '한유진(TF장)님이 "교회 공간 사용 신청 및 다과·비품 지원 요청"을 제출했습니다.',
-      isRead: false,
-      createdAt: nowIso,
-    },
-    {
-      id: createId('nlog'),
-      workspaceId,
-      termId,
       eventId: evtChristmas.id,
       taskId: instChristmas.tasks[2]?.id,
       recipientMemberId: 'mem_minsu',
       channel: 'IN_APP',
       kind: 'AUTO_SCHEDULE',
       title: '[성탄 찬양제] 병렬 준비 D-10 체크 리마인더',
-      body: '성탄 찬양제 홍보·신청 단계와 겨울 수련회 예산 청구 일정이 이번 주 함께 진행 중입니다.',
+      body: '성탄 찬양제 홍보·신청 단계와 겨울 수련회 예산 준비 일정이 이번 주 함께 진행 중입니다.',
       isRead: false,
       createdAt: nowIso,
     },
