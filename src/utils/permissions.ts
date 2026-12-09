@@ -160,14 +160,15 @@ export function getMemberMokjangAccess(
     }
   });
 
-  // 2) 조직도 목양팀 단위 연결 매칭
+  // 2) 조직도 목양팀 단위 연결 매칭 (mokjangId 미지정 신규 목장도 unit.id 기준으로 매칭)
   snapshot.orgChart?.mokjangUnits.forEach((unit) => {
-    if (!unit.mokjangId) return;
+    const canonicalId = (unit.mokjangId || unit.id || '').trim();
+    if (!canonicalId) return;
     if (
       unit.leaderMemberId === memberId ||
       unit.assistantMemberIds?.includes(memberId)
     ) {
-      myOwnedMokjangIds.add(unit.mokjangId);
+      myOwnedMokjangIds.add(canonicalId);
     }
   });
 

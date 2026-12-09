@@ -56,7 +56,18 @@ import {
   TfAssignmentMode,
   WorkspaceReturnOrigin,
 } from './types/domain';
-import type { ActiveViewMode as FinanceViewMode } from './finance/types/finance';
+import type {
+  ActiveViewMode as FinanceViewMode,
+  MokjangGroup,
+  Transaction,
+} from './finance/types/finance';
+import {
+  buildMokjangFinanceYearMirror,
+  buildOrgChartFromFinanceMokjangs,
+  deriveFinanceWorkspaceDefaults,
+  mergeMokjangAllocationsIntoMirror,
+  syncOrgMokjangLeadersToFinance,
+} from './finance/useFinanceBridge';
 import { removeEventFromSnapshot } from './utils/eventDeletion';
 import {
   AccessRequestItem,
@@ -260,12 +271,14 @@ function hasMeetingNoteContentChanged(
   );
 }
 
-function parseFiscalYearFromTerm(term: {
-  name: string;
-  startDate?: string;
-}): number {
-  const fromName = term.name.match(FISCAL_YEAR_REGEX)?.[1];
-  const fromStart = term.startDate?.slice(0, 4);
+function parseFiscalYearFromTerm(
+  term?: {
+    name: string;
+    startDate?: string;
+  } | null
+): number {
+  const fromName = term?.name.match(FISCAL_YEAR_REGEX)?.[1];
+  const fromStart = term?.startDate?.slice(0, 4);
   const parsed = Number(fromName || fromStart);
   if (
     Number.isInteger(parsed) &&
@@ -2550,6 +2563,117 @@ export default function App() {
     showToast('목장 사역비 집행규정을 저장했습니다.');
   };
 
+  const financeWorkspaceDefaults = useMemo(
+    () => deriveFinanceWorkspaceDefaults(snapshot, activeTerm, currentMember),
+    [snapshot, activeTerm, currentMember]
+  );
+
+  const handleSyncFinanceMokjangState = useCallback(
+    (
+      fiscalYear: number,
+      nextMokjangs: MokjangGroup[],
+      nextTransactions: Transaction[],
+      options?: {
+        syncOrgRoster?: boolean;
+        preserveMirrorExpensesIfEmpty?: boolean;
+      }
+    ) => {
+      const base = snapshotRef.current;
+      if (!base) return;
+      const fyKey = String(fiscalYear);
+      const syncOrgRoster = Boolean(options?.syncOrgRoster);
+      const preserveIfEmpty = Boolean(options?.preserveMirrorExpensesIfEmpty);
+
+      const prevMirror = base.mokjangFinanceByYear?.[fyKey];
+      const nextMirror =
+        preserveIfEmpty && nextTransactions.length === 0 && prevMirror
+          ? mergeMokjangAllocationsIntoMirror(
+              fiscalYear,
+              nextMokjangs,
+              prevMirror
+            )
+          : buildMokjangFinanceYearMirror(
+              fiscalYear,
+              nextMokjangs,
+              nextTransactions
+            );
+
+      const prevMirrorCompare = prevMirror
+        ? JSON.stringify({
+            allocations: prevMirror.allocations,
+            expenses: prevMirror.expenses,
+          })
+        : '';
+      const nextMirrorCompare = JSON.stringify({
+        allocations: nextMirror.allocations,
+        expenses: nextMirror.expenses,
+      });
+      const mirrorChanged = prevMirrorCompare !== nextMirrorCompare;
+
+      let candidateOrg = base.orgChart;
+      let orgChanged = false;
+      if (syncOrgRoster) {
+        const targetTermId =
+          base.terms.find((t) => parseFiscalYearFromTerm(t) === fiscalYear)
+            ?.id ||
+          base.orgChart?.termId ||
+          activeTerm?.id ||
+          'term_2026';
+        candidateOrg = buildOrgChartFromFinanceMokjangs(
+          nextMokjangs,
+          base.orgChart,
+          targetTermId,
+          base.members
+        );
+        orgChanged =
+          JSON.stringify(base.orgChart?.mokjangUnits || []) !==
+          JSON.stringify(candidateOrg.mokjangUnits);
+      }
+
+      if (!mirrorChanged && !orgChanged) {
+        return;
+      }
+
+      commitSnapshot((prev) => {
+        const latestPrevMirror = prev.mokjangFinanceByYear?.[fyKey];
+        const finalMirror =
+          preserveIfEmpty && nextTransactions.length === 0 && latestPrevMirror
+            ? mergeMokjangAllocationsIntoMirror(
+                fiscalYear,
+                nextMokjangs,
+                latestPrevMirror
+              )
+            : nextMirror;
+
+        let finalOrg = prev.orgChart;
+        if (syncOrgRoster) {
+          const targetTermId =
+            prev.terms.find((t) => parseFiscalYearFromTerm(t) === fiscalYear)
+              ?.id ||
+            prev.orgChart?.termId ||
+            activeTerm?.id ||
+            'term_2026';
+          finalOrg = buildOrgChartFromFinanceMokjangs(
+            nextMokjangs,
+            prev.orgChart,
+            targetTermId,
+            prev.members
+          );
+        }
+
+        return {
+          ...prev,
+          ...(orgChanged ? { orgChart: finalOrg } : {}),
+          mokjangFinanceByYear: {
+            ...(prev.mokjangFinanceByYear || {}),
+            ...(mirrorChanged ? { [fyKey]: finalMirror } : {}),
+          },
+        };
+      });
+    },
+    [activeTerm?.id, commitSnapshot]
+  );
+
   const handleSaveOrgChartBundle = (bundle: OrgChartSaveBundle) => {
     const latest = snapshotRef.current || snapshot;
     const mergedMembers = [
@@ -2558,25 +2682,41 @@ export default function App() {
         (added) => !(latest?.members || []).some((m) => m.id === added.id)
       ),
     ];
-
-    commitSnapshot((prev) => ({
-      ...prev,
-      members: [
-        ...prev.members,
-        ...bundle.addedMembers.filter(
-          (added) => !prev.members.some((m) => m.id === added.id)
-        ),
-      ],
-      standingRoles: bundle.standingRoles,
-      memberStandingRoles: bundle.memberStandingRoles,
-      orgChart: bundle.orgChart,
-    }));
-
-    void import('./finance/useFinanceBridge').then(
-      ({ syncOrgMokjangLeadersToFinance }) => {
-        syncOrgMokjangLeadersToFinance(bundle.orgChart, mergedMembers);
-      }
+    const activeFy = parseFiscalYearFromTerm(activeTerm);
+    const fyKey = String(activeFy);
+    const existingMirror = latest?.mokjangFinanceByYear?.[fyKey];
+    const syncedMokjangs = syncOrgMokjangLeadersToFinance(
+      bundle.orgChart,
+      mergedMembers,
+      activeFy,
+      existingMirror
     );
+
+    commitSnapshot((prev) => {
+      const prevMirror = prev.mokjangFinanceByYear?.[fyKey];
+      const nextMirror = mergeMokjangAllocationsIntoMirror(
+        activeFy,
+        syncedMokjangs,
+        prevMirror
+      );
+      return {
+        ...prev,
+        members: [
+          ...prev.members,
+          ...bundle.addedMembers.filter(
+            (added) => !prev.members.some((m) => m.id === added.id)
+          ),
+        ],
+        standingRoles: bundle.standingRoles,
+        memberStandingRoles: bundle.memberStandingRoles,
+        orgChart: bundle.orgChart,
+        mokjangFinanceByYear: {
+          ...(prev.mokjangFinanceByYear || {}),
+          [fyKey]: nextMirror,
+        },
+      };
+    });
+
     showToast('청년부 조직도·임원·목장 배정을 저장했습니다.');
   };
 
@@ -4104,6 +4244,11 @@ export default function App() {
             headerActionsSlot={headerActionsSlot}
             activeTermYear={parseFiscalYearFromTerm(activeTerm)}
             activeTermName={activeTerm.name}
+            orgChart={snapshot.orgChart}
+            workspaceMembers={snapshot.members}
+            mokjangFinanceByYear={snapshot.mokjangFinanceByYear}
+            workspaceDefaults={financeWorkspaceDefaults}
+            onSyncMokjangFinance={handleSyncFinanceMokjangState}
             collabRootFolderId={cloudStatus?.rootFolderId}
             financeRootFolderId={
               cloudStatus?.financeRootFolderId ||

@@ -129,7 +129,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
   const [selectedMokjangId, setSelectedMokjangId] = useState<string>('auto');
 
   const yearMonth = `${termYear}-${String(selectedMonth).padStart(2, '0')}`;
-  const finance = useFinanceBridge(termYear, yearMonth);
+  const finance = useFinanceBridge(termYear, yearMonth, snapshot);
 
   const caps = useMemo(
     () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),

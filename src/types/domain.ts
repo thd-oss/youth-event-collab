@@ -580,6 +580,36 @@ export interface MinistryBudgetPolicyClause {
   detail: string;
 }
 
+/** 회계연도별 목장 심방·회식 배정액 (공용 읽기/동기화용 비민감 모델) */
+export interface MokjangBudgetAllocation {
+  mokjangId: string;
+  visitationBudget: number;
+  fellowshipBudget: number;
+}
+
+/** 목장 귀속 지출 경량 미러 (영수증 이미지·타 계정 장부 제외 — 재정 ACL 보호) */
+export interface MokjangExpenseMirrorItem {
+  id: string;
+  date: string; // YYYY-MM-DD
+  mokjangId: string;
+  mokjangSubType: 'visitation' | 'fellowship';
+  category: string;
+  title: string;
+  memo: string;
+  amount: number;
+  paymentMethod: string;
+  hasReceipt: boolean;
+  evidenceNo?: string;
+}
+
+/** 회계연도별 목장 사역비 공유 읽기 모델 (AppSnapshot SSOT) */
+export interface MokjangFinanceYearMirror {
+  fiscalYear: number;
+  allocations: MokjangBudgetAllocation[];
+  expenses: MokjangExpenseMirrorItem[];
+  updatedAt: string;
+}
+
 /** 회기별 목장 사역비 집행규정 (연간 계획 - 사역비 현황 SSOT) */
 export interface MinistryBudgetPolicy {
   termId: string;
@@ -669,6 +699,8 @@ export interface AppSnapshot {
   meetingNotes: MeetingNote[];
   ministryBudgetPolicy?: MinistryBudgetPolicy;
   orgChart?: OrgChartConfig;
+  /** 회계연도별 목장 사역비 비민감 미러 (홈·청년부 사역비·일반 목자 폰 공용 SSOT) */
+  mokjangFinanceByYear?: Record<string, MokjangFinanceYearMirror>;
 }
 
 export const COLOR_PALETTE: Record<

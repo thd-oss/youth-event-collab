@@ -94,8 +94,8 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
       name: `${nextIdx}목장`,
       leaderName: '',
       memberCount: 8,
-      visitationBudget: 100000,
-      fellowshipBudget: 160000,
+      visitationBudget: 0,
+      fellowshipBudget: 0,
       note: '',
     };
     onUpdateMokjangs([...mokjangs, newGroup]);

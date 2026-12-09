@@ -62,11 +62,24 @@ import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
 import { formatYearMonthKorean } from './utils/koreanCurrency';
 import { notifyReceiptAuthChanged } from './utils/receiptImageLoader';
 import {
+  Member,
+  MokjangFinanceYearMirror,
+  OrgChartConfig,
+} from '../types/domain';
+import {
+  applyWorkspaceDefaultsToSettings,
+  FinanceWorkspaceDefaults,
+  mergePulledMokjangsWithOrgChart,
+  resolveUnifiedMokjangGroups,
+} from './useFinanceBridge';
+import {
   BudgetsMap,
   computeMonthlyLedger,
   computeYearEndBalancesByAccount,
   deriveDynamicFiscalSchema,
   enrichAllTransactionsWithEvidence,
+  MAX_FISCAL_YEAR,
+  MIN_FISCAL_YEAR,
   normalizeBudgetsMap,
   syncBudgetsWithDepartment,
   SyncManager,
@@ -96,8 +109,6 @@ const SYNC_TOAST_DURATION_MS = 3500;
 const ERROR_TOAST_DURATION_MS = 6000;
 const URL_PARAM_TOAST_DURATION_MS = 5500;
 const GOOGLE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
-const MIN_FISCAL_YEAR = 2020;
-const MAX_FISCAL_YEAR = 2099;
 
 export type FinanceVaultStatus = 'ready' | 'needs_setup' | 'no_access';
 
@@ -204,6 +215,24 @@ export interface FinanceWorkspaceShellProps {
   activeTermYear?: number;
   /** 협업 허브에서 현재 선택된 활성 회기명 (예: "2026 회기") */
   activeTermName?: string;
+  /** 협업 허브 단일 진실 원천(SSOT) 조직도 마스터 */
+  orgChart?: OrgChartConfig;
+  /** 협업 허브 전체 멤버 목록 (목자·부목자 ID 매핑용) */
+  workspaceMembers?: Member[];
+  /** 공용 스냅샷에 저장된 연도별 목장 사역비 비민감 미러 */
+  mokjangFinanceByYear?: Record<string, MokjangFinanceYearMirror>;
+  /** 협업 허브에서 유도된 부서명·작성자·결재선·회기 기본값 */
+  workspaceDefaults?: FinanceWorkspaceDefaults;
+  /** 목장 예산·지출 변경 시 공용 스냅샷 미러(및 선택적 조직도 목장 편성)에 양방향 반영 */
+  onSyncMokjangFinance?: (
+    fiscalYear: number,
+    mokjangs: MokjangGroup[],
+    transactions: Transaction[],
+    options?: {
+      syncOrgRoster?: boolean;
+      preserveMirrorExpensesIfEmpty?: boolean;
+    }
+  ) => void;
   /** 공용 협업 Google Drive 루트 폴더 ID (04_회계_결산 Shortcut 연결용) */
   collabRootFolderId?: string;
   /** 재정 권한자(canManageFinance) 전용 Google Drive 보안 루트 폴더 ID */
@@ -229,6 +258,11 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   headerActionsSlot = null,
   activeTermYear,
   activeTermName,
+  orgChart,
+  workspaceMembers,
+  mokjangFinanceByYear,
+  workspaceDefaults,
+  onSyncMokjangFinance,
   collabRootFolderId,
   financeRootFolderId,
   financeRootFolderUrl,
@@ -253,11 +287,29 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const activeFiscalYearRef = useRef<number>(activeFiscalYear);
   activeFiscalYearRef.current = activeFiscalYear;
 
+  const orgChartRef = useRef<OrgChartConfig | undefined>(orgChart);
+  orgChartRef.current = orgChart;
+  const workspaceMembersRef = useRef<Member[] | undefined>(workspaceMembers);
+  workspaceMembersRef.current = workspaceMembers;
+  const mokjangFinanceByYearRef = useRef<
+    Record<string, MokjangFinanceYearMirror> | undefined
+  >(mokjangFinanceByYear);
+  mokjangFinanceByYearRef.current = mokjangFinanceByYear;
+  const onSyncMokjangFinanceRef = useRef(onSyncMokjangFinance);
+  onSyncMokjangFinanceRef.current = onSyncMokjangFinance;
+  const prevWorkspaceDefaultsRef = useRef<FinanceWorkspaceDefaults | undefined>(
+    workspaceDefaults
+  );
+
   const [availableFiscalYears, setAvailableFiscalYears] = useState<number[]>(
     () => {
       const initialFy = initialFiscalYearRef.current;
       SyncManager.saveActiveFiscalYear(initialFy);
-      return SyncManager.registerFiscalYear(initialFy);
+      let years = SyncManager.registerFiscalYear(initialFy);
+      for (const y of workspaceDefaults?.termFiscalYears || []) {
+        years = SyncManager.registerFiscalYear(y);
+      }
+      return years;
     }
   );
   const [isPeriodModalOpen, setIsPeriodModalOpen] = useState<boolean>(false);
@@ -278,9 +330,18 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const budgetsRef = useRef<BudgetsMap>(budgets);
   budgetsRef.current = budgets;
   const pendingDeptHealSyncRef = useRef<boolean>(false);
-  const [mokjangs, setMokjangs] = useState<MokjangGroup[]>(() =>
-    SyncManager.loadMokjangs(initialFiscalYearRef.current)
-  );
+  const [mokjangs, setMokjangs] = useState<MokjangGroup[]>(() => {
+    const fy = initialFiscalYearRef.current;
+    const localMokjangs = SyncManager.loadMokjangs(fy);
+    const mirror = mokjangFinanceByYear?.[String(fy)] || null;
+    return resolveUnifiedMokjangGroups({
+      orgChart,
+      members: workspaceMembers,
+      mirror,
+      localMokjangs,
+      preferLocalBudgets: localMokjangs.length > 0 && !mirror,
+    });
+  });
   const mokjangsRef = useRef<MokjangGroup[]>(mokjangs);
   mokjangsRef.current = mokjangs;
 
@@ -294,7 +355,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     const fy = initialFiscalYearRef.current;
     const loaded = SyncManager.loadSettings();
     const ref = loaded.fiscalYearWorkspaces?.[String(fy)];
-    return ref ? applyCloudRefToSettings(loaded, fy, ref) : loaded;
+    const withRef = ref ? applyCloudRefToSettings(loaded, fy, ref) : loaded;
+    const { settings: synced, changed } = applyWorkspaceDefaultsToSettings(
+      withRef,
+      workspaceDefaults
+    );
+    if (changed) {
+      SyncManager.saveSettings(synced);
+    }
+    return synced;
   });
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
@@ -515,6 +584,81 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     setAvailableFiscalYears(nextYears);
   }, []);
 
+  // SSOT #4: 협업 허브 회기(terms) 연도 목록을 회계 선택 가능 회기 목록에 자동 병합
+  const termFiscalYearsKey = (workspaceDefaults?.termFiscalYears || []).join(',');
+  useEffect(() => {
+    if (!workspaceDefaults?.termFiscalYears?.length) return;
+    mergeDiscoveredFiscalYears(workspaceDefaults.termFiscalYears);
+  }, [termFiscalYearsKey, mergeDiscoveredFiscalYears]);
+
+  // SSOT #1 & #2: 조직도 마스터 또는 공용 사역비 미러 변경 시 회계 목장 목록 즉시 재조인
+  useEffect(() => {
+    const fy = activeFiscalYear;
+    const mirror = mokjangFinanceByYear?.[String(fy)] || null;
+    const resolved = resolveUnifiedMokjangGroups({
+      orgChart,
+      members: workspaceMembers,
+      mirror,
+      localMokjangs: mokjangsRef.current,
+      preferLocalBudgets: !mirror,
+    });
+    if (JSON.stringify(resolved) !== JSON.stringify(mokjangsRef.current)) {
+      setMokjangs(resolved);
+      mokjangsRef.current = resolved;
+      SyncManager.saveMokjangs(resolved, fy);
+    }
+  }, [activeFiscalYear, orgChart, workspaceMembers, mokjangFinanceByYear]);
+
+  // SSOT #2 초기 부트스트랩: 기존 로컬 회계 데이터가 있으나 공용 미러가 비어 있는 경우 1회 게시
+  useEffect(() => {
+    const fyKey = String(activeFiscalYear);
+    if (mokjangFinanceByYear?.[fyKey]) return;
+    const hasAlloc = mokjangsRef.current.some(
+      (m) => m.visitationBudget > 0 || m.fellowshipBudget > 0
+    );
+    const hasExpense = transactionsRef.current.some(
+      (tx) => tx.type === 'expense' && Boolean(tx.mokjangId)
+    );
+    if (hasAlloc || hasExpense) {
+      onSyncMokjangFinanceRef.current?.(
+        activeFiscalYear,
+        mokjangsRef.current,
+        transactionsRef.current,
+        { syncOrgRoster: false }
+      );
+    }
+  }, [activeFiscalYear, mokjangFinanceByYear]);
+
+  // SSOT #3: 협업 허브 부서명·회계 담당자·결재선 기본값 변경 시 회계 설정 추종
+  useEffect(() => {
+    if (!workspaceDefaults) return;
+    const prevDefaults = prevWorkspaceDefaultsRef.current;
+    prevWorkspaceDefaultsRef.current = workspaceDefaults;
+    const { settings: nextSettings, changed } = applyWorkspaceDefaultsToSettings(
+      settingsRef.current,
+      workspaceDefaults,
+      prevDefaults
+    );
+    if (changed) {
+      setSettings(nextSettings);
+      settingsRef.current = nextSettings;
+      SyncManager.saveSettings(nextSettings);
+      const { budgets: syncedBudgets, changed: budgetsChanged } =
+        syncBudgetsWithDepartment(
+          budgetsRef.current,
+          nextSettings.departmentName,
+          prevDefaults?.departmentName,
+          nextSettings.authorName,
+          prevDefaults?.authorName
+        );
+      if (budgetsChanged) {
+        setBudgets(syncedBudgets);
+        budgetsRef.current = syncedBudgets;
+        SyncManager.saveBudgets(syncedBudgets, activeFiscalYearRef.current);
+      }
+    }
+  }, [workspaceDefaults]);
+
   const handleSaveTransaction = async (savedTx: Transaction) => {
     const fy = activeFiscalYearRef.current;
     const exists = transactions.some((t) => t.id === savedTx.id);
@@ -523,8 +667,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       : [...transactions, savedTx];
 
     setTransactions(nextTransactions);
+    transactionsRef.current = nextTransactions;
     const savedLocal = SyncManager.saveTransactions(nextTransactions, fy);
     setStorageQuotaWarning(!savedLocal);
+    onSyncMokjangFinanceRef.current?.(
+      fy,
+      mokjangsRef.current,
+      nextTransactions,
+      { syncOrgRoster: false }
+    );
     bumpDataRevision();
 
     const txYm = savedTx.date.slice(0, 7);
@@ -577,8 +728,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     const fy = activeFiscalYearRef.current;
     const nextTransactions = transactions.filter((t) => t.id !== id);
     setTransactions(nextTransactions);
+    transactionsRef.current = nextTransactions;
     const savedLocal = SyncManager.saveTransactions(nextTransactions, fy);
     if (savedLocal) setStorageQuotaWarning(false);
+    onSyncMokjangFinanceRef.current?.(
+      fy,
+      mokjangsRef.current,
+      nextTransactions,
+      { syncOrgRoster: false }
+    );
     bumpDataRevision();
 
     if (settings.gasWebAppUrl.trim()) {
@@ -604,7 +762,17 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleUpdateMokjangs = (nextMokjangs: MokjangGroup[]) => {
     const fy = activeFiscalYearRef.current;
     setMokjangs(nextMokjangs);
+    mokjangsRef.current = nextMokjangs;
     SyncManager.saveMokjangs(nextMokjangs, fy);
+    onSyncMokjangFinanceRef.current?.(
+      fy,
+      nextMokjangs,
+      transactionsRef.current,
+      {
+        syncOrgRoster: true,
+        preserveMirrorExpensesIfEmpty: true,
+      }
+    );
     bumpDataRevision();
   };
 
@@ -788,11 +956,16 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           updatedRef
         );
 
+        const resolvedMokjangs = mergePulledMokjangsWithOrgChart(
+          pulled.mokjangs,
+          orgChartRef.current,
+          workspaceMembersRef.current
+        );
         const savedTx = SyncManager.saveTransactions(
           pulled.transactions,
           targetYear
         );
-        SyncManager.saveMokjangs(pulled.mokjangs, targetYear);
+        SyncManager.saveMokjangs(resolvedMokjangs, targetYear);
         SyncManager.saveDuesLedger(pulled.duesLedger, targetYear);
         SyncManager.saveBudgets(normalizedBudgets, targetYear);
         SyncManager.saveSettings(syncedSettings);
@@ -800,10 +973,22 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           pulled.receiptLayouts,
           targetYear
         );
+        onSyncMokjangFinanceRef.current?.(
+          targetYear,
+          resolvedMokjangs,
+          pulled.transactions,
+          {
+            syncOrgRoster:
+              !(orgChartRef.current?.mokjangUnits?.length) &&
+              resolvedMokjangs.length > 0,
+          }
+        );
 
         if (activeFiscalYearRef.current === targetYear) {
           setTransactions(pulled.transactions);
-          setMokjangs(pulled.mokjangs);
+          transactionsRef.current = pulled.transactions;
+          setMokjangs(resolvedMokjangs);
+          mokjangsRef.current = resolvedMokjangs;
           setDuesLedger(pulled.duesLedger);
           duesLedgerRef.current = pulled.duesLedger;
           setBudgets(normalizedBudgets);
@@ -823,7 +1008,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         }
         return {
           transactionCount: pulled.transactions.length,
-          mokjangCount: pulled.mokjangs.length,
+          mokjangCount: resolvedMokjangs.length,
           annualBudgetCount: normalizedBudgets.annual_budget.items.length,
           retreatBudgetCount: normalizedBudgets.claims.reduce(
             (sum, c) => sum + c.items.length,
@@ -1376,14 +1561,24 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
         const nextTxs = SyncManager.loadTransactions(targetYear);
         const nextBudgets = SyncManager.loadBudgets(targetYear);
-        const nextMokjangs = SyncManager.loadMokjangs(targetYear);
+        const targetMirror =
+          mokjangFinanceByYearRef.current?.[String(targetYear)] || null;
+        const nextMokjangs = resolveUnifiedMokjangGroups({
+          orgChart: orgChartRef.current,
+          members: workspaceMembersRef.current,
+          mirror: targetMirror,
+          localMokjangs: SyncManager.loadMokjangs(targetYear),
+          preferLocalBudgets: !targetMirror,
+        });
         const nextDues = SyncManager.loadDuesLedger(targetYear);
         const nextLayouts = SyncManager.loadReceiptLayouts(targetYear);
 
         setTransactions(nextTxs);
+        transactionsRef.current = nextTxs;
         setBudgets(nextBudgets);
         budgetsRef.current = nextBudgets;
         setMokjangs(nextMokjangs);
+        mokjangsRef.current = nextMokjangs;
         setDuesLedger(nextDues);
         duesLedgerRef.current = nextDues;
         setReceiptLayouts(nextLayouts);
@@ -1607,19 +1802,38 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         settings: settingsRef.current,
       });
 
+      const createdMokjangs = resolveUnifiedMokjangGroups({
+        orgChart: orgChartRef.current,
+        members: workspaceMembersRef.current,
+        mirror: null,
+        localMokjangs: created.mokjangs,
+        preferLocalBudgets: true,
+      });
+      if (JSON.stringify(createdMokjangs) !== JSON.stringify(created.mokjangs)) {
+        SyncManager.saveMokjangs(createdMokjangs, params.targetYear);
+      }
+
       activeFiscalYearRef.current = params.targetYear;
       setActiveFiscalYear(params.targetYear);
       mergeDiscoveredFiscalYears([params.targetYear]);
 
       setTransactions(created.transactions);
+      transactionsRef.current = created.transactions;
       setBudgets(created.budgets);
       budgetsRef.current = created.budgets;
-      setMokjangs(created.mokjangs);
+      setMokjangs(createdMokjangs);
+      mokjangsRef.current = createdMokjangs;
       setReceiptLayouts(created.receiptLayouts);
       receiptLayoutsRef.current = created.receiptLayouts;
       setAccountFilter('all');
       setYearMonth(`${params.targetYear}-01`);
       lastSyncedRevisionRef.current = dataRevisionRef.current;
+      onSyncMokjangFinanceRef.current?.(
+        params.targetYear,
+        createdMokjangs,
+        created.transactions,
+        { syncOrgRoster: false }
+      );
 
       const baseSettings: AppSettings = applyCloudRefToSettings(
         {
@@ -1673,7 +1887,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               created.transactions
             ),
             budgets: created.budgets,
-            mokjangs: created.mokjangs,
+            mokjangs: createdMokjangs,
             duesLedger: SyncManager.loadDuesLedger(params.targetYear),
             settings: linkedSettings,
             receiptLayouts: created.receiptLayouts,
@@ -2035,11 +2249,16 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       setSyncStatus('local');
       throw new Error(result.error || '시트 응답 오류');
     }
+    const fy = activeFiscalYearRef.current;
+    let syncedTxs = transactionsRef.current;
+    let syncedMokjangs = mokjangsRef.current;
     if (Array.isArray(result.transactions)) {
+      syncedTxs = result.transactions;
       setTransactions(result.transactions);
+      transactionsRef.current = result.transactions;
       const savedTx = SyncManager.saveTransactions(
         result.transactions,
-        activeFiscalYearRef.current
+        fy
       );
       if (!savedTx) setStorageQuotaWarning(true);
     }
@@ -2050,25 +2269,36 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           retreat_claim: result.budgets.retreat_claim || budgets.retreat_claim,
           claims: result.budgets.claims || budgets.claims,
         },
-        activeFiscalYearRef.current
+        fy
       );
       setBudgets(mergedBudgets);
       budgetsRef.current = mergedBudgets;
-      SyncManager.saveBudgets(mergedBudgets, activeFiscalYearRef.current);
+      SyncManager.saveBudgets(mergedBudgets, fy);
     }
     if (Array.isArray(result.mokjangs) && result.mokjangs.length > 0) {
-      setMokjangs(result.mokjangs);
-      SyncManager.saveMokjangs(result.mokjangs, activeFiscalYearRef.current);
+      syncedMokjangs = mergePulledMokjangsWithOrgChart(
+        result.mokjangs,
+        orgChartRef.current,
+        workspaceMembersRef.current
+      );
+      setMokjangs(syncedMokjangs);
+      mokjangsRef.current = syncedMokjangs;
+      SyncManager.saveMokjangs(syncedMokjangs, fy);
     }
     if (result.receiptLayouts) {
       setReceiptLayouts(result.receiptLayouts);
       receiptLayoutsRef.current = result.receiptLayouts;
       const savedLayouts = SyncManager.saveReceiptLayouts(
         result.receiptLayouts,
-        activeFiscalYearRef.current
+        fy
       );
       if (!savedLayouts) setStorageQuotaWarning(true);
     }
+    onSyncMokjangFinanceRef.current?.(fy, syncedMokjangs, syncedTxs, {
+      syncOrgRoster:
+        !(orgChartRef.current?.mokjangUnits?.length) &&
+        syncedMokjangs.length > 0,
+    });
     setSyncStatus('synced');
   };
 
@@ -2121,11 +2351,29 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         SyncManager.saveBudgets(nextBudgets, fy);
 
         const nextMokjangs =
-          result.mokjangs !== null ? result.mokjangs : mokjangs;
+          result.mokjangs !== null
+            ? mergePulledMokjangsWithOrgChart(
+                result.mokjangs,
+                orgChartRef.current,
+                workspaceMembersRef.current
+              )
+            : mokjangsRef.current;
         if (result.mokjangs !== null) {
           setMokjangs(nextMokjangs);
+          mokjangsRef.current = nextMokjangs;
           SyncManager.saveMokjangs(nextMokjangs, fy);
         }
+        transactionsRef.current = result.transactions;
+        onSyncMokjangFinanceRef.current?.(
+          fy,
+          nextMokjangs,
+          result.transactions,
+          {
+            syncOrgRoster:
+              !(orgChartRef.current?.mokjangUnits?.length) &&
+              nextMokjangs.length > 0,
+          }
+        );
 
         const nextReceiptLayouts = result.receiptLayouts ?? {};
         setReceiptLayouts(nextReceiptLayouts);
@@ -2179,15 +2427,35 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       keepConnections,
       fy
     );
+    const resetMokjangs = resolveUnifiedMokjangGroups({
+      orgChart: orgChartRef.current,
+      members: workspaceMembersRef.current,
+      mirror: null,
+      localMokjangs: [],
+      allowEmptyOrgUnits: true,
+    });
+    SyncManager.saveMokjangs(resetMokjangs, fy);
     setTransactions(clean.transactions);
+    transactionsRef.current = clean.transactions;
     setBudgets(clean.budgets);
     budgetsRef.current = clean.budgets;
-    setMokjangs(clean.mokjangs);
+    setMokjangs(resetMokjangs);
+    mokjangsRef.current = resetMokjangs;
+    onSyncMokjangFinanceRef.current?.(fy, resetMokjangs, clean.transactions, {
+      syncOrgRoster: false,
+    });
     const cleanDues = SyncManager.loadDuesLedger(fy);
     setDuesLedger(cleanDues);
     duesLedgerRef.current = cleanDues;
-    setSettings(clean.settings);
-    settingsRef.current = clean.settings;
+    const { settings: syncedCleanSettings } = applyWorkspaceDefaultsToSettings(
+      clean.settings,
+      workspaceDefaults
+    );
+    if (syncedCleanSettings !== clean.settings) {
+      SyncManager.saveSettings(syncedCleanSettings);
+    }
+    setSettings(syncedCleanSettings);
+    settingsRef.current = syncedCleanSettings;
     setReceiptLayouts(clean.receiptLayouts);
     receiptLayoutsRef.current = clean.receiptLayouts;
     setStorageQuotaWarning(false);
@@ -2204,10 +2472,25 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleResetSampleData = () => {
     const fy = activeFiscalYearRef.current;
     const reset = SyncManager.resetToSampleData(fy);
+    const resetMokjangs = resolveUnifiedMokjangGroups({
+      orgChart: orgChartRef.current,
+      members: workspaceMembersRef.current,
+      mirror: null,
+      localMokjangs: reset.mokjangs,
+      preferLocalBudgets: true,
+    });
+    if (JSON.stringify(resetMokjangs) !== JSON.stringify(reset.mokjangs)) {
+      SyncManager.saveMokjangs(resetMokjangs, fy);
+    }
     setTransactions(reset.transactions);
+    transactionsRef.current = reset.transactions;
     setBudgets(reset.budgets);
     budgetsRef.current = reset.budgets;
-    setMokjangs(reset.mokjangs);
+    setMokjangs(resetMokjangs);
+    mokjangsRef.current = resetMokjangs;
+    onSyncMokjangFinanceRef.current?.(fy, resetMokjangs, reset.transactions, {
+      syncOrgRoster: false,
+    });
     const resetDues = SyncManager.loadDuesLedger(fy);
     setDuesLedger(resetDues);
     duesLedgerRef.current = resetDues;
@@ -3139,6 +3422,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           setIsNewFiscalYearOpen(true);
         }}
         settings={settings}
+        workspaceDefaults={workspaceDefaults}
         googleSession={googleSession}
         financeRootFolderUrl={financeRootFolderUrl}
         vaultStatus={vaultStatus}

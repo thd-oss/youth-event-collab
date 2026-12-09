@@ -40,7 +40,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
       ? `${termYear}-${String(todayYm.month).padStart(2, '0')}`
       : `${termYear}-11`;
 
-  const finance = useFinanceBridge(termYear, targetYearMonth);
+  const finance = useFinanceBridge(termYear, targetYearMonth, snapshot);
   const access = useMemo(
     () =>
       getMemberMokjangAccess(

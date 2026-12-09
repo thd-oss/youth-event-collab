@@ -57,6 +57,7 @@ import {
   testGeminiConnection,
   verifyServerAccessCode,
 } from '../utils/receiptAiAnalyzer';
+import type { FinanceWorkspaceDefaults } from '../useFinanceBridge';
 import { TdsDialog } from './TdsDialog';
 
 export type SettingsTabType = 'connection' | 'gemini' | 'backup';
@@ -78,6 +79,7 @@ interface SyncSettingsModalProps {
   onSwitchFiscalYear?: (year: number) => void;
   onOpenNewFiscalYear?: () => void;
   settings: AppSettings;
+  workspaceDefaults?: FinanceWorkspaceDefaults;
   googleSession: GoogleSession | null;
   financeRootFolderUrl?: string;
   vaultStatus?: 'ready' | 'needs_setup' | 'no_access';
@@ -124,6 +126,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   onSwitchFiscalYear,
   onOpenNewFiscalYear,
   settings,
+  workspaceDefaults,
   googleSession,
   financeRootFolderUrl,
   vaultStatus = 'ready',
@@ -227,8 +230,12 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         setHasFetchedLiveModels(false);
       }
       setUrlInput(settings.gasWebAppUrl || '');
-      setDeptInput(settings.departmentName || '은혜교회 청년부');
-      setAuthorInput(settings.authorName || '김송연');
+      setDeptInput(
+        settings.departmentName || workspaceDefaults?.departmentName || '청년부'
+      );
+      setAuthorInput(
+        settings.authorName || workspaceDefaults?.authorName || ''
+      );
       setConfirmResetStep(false);
       setCopiedDeviceLink(false);
       setCopiedAiShareLink(false);
@@ -553,8 +560,16 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       ...settings,
       googleClientId: normalizedOverride,
       gasWebAppUrl: urlInput.trim(),
-      departmentName: deptInput.trim() || '은혜교회 청년부',
-      authorName: authorInput.trim() || '김송연',
+      departmentName:
+        deptInput.trim() ||
+        workspaceDefaults?.departmentName ||
+        settings.departmentName ||
+        '청년부',
+      authorName:
+        authorInput.trim() ||
+        workspaceDefaults?.authorName ||
+        settings.authorName ||
+        '',
     });
     setFeedback({
       tone: 'success',
@@ -589,8 +604,16 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       onSaveSettings({
         ...settings,
         gasWebAppUrl: urlInput.trim(),
-        departmentName: deptInput.trim() || '은혜교회 청년부',
-        authorName: authorInput.trim() || '김송연',
+        departmentName:
+          deptInput.trim() ||
+          workspaceDefaults?.departmentName ||
+          settings.departmentName ||
+          '청년부',
+        authorName:
+          authorInput.trim() ||
+          workspaceDefaults?.authorName ||
+          settings.authorName ||
+          '',
       });
       await onPushAllToGas(urlInput.trim());
       setFeedback({ tone: 'success', message: '업로드가 완료되었습니다.' });

@@ -342,7 +342,12 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
           note: dDeaconNote.trim() || undefined,
         },
         functionalTeams: dTeams.filter((t) => t.name.trim()),
-        mokjangUnits: dMokjangs.filter((m) => m.name.trim()),
+        mokjangUnits: dMokjangs
+          .filter((m) => m.name.trim())
+          .map((m) => ({
+            ...m,
+            mokjangId: (m.mokjangId || m.id).trim(),
+          })),
         updatedAt: new Date().toISOString(),
       },
       standingRoles: [
@@ -1320,15 +1325,19 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    setDMokjangs((prev) => [
-                      ...prev,
-                      {
-                        id: createId('omj'),
-                        name: `${prev.length + 1}목장`,
-                        memberCount: 8,
-                        assistantMemberIds: [],
-                      },
-                    ])
+                    setDMokjangs((prev) => {
+                      const newId = createId('omj');
+                      return [
+                        ...prev,
+                        {
+                          id: newId,
+                          mokjangId: newId,
+                          name: `${prev.length + 1}목장`,
+                          memberCount: 8,
+                          assistantMemberIds: [],
+                        },
+                      ];
+                    })
                   }
                   className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#E6F9F1] px-3 py-1.5 text-[11.5px] font-bold text-[#007A52]"
                 >

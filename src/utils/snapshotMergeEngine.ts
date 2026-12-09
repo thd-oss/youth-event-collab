@@ -234,6 +234,50 @@ function mergeSingletonThreeWay<T>(
   };
 }
 
+function mergeRecordByUpdatedAtThreeWay<T extends { updatedAt?: string }>(
+  baseRec: Record<string, T> | undefined,
+  localRec: Record<string, T> | undefined,
+  remoteRec: Record<string, T> | undefined
+): {
+  value: Record<string, T> | undefined;
+  mergedRemoteChanges: boolean;
+  conflictedEntities: number;
+} {
+  if (!baseRec && !localRec && !remoteRec) {
+    return { value: undefined, mergedRemoteChanges: false, conflictedEntities: 0 };
+  }
+  const keys = new Set<string>([
+    ...Object.keys(baseRec || {}),
+    ...Object.keys(localRec || {}),
+    ...Object.keys(remoteRec || {}),
+  ]);
+  if (keys.size === 0) {
+    return { value: undefined, mergedRemoteChanges: false, conflictedEntities: 0 };
+  }
+  const merged: Record<string, T> = {};
+  let mergedRemoteChanges = false;
+  let conflictedEntities = 0;
+
+  for (const key of keys) {
+    const res = mergeSingletonThreeWay(
+      baseRec?.[key],
+      localRec?.[key],
+      remoteRec?.[key]
+    );
+    if (res.value !== undefined) {
+      merged[key] = res.value;
+    }
+    if (res.mergedRemoteChanges) mergedRemoteChanges = true;
+    conflictedEntities += res.conflictedEntities;
+  }
+
+  return {
+    value: Object.keys(merged).length > 0 ? merged : undefined,
+    mergedRemoteChanges,
+    conflictedEntities,
+  };
+}
+
 /**
  * 기준 스냅샷(base), 로컬 수정본(local), 원격 최신본(remote)을 엔티티 ID 단위로 3-Way 자동 병합합니다.
  * 서로 다른 항목(예: A가 업무 수정 + B가 회의록 추가)을 동시에 편집해도 덮어쓰기(Lost Update) 없이 100% 보존합니다.
@@ -268,6 +312,14 @@ export function mergeSnapshotsThreeWay(
 
   const orgChart = track(
     mergeSingletonThreeWay(base?.orgChart, local.orgChart, remote.orgChart)
+  ).value;
+
+  const mokjangFinanceByYear = track(
+    mergeRecordByUpdatedAtThreeWay(
+      base?.mokjangFinanceByYear,
+      local.mokjangFinanceByYear,
+      remote.mokjangFinanceByYear
+    )
   ).value;
 
   const members = track(
@@ -397,6 +449,7 @@ export function mergeSnapshotsThreeWay(
       meetingNotes,
       ministryBudgetPolicy,
       orgChart,
+      ...(mokjangFinanceByYear ? { mokjangFinanceByYear } : {}),
     },
     mergedRemoteChanges,
     conflictedEntities,
