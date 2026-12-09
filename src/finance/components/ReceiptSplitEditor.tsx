@@ -854,7 +854,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
       ? 'aspect-[844/2156] max-w-[180px] md:max-w-[230px]'
       : 'aspect-[844/945] max-w-[340px] sm:max-w-[360px]';
 
-  const subtitle = transaction
+  const dialogMeta = transaction
     ? `${transaction.evidenceNo || ''} · ${transaction.title} (${formatWon(transaction.amount)})`
     : undefined;
 
@@ -863,13 +863,13 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
       open={open}
       onClose={onClose}
       title="영수증 분할 · 칸 배치"
-      subtitle={subtitle}
+      meta={dialogMeta}
       size="wide"
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
       {!transaction || !transaction.receiptImage ? (
         <div className="p-8 text-center text-[13.5px] text-[#8B95A1]">
-          영수증 이미지를 불러올 수 없습니다.
+          첨부된 영수증이 없습니다.
         </div>
       ) : (
         <>
@@ -970,7 +970,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                     <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-2 text-[#8B95A1]">
                       <Loader2 className="w-6 h-6 animate-spin text-[#3182F6]" />
                       <span className="text-[12.5px] font-medium">
-                        영수증 원본 불러오는 중...
+                        불러오는 중...
                       </span>
                     </div>
                   ) : hasReceiptImgError || !resolvedReceiptSrc ? (
@@ -1325,9 +1325,6 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                         segmentOrderMap.get(selectedPiece.segId) ?? 0
                       )}{' '}
                       선택됨
-                      {!selectedSlotVm.isCustom &&
-                        selectedSlotVm.group.segmentIds.length > 1 &&
-                        ' · 바꿀 조각 탭'}
                     </span>
 
                     {segments.length >= 2 && (

@@ -160,8 +160,8 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
 
     setCopiedNotice(
       targetStat
-        ? `${targetStat.mokjang.name} (${targetStat.mokjang.leaderName}) 공유용 브리핑 문구가 복사되었습니다!`
-        : '전체 목장 지출 현황 요약 문구가 복사되었습니다!'
+        ? `${targetStat.mokjang.name} 요약 복사됨`
+        : '전체 목장 요약 복사됨'
     );
     setTimeout(() => setCopiedNotice(''), 2800);
   };
@@ -201,7 +201,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="h-10 px-4 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all duration-150"
+              className="h-10 px-4 rounded-2xl border border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F9FAFB] text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all duration-150"
             >
               <Printer className="w-4 h-4 shrink-0" />
               <span>인쇄</span>
@@ -263,9 +263,6 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="text-[14px] font-bold text-[#191F28] break-words [word-break:keep-all]">
                   목장 목록 및 배정 예산 관리
-                </div>
-                <div className="text-[12px] text-[#8B95A1] break-words [word-break:keep-all]">
-                  수정 시 게이지와 잔여 한도가 즉시 재계산됩니다.
                 </div>
               </div>
               <button
@@ -532,9 +529,6 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           <div className="text-[16px] font-bold text-[#191F28]">
             등록된 목장이 없습니다
           </div>
-          <div className="text-[13px] text-[#8B95A1]">
-            목장을 추가해 심방비와 회식·모임비 예산을 관리해 보세요.
-          </div>
           <button
             type="button"
             onClick={() => {
@@ -556,7 +550,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span className="text-[13px] font-semibold text-[#4E5968]">
-                  {formatYearMonthKorean(yearMonth)} 전체 {mokjangs.length}개 목장 합산 가용 잔액
+                  {formatYearMonthKorean(yearMonth)} 전체 가용 잔액 ({mokjangs.length}개 목장)
                 </span>
                 <div className="text-[30px] font-bold text-[#191F28] tabular-nums mt-1">
                   {formatWon(summary.grandTotalRemaining)}
@@ -799,7 +793,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                       onClick={() => setSelectedMokjangId(st.mokjang.id)}
                       className="px-3.5 py-1.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12.5px] font-bold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
                     >
-                      <span>이 목장 내역만 단독 보기 ({st.transactions.length}건)</span>
+                      <span>상세 보기 ({st.transactions.length}건)</span>
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -814,10 +808,6 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
               <h3 className="text-[16px] sm:text-[17px] font-bold text-[#191F28] min-w-0">
                 목장별 예산 집행 요약표
               </h3>
-              <span className="text-[11.5px] sm:text-[12px] text-[#8B95A1]">
-                <span className="md:hidden">좌우로 밀어 전체 열 보기 · 행 선택 시 단독 보기</span>
-                <span className="hidden md:inline">행 클릭 시 해당 목장 단독 화면으로 전환</span>
-              </span>
             </div>
 
             <div
@@ -921,7 +911,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="px-3 py-1 rounded-full bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold">
-                    {selectedStat.mokjang.name} 단독 정산 뷰
+                    {selectedStat.mokjang.name}
                   </span>
                   <span className="text-[14px] font-semibold text-[#4E5968]">
                     담당: {selectedStat.mokjang.leaderName} ({selectedStat.mokjang.memberCount}명)
@@ -929,17 +919,17 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
 
                 <div className="mt-3 text-[13px] font-medium text-[#8B95A1]">
-                  {formatYearMonthKorean(yearMonth)} 남은 총 가용 예산 (심방비 + 회식·모임비)
+                  {formatYearMonthKorean(yearMonth)} 남은 가용 예산
                 </div>
                 <div className="mt-1 text-[30px] font-bold text-[#191F28] tabular-nums">
                   {formatWon(selectedStat.totalRemaining)}
                 </div>
                 <div className="mt-1 text-[13px] text-[#4E5968] tabular-nums">
-                  총 배정 예산 {formatWon(selectedStat.totalBudget)} 중{' '}
+                  집행{' '}
                   <strong className="text-[#191F28]">
-                    {formatWon(selectedStat.totalSpent)} ({selectedStat.totalRate}%)
+                    {formatWon(selectedStat.totalSpent)}
                   </strong>{' '}
-                  집행 완료
+                  / 배정 {formatWon(selectedStat.totalBudget)} ({selectedStat.totalRate}%)
                 </div>
               </div>
 
@@ -1076,24 +1066,12 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                   {selectedStat.transactions.length}건
                 </span>
               </div>
-
-              <button
-                type="button"
-                onClick={() => handleCopyShareText(selectedStat)}
-                className="no-print px-3.5 py-2 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12.5px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap active:scale-[0.97] transition-all duration-150"
-              >
-                <Copy className="w-3.5 h-3.5 shrink-0" />
-                <span>{selectedStat.mokjang.leaderName} 공유 복사</span>
-              </button>
             </div>
 
             {selectedStat.transactions.length === 0 ? (
               <div className="py-12 text-center bg-[#F9FAFB] rounded-2xl">
                 <div className="text-[15px] font-semibold text-[#4E5968]">
-                  이번 달 기록된 {selectedStat.mokjang.name} 지출 내역이 없습니다
-                </div>
-                <div className="text-[13px] text-[#8B95A1] mt-1">
-                  상단 [+ 심방비 지출 등록] 또는 [+ 회식·모임비 지출 등록]으로 내역을 추가해 보세요.
+                  이번 달 지출 내역이 없습니다.
                 </div>
               </div>
             ) : (

@@ -9,8 +9,6 @@ import {
 } from 'lucide-react';
 import { AccountBalancesSummary } from '../types/finance';
 import { formatNumber, formatWon } from '../utils/koreanCurrency';
-import { DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME } from '../../utils/appEdition';
-import { FINANCE_SECTION_FOLDER_CODE } from '../../utils/driveHierarchyProvisioner';
 import { TdsDialog } from './TdsDialog';
 
 interface NewFiscalYearModalProps {
@@ -44,7 +42,6 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
   closingBalances,
   mokjangCount,
   annualBudgetItemCount,
-  isGoogleConnected,
   isSubmitting,
   onCreateFiscalYear,
 }) => {
@@ -114,19 +111,13 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
       open={open}
       onClose={onClose}
       title="새 회계연도 시작"
-      subtitle={`${sourceFiscalYear}년 데이터는 그대로 보존되고, 독립된 새 회기가 열립니다`}
       variant="modal"
     >
       <div className="space-y-4">
         {/* 1. 새 회계연도 선택 */}
         <div className="bg-[#F9FAFB] rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[13.5px] font-bold text-[#191F28]">
-              생성할 회계연도
-            </div>
-            <div className="text-[11.5px] text-[#8B95A1]">
-              {targetYear}년 1월 ~ 12월
-            </div>
+          <div className="text-[13.5px] font-bold text-[#191F28] min-w-0">
+            생성할 회계연도
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -154,7 +145,7 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
 
         {alreadyExists && (
           <div className="px-3.5 py-2.5 rounded-2xl bg-[#FFF8E6] text-[#B45309] text-[12.5px] font-semibold break-words [word-break:keep-all]">
-            {targetYear}년 회기가 이미 존재합니다. 다른 연도를 선택하거나 회기 선택 창에서 이동해 주세요.
+            {targetYear}년 회기가 이미 있습니다. 다른 연도를 선택해 주세요.
           </div>
         )}
 
@@ -244,7 +235,7 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
               <Square className="w-4 h-4 text-[#8B95A1] shrink-0" />
             )}
             <span className="text-[13px] font-semibold text-[#191F28] break-words [word-break:keep-all]">
-              목장 편성·예산 틀 복사 ({mokjangCount}개 목장, 지출은 0원 시작)
+              목장 편성·예산 복사 ({mokjangCount}개)
             </span>
           </button>
 
@@ -259,21 +250,10 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
               <Square className="w-4 h-4 text-[#8B95A1] shrink-0" />
             )}
             <span className="text-[13px] font-semibold text-[#191F28] break-words [word-break:keep-all]">
-              연간 예산안 1·2·3차 항목 복사 ({annualBudgetItemCount}개 항목 초안)
+              연간 예산안 복사 ({annualBudgetItemCount}건)
             </span>
           </button>
         </div>
-
-        {isGoogleConnected && (
-          <div className="px-3.5 py-2.5 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold break-words [word-break:keep-all]">
-            구글 드라이브에{' '}
-            <strong>
-              {DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME}/{targetYear} 회기/
-              {FINANCE_SECTION_FOLDER_CODE}/
-            </strong>{' '}
-            폴더와 전용 회계장부 시트가 자동 생성됩니다.
-          </div>
-        )}
 
         {/* 하단 버튼 */}
         <div className="flex items-center gap-2 pt-1">

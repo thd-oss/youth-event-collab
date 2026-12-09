@@ -6,10 +6,8 @@ import {
   FileCheck2,
   Minus,
   Plus,
-  Printer,
   Rocket,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -48,9 +46,6 @@ interface LedgerViewProps {
   ) => void;
   onSelectTransaction: (tx: ProcessedTransaction) => void;
   onExportCsv: () => void;
-  onSwitchToPrintCenter: () => void;
-  onSwitchToMokjangShare: () => void;
-  onSwitchToBudgetBuilder: () => void;
   onOpenProductionSetup: () => void;
 }
 
@@ -72,8 +67,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   onOpenNewTransaction,
   onSelectTransaction,
   onExportCsv,
-  onSwitchToPrintCenter,
-  onSwitchToBudgetBuilder,
   onOpenProductionSetup,
 }) => {
   const [listFilter, setListFilter] = useState<ListFilterType>('all');
@@ -176,13 +169,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
             <div className="w-9 h-9 rounded-2xl bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
               <Rocket className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-[14px] font-bold text-[#191F28]">
-                현재 샘플 데이터가 표시 중입니다
-              </div>
-              <div className="text-[12px] text-[#8B95A1]">
-                샘플을 비우고 실제 장부로 바로 시작할 수 있습니다
-              </div>
+            <div className="text-[14px] font-bold text-[#191F28]">
+              샘플 데이터 표시 중
             </div>
           </div>
 
@@ -192,7 +180,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
               onClick={onOpenProductionSetup}
               className="px-3.5 py-2 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold active:scale-[0.97] transition-all duration-150"
             >
-              실제 장부 시작 →
+              실제 장부 시작
             </button>
           </div>
         </div>
@@ -226,14 +214,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
             {formatYearMonthKorean(yearMonth)} · {ACCOUNT_LABELS[accountFilter]}{' '}
             잔액
           </span>
-          <button
-            type="button"
-            onClick={onSwitchToPrintCenter}
-            className="px-3 py-1.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
-          >
-            <Printer className="w-3.5 h-3.5 shrink-0" />
-            <span>결산·인쇄</span>
-          </button>
         </div>
 
         {/* Hero Balance */}
@@ -323,7 +303,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           </div>
           <div className="flex items-center gap-1 text-[13px] font-semibold text-[#F04452] shrink-0">
             <span>
-              {listFilter === 'missing_receipt' ? '전체보기' : '모아보기'}
+              {listFilter === 'missing_receipt' ? '전체보기' : '보기'}
             </span>
             <ChevronRight className="w-4 h-4" />
           </div>
@@ -336,28 +316,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           <span className="text-[15px] font-bold text-[#191F28]">
             사역별 월 예산 현황
           </span>
-          <button
-            type="button"
-            onClick={onSwitchToBudgetBuilder}
-            className="px-3 py-1.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold flex items-center gap-1 shrink-0 active:scale-[0.97] transition-all duration-150"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>예산 편집</span>
-          </button>
         </div>
 
         {budgetComparison.length === 0 ? (
-          <div className="bg-[#F9FAFB] rounded-2xl p-5 text-center space-y-2">
+          <div className="bg-[#F9FAFB] rounded-2xl p-5 text-center">
             <div className="text-[13.5px] font-semibold text-[#4E5968]">
               등록된 예산 항목이 없습니다
             </div>
-            <button
-              type="button"
-              onClick={onSwitchToBudgetBuilder}
-              className="px-4 py-2 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[12.5px] font-bold inline-flex items-center gap-1 active:scale-[0.97]"
-            >
-              <Plus className="w-3.5 h-3.5" />예산 항목 추가
-            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -430,7 +395,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="내역, 사역·세목, 목장명 검색"
+              placeholder="내역·분류·목장 검색"
               className="w-full h-11 pl-10 pr-9 rounded-2xl bg-[#F9FAFB] text-[14px] text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:bg-[#F2F4F6]"
             />
             {searchQuery && (

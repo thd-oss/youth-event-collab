@@ -44,8 +44,6 @@ import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { TdsDialog } from './TdsDialog';
 import { ReceiptImg } from './ReceiptImg';
 
-/** 2행2열(4-up) 기준 긴 영수증 판정 종횡비(높이 / 너비) 임계값 */
-const LONG_RECEIPT_ASPECT_THRESHOLD = 1.55;
 /** 3차 분류 빠른 선택 칩 최대 노출 개수 */
 const MAX_DETAIL_CATEGORY_CHIPS = 10;
 
@@ -125,10 +123,6 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
   const [receiptMeta, setReceiptMeta] = useState<ReceiptMetadata | undefined>(
     undefined
   );
-  const [fallbackImageDims, setFallbackImageDims] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
 
   const [isCompressing, setIsCompressing] = useState<boolean>(false);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState<boolean>(false);
@@ -154,7 +148,6 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
     setIsAddingCategory(false);
     setNewCategoryName('');
     setNewCategoryMonthlyBudgetStr('');
-    setFallbackImageDims(null);
 
     if (initialTransaction) {
       setType(initialTransaction.type);
@@ -362,7 +355,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         setErrorMsg(
           err instanceof Error
             ? err.message
-            : 'AI 영수증 분석 중 오류가 발생했습니다. 직접 입력하거나 다시 시도해 주세요.'
+            : '영수증 분석에 실패했습니다. 직접 입력하거나 다시 시도해 주세요.'
         );
       }
     } finally {
@@ -396,7 +389,6 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
       setReceiptImage(compressed.dataUrl);
       setReceiptDriveUrl(undefined);
       setReceiptMeta(compressed.meta);
-      setFallbackImageDims(null);
       setIsCompressing(false);
 
       if (type === 'expense') {
@@ -407,7 +399,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : '이미지 압축 중 오류가 발생했습니다.'
+          : '이미지를 불러오지 못했습니다.'
       );
     } finally {
       if (fileInputRef.current) {
@@ -441,8 +433,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
     if (!title.trim()) {
       setErrorMsg(
         type === 'income'
-          ? '적요(입금 출처 또는 수입 내역명)를 입력해 주세요.'
-          : '적요(사용처 또는 지출 내역명)를 입력해 주세요.'
+          ? '입금 내역명을 입력해 주세요.'
+          : '사용처·내역명을 입력해 주세요.'
       );
       return;
     }
@@ -502,22 +494,12 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         : COMMON_EXPENSE_SUBCATEGORIES),
     ])
   ).slice(0, MAX_DETAIL_CATEGORY_CHIPS);
-  const hasGeminiKey = Boolean(geminiApiKey.trim());
-  const hasAiAccessCode = Boolean(aiAccessCode.trim());
-
   const isSameInitialReceipt =
     Boolean(receiptImage) && receiptImage === initialTransaction?.receiptImage;
   const hasActiveReceiptSplit = Boolean(
     isSameInitialReceipt &&
       initialTransaction?.receiptEdit &&
       initialTransaction.receiptEdit.segments.length > 0
-  );
-  const effectiveReceiptDims = receiptMeta || fallbackImageDims;
-  const isLongReceiptDetected = Boolean(
-    effectiveReceiptDims &&
-      effectiveReceiptDims.width > 0 &&
-      effectiveReceiptDims.height / effectiveReceiptDims.width >
-        LONG_RECEIPT_ASPECT_THRESHOLD
   );
 
   return (
@@ -531,7 +513,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
             ? '수입 입력 (+)'
             : '지출 입력 (-)'
       }
-      subtitle={
+      meta={
         initialTransaction?.evidenceNo
           ? `증빙번호 ${initialTransaction.evidenceNo}`
           : undefined
@@ -591,29 +573,20 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                   영수증 사진
                 </span>
               </div>
-
-              {!needsAccessCodePrompt && (hasGeminiKey || hasAiAccessCode) && (
-                <span className="text-[11.5px] font-semibold text-[#007A52] flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
-                    {hasGeminiKey ? '개인 AI 적용 중' : '청년부 AI 연결됨'}
-                  </span>
-                </span>
-              )}
             </div>
 
             {needsAccessCodePrompt && (
               <div className="rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] p-3.5 space-y-2">
                 <div className="text-[12.5px] font-bold text-[#1B64DA] flex items-center gap-1.5">
                   <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                  <span>부서 접근 코드 입력 (최초 1회)</span>
+                  <span>부서 접근 코드 입력</span>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={accessCodeDraft}
                     onChange={(e) => setAccessCodeDraft(e.target.value)}
-                    placeholder="예: DJYOUTH2027"
+                    placeholder="접근 코드 입력"
                     autoComplete="off"
                     className="flex-1 h-11 px-3 rounded-xl bg-[#FFFFFF] border border-[#BFDBFE] font-mono text-[16px] sm:text-[13.5px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                   />
@@ -634,7 +607,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
               <div className="p-3.5 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] flex items-center gap-2.5">
                 <Loader2 className="w-5 h-5 animate-spin shrink-0 text-[#3182F6]" />
                 <div className="text-[13.5px] font-bold">
-                  영수증 내용을 자동으로 읽고 있어요...
+                  영수증 분석 중...
                 </div>
               </div>
             )}
@@ -646,19 +619,6 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     src={receiptImage}
                     alt="영수증 미리보기"
                     fallbackHeightClass="min-h-[160px]"
-                    onLoad={(e) => {
-                      const img = e.currentTarget;
-                      if (
-                        !receiptMeta &&
-                        img.naturalWidth > 0 &&
-                        img.naturalHeight > 0
-                      ) {
-                        setFallbackImageDims({
-                          width: img.naturalWidth,
-                          height: img.naturalHeight,
-                        });
-                      }
-                    }}
                     className={`max-h-60 w-auto object-contain rounded-xl ${
                       previewScanMode ? 'receipt-scan-filter' : ''
                     }`}
@@ -675,14 +635,10 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                       </a>
                     </div>
                   )}
-                  {(hasActiveReceiptSplit || isLongReceiptDetected) && (
+                  {hasActiveReceiptSplit && (
                     <div className="mt-2.5 w-full px-3 py-1.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center justify-center gap-1.5">
                       <Scissors className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {hasActiveReceiptSplit
-                          ? '분할 편집됨 · 결산·인쇄 탭에서 수정'
-                          : '긴 영수증 · 결산·인쇄 탭에서 분할 가능'}
-                      </span>
+                      <span>분할 편집됨</span>
                     </div>
                   )}
                 </div>
@@ -727,7 +683,6 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                         setReceiptImage(undefined);
                         setReceiptMeta(undefined);
                         setReceiptDriveUrl(undefined);
-                        setFallbackImageDims(null);
                         setAiFilledNotice('');
                       }}
                       className="px-3 py-2 rounded-xl bg-[#FFEEF0] text-[#F04452] text-[12px] font-semibold active:scale-[0.97] transition-all duration-150"
@@ -882,9 +837,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
                     placeholder={
-                      type === 'income'
-                        ? '새 수입 구분 (예: 바자회수입)'
-                        : '새 사역 구분 (예: 리더십훈련비)'
+                      type === 'income' ? '새 수입 구분' : '새 사역 구분'
                     }
                     className="flex-1 h-10 px-3.5 rounded-xl bg-[#F9FAFB] text-[13.5px] font-semibold text-[#191F28] focus:outline-none"
                   />
@@ -972,11 +925,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
               type="text"
               value={subCategory}
               onChange={(e) => setSubCategory(e.target.value)}
-              placeholder={
-                type === 'income'
-                  ? '직접 입력 (예: 월 정기예산 수령, 수련회 참가등록비)'
-                  : '직접 입력 (예: 동계수련회, 주일 목장모임, 제자훈련)'
-              }
+              placeholder="2차 분류 직접 입력"
               className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-medium text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
             />
           </div>
@@ -1025,7 +974,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
               type="text"
               value={detailCategory}
               onChange={(e) => setDetailCategory(e.target.value)}
-              placeholder="직접 입력 (예: 숙박·대관·차량, 식비·간식/다과)"
+              placeholder="3차 분류 직접 입력"
               className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-medium text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
             />
           </div>
@@ -1125,8 +1074,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={
                   type === 'income'
-                    ? '예: 11월 청년부 정기예산 수령'
-                    : '예: 김밥천국 역삼점 (리더십 훈련 간식)'
+                    ? '입금 내역명 입력'
+                    : '사용처 또는 내역명 입력'
                 }
                 className="text-[15px] font-medium text-[#191F28] placeholder:text-[#8B95A1]"
               />
@@ -1143,8 +1092,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                 onChange={(e) => setMemo(e.target.value)}
                 placeholder={
                   type === 'income'
-                    ? '예: 등록비 25,000원 × 32명'
-                    : '예: 김밥 4,500원 × 15줄'
+                    ? '단가 × 인원 등 메모'
+                    : '단가 × 수량 등 메모'
                 }
                 className="text-[14px] text-[#4E5968] placeholder:text-[#8B95A1]"
               />
@@ -1156,9 +1105,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         {type === 'income' && (
           <div className="bg-[#F9FAFB] rounded-2xl p-3.5 flex items-center justify-between gap-3">
             <div className="text-[12.5px] text-[#4E5968]">
-              {receiptImage
-                ? '📎 이체확인증이 첨부되었습니다.'
-                : '📎 이체확인증 이미지 첨부 (선택)'}
+              {receiptImage ? '이체확인증 첨부됨' : '이체확인증 (선택)'}
             </div>
             <button
               type="button"
@@ -1174,7 +1121,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         {aiFilledNotice && (
           <div className="px-4 py-3 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[13px] font-bold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{aiFilledNotice}</span>
+            <span>AI 입력값을 확인한 뒤 저장하세요.</span>
           </div>
         )}
 

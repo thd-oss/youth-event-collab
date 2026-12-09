@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   FileText,
   FileUp,
   KeyRound,
@@ -256,7 +255,7 @@ export const BudgetDocumentImportModal: React.FC<
               id={`${uid}-title`}
               className="truncate text-[17px] font-bold text-[#191F28]"
             >
-              문서로 예산안 자동 설정
+              예산안 문서 불러오기
             </h3>
             <span className="shrink-0 rounded-full bg-[#EEF5FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA]">
               {targetTitle}
@@ -304,7 +303,7 @@ export const BudgetDocumentImportModal: React.FC<
                       예산안 파일 선택
                     </p>
                     <p className="text-[12px] text-[#6B7684]">
-                      PDF (.pdf) · 한글 (.hwpx, .hwp) · 최대 30MB
+                      PDF · HWPX · HWP (최대 30MB)
                     </p>
                   </div>
                 </button>
@@ -334,32 +333,25 @@ export const BudgetDocumentImportModal: React.FC<
                 </div>
               )}
 
-              {needsAccessCode ? (
+              {needsAccessCode && (
                 <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] p-3.5">
                   <label
                     htmlFor={accessCodeId}
                     className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#1B64DA]"
                   >
                     <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                    <span>부서 접근 코드 입력 (최초 1회)</span>
+                    <span>부서 접근 코드</span>
                   </label>
                   <input
                     id={accessCodeId}
                     type="text"
                     value={accessCodeDraft}
                     onChange={(e) => setAccessCodeDraft(e.target.value)}
-                    placeholder="예: DJYOUTH2027"
+                    placeholder="접근 코드 입력"
                     autoComplete="off"
                     className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-2 font-mono text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] sm:text-[13px]"
                   />
                 </div>
-              ) : (
-                unifiedApi.aiAccessCode.trim() && (
-                  <div className="flex items-center gap-1.5 rounded-xl border border-[#B7EBD4] bg-[#E6F9F1]/70 px-3 py-2 text-[12px] font-semibold text-[#007A52]">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>청년부 공용 AI 연결됨</span>
-                  </div>
-                )
               )}
 
               {running && stage && (
@@ -367,7 +359,7 @@ export const BudgetDocumentImportModal: React.FC<
                   <div className="flex items-center justify-between gap-2 text-[12.5px] font-bold text-[#1B64DA]">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>예산안 표·항목 인식 중</span>
+                      <span>문서 분석 중</span>
                     </span>
                     {progressDetail && (
                       <span className="text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
@@ -560,7 +552,7 @@ export const BudgetDocumentImportModal: React.FC<
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    <span>예산안 자동 인식</span>
+                    <span>문서 분석</span>
                   </>
                 )}
               </button>

@@ -164,10 +164,10 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
     setEntryModalOpen(false);
     onToast?.(
       editingEntryId
-        ? '회비 내역을 수정했습니다.'
+        ? '수정 완료'
         : fType === 'income'
-        ? '회비 입금을 기록했습니다.'
-        : '회비 지출을 기록했습니다.'
+        ? '입금 기록됨'
+        : '지출 기록됨'
     );
   };
 
@@ -179,7 +179,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
       updatedAt: new Date().toISOString(),
     });
     setEntryModalOpen(false);
-    onToast?.('회비 내역을 삭제했습니다.');
+    onToast?.('삭제 완료');
   };
 
   const handleSaveCarryover = (e: React.FormEvent) => {
@@ -193,7 +193,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
       updatedAt: new Date().toISOString(),
     });
     setCarryoverModalOpen(false);
-    onToast?.('기초 이월 회비 잔액을 저장했습니다.');
+    onToast?.('이월금 저장 완료');
   };
 
   const handleCopyKakaoSummary = async () => {
@@ -224,7 +224,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
     }
     try {
       await navigator.clipboard.writeText(lines.join('\n').trim());
-      onToast?.('회비 입출금 결산 요약을 클립보드에 복사했습니다.');
+      onToast?.('결산 요약 복사됨');
     } catch {
       onToast?.('클립보드 복사에 실패했습니다.');
     }
@@ -260,7 +260,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
     a.click();
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-    onToast?.('회비 입출금 장부(.csv)를 다운로드했습니다.');
+    onToast?.('CSV 다운로드 완료');
   };
 
   const displayIncome = scope === 'monthly' ? summary.periodIncome : summary.totalIncome;
@@ -276,7 +276,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F1] px-2.5 py-0.5 text-[11.5px] font-bold text-[#007A52]">
               <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>자체 회비 · 경조사·생일주간</span>
+              <span>자체 회비</span>
             </span>
             <p className="pt-1 text-[13px] font-semibold text-[#6B7684]">
               현재 회비 잔액 ({fiscalYear}년 누적)
@@ -452,17 +452,9 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             <Wallet className="h-7 w-7 text-[#B0B8C1]" aria-hidden="true" />
             <p className="text-[14px] font-bold text-[#4E5968]">
               {searchQuery || typeFilter !== 'all'
-                ? '조건에 맞는 회비 내역이 없습니다.'
-                : '아직 기록된 회비 입출금 내역이 없습니다.'}
+                ? '검색 결과가 없습니다.'
+                : '회비 내역이 없습니다.'}
             </p>
-            <button
-              type="button"
-              onClick={() => openCreateModal('income')}
-              className="mt-1 inline-flex items-center gap-1 rounded-xl bg-[#008A5E] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#00704C]"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>첫 회비 내역 기록하기</span>
-            </button>
           </div>
         ) : (
           <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6]">
@@ -543,7 +535,6 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
         open={entryModalOpen}
         onClose={() => setEntryModalOpen(false)}
         title={editingEntryId ? '자체 회비 내역 수정' : '자체 회비 입출금 기록'}
-        subtitle="경조사 · 생일기념주간 간식 등 청년부 회비 입출금"
       >
         <form onSubmit={handleSaveEntry} className="space-y-4">
           {/* 입금 / 지출 2분할 토글 */}
@@ -557,7 +548,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                   : 'text-[#4E5968]'
               }`}
             >
-              입금 (회비 수입)
+              입금
             </button>
             <button
               type="button"
@@ -568,7 +559,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                   : 'text-[#4E5968]'
               }`}
             >
-              지출 (회비 사용)
+              지출
             </button>
           </div>
 
@@ -587,7 +578,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                 required
                 value={fAmount}
                 onChange={(e) => setFAmount(e.target.value.replace(/[^\d]/g, ''))}
-                placeholder="예: 50000"
+                placeholder="0"
                 className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-extrabold text-[#191F28] tabular-nums focus:border-[#3182F6] focus:bg-white focus:outline-none"
               />
               <div className="mt-1.5 flex flex-wrap gap-1">
@@ -638,11 +629,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               required
               value={fTitle}
               onChange={(e) => setFTitle(e.target.value)}
-              placeholder={
-                fType === 'income'
-                  ? '예: 12월 청년부 정기회비 입금'
-                  : '예: 12월 생일기념주간 간식 구입 / 경조사비'
-              }
+              placeholder="내용 입력"
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold text-[#191F28] focus:border-[#008A5E] focus:bg-white focus:outline-none"
             />
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -672,7 +659,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                 type="text"
                 value={fCounterparty}
                 onChange={(e) => setFCounterparty(e.target.value)}
-                placeholder={fType === 'income' ? '예: 김송연 외 12명' : '예: 스타벅스'}
+                placeholder={fType === 'income' ? '입금자' : '사용처'}
                 className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px] focus:border-[#3182F6] focus:bg-white focus:outline-none"
               />
             </div>
@@ -711,7 +698,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               type="text"
               value={fMemo}
               onChange={(e) => setFMemo(e.target.value)}
-              placeholder="인원수, 세부 내역 등 간단한 메모"
+              placeholder="메모 입력"
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px] focus:border-[#3182F6] focus:bg-white focus:outline-none"
             />
           </div>
@@ -753,7 +740,6 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
         open={carryoverModalOpen}
         onClose={() => setCarryoverModalOpen(false)}
         title={`${fiscalYear}년 기초 이월 회비 설정`}
-        subtitle="회계연도 시작 시점에 통장에 남아있던 자체 회비 잔액을 입력합니다."
         variant="modal"
       >
         <form onSubmit={handleSaveCarryover} className="space-y-4">
@@ -770,7 +756,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               inputMode="numeric"
               value={fCarryover}
               onChange={(e) => setFCarryover(e.target.value.replace(/[^\d-]/g, ''))}
-              placeholder="예: 320000"
+              placeholder="0"
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-extrabold text-[#191F28] tabular-nums focus:border-[#008A5E] focus:bg-white focus:outline-none"
             />
           </div>

@@ -47,10 +47,7 @@ import {
   sanitizeAiAccessCode,
   useUnifiedApiConfig,
 } from '../../utils/unifiedApiConfig';
-import {
-  DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
-  IS_PRODUCTION_EDITION,
-} from '../../utils/appEdition';
+import { IS_PRODUCTION_EDITION } from '../../utils/appEdition';
 import { formatNumber } from '../utils/koreanCurrency';
 import {
   FALLBACK_GEMINI_MODELS,
@@ -118,20 +115,6 @@ interface FeedbackBannerState {
   message: string;
 }
 
-const DEFAULT_VISIBLE_GEMINI_MODELS = 6;
-
-/**
- * 'Gemini 3 Flash Preview (최신 고속 비전 · 권장)' 형태에서
- * 괄호 내부의 간결한 한글 설명만 추출해 좁은 모바일 카드에서 깔끔하게 표시합니다.
- */
-function formatCompactModelSubtitle(displayName: string): string {
-  const parenMatch = displayName.match(/\(([^)]+)\)\s*$/);
-  if (parenMatch?.[1]) {
-    return parenMatch[1].trim();
-  }
-  return displayName;
-}
-
 export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   open,
   onClose,
@@ -168,7 +151,6 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   const [clientIdInput, setClientIdInput] = useState<string>(
     unifiedApiConfig.googleClientIdOverride
   );
-  const [showOAuthGuide, setShowOAuthGuide] = useState<boolean>(false);
   const [showLegacyGas, setShowLegacyGas] = useState<boolean>(false);
   const [showAdvancedFileBackup, setShowAdvancedFileBackup] =
     useState<boolean>(false);
@@ -204,7 +186,6 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       )
   );
   const [showApiKey, setShowApiKey] = useState<boolean>(false);
-  const [showAllModels, setShowAllModels] = useState<boolean>(false);
 
   const [urlInput, setUrlInput] = useState<string>(settings.gasWebAppUrl);
   const [deptInput, setDeptInput] = useState<string>(settings.departmentName);
@@ -251,7 +232,6 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       setConfirmResetStep(false);
       setCopiedDeviceLink(false);
       setCopiedAiShareLink(false);
-      setShowAllModels(false);
       setFeedback(null);
     } else if (!open && wasOpenRef.current) {
       wasOpenRef.current = false;
@@ -297,11 +277,9 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       unifiedApiConfig.googleClientId ||
       BUILTIN_GOOGLE_CLIENT_ID;
     if (!targetClientId) {
-      setShowOAuthGuide(true);
       setFeedback({
         tone: 'error',
-        message:
-          '먼저 아래에 Google OAuth 클라이언트 ID를 입력해 주세요. (발급 가이드를 열었습니다)',
+        message: 'Google OAuth 클라이언트 ID를 먼저 입력해 주세요.',
       });
       return;
     }
@@ -309,30 +287,26 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     setIsBusy(true);
     setFeedback({
       tone: 'info',
-      message: 'Google 계정 로그인 및 전용 시트·영수증 폴더를 준비하는 중...',
+      message: 'Google 연결 중...',
     });
     try {
       const res = await onGoogleSignIn(targetClientId);
       if (res.conflictPending) {
-        setFeedback({
-          tone: 'info',
-          message: `[${res.session.email}] 연결 완료! 드라이브와 이 기기 모두 작업 내역이 있어 선택 창을 열었습니다.`,
-        });
         onClose();
       } else if (res.autoHydrated) {
         setFeedback({
           tone: 'success',
-          message: `[${res.session.email}] 연결 완료! 구글 드라이브에 저장된 작업을 자동으로 불러왔습니다.`,
+          message: `${res.session.email} 연결 · 데이터 불러옴`,
         });
       } else if (res.autoBackedUp) {
         setFeedback({
           tone: 'success',
-          message: `[${res.session.email}] 연결 완료! 구글 드라이브에 시트와 영수증 폴더를 생성하고 전체 데이터를 백업했습니다.`,
+          message: `${res.session.email} 연결 · 백업 완료`,
         });
       } else {
         setFeedback({
           tone: 'success',
-          message: `[${res.session.email}] 연결 완료! 기존 구글 시트를 찾았습니다.`,
+          message: `${res.session.email} 연결 완료`,
         });
       }
     } catch (e) {
@@ -352,14 +326,13 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     setIsBusy(true);
     setFeedback({
       tone: 'info',
-      message:
-        '장부·영수증·목장·연간예산안·청구서를 구글 시트와 드라이브에 백업하는 중...',
+      message: '백업 중...',
     });
     try {
       await onGooglePushAll();
       setFeedback({
         tone: 'success',
-        message: '모든 탭의 데이터와 영수증이 구글 시트·드라이브에 백업되었습니다.',
+        message: '백업 완료',
       });
     } catch (e) {
       setFeedback({
@@ -376,7 +349,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     setIsBusy(true);
     setFeedback({
       tone: 'info',
-      message: '구글 시트에서 전체 데이터를 불러오는 중...',
+      message: '불러오는 중...',
     });
     try {
       const counts = await onGooglePullAll();
@@ -405,7 +378,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     setIsVerifyingCode(true);
     setFeedback({
       tone: 'info',
-      message: '청년부 공용 AI 연결 및 접근 코드를 확인하는 중...',
+      message: '접근 코드 확인 중...',
     });
 
     const status = await verifyServerAccessCode(cleanCode);
@@ -458,7 +431,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       setTimeout(() => setCopiedAiShareLink(false), 2000);
       setFeedback({
         tone: 'success',
-        message: '리더·임원 자동 연결 공유 링크를 복사했습니다.',
+        message: '공유 링크를 복사했습니다.',
       });
     });
   };
@@ -476,7 +449,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     setIsFetchingModels(true);
     setFeedback({
       tone: 'info',
-      message: '사용 가능한 최신 Gemini 모델 목록을 불러오는 중...',
+      message: '모델 목록 불러오는 중...',
     });
 
     const result = await fetchAvailableGeminiModels(cleanKey);
@@ -526,7 +499,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     if (!hasFetchedLiveModels) {
       setFeedback({
         tone: 'info',
-        message: '사용 가능한 모델 목록을 먼저 조회하는 중...',
+        message: '모델 목록 조회 중...',
       });
       const listRes = await fetchAvailableGeminiModels(cleanKey);
       if (!listRes.ok) {
@@ -547,7 +520,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
     setFeedback({
       tone: 'info',
-      message: `[${targetModel}] 모델 응답 테스트 및 고정 중...`,
+      message: `${targetModel} 연결 확인 중...`,
     });
 
     const verifyResult = await testGeminiConnection(cleanKey, targetModel);
@@ -585,9 +558,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     });
     setFeedback({
       tone: 'success',
-      message: restoredBuiltin
-        ? '배포 기본 Google OAuth로 복원되었으며 기본 정보가 저장되었습니다.'
-        : '기본 정보가 저장되었습니다.',
+      message: restoredBuiltin ? '기본 OAuth 복원 및 저장 완료' : '저장되었습니다.',
     });
   };
 
@@ -600,7 +571,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     });
     setFeedback({
       tone: 'success',
-      message: '배포 기본 Google OAuth 설정으로 복원했습니다.',
+      message: '기본 OAuth로 복원했습니다.',
     });
   };
 
@@ -674,12 +645,11 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   const hasBuiltinOAuth = Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID);
   const isCustomOAuthOverride =
     unifiedApiConfig.googleClientIdSource === 'override';
-  const oauthSourceLabel =
-    unifiedApiConfig.googleClientIdSource === 'builtin'
-      ? '배포 기본 OAuth'
-      : unifiedApiConfig.googleClientIdSource === 'override'
-        ? '사용자 지정 OAuth'
-        : 'OAuth 미등록';
+  const showOAuthStatusHeader =
+    unifiedApiConfig.googleClientIdSource !== 'builtin';
+  const oauthSourceLabel = isCustomOAuthOverride
+    ? '사용자 지정 OAuth'
+    : 'OAuth 미등록';
   const currentPathname =
     typeof window !== 'undefined' && window.location.pathname
       ? window.location.pathname
@@ -783,12 +753,12 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                 <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] p-3.5 space-y-2 text-[12px] text-[#92400E]">
                   <div className="font-bold text-[#78350F]">
                     {vaultStatus === 'needs_setup'
-                      ? '재정 전용 Google Drive 폴더가 아직 개설되지 않았습니다'
-                      : '재정 전용 Google Drive 편집 권한이 필요합니다'}
+                      ? '재정 Drive 폴더 미개설'
+                      : '재정 Drive 편집 권한 필요'}
                   </div>
                   <p className="leading-snug break-words [word-break:keep-all]">
                     {vaultMessage ||
-                      '개인 드라이브 오분류를 막기 위해 현재 자동 백업이 중단되어 있습니다. 관리자(회장)의 재정 Drive 설정·권한 동기화 후 다시 확인해 주세요.'}
+                      '자동 백업이 중단되었습니다. 관리자에게 재정 Drive 권한을 요청한 뒤 다시 확인해 주세요.'}
                   </p>
                   {onRetryVaultCheck && (
                     <button
@@ -919,9 +889,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       className="w-full min-h-9 py-1.5 px-3 rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] text-[#4E5968] text-[12px] font-semibold flex items-center justify-center gap-1.5 hover:bg-[#F2F4F6]"
                     >
                       <FolderOpen className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
-                      <span className="truncate">
-                        {DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME} 루트 폴더 열기
-                      </span>
+                      <span className="truncate">재정 폴더 열기</span>
                       <ExternalLink className="w-3 h-3 text-[#8B95A1] shrink-0" />
                     </a>
                   )}
@@ -1080,69 +1048,74 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
               {/* OAuth 연결 출처 표시 · 기본값 복원 · 커스텀 OAuth 오버라이드 */}
               <div className="space-y-2.5 pt-2 border-t border-[#E5E8EB]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="text-[12px] font-bold text-[#4E5968] whitespace-nowrap">
-                      Google OAuth 연결
-                    </span>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${
-                        unifiedApiConfig.googleClientIdSource === 'builtin'
-                          ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                          : unifiedApiConfig.googleClientIdSource === 'override'
+                {showOAuthStatusHeader && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span className="text-[12px] font-bold text-[#4E5968] whitespace-nowrap">
+                        Google OAuth 클라이언트 ID
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                          isCustomOAuthOverride
                             ? 'bg-[#FFF8E6] text-[#B45309]'
                             : 'bg-[#F2F4F6] text-[#6B7684]'
-                      }`}
-                    >
-                      {oauthSourceLabel}
-                    </span>
-                  </div>
+                        }`}
+                      >
+                        {oauthSourceLabel}
+                      </span>
+                    </div>
 
-                  {isCustomOAuthOverride && hasBuiltinOAuth && (
-                    <button
-                      type="button"
-                      onClick={handleRestoreBuiltinOAuth}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#DBEAFE] text-[11.5px] font-bold text-[#1B64DA] whitespace-nowrap shrink-0 hover:bg-[#E8F3FF] active:scale-[0.97]"
-                    >
-                      <RotateCcw className="w-3 h-3 shrink-0" />
-                      <span>배포 기본값으로 복원</span>
-                    </button>
-                  )}
-                </div>
+                    {isCustomOAuthOverride && hasBuiltinOAuth && (
+                      <button
+                        type="button"
+                        onClick={handleRestoreBuiltinOAuth}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#DBEAFE] text-[11.5px] font-bold text-[#1B64DA] whitespace-nowrap shrink-0 hover:bg-[#E8F3FF] active:scale-[0.97]"
+                      >
+                        <RotateCcw className="w-3 h-3 shrink-0" />
+                        <span>기본값 복원</span>
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {!BUILTIN_GOOGLE_CLIENT_ID ? (
                   <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-[12px] font-bold text-[#4E5968] min-w-0">
-                        Google OAuth 클라이언트 ID (최초 1회)
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowOAuthGuide((p) => !p)}
-                        className="text-[12px] font-bold text-[#3182F6] flex items-center gap-0.5 whitespace-nowrap shrink-0 hover:underline"
-                      >
-                        <span>발급 방법 3분 가이드</span>
-                        {showOAuthGuide ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-
                     <input
                       type="text"
+                      aria-label="Google OAuth 클라이언트 ID"
                       value={clientIdInput}
                       onChange={(e) => setClientIdInput(e.target.value)}
                       placeholder="xxxx.apps.googleusercontent.com"
                       className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-mono text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                     />
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                      <a
+                        href="https://console.cloud.google.com/apis/library"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[#3182F6] font-bold hover:underline whitespace-nowrap"
+                      >
+                        Google Cloud Console ↗
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyText(currentOrigin, () => {
+                            setCopiedOrigin(true);
+                            setTimeout(() => setCopiedOrigin(false), 2000);
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
+                      >
+                        {copiedOrigin ? '복사됨' : '원본 주소 복사'}
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <details className="rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] px-3 py-2">
                     <summary className="cursor-pointer select-none text-[12px] font-bold text-[#4E5968] list-none flex items-center justify-between gap-2">
                       <span className="min-w-0 [word-break:keep-all]">
-                        사용자 지정 OAuth Client ID 변경 (선택)
+                        OAuth 클라이언트 ID 직접 설정
                       </span>
                       <ChevronDown className="w-3.5 h-3.5 text-[#8B95A1] shrink-0" />
                     </summary>
@@ -1152,7 +1125,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           type="text"
                           value={clientIdInput}
                           onChange={(e) => setClientIdInput(e.target.value)}
-                          placeholder="비워두고 저장하면 배포 기본값 자동 복원"
+                          placeholder="xxxx.apps.googleusercontent.com"
                           className="w-full sm:flex-1 h-9 px-3 rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] text-[12.5px] font-mono text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                         />
                         <button
@@ -1163,72 +1136,30 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           적용
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowOAuthGuide((p) => !p)}
-                        className="text-[11.5px] font-bold text-[#3182F6] flex items-center gap-0.5 whitespace-nowrap hover:underline"
-                      >
-                        <span>발급 방법 3분 가이드</span>
-                        {showOAuthGuide ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  </details>
-                )}
-
-                {showOAuthGuide && (
-                  <div className="bg-[#FFFFFF] rounded-xl p-3 sm:p-3.5 space-y-2 text-[12px] text-[#4E5968] leading-relaxed border border-[#E5E8EB]">
-                    <div className="font-bold text-[#191F28]">
-                      Google Cloud OAuth 클라이언트 ID 발급 (최초 1회 · 무료)
-                    </div>
-                    <ol className="list-decimal pl-4 space-y-1.5">
-                      <li>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                         <a
                           href="https://console.cloud.google.com/apis/library"
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[#3182F6] font-bold hover:underline"
+                          className="text-[#3182F6] font-bold hover:underline whitespace-nowrap"
                         >
                           Google Cloud Console ↗
                         </a>
-                        에서 새 프로젝트를 만들고, 라이브러리에서{' '}
-                        <strong>Google Sheets API</strong>와{' '}
-                        <strong>Google Drive API</strong> 2개를 [사용] 설정합니다.
-                      </li>
-                      <li>
-                        좌측 <strong>[Google Auth Platform → 대상(Audience)]</strong>에서
-                        외부(External) 선택 후 <strong>[앱 게시(프로덕션)]</strong>을 누릅니다.
-                      </li>
-                      <li>
-                        <strong>[클라이언트 → 클라이언트 만들기]</strong>에서 유형을{' '}
-                        <strong>웹 애플리케이션</strong>으로 선택하고,{' '}
-                        <strong>승인된 자바스크립트 원본</strong>에 아래 주소를 추가합니다:
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <code className="px-2 py-1 rounded bg-[#F2F4F6] text-[#191F28] font-mono text-[11.5px] select-all min-w-0 break-all">
-                            {currentOrigin}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopyText(currentOrigin, () => {
-                                setCopiedOrigin(true);
-                                setTimeout(() => setCopiedOrigin(false), 2000);
-                              })
-                            }
-                            className="px-2 py-1 rounded bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold whitespace-nowrap shrink-0"
-                          >
-                            {copiedOrigin ? '복사됨' : '주소 복사'}
-                          </button>
-                        </div>
-                      </li>
-                      <li>
-                        생성된 <strong>클라이언트 ID</strong>(<code className="break-all">...apps.googleusercontent.com</code>)를 위 칸에 붙여넣고 로그인하면 끝!
-                      </li>
-                    </ol>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyText(currentOrigin, () => {
+                              setCopiedOrigin(true);
+                              setTimeout(() => setCopiedOrigin(false), 2000);
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
+                        >
+                          {copiedOrigin ? '복사됨' : '원본 주소 복사'}
+                        </button>
+                      </div>
+                    </div>
+                  </details>
                 )}
               </div>
             </div>
@@ -1372,7 +1303,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     type="text"
                     value={accessCodeInput}
                     onChange={(e) => setAccessCodeInput(e.target.value)}
-                    placeholder="예: DJYOUTH2027"
+                    placeholder="접근 코드 입력"
                     autoComplete="off"
                     className="flex-1 h-11 px-3.5 rounded-xl bg-[#FFFFFF] text-[16px] sm:text-[13.5px] font-mono font-semibold text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                   />
@@ -1404,9 +1335,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       <Link2 className="w-3.5 h-3.5 text-[#3182F6]" />
                     )}
                     <span>
-                      {copiedAiShareLink
-                        ? '공유 링크 복사됨'
-                        : '리더·임원 자동 연결 링크 복사'}
+                      {copiedAiShareLink ? '복사됨' : '공유 링크 복사'}
                     </span>
                   </button>
                 </div>
@@ -1421,10 +1350,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   </span>
                 </summary>
                 <div className="border-t border-[#E5E8EB] bg-[#FFFFFF] p-3.5 space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-[#4E5968]">
-                      개인 키가 입력된 기기에서는 개인 키가 우선 적용됩니다
-                    </span>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <a
                       href="https://aistudio.google.com/app/apikey"
                       target="_blank"
@@ -1454,8 +1380,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           onSaveSettings({ ...settings, geminiApiKey: '' });
                           setFeedback({
                             tone: 'info',
-                            message:
-                              '개인 Gemini API 키가 해제되어 청년부 공용 AI로 전환되었습니다.',
+                            message: '개인 AI 키가 해제되었습니다.',
                           });
                         }}
                         className="text-[12px] font-semibold text-[#F04452] whitespace-nowrap shrink-0 hover:underline"
@@ -1471,7 +1396,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         type={showApiKey ? 'text' : 'password'}
                         value={geminiKeyInput}
                         onChange={(e) => setGeminiKeyInput(e.target.value)}
-                        placeholder="AIzaSy... 개인 API 키 입력"
+                        placeholder="AIzaSy..."
                         className="w-full h-11 pl-3.5 pr-10 rounded-xl bg-[#F9FAFB] text-[16px] sm:text-[13.5px] text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6] font-mono"
                       />
                       <button
@@ -1582,37 +1507,6 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               </div>
             </div>
 
-            {/* 구글 시트 일원화 백업 바로가기 */}
-            <div className="bg-[#E8F3FF] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="text-[14px] font-bold text-[#1B64DA]">
-                  구글 시트 통합 백업
-                </div>
-                <div className="text-[12px] text-[#4E5968] mt-0.5">
-                  어려운 파일 관리 없이 장부·영수증·목장·예산안을 구글 시트 한 곳에 백업하세요.
-                </div>
-              </div>
-              {googleSession && hasLinkedSheet ? (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={handleClickGooglePush}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[12.5px] font-bold flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap active:scale-[0.97]"
-                >
-                  <CloudUpload className="w-4 h-4 shrink-0" />
-                  <span>지금 시트로 백업</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('connection')}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[12.5px] font-bold shrink-0 whitespace-nowrap active:scale-[0.97]"
-                >
-                  구글 시트 연결하기 →
-                </button>
-              )}
-            </div>
-
             {/* 전체 데이터 일괄 초기화 */}
             <div className="bg-[#FFEEF0]/70 rounded-2xl p-4 space-y-3 border border-[#F04452]/20">
               <div>
@@ -1621,7 +1515,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     <span>{activeFiscalYear}년 회기 데이터 일괄 초기화</span>
                   </div>
                   <div className="text-[12px] text-[#4E5968] mt-0.5 break-words [word-break:keep-all]">
-                    현재 선택된 {activeFiscalYear}년 장부·영수증·목장·연간예산안·특별예산 청구서만 비웁니다. (다른 회계연도 데이터는 보존됩니다)
+                    {activeFiscalYear}년 회기 데이터가 모두 삭제되며 되돌릴 수 없습니다.
                   </div>
               </div>
 
@@ -1654,7 +1548,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   onChange={(e) => setKeepConnectionsOnReset(e.target.checked)}
                   className="w-4 h-4 accent-[#3182F6] rounded"
                 />
-                <span>구글 시트 연결 · AI API 키 · 부서명/결재선은 유지</span>
+                <span>연결·AI 키·기본 설정 유지</span>
               </label>
 
               {!confirmResetStep ? (
@@ -1670,7 +1564,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               ) : (
                 <div className="bg-[#FFFFFF] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[12.5px] font-bold text-[#F04452]">
-                    정말 장부·목장·예산안을 모두 비울까요?
+                    {activeFiscalYear}년 데이터를 모두 삭제할까요?
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1691,8 +1585,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         setCarryoverStr('');
                         setFeedback({
                           tone: 'success',
-                          message:
-                            '장부·목장·연간예산안·청구서 데이터가 모두 초기화되었습니다.',
+                          message: '초기화가 완료되었습니다.',
                         });
                       }}
                       className="px-3.5 py-1.5 rounded-lg bg-[#F04452] text-[#FFFFFF] text-[12px] font-bold active:scale-[0.97]"
@@ -1707,13 +1600,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
             {/* CSV & 샘플 복원 */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="bg-[#F9FAFB] rounded-2xl p-3.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[13px] font-bold text-[#191F28]">
-                    월별 장부 엑셀(CSV)
-                  </div>
-                  <div className="text-[11.5px] text-[#8B95A1]">
-                    선택 월 내역 다운로드
-                  </div>
+                <div className="text-[13px] font-bold text-[#191F28] min-w-0">
+                  월별 장부 엑셀(CSV)
                 </div>
                 <button
                   type="button"
@@ -1731,7 +1619,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     샘플 데이터 복원
                   </div>
                   <div className="text-[11.5px] text-[#8B95A1]">
-                    체험용 전체 샘플 불러오기
+                    현재 회기 데이터가 샘플로 덮어씌워집니다
                   </div>
                 </div>
                 <button
@@ -1741,8 +1629,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     setConfirmResetStep(false);
                     setFeedback({
                       tone: 'info',
-                      message:
-                        '전체 샘플 데이터(장부·목장·예산안)가 복원되었습니다.',
+                      message: '샘플 데이터가 복원되었습니다.',
                     });
                   }}
                   className="px-3 py-2 rounded-xl bg-[#E5E8EB] text-[#4E5968] text-[12px] font-bold flex items-center gap-1 shrink-0 active:scale-[0.97]"
@@ -1769,45 +1656,40 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               </button>
 
               {showAdvancedFileBackup && (
-                <div className="mt-3 pt-3 border-t border-[#E5E8EB] flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12px] text-[#4E5968]">
-                    구글 시트 없이 기기에 직접 백업 파일을 보관할 때 사용합니다.
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={jsonInputRef}
-                      type="file"
-                      accept="application/json,.json"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          const res = await onImportJson(file);
-                          setFeedback({
-                            tone: res.ok ? 'success' : 'error',
-                            message: res.message,
-                          });
-                          e.target.value = '';
-                        }
-                      }}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={onExportJson}
-                      className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#191F28] text-[12px] font-semibold flex items-center gap-1"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>파일 저장</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => jsonInputRef.current?.click()}
-                      className="px-3 py-1.5 rounded-xl bg-[#E5E8EB] text-[#191F28] text-[12px] font-semibold flex items-center gap-1"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>파일 복원</span>
-                    </button>
-                  </div>
+                <div className="mt-3 pt-3 border-t border-[#E5E8EB] flex items-center gap-2">
+                  <input
+                    ref={jsonInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const res = await onImportJson(file);
+                        setFeedback({
+                          tone: res.ok ? 'success' : 'error',
+                          message: res.message,
+                        });
+                        e.target.value = '';
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={onExportJson}
+                    className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#191F28] text-[12px] font-semibold flex items-center gap-1"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>파일 저장</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jsonInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-xl bg-[#E5E8EB] text-[#191F28] text-[12px] font-semibold flex items-center gap-1"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>파일 복원</span>
+                  </button>
                 </div>
               )}
             </div>

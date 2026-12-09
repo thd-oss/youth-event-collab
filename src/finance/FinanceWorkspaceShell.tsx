@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Settings,
   ShieldAlert,
-  Sparkles,
   Users,
   Wallet,
   X,
@@ -58,11 +57,7 @@ import {
   signInWithGoogle,
   warmGoogleAuthClient,
 } from './utils/googleDirectSync';
-import {
-  DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
-  IS_PRODUCTION_EDITION,
-} from '../utils/appEdition';
-import { FINANCE_SECTION_FOLDER_CODE } from '../utils/driveHierarchyProvisioner';
+import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
 import { formatYearMonthKorean } from './utils/koreanCurrency';
 import { notifyReceiptAuthChanged } from './utils/receiptImageLoader';
 import {
@@ -861,8 +856,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       session: GoogleSession,
       options?: {
         clientIdOverride?: string;
-        showMigrationToast?: boolean;
-        showHydrateToast?: boolean;
       }
     ): Promise<{
       session: GoogleSession;
@@ -957,12 +950,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         setSettings(nextSettings);
         settingsRef.current = nextSettings;
         SyncManager.saveSettings(nextSettings);
-
-        if (workspace.migratedFromLegacyRoot && options?.showMigrationToast !== false) {
-          showSyncToast(
-            `기존 회계 시트·영수증을 [${fy} 회기/${FINANCE_SECTION_FOLDER_CODE}] 폴더로 안전하게 이관했습니다`
-          );
-        }
 
         // 1) 시트가 새로 생성되었거나 비어 있으면 현재 로컬 장부·영수증·예산안을 즉시 첫 백업
         if (workspace.createdNewSpreadsheet || !workspace.hasExistingData) {
@@ -1062,11 +1049,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             nextSettings,
             fy
           );
-          if (options?.showHydrateToast !== false) {
-            showSyncToast(
-              `청년부 재정 드라이브의 ${fy}년 최신 장부를 불러왔습니다`
-            );
-          }
           return {
             session,
             workspace,
@@ -1109,7 +1091,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       applyFinanceVaultError,
       bumpDataRevision,
       mergeDiscoveredFiscalYears,
-      showSyncToast,
     ]
   );
 
@@ -1133,8 +1114,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     );
     return bindWorkspaceWithSession(session, {
       clientIdOverride: cleanClientId,
-      showMigrationToast: true,
-      showHydrateToast: true,
     });
   };
 
@@ -1155,7 +1134,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         );
         pendingCloudConflictRef.current = null;
         setPendingCloudConflict(null);
-        showSyncToast(`구글 드라이브의 ${fy}년 최신 작업을 이어받았습니다`);
+        showSyncToast(`${fy}년 드라이브 데이터를 불러왔습니다.`);
       } else {
         setSyncStatus('syncing');
         const revisionAtPushStart = dataRevisionRef.current;
@@ -1205,7 +1184,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         setSyncStatus('synced');
         pendingCloudConflictRef.current = null;
         setPendingCloudConflict(null);
-        showSyncToast(`이 기기의 ${fy}년 데이터로 구글 드라이브를 업데이트했습니다`);
+        showSyncToast(`${fy}년 로컬 데이터로 백업했습니다.`);
       }
     } catch (err) {
       const errMsg =
@@ -1233,7 +1212,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       ) {
         if (!silent) {
           throw new Error(
-            '구글 로그인 세션이 만료되었거나 연결된 재정 시트가 없습니다. 상단 상태를 확인한 뒤 다시 시도해 주세요.'
+            'Google 로그인이 만료되었거나 시트가 연결되지 않았습니다. 다시 로그인해 주세요.'
           );
         }
         if (!activeSession) {
@@ -1323,11 +1302,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         setLastSyncError(errMsg);
         setSyncStatus('error');
         if (silent) {
-          showSyncToast(
-            `구글 드라이브 자동 백업 실패: ${errMsg}`,
-            'warning',
-            ERROR_TOAST_DURATION_MS
-          );
           return;
         }
         throw err;
@@ -1335,7 +1309,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         isPushingGoogleRef.current = false;
       }
     },
-    [showSyncToast]
+    []
   );
 
   const handleGooglePullAll = async () => {
@@ -1345,7 +1319,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     if (!activeSession || !currentSettings.googleSpreadsheetId) {
       if (!activeSession) setGoogleSession(null);
       throw new Error(
-        '구글 로그인 세션이 만료되었거나 연결된 재정 시트가 없습니다. 먼저 Google 로그인 또는 권한 확인을 진행해 주세요.'
+        'Google 로그인이 만료되었거나 시트가 연결되지 않았습니다. 다시 로그인해 주세요.'
       );
     }
 
@@ -1550,8 +1524,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             switchedSettings.gasWebAppUrl.trim() ? 'synced' : 'local'
           );
         }
-
-        showSyncToast(`${targetYear}년 회기로 전환했습니다`);
       } catch (err) {
         if (!applyFinanceVaultError(err)) {
           const errMsg =
@@ -1724,9 +1696,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       }
 
       setIsNewFiscalYearOpen(false);
-      showSyncToast(
-        `${params.targetYear}년 회기를 시작했습니다 (${params.targetYear} 회기/${FINANCE_SECTION_FOLDER_CODE} 폴더 분리 완료)`
-      );
+      showSyncToast(`${params.targetYear}년 회기를 시작했습니다.`);
     } catch (err) {
       if (!applyFinanceVaultError(err)) {
         const errMsg =
@@ -1750,9 +1720,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       if (result?.folderId) {
         lastBootstrappedKeyRef.current = '';
         setVaultRetryNonce((n) => n + 1);
-        showSyncToast(
-          `재정 전용 Drive 폴더(${DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME})를 생성·연결했습니다`
-        );
+        showSyncToast('재정 드라이브가 연결되었습니다.');
       }
     } catch (err) {
       showSyncToast(
@@ -1770,8 +1738,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleRetryVaultCheck = useCallback(() => {
     lastBootstrappedKeyRef.current = '';
     setVaultRetryNonce((n) => n + 1);
-    showSyncToast('재정 전용 Google Drive 권한 및 연결을 다시 확인하는 중...');
-  }, [showSyncToast]);
+  }, []);
 
   const stepMonth = (delta: -1 | 1) => {
     const [y, m] = yearMonth.split('-').map(Number);
@@ -1787,8 +1754,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     } else {
       showSyncToast(
         nextMonth > 12
-          ? `${y}년 마지막 달입니다. 연월을 눌러 ${targetYear}년 회기를 시작할 수 있어요`
-          : `${y}년 첫 달입니다. 연월을 눌러 다른 회기로 이동할 수 있어요`,
+          ? `${y}년 마지막 달입니다. 상단 연월에서 새 회기를 시작하세요.`
+          : `${y}년 첫 달입니다. 상단 연월에서 회기를 변경하세요.`,
         'info'
       );
     }
@@ -1872,7 +1839,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     window.history.replaceState({}, document.title, cleanUrl);
 
     showSyncToast(
-      'Google 연결 설정이 적용되었습니다. 상단 [Google 로그인]을 눌러 이어서 작업하세요.',
+      '연결 설정이 적용되었습니다. 상단에서 Google 로그인해 주세요.',
       'info',
       URL_PARAM_TOAST_DURATION_MS
     );
@@ -1905,10 +1872,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         const resolvedKey = `${activeSession.email}::${targetVaultId}::${activeFiscalYear}::${vaultRetryNonce}`;
         lastBootstrappedKeyRef.current = resolvedKey;
 
-        await bindWorkspaceWithSession(activeSession, {
-          showMigrationToast: true,
-          showHydrateToast: true,
-        });
+        await bindWorkspaceWithSession(activeSession);
       } catch (err) {
         if (cancelled) return;
         // FinanceVaultAccessError는 bindWorkspaceWithSession 내부에서 배너 상태로 이미 반영됨
@@ -1985,7 +1949,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             currentSettings.googleSpreadsheetId,
             settingsRef.current
           );
-          showSyncToast('다른 기기의 최신 변경사항을 불러왔습니다');
         }
       } catch {
         const refreshed = await ensureFreshGoogleSession();
@@ -2000,7 +1963,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [applyCloudPull, showSyncToast, vaultStatus]);
+  }, [applyCloudPull, vaultStatus]);
 
   // 3) 구글 로그인 & 재정 볼트 준비 & 자동 백업 활성화 시: 모든 탭 변경 후 2초 디바운스로 구글 시트 자동 백업
   useEffect(() => {
@@ -2272,9 +2235,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     try {
       const res = await handleGoogleSignIn(effectiveClientId);
       if (res.autoBackedUp) {
-        showSyncToast('청년부 재정 드라이브에 전체 데이터를 백업했습니다');
+        showSyncToast('백업 완료');
       } else if (!res.autoHydrated && !res.conflictPending) {
-        showSyncToast('청년부 재정 드라이브에 연결되었습니다');
+        showSyncToast('드라이브 연결 완료');
       }
     } catch (err) {
       if (!(err instanceof FinanceVaultAccessError)) {
@@ -2291,7 +2254,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleHeaderManualRefresh = async () => {
     try {
       await handleGooglePullAll();
-      showSyncToast('청년부 재정 드라이브 최신 데이터를 불러왔습니다');
+      showSyncToast('최신화 완료');
     } catch (err) {
       showSyncToast(
         err instanceof Error
@@ -2306,7 +2269,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleHeaderRetryPush = async () => {
     try {
       await handleGooglePushAll(false);
-      showSyncToast('청년부 재정 드라이브에 장부·영수증을 백업했습니다');
+      showSyncToast('백업 완료');
     } catch (err) {
       showSyncToast(
         err instanceof Error
@@ -2342,11 +2305,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           <button
             type="button"
             onClick={handleRetryVaultCheck}
-            aria-label="재정 전용 드라이브 연결 대기"
-            title={
-              vaultMessage ||
-              '재정 전용 Google Drive 폴더 연결 또는 권한 확인이 필요합니다'
-            }
+            aria-label="재정 드라이브 연결 확인 필요"
+            title={vaultMessage || '재정 드라이브 연결 확인 필요'}
             className="relative h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#FFF8E6] hover:bg-[#FEF0C7] text-[#B45309] text-[12px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
           >
             <FolderLock className="w-3.5 h-3.5 shrink-0" />
@@ -2478,10 +2438,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         <button
           type="button"
           onClick={handleRetryVaultCheck}
-          title={
-            vaultMessage ||
-            '재정 전용 Google Drive 폴더 연결 또는 권한 확인이 필요합니다'
-          }
+          title={vaultMessage || '재정 드라이브 연결 확인 필요'}
           className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-[#FFF8E6] hover:bg-[#FEF0C7] text-[#B45309] text-[11.5px] sm:text-[12px] font-semibold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
         >
           <FolderLock className="w-3.5 h-3.5 shrink-0" />
@@ -2713,8 +2670,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         <button
           type="button"
           aria-current={isDuesActive ? 'page' : undefined}
-          aria-label="자체 회비 (경조사·생일주간)"
-          title="청년부 자체 회비 (경조사 · 생일기념주간 간식)"
+          aria-label="청년부 자체 회비"
+          title="청년부 자체 회비"
           onClick={() => setActiveView('dues_ledger')}
           className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11.5px] font-bold transition-all duration-150 ease-out active:scale-[0.97] sm:gap-1.5 sm:px-3.5 sm:py-2.5 sm:text-[13px] ${
             isDuesActive
@@ -2906,22 +2863,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       {/* 재정 전용 Google Drive 볼트 미개설 / 권한 부족 안내 배너 (@media print 시 숨김) */}
       {vaultStatus !== 'ready' && (
         <div className="no-print max-w-[980px] mx-auto px-4 sm:px-6 pt-3">
-          <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 text-[13px] text-[#92400E]">
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-[13px] font-semibold text-[#92400E]">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
-              <div className="space-y-0.5 min-w-0">
-                <div className="font-bold text-[#78350F]">
-                  {vaultStatus === 'needs_setup'
-                    ? '재정 전용 Google Drive 보안 폴더가 아직 연결되지 않았습니다'
-                    : '청년부 재정 전용 Google Drive 접근 권한이 필요합니다'}
-                </div>
-                <p className="text-[12px] leading-snug text-[#92400E] break-words [word-break:keep-all]">
-                  {vaultMessage ||
-                    (vaultStatus === 'needs_setup'
-                      ? `개인 드라이브 오분류를 막기 위해 현재 자동 백업이 보류되어 있습니다. ${DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME} 폴더를 먼저 연결해 주세요.`
-                      : `현재 계정(${googleSession?.email || '미확인'})에 재정 전용 드라이브 편집 권한이 없습니다. 회장·관리자에게 [재정 Drive 권한 동기화]를 요청해 주세요.`)}
-                </p>
-              </div>
+              <span className="break-words [word-break:keep-all]">
+                {vaultMessage ||
+                  (vaultStatus === 'needs_setup'
+                    ? '자동 백업이 중단된 상태입니다. 재정 드라이브를 연결해 주세요.'
+                    : `재정 드라이브 편집 권한이 없습니다(${googleSession?.email || '미확인'}). 관리자에게 권한을 요청해 주세요.`)}
+              </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {vaultStatus === 'needs_setup' &&
@@ -2933,9 +2883,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                     onClick={() => void handleProvisionFinanceVaultClick()}
                     className="px-3 py-1.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-[12px] font-bold whitespace-nowrap active:scale-[0.97] transition-all disabled:opacity-60"
                   >
-                    {isProvisioningVault
-                      ? '생성·연결 중...'
-                      : '지금 재정 전용 폴더 생성·연결'}
+                    {isProvisioningVault ? '연결 중...' : '드라이브 연결'}
                   </button>
                 )}
               <button
@@ -2943,7 +2891,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 onClick={handleRetryVaultCheck}
                 className="px-3 py-1.5 rounded-xl bg-white border border-[#FCD34D] text-[#92400E] text-[12px] font-bold whitespace-nowrap hover:bg-[#FEF3C7] active:scale-[0.97] transition-all"
               >
-                권한 다시 확인
+                다시 확인
               </button>
             </div>
           </div>
@@ -3055,9 +3003,6 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 mokjangs
               )
             }
-            onSwitchToPrintCenter={() => setActiveView('print_center')}
-            onSwitchToMokjangShare={() => setActiveView('mokjang_share')}
-            onSwitchToBudgetBuilder={() => setActiveView('budget_builder')}
             onOpenProductionSetup={() => openSettingsAt('backup')}
           />
         )}
@@ -3272,18 +3217,17 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           setPendingCloudConflict(null);
           setSyncStatus('local');
           showSyncToast(
-            '동기화 선택을 취소해 연결을 보류했습니다. 상단 [다시 연결]을 눌러주세요',
+            '동기화가 보류되었습니다. 상단 [다시 연결]에서 다시 선택하세요.',
             'info'
           );
         }}
         title="구글 드라이브 동기화 선택"
-        subtitle={pendingCloudConflict?.session.email}
+        meta={pendingCloudConflict?.session.email}
         variant="modal"
       >
         <div className="space-y-4 pt-1">
           <p className="text-[14px] text-[#4E5968] leading-relaxed [word-break:keep-all]">
-            이 기기와 구글 드라이브 모두에 작업 내역이 있습니다. 어느 데이터를
-            기준으로 이어서 작업할까요?
+            로컬과 드라이브에 서로 다른 내역이 있습니다. 유지할 데이터를 선택하세요.
           </p>
 
           <div className="rounded-2xl bg-[#F9FAFB] p-3.5 space-y-1.5 text-[13px] text-[#4E5968] tabular-nums">

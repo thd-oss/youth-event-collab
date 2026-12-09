@@ -777,7 +777,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     setAddingTarget({ entryType: 'expense', category: null, subCategory: null });
     setDraft(EMPTY_DRAFT);
     setScreenMode('card_editor');
-    showToast('항목을 모두 비웠습니다. 새 분류를 추가해 보세요.');
+    showToast('항목을 모두 비웠습니다.');
   };
 
   const handleResetTemplate = () => {
@@ -879,9 +879,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 setDraft((prev) => ({ ...prev, category: e.target.value }))
               }
               placeholder={
-                isIncome
-                  ? '예: 교회지원금(예산), 수련회등록비'
-                  : '예: 수련회/행사비, 목장/심방비, 예배/양육비'
+                isIncome ? '예: 교회지원금' : '예: 수련회/행사비'
               }
               className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13.5px] font-bold text-[#191F28] placeholder:text-[#8B95A1] placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
             />
@@ -922,9 +920,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 setDraft((prev) => ({ ...prev, subCategory: e.target.value }))
               }
               placeholder={
-                isIncome
-                  ? '예: 월 정기예산 수령'
-                  : '예: 동계수련회, 주일 목장모임, 제자훈련'
+                isIncome ? '예: 정기예산' : '예: 동계수련회'
               }
               className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13.5px] font-bold text-[#191F28] placeholder:text-[#8B95A1] placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
             />
@@ -968,7 +964,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 }))
               }
               placeholder={
-                isIncome ? '예: 1차 등록비' : '예: 숙박·대관·차량, 식비·간식/다과'
+                isIncome ? '예: 1차 등록비' : '예: 식비·간식'
               }
               className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13.5px] font-bold text-[#191F28] placeholder:text-[#8B95A1] placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
             />
@@ -1384,7 +1380,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   editCalcFreqUnit
                 );
               }}
-              placeholder="단가 (자동계산)"
+              placeholder="단가 (원)"
               className="col-span-2 sm:col-span-1 w-full min-w-0 h-9 px-2.5 rounded-lg bg-[#FFFFFF] text-right text-[12.5px] text-[#4E5968] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
             />
             <div className="flex gap-1 min-w-0">
@@ -2333,12 +2329,12 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               {a4ZoomMode === 'fit' ? (
                 <>
                   <Maximize2 className="w-3.5 h-3.5 text-[#3182F6]" />
-                  <span>화면 맞춤 (100% 보기)</span>
+                  <span>100% 보기</span>
                 </>
               ) : (
                 <>
                   <Minimize2 className="w-3.5 h-3.5 text-[#3182F6]" />
-                  <span>100% 크기 (화면 맞춤)</span>
+                  <span>화면 맞춤</span>
                 </>
               )}
             </button>
@@ -2364,7 +2360,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               <div>
                 <span className="text-[12px] font-bold text-[#3182F6]">
                   {activeTemplate === 'retreat_claim'
-                    ? '교회 실청구액 (지출 - 자체부담)'
+                    ? '교회 실청구액'
                     : '총 편성 예산 요청액'}
                 </span>
                 <div className="text-[26px] sm:text-[30px] font-bold text-[#191F28] tabular-nums tracking-tight mt-0.5">
@@ -2500,7 +2496,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       onChange={(e) =>
                         handleFieldChange('selfBurdenNote', e.target.value)
                       }
-                      placeholder="예: 참가자 등록비 수입 (25,000원 × 40명)"
+                      placeholder="예: 참가자 등록비"
                       className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                     />
                   </div>
@@ -3010,7 +3006,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       (!item.subCategory && !hasDetail)) && (
                                       <AutoResizeTextarea
                                         value={item.itemName}
-                                        placeholder="설명 (선택)"
+                                        placeholder="설명"
                                         onChange={(e) =>
                                           handleItemChange(
                                             item.id,
@@ -3018,7 +3014,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                             e.target.value
                                           )
                                         }
-                                        className="text-[10.5px] text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5"
+                                        className="text-[10.5px] text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5 print:placeholder-transparent"
                                       />
                                     )}
                                   </td>
@@ -3033,7 +3029,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                           e.target.value
                                         )
                                       }
-                                      className="text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5"
+                                      className="text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5 print:placeholder-transparent"
                                     />
                                   </td>
                                   <td className="border border-[#E5E8EB] p-1.5 align-top">
@@ -3196,8 +3192,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           onChange={(e) =>
                             handleFieldChange('selfBurdenNote', e.target.value)
                           }
-                          placeholder="예: 참가자 등록비 수입 (25,000원 × 40명)"
-                          className="text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5"
+                          placeholder="자체 부담금 내역"
+                          className="text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5 print:placeholder-transparent"
                         />
                       </td>
                       <td className="border border-[#191F28] py-1.5 px-2 align-middle">
@@ -3340,9 +3336,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         existingIncomeCategories={activeIncomeCategories}
         onApplyDocument={(nextDoc, meta) => {
           onUpdateBudget(activeTemplate, nextDoc);
-          showToast(
-            `"${meta.fileName}"에서 인식한 예산 항목 ${meta.count}건을 적용했습니다.`
-          );
+          showToast(`"${meta.fileName}" ${meta.count}건 적용됨`);
         }}
       />
     </div>

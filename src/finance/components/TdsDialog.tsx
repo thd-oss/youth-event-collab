@@ -5,7 +5,7 @@ interface TdsDialogProps {
   open: boolean;
   onClose: () => void;
   title: string;
-  subtitle?: string;
+  meta?: string;
   variant?: 'bottom-sheet' | 'modal';
   size?: 'default' | 'wide';
   bodyClassName?: string;
@@ -16,7 +16,7 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
   open,
   onClose,
   title,
-  subtitle,
+  meta,
   variant = 'bottom-sheet',
   size = 'default',
   bodyClassName,
@@ -112,9 +112,9 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
             >
               {title}
             </h2>
-            {subtitle && (
-              <p className="text-[13px] text-[#8B95A1] mt-0.5 break-words [word-break:keep-all]">
-                {subtitle}
+            {meta && (
+              <p className="mt-0.5 truncate text-[12.5px] font-medium text-[#8B95A1]">
+                {meta}
               </p>
             )}
           </div>

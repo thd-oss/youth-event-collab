@@ -32,7 +32,7 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
       >
         <Loader2 className="w-5 h-5 animate-spin text-[#3182F6]" />
         {!compactFallback && (
-          <span className="text-[11.5px] font-medium">영수증 불러오는 중...</span>
+          <span className="text-[11.5px] font-medium">불러오는 중...</span>
         )}
       </div>
     );
@@ -50,7 +50,7 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
         </span>
         {!compactFallback && (
           <span className="text-[11px] text-[#8B95A1] break-words [word-break:keep-all]">
-            상단 구글 로그인 상태를 확인한 뒤 다시 시도해 주세요
+            구글 로그인 상태를 확인한 뒤 다시 시도해 주세요
           </span>
         )}
         <button

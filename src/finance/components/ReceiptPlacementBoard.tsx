@@ -321,9 +321,6 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
             <div className="text-[14.5px] font-bold text-[#191F28] tabular-nums">
               영수증철 {pages.length}장 · 배치 {totalFilledSlots}칸
             </div>
-            <div className="text-[12px] text-[#8B95A1]">
-              카드를 탭하거나 끌어 위치를 바꿀 수 있어요
-            </div>
           </div>
         </div>
 
@@ -612,7 +609,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
       {validSelectedCoord && selectedSlot && (
         <div className="sticky sticky-bottom-safe z-20 bg-[#191F28] text-[#FFFFFF] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-lg">
           <div className="text-[12.5px] font-bold tabular-nums min-w-0 truncate">
-            {selectedLabel} 선택됨 · 옮길 칸을 누르세요
+            {selectedLabel} 선택됨
           </div>
 
           <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 shrink-0">

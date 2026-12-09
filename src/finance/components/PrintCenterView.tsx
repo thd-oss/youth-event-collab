@@ -867,12 +867,12 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 {a4ZoomMode === 'fit' ? (
                   <>
                     <Maximize2 className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-                    <span>화면 맞춤 · 100% 보기</span>
+                    <span>100% 보기</span>
                   </>
                 ) : (
                   <>
                     <Minimize2 className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-                    <span>100% 크기 · 화면 맞춤</span>
+                    <span>화면 맞춤</span>
                   </>
                 )}
               </button>
@@ -886,17 +886,17 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
             {
               id: 'both',
               label: '세트 전체 출력',
-              sub: `장부 1장 + 영수증철 ${receiptPageCount}장`,
+              sub: `결산서 + 영수증철 ${receiptPageCount}매`,
             },
             {
               id: 'ledger_only',
               label: '1. 월별 장부만',
-              sub: '결산 보고서 (A4 1장)',
+              sub: 'A4 결산서',
             },
             {
               id: 'receipts_only',
               label: '2. 영수증 증빙철만',
-              sub: `증빙 첨부지 (A4 ${receiptPageCount}장)`,
+              sub: `영수증철 ${receiptPageCount}매`,
             },
           ].map((opt) => {
             const active = outputMode === opt.id;
@@ -958,7 +958,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
               <div className="space-y-2.5">
                 <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#4E5968]">
                   <ImageIcon className="w-4 h-4 text-[#3182F6]" />
-                  영수증 이미지 보정 및 출력 옵션
+                  영수증 출력 옵션
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -972,10 +972,9 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all duration-150"
                   >
                     <Layers className="w-3.5 h-3.5 text-[#3182F6]" />
-                    일반 피팅:{' '}
                     {fitMode === 'contain'
-                      ? '원본 비율 전체보기'
-                      : '폭 맞춤 확대보기'}
+                      ? '비율: 전체 맞춤'
+                      : '비율: 폭 맞춤'}
                   </button>
 
                   <button
@@ -1198,11 +1197,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
               <CheckCircle2 className="w-9 h-9 text-[#3182F6] mx-auto" />
               <div className="text-[15px] font-bold text-[#191F28]">
                 {inspectorFilter === 'missing'
-                  ? '모든 지출 내역에 영수증이 첨부되어 있습니다'
-                  : '표시할 지출 증빙 내역이 없습니다'}
-              </div>
-              <div className="text-[13px] text-[#8B95A1]">
-                상단 [배치 편집] 또는 [A4 미리보기]에서 출력 구성을 확인하세요.
+                  ? '미첨부 영수증이 없습니다'
+                  : '지출 증빙 내역이 없습니다'}
               </div>
             </div>
           ) : (
@@ -1385,7 +1381,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                         onChange={(e) =>
                           handleInlineMemoChange(tx, e.target.value)
                         }
-                        placeholder="예: 삼겹살 4인분 × 15,000원 외"
+                        placeholder="산출근거 입력"
                         className="w-full h-10 px-3.5 rounded-xl bg-[#F9FAFB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                       />
                     </div>
@@ -1588,8 +1584,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 <div className="mt-3.5">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11.5px] font-bold text-[#191F28]">
-                      2. 일자별 수입·지출 상세 명세 (증빙번호는 [문서 2: 영수증
-                      증빙철]과 1:1 매칭)
+                      2. 일자별 수입·지출 상세 명세 (증빙번호: 별첨 문서 2 참조)
                     </span>
                     <span className="text-[10.5px] text-[#8B95A1] tabular-nums">
                       단위: 원 (₩)
@@ -1752,7 +1747,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 {categoryBreakdown.length > 0 && (
                   <div className="mt-3 print-avoid-break">
                     <div className="text-[10.5px] font-bold text-[#4E5968] mb-1">
-                      3. 관/항(카테고리)별 지출 집행 내역 요약 (연간 예산안 연동)
+                      3. 관/항별 지출 집행 내역 요약
                     </div>
                     <div className="grid grid-cols-3 gap-1.5 tabular-nums">
                       {categoryBreakdown.map((item) => (
@@ -2035,12 +2030,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                 ) : (
                                   <div className="w-full h-full border border-dashed border-[#D1D6DB] rounded-lg flex flex-col items-center justify-center text-center p-4 bg-[#F9FAFB]">
                                     <div className="text-[12px] font-bold text-[#F04452] mb-1">
-                                      [증빙 {tx.evidenceNo}] 디지털 영수증 미첨부
+                                      [증빙 {tx.evidenceNo}] 영수증 미첨부
                                     </div>
                                     <div className="text-[11px] text-[#8B95A1] max-w-[200px] break-words [word-break:keep-all]">
-                                      인쇄 후 이 자리에 실물 종이 영수증을 풀로
-                                      부착하거나, 아래 버튼으로 사진을
-                                      업로드하세요.
+                                      실물 영수증 부착란
                                     </div>
                                     <button
                                       type="button"
@@ -2048,7 +2041,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                       className="no-print mt-3 px-3 py-1.5 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[11.5px] font-semibold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
                                     >
                                       <Upload className="w-3.5 h-3.5" />
-                                      영수증 사진 지금 등록
+                                      사진 등록
                                     </button>
                                   </div>
                                 )}
