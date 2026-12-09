@@ -14,6 +14,7 @@ import {
   FiscalTerm,
   MeetingNote,
   Member,
+  SendMeetingActionToWorkspaceParams,
 } from '../types/domain';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { canEditMonthlyMeetings } from '../utils/permissions';
@@ -54,6 +55,12 @@ interface UnifiedMeetingsViewProps {
     htmlContent: string,
     fileName: string
   ) => Promise<CreateMeetingDocumentResult | null>;
+  /** 월례회·TF 회의록의 할 일을 작업실 업무 또는 기존 업무 체크목록으로 바로 보내기 */
+  onSendMeetingActionToWorkspace?: (
+    params: SendMeetingActionToWorkspaceParams
+  ) => void;
+  /** 연결된 업무를 작업실에서 바로 열기 */
+  onOpenTask?: (taskId: string, eventId?: string) => void;
   /** 행사 작업실의 특정 서브탭(기본 'tasks', TF 회의록 클릭 시 'meetings')으로 진입 */
   onSelectEvent: (
     eventId: string,
@@ -77,6 +84,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   onSaveMeetingNote,
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
+  onSendMeetingActionToWorkspace,
+  onOpenTask,
   onSelectEvent,
   onOpenTfApply,
   onToast,
@@ -288,6 +297,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             onSaveNote={onSaveMeetingNote}
             onDeleteNote={onDeleteMeetingNote}
             onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
+            onSendActionToWorkspace={onSendMeetingActionToWorkspace}
+            onOpenTask={onOpenTask}
             externalDraftRequest={monthlyDraft}
             hideHeaderCreateActions
             onEditingChange={setIsMonthlyEditing}

@@ -25,6 +25,7 @@ import {
   PlanUpdatePushPayload,
   RotationSchedule,
   RotationSlot,
+  SendMeetingActionToWorkspaceParams,
   TaskItem,
   TfAssignmentMode,
   WorkspaceReturnOrigin,
@@ -117,10 +118,14 @@ interface EventsHubViewProps {
     roleLabel: string;
     item: MeetingRoleChecklistItem;
   }) => string | undefined;
+  onSendMeetingActionToWorkspace?: (
+    params: SendMeetingActionToWorkspaceParams
+  ) => void;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onOpenFinanceMode?: () => void;
   onCreateTask: (task: TaskItem) => void;
+  onDeleteTask: (taskId: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
   onSendManualReminder: (payload: ManualReminderPayload) => Promise<void>;
@@ -203,10 +208,12 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onCreateMeetingDocOnDrive,
   onConvertMeetingActionToTask,
   onConvertRoleChecklistToTask,
+  onSendMeetingActionToWorkspace,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
   onOpenFinanceMode,
   onCreateTask,
+  onDeleteTask,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onSendManualReminder,
@@ -279,10 +286,12 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
         onConvertMeetingActionToTask={onConvertMeetingActionToTask}
         onConvertRoleChecklistToTask={onConvertRoleChecklistToTask}
+        onSendMeetingActionToWorkspace={onSendMeetingActionToWorkspace}
         onCreateTask={onCreateTask}
+        onDeleteTask={onDeleteTask}
         onToggleTaskDone={onToggleTaskDone}
         onToggleTaskChecklistItem={onToggleTaskChecklistItem}
-        onOpenTask={(tId) => onOpenTask(tId)}
+        onOpenTask={(tId, evtId) => onOpenTask(tId, evtId)}
         onSendManualReminder={onSendManualReminder}
         driveQuota={driveQuota}
         onUploadDriveFile={onUploadDriveFile}

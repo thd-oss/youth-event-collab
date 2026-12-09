@@ -656,16 +656,18 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              {canWrite && !hideUploadPrimaryCta && (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
-                >
-                  <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>파일 업로드</span>
-                </button>
-              )}
+              {canWrite &&
+                !hideUploadPrimaryCta &&
+                (visibleFolders.length > 0 || visibleFiles.length > 0 || isSearching) && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                  >
+                    <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>파일 업로드</span>
+                  </button>
+                )}
               {canWrite && (
                 <button
                   type="button"

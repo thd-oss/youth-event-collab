@@ -21,11 +21,13 @@ import {
   FileCheck2,
   FileCode2,
   FileText,
+  ListChecks,
   Loader2,
   MapPin,
   Plus,
   Printer,
   Search,
+  Send,
   Sparkles,
   Trash2,
   Users,
@@ -43,6 +45,7 @@ import {
   MeetingNoteScope,
   MeetingRoleChecklistItem,
   Member,
+  SendMeetingActionToWorkspaceParams,
 } from '../types/domain';
 import { createId } from '../utils/scheduleEngine';
 import { compareIsoDates, todayPlainDateIso } from '../utils/temporalBridge';
@@ -93,7 +96,9 @@ interface MeetingNotesPanelProps {
   canEdit: boolean;
   onSaveNote: (note: MeetingNote) => void;
   onDeleteNote: (noteId: string) => void;
-  /** TF 회의록 액션아이템을 1클릭으로 행사 작업실 업무 스텝에 등록 */
+  /** 회의록·월례회 할 일을 행사 작업실의 새 업무 또는 기존 업무 체크목록으로 보내기 */
+  onSendActionToWorkspace?: (params: SendMeetingActionToWorkspaceParams) => void;
+  /** TF 회의록 액션아이템을 1클릭으로 행사 작업실 업무 스텝에 등록 (레거시 폴백) */
   onConvertActionToTask?: (noteId: string, actionItem: MeetingActionItem) => void;
   /** TF 역할별 체크리스트 항목을 1클릭으로 행사 작업실 업무 스텝에 등록 */
   onConvertRoleChecklistToTask?: (params: {
@@ -102,8 +107,8 @@ interface MeetingNotesPanelProps {
     roleLabel: string;
     item: MeetingRoleChecklistItem;
   }) => string | undefined;
-  /** 이미 변환된 업무 스텝을 바로 열기 */
-  onOpenTask?: (taskId: string) => void;
+  /** 이미 변환된 업무를 바로 열기 */
+  onOpenTask?: (taskId: string, eventId?: string) => void;
   /** TF 회의 녹음 파일을 행사 자료실(Google Drive)에도 함께 보관할 때 사용 */
   onUploadAudioToDrive?: (params: {
     eventId: string;
@@ -396,6 +401,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   canEdit,
   onSaveNote,
   onDeleteNote,
+  onSendActionToWorkspace,
   onConvertActionToTask,
   onConvertRoleChecklistToTask,
   onOpenTask,
@@ -442,6 +448,111 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [docExportNote, setDocExportNote] = useState<MeetingNote | null>(null);
   const [docExportRunning, setDocExportRunning] = useState(false);
   const [docExportError, setDocExportError] = useState<string | null>(null);
+
+  // 회의록·월례회 할 일 -> 작업실(새 업무 / 기존 업무 체크목록) 전송 모달 상태
+  const [sendDraft, setSendDraft] = useState<{
+    noteId: string;
+    sourceKind: 'action' | 'role_checklist';
+    text: string;
+    actionItem?: MeetingActionItem;
+    roleKey?: string;
+    roleLabel?: string;
+    roleChecklistItem?: MeetingRoleChecklistItem;
+  } | null>(null);
+  const [sendEventId, setSendEventId] = useState<string>('');
+  const [sendTargetKind, setSendTargetKind] = useState<'NEW_TASK' | 'TASK_CHECKLIST'>('NEW_TASK');
+  const [sendPhaseId, setSendPhaseId] = useState<string>('');
+  const [sendTaskId, setSendTaskId] = useState<string>('');
+
+  const termEvents = useMemo(
+    () =>
+      snapshot.events
+        .filter((e) => e.termId === activeTerm.id)
+        .sort((a, b) => compareIsoDates(a.startDate, b.startDate)),
+    [snapshot.events, activeTerm.id]
+  );
+
+  const termPhases = useMemo(
+    () =>
+      snapshot.phases
+        .filter((p) => p.termId === activeTerm.id)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [snapshot.phases, activeTerm.id]
+  );
+
+  const phaseNameById = useMemo(
+    () => new Map(termPhases.map((p) => [p.id, p.name])),
+    [termPhases]
+  );
+
+  const selectedEventTasks = useMemo(() => {
+    if (!sendEventId) return [];
+    const phaseOrder = new Map(termPhases.map((p, idx) => [p.id, idx]));
+    return snapshot.tasks
+      .filter((t) => t.eventId === sendEventId)
+      .sort((a, b) => {
+        const doneDiff = (a.status === 'DONE' ? 1 : 0) - (b.status === 'DONE' ? 1 : 0);
+        if (doneDiff !== 0) return doneDiff;
+        const pDiff = (phaseOrder.get(a.phaseId) ?? 99) - (phaseOrder.get(b.phaseId) ?? 99);
+        if (pDiff !== 0) return pDiff;
+        return compareIsoDates(a.dueDate, b.dueDate);
+      });
+  }, [snapshot.tasks, sendEventId, termPhases]);
+
+  const openSendToWorkspaceModal = (draft: {
+    noteId: string;
+    sourceKind: 'action' | 'role_checklist';
+    text: string;
+    actionItem?: MeetingActionItem;
+    roleKey?: string;
+    roleLabel?: string;
+    roleChecklistItem?: MeetingRoleChecklistItem;
+  }) => {
+    const defaultEvent =
+      (scope === 'EVENT_TF' && event ? event : undefined) ||
+      termEvents.find((e) => draft.text.includes(e.title)) ||
+      termEvents.find((e) => compareIsoDates(e.startDate, today) >= 0) ||
+      termEvents[0];
+    const nextEventId = defaultEvent?.id || '';
+    const defaultTasks = snapshot.tasks.filter((t) => t.eventId === nextEventId);
+    const firstIncomplete = defaultTasks.find((t) => t.status !== 'DONE') || defaultTasks[0];
+
+    setSendDraft(draft);
+    setSendEventId(nextEventId);
+    setSendTargetKind('NEW_TASK');
+    setSendPhaseId(termPhases[0]?.id || '');
+    setSendTaskId(firstIncomplete?.id || '');
+  };
+
+  useEffect(() => {
+    if (!sendDraft) return;
+    if (selectedEventTasks.length === 0) {
+      setSendTaskId('');
+      return;
+    }
+    if (!selectedEventTasks.some((t) => t.id === sendTaskId)) {
+      setSendTaskId(selectedEventTasks[0].id);
+    }
+  }, [sendDraft, selectedEventTasks, sendTaskId]);
+
+  const handleConfirmSendToWorkspace = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sendDraft || !onSendActionToWorkspace || !sendEventId) return;
+    if (sendTargetKind === 'TASK_CHECKLIST' && !sendTaskId) return;
+    onSendActionToWorkspace({
+      noteId: sendDraft.noteId,
+      sourceKind: sendDraft.sourceKind,
+      actionItem: sendDraft.actionItem,
+      roleKey: sendDraft.roleKey,
+      roleLabel: sendDraft.roleLabel,
+      roleChecklistItem: sendDraft.roleChecklistItem,
+      eventId: sendEventId,
+      targetKind: sendTargetKind,
+      phaseId: sendTargetKind === 'NEW_TASK' ? sendPhaseId || termPhases[0]?.id : undefined,
+      targetTaskId: sendTargetKind === 'TASK_CHECKLIST' ? sendTaskId : undefined,
+    });
+    setSendDraft(null);
+  };
 
   const memberById = useMemo(
     () => new Map(snapshot.members.map((m) => [m.id, m])),
@@ -1123,16 +1234,43 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                               {item.text}
                                             </span>
                                           </button>
-                                          {item.convertedTaskId && onOpenTask && (
+                                          {item.convertedTaskId && onOpenTask ? (
                                             <button
                                               type="button"
                                               onClick={() =>
-                                                onOpenTask(item.convertedTaskId!)
+                                                onOpenTask(
+                                                  item.convertedTaskId!,
+                                                  item.convertedEventId || event?.id
+                                                )
                                               }
-                                              className="shrink-0 rounded bg-[#E6F9F1] px-1.5 py-0.5 text-[10px] font-bold text-[#007A52]"
+                                              className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
                                             >
-                                              업무 ↗
+                                              {item.convertedTargetKind === 'CHECKLIST'
+                                                ? '체크 연결됨 ↗'
+                                                : '업무 ↗'}
                                             </button>
+                                          ) : (
+                                            canEdit &&
+                                            onSendActionToWorkspace &&
+                                            termEvents.length > 0 && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  openSendToWorkspaceModal({
+                                                    noteId: note.id,
+                                                    sourceKind: 'role_checklist',
+                                                    text: item.text,
+                                                    roleKey: rn.roleKey,
+                                                    roleLabel: rn.roleLabel,
+                                                    roleChecklistItem: item,
+                                                  })
+                                                }
+                                                className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                                              >
+                                                <Send className="h-2.5 w-2.5 shrink-0" />
+                                                <span>작업실</span>
+                                              </button>
+                                            )
                                           )}
                                         </li>
                                       ))}
@@ -1366,29 +1504,49 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                   </div>
                                 </div>
 
-                                {scope === 'EVENT_TF' && onConvertActionToTask && (
+                                {(onSendActionToWorkspace ||
+                                  (scope === 'EVENT_TF' && onConvertActionToTask)) && (
                                   <div className="flex shrink-0 items-center justify-end">
                                     {linkedTask ? (
                                       <button
                                         type="button"
-                                        onClick={() => onOpenTask?.(linkedTask.id)}
+                                        onClick={() =>
+                                          onOpenTask?.(
+                                            linkedTask.id,
+                                            action.convertedEventId || linkedTask.eventId
+                                          )
+                                        }
                                         className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-1.5 text-[11.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
                                       >
                                         <Check className="h-3 w-3 shrink-0" />
-                                        <span>업무 연결됨</span>
+                                        <span>
+                                          {action.convertedTargetKind === 'CHECKLIST'
+                                            ? '체크목록 연결됨'
+                                            : '업무 연결됨'}
+                                        </span>
                                         <ArrowUpRight className="h-3 w-3 shrink-0" />
                                       </button>
                                     ) : (
-                                      canEdit && (
+                                      canEdit &&
+                                      termEvents.length > 0 && (
                                         <button
                                           type="button"
-                                          onClick={() =>
-                                            onConvertActionToTask(note.id, action)
-                                          }
-                                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                                          onClick={() => {
+                                            if (onSendActionToWorkspace) {
+                                              openSendToWorkspaceModal({
+                                                noteId: note.id,
+                                                sourceKind: 'action',
+                                                text: action.text,
+                                                actionItem: action,
+                                              });
+                                            } else {
+                                              onConvertActionToTask?.(note.id, action);
+                                            }
+                                          }}
+                                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
                                         >
-                                          <Plus className="h-3 w-3 shrink-0" />
-                                          <span>업무 등록</span>
+                                          <Send className="h-3 w-3 shrink-0" />
+                                          <span>작업실로 보내기</span>
                                         </button>
                                       )
                                     )}
@@ -1628,6 +1786,170 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               </p>
             )}
           </div>
+        )}
+      </TdsModal>
+
+      {/* 회의록·월례회 할 일 -> 작업실(새 업무 / 기존 업무 체크목록) 보내기 모달 */}
+      <TdsModal
+        open={Boolean(sendDraft)}
+        onClose={() => setSendDraft(null)}
+        title="작업실로 보내기"
+        footer={
+          <ModalActionBar
+            secondary={
+              <button
+                type="button"
+                onClick={() => setSendDraft(null)}
+                className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#4E5968] hover:bg-[#F9FAFB]"
+              >
+                취소
+              </button>
+            }
+            primary={
+              <button
+                type="submit"
+                form={`${uid}-send-workspace-form`}
+                disabled={
+                  !sendEventId ||
+                  (sendTargetKind === 'TASK_CHECKLIST' && !sendTaskId)
+                }
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
+              >
+                <Send className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {sendTargetKind === 'NEW_TASK' ? '업무로 보내기' : '체크목록에 추가'}
+                </span>
+              </button>
+            }
+          />
+        }
+      >
+        {sendDraft && (
+          <form
+            id={`${uid}-send-workspace-form`}
+            onSubmit={handleConfirmSendToWorkspace}
+            className="space-y-4"
+          >
+            <div className="rounded-2xl bg-[#F5F9FF] px-3.5 py-3 text-[13.5px] font-bold text-[#191F28] ring-1 ring-[#D8E7FF]">
+              <p className="text-ko-wrap">{sendDraft.text}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`${uid}-send-event`}
+                className="block text-[12px] font-semibold text-[#6B7684]"
+              >
+                대상 행사
+              </label>
+              <select
+                id={`${uid}-send-event`}
+                value={sendEventId}
+                onChange={(e) => setSendEventId(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+              >
+                {termEvents.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.title} ({ev.startDate})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-[12px] font-semibold text-[#6B7684]">
+                보낼 위치
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="작업실 등록 방식"
+                className="grid grid-cols-2 rounded-xl bg-[#F2F4F6] p-1"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={sendTargetKind === 'NEW_TASK'}
+                  onClick={() => setSendTargetKind('NEW_TASK')}
+                  className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
+                    sendTargetKind === 'NEW_TASK'
+                      ? 'bg-white text-[#1B64DA] shadow-2xs'
+                      : 'text-[#6B7684] hover:text-[#191F28]'
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>새 업무</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={sendTargetKind === 'TASK_CHECKLIST'}
+                  onClick={() => setSendTargetKind('TASK_CHECKLIST')}
+                  className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
+                    sendTargetKind === 'TASK_CHECKLIST'
+                      ? 'bg-white text-[#1B64DA] shadow-2xs'
+                      : 'text-[#6B7684] hover:text-[#191F28]'
+                  }`}
+                >
+                  <ListChecks className="h-3.5 w-3.5 shrink-0" />
+                  <span>기존 업무 체크목록</span>
+                </button>
+              </div>
+            </div>
+
+            {sendTargetKind === 'NEW_TASK' ? (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={`${uid}-send-phase`}
+                  className="block text-[12px] font-semibold text-[#6B7684]"
+                >
+                  업무 단계
+                </label>
+                <select
+                  id={`${uid}-send-phase`}
+                  value={sendPhaseId}
+                  onChange={(e) => setSendPhaseId(e.target.value)}
+                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+                >
+                  {termPhases.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={`${uid}-send-task`}
+                  className="block text-[12px] font-semibold text-[#6B7684]"
+                >
+                  체크목록을 추가할 업무
+                </label>
+                {selectedEventTasks.length === 0 ? (
+                  <p className="rounded-xl bg-[#F9FAFB] px-3.5 py-3 text-[12.5px] font-medium text-[#6B7684]">
+                    이 행사에 등록된 업무가 아직 없어요. &apos;새 업무&apos;로 먼저 보내 주세요.
+                  </p>
+                ) : (
+                  <select
+                    id={`${uid}-send-task`}
+                    value={sendTaskId}
+                    onChange={(e) => setSendTaskId(e.target.value)}
+                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+                  >
+                    {selectedEventTasks.map((t) => {
+                      const pName = phaseNameById.get(t.phaseId);
+                      return (
+                        <option key={t.id} value={t.id}>
+                          {pName ? `[${pName}] ` : ''}
+                          {t.title}
+                          {t.status === 'DONE' ? ' (완료)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+              </div>
+            )}
+          </form>
         )}
       </TdsModal>
     </div>

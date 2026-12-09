@@ -4,6 +4,8 @@
   :root {
     --accent-color: #3182F6;
     --focus-color: #1B64DA;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
     /* 2-Tier Semantic Surface / Ink / Tonal Wash Tokens */
     --surface-canvas: #F2F4F6;
@@ -340,6 +342,18 @@ dialog:is(.tds-sheet, .tds-sheet-wide) {
   border-top-right-radius: 24px;
   max-height: 92dvh;
   box-shadow: 0 -10px 40px rgba(25, 31, 40, 0.14);
+  will-change: transform;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 360ms var(--ease-drawer);
+}
+
+dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="open"] {
+  transform: translate3d(0, 0, 0);
+}
+
+dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="closing"] {
+  transform: translate3d(0, 100%, 0);
+  transition: transform 230ms var(--ease-drawer);
 }
 
 dialog.tds-sheet {
@@ -356,6 +370,25 @@ dialog.tds-sheet-wide {
     width: calc(100% - 32px);
     border-radius: 22px;
     box-shadow: 0 20px 60px rgba(25, 31, 40, 0.18);
+    will-change: transform, opacity;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+    opacity: 0;
+    transition:
+      transform 260ms var(--ease-drawer),
+      opacity 200ms var(--ease-out);
+  }
+
+  dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="open"] {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+
+  dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="closing"] {
+    transform: translate3d(0, 8px, 0) scale(0.97);
+    opacity: 0;
+    transition:
+      transform 180ms var(--ease-out),
+      opacity 150ms ease-out;
   }
 
   dialog.tds-sheet {
@@ -411,6 +444,41 @@ dialog::backdrop {
   backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+dialog:is(.tds-sheet, .tds-sheet-wide)::backdrop {
+  opacity: 0;
+  transition: opacity 280ms var(--ease-out);
+}
+
+dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="open"]::backdrop {
+  opacity: 1;
+}
+
+dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="closing"]::backdrop {
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog:is(.tds-sheet, .tds-sheet-wide) {
+    transform: none !important;
+    opacity: 0;
+    transition: opacity 150ms ease !important;
+  }
+  dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="open"] {
+    opacity: 1;
+  }
+  dialog:is(.tds-sheet, .tds-sheet-wide)[data-sheet-state="closing"] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  dialog::backdrop {
+    backdrop-filter: none;
+    background-color: rgba(25, 31, 40, 0.58);
+  }
 }
 
 /* Responsive matrix & timeline table container with sticky headers */

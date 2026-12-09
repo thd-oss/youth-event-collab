@@ -54,6 +54,7 @@ import {
   PlanUpdatePushPayload,
   RotationSchedule,
   RotationSlot,
+  SendMeetingActionToWorkspaceParams,
   TaskItem,
   TfAssignmentMode,
   WorkspaceReturnOrigin,
@@ -415,6 +416,10 @@ export default function App() {
     useState<AdminOperationsSubTab>('requests');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [hasMountedTaskModal, setHasMountedTaskModal] = useState(false);
+  useEffect(() => {
+    if (openTaskId) setHasMountedTaskModal(true);
+  }, [openTaskId]);
   const [toast, setToast] = useState<string | null>(null);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [termSwitcherOpen, setTermSwitcherOpen] = useState(false);
@@ -2929,8 +2934,198 @@ export default function App() {
       checklistItemId: params.item.id,
       roleKey: params.roleKey,
     });
-    showToast(`"${params.item.text}" 항목을 행사 업무 스텝으로 등록했습니다.`);
+    showToast(`"${params.item.text}" 항목을 행사 업무로 등록했습니다.`);
     return newTaskId;
+  };
+
+  /** 회의록(월례회 · TF) 후속 할 일 / 역할 체크리스트 -> 행사 작업실 새 업무 또는 기존 업무 체크목록으로 바로 전송 */
+  const handleSendMeetingActionToWorkspace = (
+    params: SendMeetingActionToWorkspaceParams
+  ) => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm) return;
+    const note = (latest.meetingNotes || []).find((n) => n.id === params.noteId);
+    const event = latest.events.find((e) => e.id === params.eventId);
+    if (!note || !event) return;
+
+    const itemText =
+      params.sourceKind === 'action'
+        ? params.actionItem?.text?.trim() || ''
+        : params.roleChecklistItem?.text?.trim() || '';
+    if (!itemText) return;
+
+    const itemDone =
+      params.sourceKind === 'action'
+        ? Boolean(params.actionItem?.done)
+        : Boolean(params.roleChecklistItem?.done);
+    const nowIso = new Date().toISOString();
+
+    const applyNoteLink = (
+      notesList: MeetingNote[],
+      linkedTaskId: string,
+      convertedTargetKind: 'TASK' | 'CHECKLIST',
+      checklistItemId?: string
+    ): MeetingNote[] =>
+      notesList.map((n) => {
+        if (n.id !== note.id) return n;
+        if (params.sourceKind === 'action' && params.actionItem) {
+          return {
+            ...n,
+            actionItems: n.actionItems.map((a) =>
+              a.id === params.actionItem!.id
+                ? {
+                    ...a,
+                    convertedTaskId: linkedTaskId,
+                    convertedEventId: event.id,
+                    convertedTargetKind,
+                    convertedChecklistItemId: checklistItemId,
+                  }
+                : a
+            ),
+            updatedAt: nowIso,
+          };
+        }
+        if (
+          params.sourceKind === 'role_checklist' &&
+          params.roleKey &&
+          params.roleChecklistItem
+        ) {
+          return {
+            ...n,
+            roleNotes: (n.roleNotes || []).map((rn) =>
+              rn.roleKey === params.roleKey
+                ? {
+                    ...rn,
+                    checklist: rn.checklist.map((c) =>
+                      c.id === params.roleChecklistItem!.id
+                        ? {
+                            ...c,
+                            convertedTaskId: linkedTaskId,
+                            convertedEventId: event.id,
+                            convertedTargetKind,
+                            convertedChecklistItemId: checklistItemId,
+                            updatedAt: nowIso,
+                          }
+                        : c
+                    ),
+                    updatedAt: nowIso,
+                  }
+                : rn
+            ),
+            updatedAt: nowIso,
+          };
+        }
+        return n;
+      });
+
+    if (params.targetKind === 'TASK_CHECKLIST' && params.targetTaskId) {
+      const targetTask = latest.tasks.find(
+        (t) => t.id === params.targetTaskId && t.eventId === event.id
+      );
+      if (!targetTask) return;
+      const newCheckId = createId('chk');
+      const nextTask = applyTaskChecklistUpdate(targetTask, [
+        ...targetTask.checklist,
+        { id: newCheckId, text: itemText, done: itemDone },
+      ]);
+      commitSnapshot((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) => (t.id === targetTask.id ? nextTask : t)),
+        meetingNotes: applyNoteLink(
+          prev.meetingNotes || [],
+          targetTask.id,
+          'CHECKLIST',
+          newCheckId
+        ),
+      }));
+      showToast(`"${itemText}" 항목을 [${targetTask.title}] 체크목록에 추가했습니다.`);
+      return;
+    }
+
+    const sortedPhases = latest.phases
+      .filter((p) => p.termId === activeTerm.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const chosenPhase =
+      sortedPhases.find((p) => p.id === params.phaseId) || sortedPhases[0];
+    const firstTfRole = latest.tfRoles
+      .filter((r) => r.termId === activeTerm.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+
+    const ownerMemberId =
+      params.sourceKind === 'action' ? params.actionItem?.ownerMemberId : undefined;
+    const roleNote =
+      params.sourceKind === 'role_checklist' && params.roleKey
+        ? (note.roleNotes || []).find((rn) => rn.roleKey === params.roleKey)
+        : undefined;
+    const roleAssignees = roleNote?.assigneeMemberIds || [];
+    const matchedTfRole =
+      params.sourceKind === 'role_checklist'
+        ? latest.tfRoles.find(
+            (r) =>
+              r.termId === activeTerm.id &&
+              (r.id === params.roleKey || r.name === params.roleLabel)
+          )
+        : undefined;
+
+    const rawDue =
+      params.sourceKind === 'action' ? params.actionItem?.dueDate : undefined;
+    const dueDate =
+      rawDue && /^\d{4}-\d{2}-\d{2}$/.test(rawDue) ? rawDue : event.startDate;
+    const newTaskId = createId('task');
+    const eventTaskCount = latest.tasks.filter((t) => t.eventId === event.id).length;
+    const scopePrefix = note.scope === 'MONTHLY' ? '월례회 연동' : 'TF 회의록 연동';
+    const assigneeIds = ownerMemberId
+      ? [ownerMemberId]
+      : roleAssignees.length > 0
+      ? roleAssignees
+      : undefined;
+
+    const newTask: TaskItem = {
+      id: newTaskId,
+      eventId: event.id,
+      phaseId: chosenPhase?.id || '',
+      title: itemText,
+      description: `[${scopePrefix}${params.roleLabel ? ` · ${params.roleLabel}` : ''}] ${note.title} (${note.meetingDate})`,
+      ownerKind: matchedTfRole
+        ? 'TF_ROLE'
+        : assigneeIds
+        ? 'INDIVIDUAL'
+        : 'TF_ROLE',
+      assigneeMemberId: assigneeIds?.[0],
+      assigneeMemberIds: assigneeIds,
+      targetTfRoleId: matchedTfRole?.id || (!assigneeIds ? firstTfRole?.id : undefined),
+      offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
+      dueDate,
+      isDatePinned: false,
+      status: itemDone ? 'DONE' : 'TODO',
+      requiresHandoff: false,
+      handoffStatus: 'NONE',
+      checklist: [],
+      attachments: [],
+      sortOrder: eventTaskCount + 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: [...prev.tasks, newTask],
+      meetingNotes: applyNoteLink(prev.meetingNotes || [], newTaskId, 'TASK'),
+    }));
+    showToast(`"${itemText}" 항목을 [${event.title}] 업무로 보냈습니다.`);
+  };
+
+  const handleDeleteTask = (taskId: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.filter((t) => t.id !== taskId),
+      notificationRules: prev.notificationRules.filter(
+        (r) => r.taskId !== taskId
+      ),
+      taskComments: prev.taskComments.filter((c) => c.taskId !== taskId),
+    }));
+    setOpenTaskId((curr) => (curr === taskId ? null : curr));
+    showToast('업무를 삭제했습니다.');
   };
 
   const handleOpenRotationSheet = async (): Promise<
@@ -4427,6 +4622,7 @@ export default function App() {
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
               onConvertRoleChecklistToTask={handleConvertRoleChecklistToTask}
+              onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
               onSaveOrgChartBundle={handleSaveOrgChartBundle}
               onOpenFinanceMode={
@@ -4439,8 +4635,9 @@ export default function App() {
                   ...prev,
                   tasks: [...prev.tasks, newTask],
                 }));
-                showToast('새 업무 스텝을 등록했습니다.');
+                showToast('새 업무를 등록했습니다.');
               }}
+              onDeleteTask={handleDeleteTask}
               onToggleTaskDone={handleToggleTaskDone}
               onToggleTaskChecklistItem={handleToggleTaskChecklistItem}
               onSendManualReminder={handleSendManualReminder}
@@ -4468,6 +4665,8 @@ export default function App() {
               onSaveMeetingNote={handleSaveMeetingNote}
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
+              onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
+              onOpenTask={(tId, evtId) => openTaskInWorkspace(tId, evtId)}
               onSelectEvent={(evtId, subTab) =>
                 openEventWorkspace(evtId, subTab || 'tasks', 'meetings')
               }
@@ -5118,11 +5317,11 @@ export default function App() {
         onCreateNewTerm={handleCreateNewTerm}
       />
 
-      {/* 공용 업무 상세 · 핸드오프 · 알림 규칙 모달 */}
-      {openTask && (
+      {/* 공용 업무 상세 · 핸드오프 · 알림 규칙 모달 (닫힘 트랜지션 보존을 위해 최초 마운트 후 유지) */}
+      {(hasMountedTaskModal || Boolean(openTask)) && (
         <Suspense fallback={null}>
           <TaskDetailModal
-            open={true}
+            open={Boolean(openTask)}
             snapshot={snapshot}
             activeTerm={activeTerm}
             currentMember={currentMember}
@@ -5136,34 +5335,7 @@ export default function App() {
                 ),
               }))
             }
-            onDeleteTask={(taskId) => {
-              commitSnapshot((prev) => ({
-                ...prev,
-                tasks: prev.tasks.filter((t) => t.id !== taskId),
-                notificationRules: prev.notificationRules.filter(
-                  (r) => r.taskId !== taskId
-                ),
-                taskComments: prev.taskComments.filter(
-                  (c) => c.taskId !== taskId
-                ),
-              }));
-              showToast('업무를 삭제했습니다.');
-            }}
-            onAddComment={(taskId, body) =>
-              commitSnapshot((prev) => ({
-                ...prev,
-                taskComments: [
-                  ...prev.taskComments,
-                  {
-                    id: createId('cmt'),
-                    taskId,
-                    authorMemberId: currentMember.id,
-                    body,
-                    createdAt: new Date().toISOString(),
-                  },
-                ],
-              }))
-            }
+            onDeleteTask={handleDeleteTask}
             onHandoffTransition={(task, nextStatus) => {
               void handleHandoffTransition(task, nextStatus);
             }}
@@ -5180,10 +5352,6 @@ export default function App() {
               }))
             }
             onSendTaskReminder={handleSendManualReminder}
-            onUploadTaskFile={handleUploadDriveFile}
-            onDownloadDriveFile={handleDownloadDriveFile}
-            onPreviewDriveFile={handlePreviewDriveFile}
-            onDeleteDriveFile={handleDeleteDriveFile}
             onToast={showToast}
           />
         </Suspense>

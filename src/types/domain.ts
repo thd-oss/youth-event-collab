@@ -468,15 +468,36 @@ export interface RotationSchedule {
 
 export type MeetingNoteScope = 'MONTHLY' | 'EVENT_TF';
 
+export type MeetingActionConvertTargetKind = 'NEW_TASK' | 'TASK_CHECKLIST';
+
 export interface MeetingActionItem {
   id: string;
   text: string;
   ownerMemberId?: string;
   ownerNameHint?: string;
   dueDate?: string;
-  /** 행사 작업실 업무 스텝으로 변환된 경우 연결된 TaskItem ID */
+  /** 행사 작업실 업무로 연결된 TaskItem ID (새 업무 또는 체크목록 소속 업무) */
   convertedTaskId?: string;
+  /** 연결된 대상 행사 ID (월례회 등에서 타 행사로 보낸 경우 추적) */
+  convertedEventId?: string;
+  /** 작업실로 보낸 방식 ('TASK' | 'CHECKLIST') */
+  convertedTargetKind?: 'TASK' | 'CHECKLIST';
+  /** 기존 업무 체크목록으로 추가된 경우 생성된 체크리스트 항목 ID */
+  convertedChecklistItemId?: string;
   done: boolean;
+}
+
+export interface SendMeetingActionToWorkspaceParams {
+  noteId: string;
+  sourceKind: 'action' | 'role_checklist';
+  actionItem?: MeetingActionItem;
+  roleKey?: string;
+  roleLabel?: string;
+  roleChecklistItem?: MeetingRoleChecklistItem;
+  eventId: string;
+  targetKind: MeetingActionConvertTargetKind;
+  phaseId?: string;
+  targetTaskId?: string;
 }
 
 export interface MeetingAudioAttachment {
@@ -505,8 +526,11 @@ export interface MeetingRoleChecklistItem {
   done: boolean;
   updatedAt: string;
   updatedByMemberId?: string;
-  /** 행사 작업실 스텝(TaskItem)으로 승격된 경우 연결된 TaskItem ID */
+  /** 행사 작업실 업무(TaskItem)로 연결된 ID (새 업무 또는 체크목록 소속 업무) */
   convertedTaskId?: string;
+  convertedEventId?: string;
+  convertedTargetKind?: 'TASK' | 'CHECKLIST';
+  convertedChecklistItemId?: string;
 }
 
 /** TF 회의록 내 역할별 협업 카드 (체크리스트 + 메모) */

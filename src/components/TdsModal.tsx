@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 export interface TdsModalProps {
@@ -7,6 +7,8 @@ export interface TdsModalProps {
   title: string;
   /** 행사명·마감일·회기 칩 등 구조화된 1줄 컨텍스트 메타 전용 (서술형 설명문 금지) */
   contextMeta?: React.ReactNode;
+  /** 헤더 우측 닫기(X) 버튼 좌측에 배치할 보조 아이콘 액션 (예: 설정 토글) */
+  headerActions?: React.ReactNode;
   wide?: boolean;
   footer?: React.ReactNode;
   children: React.ReactNode;
@@ -85,54 +87,146 @@ export const ModalActionBar: React.FC<ModalActionBarProps> = ({
   );
 };
 
+type SheetAnimState = 'entering' | 'open' | 'closing';
+
+const SHEET_CLOSE_DURATION_MS = 240;
+
 /**
- * Native <dialog> modal / bottom-sheet following modern-web-guidance:
- * - Declarative light-dismiss via closedby="any" + bounding-box click fallback for Safari
- * - Top-layer showModal() focus trap & Esc handling
- * - Pure-CSS overscroll-behavior: contain scroll locking (no root overflow mutation)
- * - Built-in @container/modal containment + overflow-x-hidden + sticky footer slot
+ * Native <dialog> modal / bottom-sheet with GPU-composited Apple fluid drawer motion:
+ * - Mobile (<768px): solid bottom sheet gliding up/down with cubic-bezier(0.32, 0.72, 0, 1)
+ * - Desktop (>=768px): subtle scale(0.96) + opacity entrance/exit
+ * - Top-layer showModal() focus trap, animated Esc & backdrop dismissal (Safari fallback included)
  */
 export const TdsModal: React.FC<TdsModalProps> = ({
   open,
   onClose,
   title,
   contextMeta,
+  headerActions,
   wide = false,
   footer,
   children,
 }) => {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const openRafRef = useRef<number | null>(null);
+  const openRaf2Ref = useRef<number | null>(null);
+  const isClosingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   const titleId = useId();
+  const [rendered, setRendered] = useState(open);
+  const [sheetState, setSheetState] = useState<SheetAnimState>('entering');
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open) {
-      if (!dialog.open) {
-        dialog.showModal();
-      }
-    } else if (dialog.open) {
-      dialog.close();
+  const clearTimers = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
     }
-  }, [open]);
+    if (openRafRef.current !== null) {
+      window.cancelAnimationFrame(openRafRef.current);
+      openRafRef.current = null;
+    }
+    if (openRaf2Ref.current !== null) {
+      window.cancelAnimationFrame(openRaf2Ref.current);
+      openRaf2Ref.current = null;
+    }
+  }, []);
 
+  const finalizeClose = useCallback(
+    (notifyParent: boolean) => {
+      clearTimers();
+      isClosingRef.current = false;
+      const dialog = dialogRef.current;
+      if (dialog && dialog.open) {
+        dialog.close();
+      }
+      setRendered(false);
+      setSheetState('entering');
+      if (notifyParent) {
+        onCloseRef.current();
+      }
+    },
+    [clearTimers]
+  );
+
+  const startAnimatedClose = useCallback(
+    (notifyParent: boolean) => {
+      if (isClosingRef.current) return;
+      isClosingRef.current = true;
+      clearTimers();
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReduced) {
+        finalizeClose(notifyParent);
+        return;
+      }
+      setSheetState('closing');
+      closeTimerRef.current = window.setTimeout(() => {
+        finalizeClose(notifyParent);
+      }, SHEET_CLOSE_DURATION_MS);
+    },
+    [clearTimers, finalizeClose]
+  );
+
+  // Sync external `open` prop -> mount/open or animated exit
   useEffect(() => {
+    if (open) {
+      isClosingRef.current = false;
+      clearTimers();
+      setRendered(true);
+    } else if (rendered) {
+      startAnimatedClose(false);
+    }
+  }, [open, rendered, clearTimers, startAnimatedClose]);
+
+  // Open native <dialog> top-layer & trigger GPU entrance transition after initial frame paint (iOS Safari safe)
+  useLayoutEffect(() => {
+    if (!rendered || !open) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    const handleClose = () => {
-      onClose();
+    if (!dialog.open) {
+      setSheetState('entering');
+      dialog.showModal();
+      void dialog.getBoundingClientRect();
+    }
+
+    openRafRef.current = window.requestAnimationFrame(() => {
+      openRafRef.current = null;
+      openRaf2Ref.current = window.requestAnimationFrame(() => {
+        openRaf2Ref.current = null;
+        if (!isClosingRef.current) {
+          setSheetState('open');
+        }
+      });
+    });
+
+    return () => {
+      if (openRafRef.current !== null) {
+        window.cancelAnimationFrame(openRafRef.current);
+        openRafRef.current = null;
+      }
+      if (openRaf2Ref.current !== null) {
+        window.cancelAnimationFrame(openRaf2Ref.current);
+        openRaf2Ref.current = null;
+      }
+    };
+  }, [rendered, open]);
+
+  // Intercept Esc & backdrop dismissal so exit glides smoothly instead of snapping
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!rendered || !dialog) return;
+
+    const handleCancel = (event: Event) => {
+      event.preventDefault();
+      startAnimatedClose(true);
     };
 
-    dialog.addEventListener('close', handleClose);
-
-    // Mandatory fallback for browsers without native <dialog closedby="any"> (e.g. Safari)
-    const supportsClosedBy =
-      typeof HTMLDialogElement !== 'undefined' &&
-      'closedBy' in HTMLDialogElement.prototype;
-
-    const handleFallbackBackdropClick = (event: MouseEvent) => {
+    const handleBackdropClick = (event: MouseEvent) => {
       if (event.target !== dialog) return;
       const rect = dialog.getBoundingClientRect();
       const isInsideContent =
@@ -141,28 +235,27 @@ export const TdsModal: React.FC<TdsModalProps> = ({
         rect.left <= event.clientX &&
         event.clientX <= rect.left + rect.width;
       if (!isInsideContent) {
-        dialog.close();
+        startAnimatedClose(true);
       }
     };
 
-    if (!supportsClosedBy) {
-      dialog.addEventListener('click', handleFallbackBackdropClick);
-    }
+    dialog.addEventListener('cancel', handleCancel);
+    dialog.addEventListener('click', handleBackdropClick);
 
     return () => {
-      dialog.removeEventListener('close', handleClose);
-      if (!supportsClosedBy) {
-        dialog.removeEventListener('click', handleFallbackBackdropClick);
-      }
+      dialog.removeEventListener('cancel', handleCancel);
+      dialog.removeEventListener('click', handleBackdropClick);
     };
-  }, [onClose]);
+  }, [rendered, startAnimatedClose]);
 
-  if (!open) return null;
+  useEffect(() => () => clearTimers(), [clearTimers]);
+
+  if (!rendered) return null;
 
   return (
     <dialog
       ref={dialogRef}
-      {...({ closedby: 'any' } as Record<string, unknown>)}
+      data-sheet-state={sheetState}
       aria-labelledby={titleId}
       className={wide ? 'tds-sheet-wide' : 'tds-sheet'}
     >
@@ -185,14 +278,17 @@ export const TdsModal: React.FC<TdsModalProps> = ({
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            aria-label="닫기"
-            className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2F4F6] text-[#4E5968] transition hover:bg-[#E5E8EB]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {headerActions}
+            <button
+              type="button"
+              onClick={() => startAnimatedClose(true)}
+              aria-label="닫기"
+              className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2F4F6] text-[#4E5968] touch-manipulation transition-colors duration-150 hover:bg-[#E5E8EB] active:scale-[0.96]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </header>
 
         <div className="@container scrollable-panel min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3.5 sm:px-6 sm:py-5">

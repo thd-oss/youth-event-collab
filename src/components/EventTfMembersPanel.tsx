@@ -316,7 +316,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
                   <span>멤버 배정</span>
                 </button>
               )}
-            {canRemind && (
+            {canRemind && !(canManageTf && !hideHeaderPrimaryCta && availableMembers.length > 0 && tfRoles.length > 0) && (
               <button
                 type="button"
                 onClick={onOpenReminder}

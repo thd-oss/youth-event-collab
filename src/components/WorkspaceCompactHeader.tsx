@@ -9,10 +9,7 @@ import {
   FileText,
   Info,
   MapPin,
-  Plus,
   Trash2,
-  UploadCloud,
-  UserPlus,
   Users,
 } from 'lucide-react';
 import {
@@ -59,18 +56,10 @@ interface WorkspaceCompactHeaderProps {
   memberTabCount?: number;
   canManage: boolean;
   canDeleteEvent?: boolean;
-  canEditMeetings: boolean;
-  canWriteFiles: boolean;
   canRemind: boolean;
-  isMeAssigned?: boolean;
   backLabel?: string;
   onBack?: () => void;
   onOpenEventSwitcher?: () => void;
-  onOpenCreateTask: () => void;
-  onOpenCreateMeeting: () => void;
-  onOpenUploadFile: () => void;
-  onOpenAssignMember: () => void;
-  onSelfJoinTf?: () => void;
   onOpenEditEvent: () => void;
   onOpenDeleteEvent?: () => void;
   onOpenReminder: () => void;
@@ -78,8 +67,7 @@ interface WorkspaceCompactHeaderProps {
 
 /**
  * 행사 상세(작업실) 캔버스 일체형 단일 통합 헤더 (모바일 + 데스크톱 공용).
- * - 기존 모바일/PC 이중 JSX 분기를 단일 반응형 구조로 통합해 모바일에서도 날짜·장소·진척률·담당자를 누락 없이 노출한다.
- * - 우측 Primary CTA는 현재 활성 탭에 맞춰 1개만 동적으로 교체해 뷰포트당 단일 Primary CTA 예산을 준수한다.
+ * - 추가/업로드/배정 액션은 각 탭 하단 목록 맥락으로 위임하고, 헤더는 내비게이션·컨텍스트·⋯ 관리 메뉴에 집중한다.
  * - 보조 관리 액션(알림 보내기·행사 수정·행사 삭제)은 공통 ActionOverflowMenu(⋯)로 수납한다.
  */
 export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
@@ -98,18 +86,10 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   memberTabCount,
   canManage,
   canDeleteEvent = false,
-  canEditMeetings,
-  canWriteFiles,
   canRemind,
-  isMeAssigned = false,
   backLabel,
   onBack,
   onOpenEventSwitcher,
-  onOpenCreateTask,
-  onOpenCreateMeeting,
-  onOpenUploadFile,
-  onOpenAssignMember,
-  onSelfJoinTf,
   onOpenEditEvent,
   onOpenDeleteEvent,
   onOpenReminder,
@@ -161,80 +141,9 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
     });
   }
 
-  // 활성 서브탭별 단일 Primary CTA 결정 (1 Viewport = 1 Primary CTA)
-  const renderTabPrimaryAction = () => {
-    if (subTab === 'tasks' && canManage) {
-      return (
-        <button
-          type="button"
-          onClick={onOpenCreateTask}
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
-        >
-          <Plus className="h-3.5 w-3.5 shrink-0" />
-          <span>업무 추가</span>
-        </button>
-      );
-    }
-    if (subTab === 'meetings' && canEditMeetings) {
-      return (
-        <button
-          type="button"
-          onClick={onOpenCreateMeeting}
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
-        >
-          <Plus className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            회의록<span className="hidden @min-[390px]:inline"> 작성</span>
-          </span>
-        </button>
-      );
-    }
-    if (subTab === 'files' && canWriteFiles) {
-      return (
-        <button
-          type="button"
-          onClick={onOpenUploadFile}
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
-        >
-          <UploadCloud className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            <span className="hidden @min-[390px]:inline">파일 </span>업로드
-          </span>
-        </button>
-      );
-    }
-    if (subTab === 'members') {
-      if (canManage && !isExecOnly) {
-        return (
-          <button
-            type="button"
-            onClick={onOpenAssignMember}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
-          >
-            <Plus className="h-3.5 w-3.5 shrink-0" />
-            <span>멤버 배정</span>
-          </button>
-        );
-      }
-      if (!isExecOnly && !isMeAssigned && activeEvent.isRecruitingTf && onSelfJoinTf) {
-        return (
-          <button
-            type="button"
-            onClick={onSelfJoinTf}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs touch-manipulation select-none transition-transform duration-150 active:scale-[0.97] hover:bg-[#1B64DA] sm:px-3.5"
-          >
-            <UserPlus className="h-3.5 w-3.5 shrink-0" />
-            <span>TF 참여</span>
-          </button>
-        );
-      }
-    }
-    return null;
-  };
-
   return (
     <header className="@container space-y-2.5 bg-white px-4 pt-3 pb-3 md:space-y-3 md:bg-transparent md:px-0.5 md:pt-0.5 md:pb-0">
-      {/* 1행: 출발지 뒤로가기 + 행사 전환 타이틀 + 탭별 단일 Primary CTA + ⋯ */}
+      {/* 1행: 출발지 뒤로가기 + 행사 전환 타이틀 + ⋯ */}
       <div className="flex items-start justify-between gap-2 sm:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
           {onBack && (
@@ -277,15 +186,14 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          {renderTabPrimaryAction()}
-          {overflowItems.length > 0 && (
+        {overflowItems.length > 0 && (
+          <div className="flex shrink-0 items-center gap-1.5">
             <ActionOverflowMenu
               label="행사 추가 작업"
               items={overflowItems}
             />
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* 2행: 모바일·PC 공통 컴팩트 메타 스트립 (날짜 · 장소 · 진척률 · 담당자 + 개요 펼침) */}

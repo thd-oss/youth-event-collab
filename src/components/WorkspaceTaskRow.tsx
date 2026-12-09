@@ -5,8 +5,8 @@ import {
   CheckSquare,
   ChevronDown,
   Circle,
-  Paperclip,
   Square,
+  Trash2,
 } from 'lucide-react';
 import { Member, TaskItem } from '../types/domain';
 import { getTaskProgress } from '../utils/scheduleEngine';
@@ -29,10 +29,12 @@ interface WorkspaceTaskRowProps {
   ruleCount: number;
   today: string;
   isExpanded: boolean;
+  canDelete?: boolean;
   onToggleExpand: (taskId: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleChecklistItem: (taskId: string, itemId: string) => void;
   onOpenTask: (taskId: string) => void;
+  onDeleteTask?: (taskId: string) => void;
 }
 
 /**
@@ -48,10 +50,12 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   ruleCount,
   today,
   isExpanded,
+  canDelete = false,
   onToggleExpand,
   onToggleTaskDone,
   onToggleChecklistItem,
   onOpenTask,
+  onDeleteTask,
 }) => {
   const progress = useMemo(() => getTaskProgress(task), [task]);
   const pendingItems = useMemo(
@@ -105,45 +109,64 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
         </button>
 
         <div className="min-w-0 flex-1 space-y-1.5">
-          {/* L1: 제목 + 핸드오프 배지 + 마감일 */}
-          <button
-            type="button"
-            onClick={() => onOpenTask(task.id)}
-            className="group flex w-full min-w-0 items-start justify-between gap-2.5 text-left touch-manipulation"
-          >
-            <p
-              className={`text-ko-wrap line-clamp-2 min-w-0 flex-1 text-[14.5px] font-semibold leading-snug sm:text-[14px] ${
-                task.status === 'DONE'
-                  ? 'text-[#8B95A1] line-through'
-                  : 'text-[#191F28] group-hover:text-[#1B64DA]'
-              }`}
+          {/* L1: 제목 + 핸드오프 배지 + 마감일 + 즉시 삭제 */}
+          <div className="flex min-w-0 items-start gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenTask(task.id)}
+              className="group flex min-w-0 flex-1 items-start justify-between gap-2.5 text-left touch-manipulation"
             >
-              {task.title}
-            </p>
-
-            <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-              <span className="sm:hidden">
-                <HandoffStatusBadge status={task.handoffStatus} compact />
-              </span>
-              <span className="hidden sm:inline-flex">
-                <HandoffStatusBadge status={task.handoffStatus} />
-              </span>
-              <span
-                className={`shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums sm:text-[12px] ${
-                  isOverdue
-                    ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
-                    : isSoon
-                    ? 'font-bold text-[#B45309]'
-                    : 'text-[#6B7684]'
+              <p
+                className={`text-ko-wrap line-clamp-2 min-w-0 flex-1 text-[14.5px] font-semibold leading-snug sm:text-[14px] ${
+                  task.status === 'DONE'
+                    ? 'text-[#8B95A1] line-through'
+                    : 'text-[#191F28] group-hover:text-[#1B64DA]'
                 }`}
               >
-                <span className="hidden sm:inline">{shortDate} · </span>
-                {dDay}
-              </span>
-            </div>
-          </button>
+                {task.title}
+              </p>
 
-          {/* L2: 역할 + 담당자 2+겹침 네임칩 + 첨부·알림 수 (네임칩 클릭은 행 진입과 분리) */}
+              <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                <span className="sm:hidden">
+                  <HandoffStatusBadge status={task.handoffStatus} compact />
+                </span>
+                <span className="hidden sm:inline-flex">
+                  <HandoffStatusBadge status={task.handoffStatus} />
+                </span>
+                <span
+                  className={`shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums sm:text-[12px] ${
+                    isOverdue
+                      ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
+                      : isSoon
+                      ? 'font-bold text-[#B45309]'
+                      : 'text-[#6B7684]'
+                  }`}
+                >
+                  <span className="hidden sm:inline">{shortDate} · </span>
+                  {dDay}
+                </span>
+              </div>
+            </button>
+
+            {canDelete && onDeleteTask && (
+              <button
+                type="button"
+                aria-label={`${task.title} 삭제`}
+                title="업무 삭제"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (window.confirm(`"${task.title}" 업무를 삭제할까요?`)) {
+                    onDeleteTask(task.id);
+                  }
+                }}
+                className="ui-target-btn -mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#B0B8C1] touch-manipulation transition-colors duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* L2: 역할 + 담당자 2+겹침 네임칩 + 알림 수 (네임칩 클릭은 행 진입과 분리) */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {showRolePill && (
               <RolePill
@@ -164,21 +187,11 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
               </div>
             )}
 
-            {(task.attachments.length > 0 || ruleCount > 0) && (
-              <div className="flex shrink-0 items-center gap-2 text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
-                {task.attachments.length > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[#3182F6]">
-                    <Paperclip className="h-3 w-3 shrink-0" />
-                    {task.attachments.length}
-                  </span>
-                )}
-                {ruleCount > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[#D97706]">
-                    <Bell className="h-3 w-3 shrink-0" />
-                    {ruleCount}
-                  </span>
-                )}
-              </div>
+            {ruleCount > 0 && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] font-medium text-[#D97706] tabular-nums">
+                <Bell className="h-3 w-3 shrink-0" />
+                {ruleCount}
+              </span>
             )}
           </div>
 

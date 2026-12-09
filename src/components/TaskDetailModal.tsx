@@ -1,25 +1,17 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   Bell,
   Calendar,
   CalendarPlus,
   CheckSquare,
-  Copy,
-  Download,
-  ExternalLink,
-  Link2,
-  MessageSquare,
   Pin,
   Plus,
-  Send,
   Settings2,
   Square,
   Trash2,
-  UploadCloud,
 } from 'lucide-react';
 import {
   AppSnapshot,
-  DriveFileItem,
   FiscalTerm,
   HandoffStatus,
   Member,
@@ -27,7 +19,6 @@ import {
   TaskItem,
   TaskStatus,
 } from '../types/domain';
-import { formatFileSize } from '../utils/fileFormatters';
 import { REMINDER_RECIPIENT_MODE_LABELS } from '../constants/terminology';
 import {
   canActOnTaskHandoff,
@@ -56,10 +47,7 @@ import { TaskAssigneeField, TaskAssigneeValue } from './TaskAssigneeField';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import {
   ExpandableMemberChips,
-  FilenameTruncate,
   HandoffStatusBadge,
-  MemberAvatar,
-  ResponsiveTabStrip,
   RolePill,
   TdsSwitch,
 } from './UiPrimitives';
@@ -73,7 +61,6 @@ interface TaskDetailModalProps {
   onClose: () => void;
   onUpdateTask: (updated: TaskItem) => void;
   onDeleteTask: (taskId: string) => void;
-  onAddComment: (taskId: string, body: string) => void;
   onHandoffTransition: (
     task: TaskItem,
     nextStatus: HandoffStatus,
@@ -83,17 +70,6 @@ interface TaskDetailModalProps {
   onDelegateHandoff?: (task: TaskItem, delegatedStandingRoleId?: string) => void;
   onSaveTaskRules: (taskId: string, rules: NotificationRule[]) => void;
   onSendTaskReminder: (payload: ManualReminderPayload) => Promise<void>;
-  onUploadTaskFile: (params: {
-    eventId: string;
-    taskId: string;
-    file: File;
-    sharePublic: boolean;
-    onProgress: (pct: number) => void;
-    signal: AbortSignal;
-  }) => Promise<DriveFileItem | null>;
-  onDownloadDriveFile: (fileItem: DriveFileItem) => Promise<void>;
-  onPreviewDriveFile: (fileItem: DriveFileItem) => Promise<void>;
-  onDeleteDriveFile: (fileItem: DriveFileItem) => Promise<void>;
   onToast: (message: string) => void;
 }
 
@@ -112,39 +88,42 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onClose,
   onUpdateTask,
   onDeleteTask,
-  onAddComment,
   onHandoffTransition,
   onDelegateHandoff,
   onSaveTaskRules,
   onSendTaskReminder,
-  onUploadTaskFile,
-  onDownloadDriveFile,
-  onPreviewDriveFile,
-  onDeleteDriveFile,
   onToast,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const idPrefix = useId();
   const [modalMode, setModalMode] = useState<'run' | 'settings'>('run');
   const [reminderComposerOpen, setReminderComposerOpen] = useState(false);
-  const [showLinkForm, setShowLinkForm] = useState(false);
   const [newCheckText, setNewCheckText] = useState('');
-  const [newLinkLabel, setNewLinkLabel] = useState('');
-  const [newLinkUrl, setNewLinkUrl] = useState('');
-  const [commentBody, setCommentBody] = useState('');
-  const [uploadPct, setUploadPct] = useState<number | null>(null);
-  const [uploadingName, setUploadingName] = useState<string>('');
+  // 닫힘 슬라이드 애니메이션 동안 직전 업무 내용을 유지해 깜빡임 방지
+  const [cachedTask, setCachedTask] = useState<TaskItem | null>(task);
+
+  useEffect(() => {
+    if (task) {
+      setCachedTask(task);
+    }
+  }, [task]);
 
   // 업무를 열 때마다 깔끔한 실행 뷰부터 시작
   useEffect(() => {
-    setModalMode('run');
-    setReminderComposerOpen(false);
-    setShowLinkForm(false);
+    if (open) {
+      setModalMode('run');
+      setReminderComposerOpen(false);
+      setNewCheckText('');
+    }
   }, [open, task?.id]);
 
+  const activeTask = task || cachedTask;
+
   const event = useMemo(
-    () => (task ? snapshot.events.find((e) => e.id === task.eventId) : undefined),
-    [snapshot.events, task]
+    () =>
+      activeTask
+        ? snapshot.events.find((e) => e.id === activeTask.eventId)
+        : undefined,
+    [snapshot.events, activeTask]
   );
 
   const phases = useMemo(
@@ -163,11 +142,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     [snapshot.standingRoles, activeTerm.id]
   );
 
-  if (!task || !event) return null;
+  if (!activeTask || !event) return null;
+  const resolvedTask = activeTask;
 
   const today = todayPlainDateIso();
-  const phase = phases.find((p) => p.id === task.phaseId);
-  const ownerInfo = getTaskOwnerLabel(snapshot, task);
+  const phase = phases.find((p) => p.id === resolvedTask.phaseId);
+  const ownerInfo = getTaskOwnerLabel(snapshot, resolvedTask);
 
   const canEdit = canManageEventTasks(
     snapshot,
@@ -178,7 +158,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const canHandoffAct = canActOnTaskHandoff(
     snapshot,
     activeTerm.id,
-    task,
+    resolvedTask,
     currentMember.id
   );
   const canRemind = canSendEventReminders(
@@ -200,8 +180,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     onDelegateHandoff &&
       (currentCaps.isPrimaryTfContact || currentCaps.canManageAllEvents)
   );
-  const delegatedRole = task.delegatedStandingRoleId
-    ? standingRoles.find((r) => r.id === task.delegatedStandingRoleId)
+  const delegatedRole = resolvedTask.delegatedStandingRoleId
+    ? standingRoles.find((r) => r.id === resolvedTask.delegatedStandingRoleId)
     : undefined;
   const getStandingRoleHoldersText = (roleId: string) =>
     snapshot.memberStandingRoles
@@ -213,16 +193,21 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       .join('·');
 
   const isEditingSettings = canEdit && modalMode === 'settings';
-  const explicitAssigneeIds = getTaskExplicitAssigneeIds(task);
-  const resolvedOwners = resolveTaskOwnerMembers(snapshot, activeTerm.id, task);
+  const explicitAssigneeIds = getTaskExplicitAssigneeIds(resolvedTask);
+  const resolvedOwners = resolveTaskOwnerMembers(
+    snapshot,
+    activeTerm.id,
+    resolvedTask
+  );
   const resolvedOwnerIds = resolvedOwners.map((m) => m.id);
-  const comments = snapshot.taskComments.filter((c) => c.taskId === task.id);
-  const taskRules = snapshot.notificationRules.filter((r) => r.taskId === task.id);
+  const taskRules = snapshot.notificationRules.filter(
+    (r) => r.taskId === resolvedTask.id
+  );
   const activeRuleCount = taskRules.filter((r) => r.isEnabled).length;
 
   const patchTask = (patch: Partial<TaskItem>) => {
     onUpdateTask({
-      ...task,
+      ...resolvedTask,
       ...patch,
       updatedAt: new Date().toISOString(),
     });
@@ -250,49 +235,33 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       assigneeMemberId: unique[0] || undefined,
       requiresHandoff,
       handoffStatus: requiresHandoff
-        ? task.handoffStatus === 'NONE'
+        ? resolvedTask.handoffStatus === 'NONE'
           ? 'DRAFT'
-          : task.handoffStatus
+          : resolvedTask.handoffStatus
         : 'NONE',
       delegatedStandingRoleId: requiresHandoff
-        ? task.delegatedStandingRoleId
+        ? resolvedTask.delegatedStandingRoleId
         : undefined,
     });
   };
 
   const updateChecklist = (nextChecklist: TaskItem['checklist']) => {
-    onUpdateTask(applyTaskChecklistUpdate(task, nextChecklist));
+    onUpdateTask(applyTaskChecklistUpdate(resolvedTask, nextChecklist));
   };
 
   const handleAddChecklist = () => {
     if (!newCheckText.trim()) return;
     updateChecklist([
-      ...task.checklist,
+      ...resolvedTask.checklist,
       { id: createId('chk'), text: newCheckText.trim(), done: false },
     ]);
     setNewCheckText('');
   };
 
-  const handleAddAttachment = () => {
-    if (!newLinkLabel.trim() || !newLinkUrl.trim()) return;
-    const normalizedUrl = /^https?:\/\//i.test(newLinkUrl.trim())
-      ? newLinkUrl.trim()
-      : `https://${newLinkUrl.trim()}`;
-    patchTask({
-      attachments: [
-        ...task.attachments,
-        { id: createId('att'), label: newLinkLabel.trim(), url: normalizedUrl },
-      ],
-    });
-    setNewLinkLabel('');
-    setNewLinkUrl('');
-    setShowLinkForm(false);
-  };
-
   const handleAddRule = (offsetDays = -3) => {
     const nextRule: NotificationRule = {
       id: createId('nrule'),
-      taskId: task.id,
+      taskId: resolvedTask.id,
       triggerKind:
         offsetDays < 0 ? 'BEFORE_DUE' : offsetDays === 0 ? 'ON_DUE' : 'OVERDUE',
       offsetDays,
@@ -300,24 +269,44 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       recipientMode: 'TASK_OWNER',
       isEnabled: true,
     };
-    onSaveTaskRules(task.id, [...taskRules, nextRule]);
+    onSaveTaskRules(resolvedTask.id, [...taskRules, nextRule]);
   };
 
   const gcalUrl = buildGoogleCalendarUrl({
-    title: `[${event.title}] ${task.title}`,
-    startDate: task.dueDate,
-    details: task.description,
+    title: `[${event.title}] ${resolvedTask.title}`,
+    startDate: resolvedTask.dueDate,
+    details: resolvedTask.description,
   });
 
   const isOverdue =
-    task.status !== 'DONE' && diffCalendarDays(today, task.dueDate) < 0;
+    resolvedTask.status !== 'DONE' && diffCalendarDays(today, resolvedTask.dueDate) < 0;
 
   return (
     <>
     <TdsModal
       open={open}
       onClose={onClose}
-      title={task.title}
+      title={resolvedTask.title}
+      headerActions={
+        canEdit ? (
+          <button
+            type="button"
+            aria-label={isEditingSettings ? '실행 화면으로 돌아가기' : '업무 설정'}
+            aria-pressed={isEditingSettings}
+            title={isEditingSettings ? '설정 닫기' : '업무 설정'}
+            onClick={() =>
+              setModalMode((prev) => (prev === 'settings' ? 'run' : 'settings'))
+            }
+            className={`ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full touch-manipulation transition-colors duration-150 active:scale-[0.96] ${
+              isEditingSettings
+                ? 'bg-[#EEF5FF] text-[#1B64DA] ring-1 ring-[#BFDBFE]'
+                : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB] hover:text-[#191F28]'
+            }`}
+          >
+            <Settings2 className="h-4 w-4" />
+          </button>
+        ) : undefined
+      }
       contextMeta={
         <>
           <span className="truncate font-semibold text-[#4E5968]">{event.title}</span>
@@ -333,10 +322,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           >
             <Calendar className="h-3 w-3 shrink-0" />
             <span>
-              {formatKoreanFullDate(task.dueDate)} ({formatDDayLabel(task.dueDate, today)})
+              {formatKoreanFullDate(resolvedTask.dueDate)} ({formatDDayLabel(resolvedTask.dueDate, today)})
             </span>
           </span>
-          {task.isDatePinned && (
+          {resolvedTask.isDatePinned && (
             <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
               <Pin className="h-2.5 w-2.5 shrink-0" />
               <span>고정</span>
@@ -352,8 +341,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onDeleteTask(task.id);
-                  onClose();
+                  if (
+                    window.confirm(`"${resolvedTask.title}" 업무를 삭제할까요?`)
+                  ) {
+                    onDeleteTask(resolvedTask.id);
+                    onClose();
+                  }
                 }}
                 className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#FFEBEE] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#C81E2B] transition hover:bg-[#FFD7DC]"
               >
@@ -410,26 +403,6 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       }
     >
       <div className="space-y-4">
-        {canEdit && (
-          <ResponsiveTabStrip
-            variant="segment"
-            equalWidth
-            ariaLabel="업무 보기 모드"
-            value={modalMode}
-            onChange={setModalMode}
-            items={[
-              { id: 'run', label: '실행 · 기록', shortLabel: '실행' },
-              {
-                id: 'settings',
-                label: '일정 · 담당 · 알림',
-                shortLabel: '설정',
-                icon: <Settings2 className="h-3.5 w-3.5" />,
-                count: activeRuleCount > 0 ? activeRuleCount : undefined,
-              },
-            ]}
-          />
-        )}
-
         {isEditingSettings ? (
           /* ============================
            * 설정 편집 모드 (일정·담당·알림 규칙)
@@ -447,7 +420,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   id={`${idPrefix}-title`}
                   type="text"
                   disabled={!canEdit}
-                  value={task.title}
+                  value={resolvedTask.title}
                   onChange={(e) => patchTask({ title: e.target.value })}
                   className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white disabled:opacity-70"
                 />
@@ -463,7 +436,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 <select
                   id={`${idPrefix}-phase`}
                   disabled={!canEdit}
-                  value={task.phaseId}
+                  value={resolvedTask.phaseId}
                   onChange={(e) => patchTask({ phaseId: e.target.value })}
                   className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
                 >
@@ -481,9 +454,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   className="mb-1 flex flex-wrap items-center gap-1 text-[12px] font-semibold text-[#6B7684]"
                 >
                   <span>마감일</span>
-                  {task.offsetDaysFromEvent !== null && (
+                  {resolvedTask.offsetDaysFromEvent !== null && (
                     <span className="whitespace-nowrap text-[#3182F6] tabular-nums">
-                      ({formatRelativeOffset(task.offsetDaysFromEvent)})
+                      ({formatRelativeOffset(resolvedTask.offsetDaysFromEvent)})
                     </span>
                   )}
                 </label>
@@ -491,7 +464,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   id={`${idPrefix}-due`}
                   type="date"
                   disabled={!canEdit}
-                  value={task.dueDate}
+                  value={resolvedTask.dueDate}
                   onChange={(e) => handleDueDateChange(e.target.value)}
                   className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
                 />
@@ -500,20 +473,20 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               <div className="@min-[420px]:col-span-2">
                 <TdsSwitch
                   id={`${idPrefix}-pin`}
-                  checked={task.isDatePinned}
+                  checked={resolvedTask.isDatePinned}
                   disabled={!canEdit}
                   onChange={(checked) => patchTask({ isDatePinned: checked })}
                   label="마감일 고정"
                   meta={
                     <span
                       className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
-                        task.isDatePinned
+                        resolvedTask.isDatePinned
                           ? 'bg-[#EEF5FF] text-[#1B64DA]'
                           : 'bg-[#F2F4F6] text-[#6B7684]'
                       }`}
                     >
                       <Pin className="h-3 w-3 shrink-0" />
-                      <span>{task.isDatePinned ? '고정 유지' : '행사일 연동'}</span>
+                      <span>{resolvedTask.isDatePinned ? '고정 유지' : '행사일 연동'}</span>
                     </span>
                   }
                 />
@@ -525,14 +498,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               snapshot={snapshot}
               activeTerm={activeTerm}
               eventId={event.id}
-              delegatedStandingRoleId={task.delegatedStandingRoleId}
+              delegatedStandingRoleId={resolvedTask.delegatedStandingRoleId}
               disabled={!canEdit}
               value={{
-                ownerKind: task.ownerKind,
-                targetTfRoleId: task.targetTfRoleId,
-                targetStandingRoleId: task.targetStandingRoleId,
+                ownerKind: resolvedTask.ownerKind,
+                targetTfRoleId: resolvedTask.targetTfRoleId,
+                targetStandingRoleId: resolvedTask.targetStandingRoleId,
                 assigneeMemberIds: explicitAssigneeIds,
-                requiresHandoff: task.requiresHandoff,
+                requiresHandoff: resolvedTask.requiresHandoff,
               }}
               onChange={handleAssigneeFieldChange}
             />
@@ -549,7 +522,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 id={`${idPrefix}-desc`}
                 rows={3}
                 disabled={!canEdit}
-                value={task.description}
+                value={resolvedTask.description}
                 onChange={(e) => patchTask({ description: e.target.value })}
                 placeholder="메모 입력"
                 className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
@@ -613,8 +586,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             value={rule.offsetDays}
                             onChange={(e) => {
                               const offset = Number(e.target.value);
-                              onSaveTaskRules(
-                                task.id,
+                               onSaveTaskRules(
+                                resolvedTask.id,
                                 taskRules.map((r) =>
                                   r.id === rule.id
                                     ? {
@@ -649,7 +622,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             value={rule.sendTimeKst}
                             onChange={(e) =>
                               onSaveTaskRules(
-                                task.id,
+                                resolvedTask.id,
                                 taskRules.map((r) =>
                                   r.id === rule.id
                                     ? { ...r, sendTimeKst: e.target.value }
@@ -669,7 +642,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             const nextMode = e.target
                               .value as NotificationRule['recipientMode'];
                             onSaveTaskRules(
-                              task.id,
+                              resolvedTask.id,
                               taskRules.map((r) =>
                                 r.id === rule.id
                                   ? {
@@ -718,7 +691,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             value={rule.customStandingRoleId || ''}
                             onChange={(e) =>
                               onSaveTaskRules(
-                                task.id,
+                                resolvedTask.id,
                                 taskRules.map((r) =>
                                   r.id === rule.id
                                     ? { ...r, customStandingRoleId: e.target.value }
@@ -748,7 +721,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                               checked={rule.isEnabled}
                               onChange={(e) =>
                                 onSaveTaskRules(
-                                  task.id,
+                                  resolvedTask.id,
                                   taskRules.map((r) =>
                                     r.id === rule.id
                                       ? { ...r, isEnabled: e.target.checked }
@@ -763,7 +736,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                                 type="button"
                                 onClick={() =>
                                   onSaveTaskRules(
-                                    task.id,
+                                    resolvedTask.id,
                                     taskRules.filter((r) => r.id !== rule.id)
                                   )
                                 }
@@ -792,7 +765,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                                     ? selectedIds.filter((id) => id !== m.id)
                                     : [...selectedIds, m.id];
                                   onSaveTaskRules(
-                                    task.id,
+                                    resolvedTask.id,
                                     taskRules.map((r) =>
                                       r.id === rule.id
                                         ? { ...r, customMemberIds: nextIds }
@@ -820,7 +793,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
         ) : (
           /* ============================
-           * 기본 실행 · 기록 뷰 (읽기·체크·파일·코멘트 집중)
+           * 기본 실행 뷰 (상태 · 핸드오프 · 체크리스트 집중)
            * ============================ */
           <div className="space-y-4">
             {/* 요약 메타 스트립 (단계 + 역할 + 2+겹침 담당자 네임칩 + 알림 수) */}
@@ -828,11 +801,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               {phase && (
                 <RolePill label={phase.name} colorToken={phase.colorToken} />
               )}
-              {(task.ownerKind !== 'INDIVIDUAL' || resolvedOwners.length === 0) && (
+              {(resolvedTask.ownerKind !== 'INDIVIDUAL' || resolvedOwners.length === 0) && (
                 <RolePill
                   label={ownerInfo.label}
                   colorToken={ownerInfo.colorToken}
-                  prefixDot={task.ownerKind === 'STANDING_ROLE'}
+                  prefixDot={resolvedTask.ownerKind === 'STANDING_ROLE'}
                 />
               )}
               {resolvedOwners.length > 0 && (
@@ -857,7 +830,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               className="grid grid-cols-3 rounded-xl bg-[#F2F4F6] p-1"
             >
               {STATUS_OPTIONS.map(({ value, label }) => {
-                const active = task.status === value;
+                const active = resolvedTask.status === value;
                 return (
                   <button
                     key={value}
@@ -868,9 +841,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       patchTask({
                         status: value,
                         handoffStatus:
-                          task.requiresHandoff && value === 'DONE'
+                          resolvedTask.requiresHandoff && value === 'DONE'
                             ? 'COMPLETED'
-                            : task.handoffStatus,
+                            : resolvedTask.handoffStatus,
                       })
                     }
                     className={`min-h-[36px] whitespace-nowrap rounded-lg px-2 text-[13px] font-semibold transition ${
@@ -888,7 +861,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             </div>
 
             {/* 임원 지원 요청 액션 바 (회장 단일 접수 + 내부 임원 배분 #5) */}
-            {task.requiresHandoff && (
+            {resolvedTask.requiresHandoff && (
               <section className="space-y-2.5 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] px-3.5 py-3">
                 <div className="flex flex-col gap-2.5 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between">
                   <div className="space-y-1">
@@ -896,7 +869,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       <span className="whitespace-nowrap text-[13px] font-bold text-[#1B64DA]">
                         {primaryContactRole?.name || '회장'} 대표 창구 · 임원 지원 요청
                       </span>
-                      <HandoffStatusBadge status={task.handoffStatus} />
+                      <HandoffStatusBadge status={resolvedTask.handoffStatus} />
                     </div>
                     <p className="text-[11.5px] font-medium text-[#4E5968]">
                       {delegatedRole ? (
@@ -925,22 +898,22 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {(task.handoffStatus === 'DRAFT' ||
-                      task.handoffStatus === 'REVISION_NEEDED') && (
+                    {(resolvedTask.handoffStatus === 'DRAFT' ||
+                      resolvedTask.handoffStatus === 'REVISION_NEEDED') && (
                       <button
                         type="button"
-                        onClick={() => onHandoffTransition(task, 'REQUESTED')}
+                        onClick={() => onHandoffTransition(resolvedTask, 'REQUESTED')}
                         className="w-full whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA] @min-[420px]:w-auto"
                       >
                         {primaryContactRole?.name || '회장'}에게 요청 제출
                       </button>
                     )}
-                    {canHandoffAct && task.handoffStatus === 'REQUESTED' && (
+                    {canHandoffAct && resolvedTask.handoffStatus === 'REQUESTED' && (
                       <>
                         <button
                           type="button"
                           onClick={() =>
-                            onHandoffTransition(task, 'REVISION_NEEDED')
+                            onHandoffTransition(resolvedTask, 'REVISION_NEEDED')
                           }
                           className="flex-1 whitespace-nowrap rounded-xl border border-[#FECDD3] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#C81E2B] @min-[420px]:flex-none"
                         >
@@ -948,7 +921,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onHandoffTransition(task, 'COMPLETED')}
+                          onClick={() => onHandoffTransition(resolvedTask, 'COMPLETED')}
                           className="flex-1 whitespace-nowrap rounded-xl bg-[#00A870] px-3.5 py-2 text-[12.5px] font-semibold text-white @min-[420px]:flex-none"
                         >
                           지원 완료
@@ -960,7 +933,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
                 {/* 회장 전용 내부 임원 배분 컨트롤 */}
                 {canDelegateHandoff &&
-                  task.handoffStatus !== 'COMPLETED' &&
+                  resolvedTask.handoffStatus !== 'COMPLETED' &&
                   standingRoles.length > 1 && (
                     <div className="flex flex-col gap-1.5 border-t border-[#DBEAFE] pt-2.5 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between">
                       <span className="text-[11.5px] font-bold text-[#1B64DA]">
@@ -968,9 +941,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       </span>
                       <select
                         aria-label="내부 실무 임원 배분 선택"
-                        value={task.delegatedStandingRoleId || ''}
+                        value={resolvedTask.delegatedStandingRoleId || ''}
                         onChange={(e) =>
-                          onDelegateHandoff?.(task, e.target.value || undefined)
+                          onDelegateHandoff?.(
+                            resolvedTask,
+                            e.target.value || undefined
+                          )
                         }
                         className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-1.5 text-[12px] font-bold text-[#191F28] focus:border-[#3182F6] focus:outline-none @min-[420px]:w-auto"
                       >
@@ -995,17 +971,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             )}
 
             {/* 메모 요약 (내용이 있을 때만 표시) */}
-            {task.description.trim() && (
-              <p className="text-ko-wrap rounded-xl bg-[#F7F8FA] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#4E5968] whitespace-pre-wrap">
-                {task.description}
+            {resolvedTask.description.trim() && (
+              <p className="text-ko-wrap rounded-xl bg-[#F7F9FC] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#4E5968] whitespace-pre-wrap">
+                {resolvedTask.description}
               </p>
             )}
 
-            {/* 1. 세부 업무 · 체크리스트 */}
+            {/* 세부 업무 · 체크리스트 */}
             <section className="space-y-2.5 border-t border-[#F2F4F6] pt-3.5">
               {(() => {
-                const chkTotal = task.checklist.length;
-                const chkDone = task.checklist.filter((c) => c.done).length;
+                const chkTotal = resolvedTask.checklist.length;
+                const chkDone = resolvedTask.checklist.filter((c) => c.done).length;
                 const chkPct =
                   chkTotal > 0 ? Math.round((chkDone / chkTotal) * 100) : 0;
                 return (
@@ -1048,9 +1024,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 );
               })()}
 
-              {task.checklist.length > 0 && (
+              {resolvedTask.checklist.length > 0 && (
                 <div className="divide-y divide-[#F2F4F6]">
-                  {task.checklist.map((item) => (
+                  {resolvedTask.checklist.map((item) => (
                     <div
                       key={item.id}
                       className="flex items-start justify-between gap-2 py-2 first:pt-0"
@@ -1059,7 +1035,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         type="button"
                         onClick={() =>
                           updateChecklist(
-                            task.checklist.map((c) =>
+                            resolvedTask.checklist.map((c) =>
                               c.id === item.id ? { ...c, done: !c.done } : c
                             )
                           )
@@ -1084,7 +1060,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           type="button"
                           onClick={() =>
                             updateChecklist(
-                              task.checklist.filter((c) => c.id !== item.id)
+                              resolvedTask.checklist.filter((c) => c.id !== item.id)
                             )
                           }
                           aria-label="체크 항목 삭제"
@@ -1111,293 +1087,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     }
                   }}
                   placeholder="할 일 추가"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+                  className="min-w-0 flex-1 rounded-xl border border-[#D8E6FA] bg-white px-3 py-2 text-[16px] text-[#191F28] placeholder:text-[#8B95A1] outline-none transition focus:border-[#3182F6] focus:ring-2 focus:ring-[#3182F6]/15 sm:text-[13px]"
                 />
                 <button
                   type="button"
                   onClick={handleAddChecklist}
                   aria-label="체크 항목 추가"
-                  className="shrink-0 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-2 text-[12.5px] font-bold text-[#333D4B] hover:bg-[#E5E8EB]"
+                  className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12.5px] font-bold transition active:scale-[0.97] ${
+                    newCheckText.trim()
+                      ? 'bg-[#3182F6] text-white hover:bg-[#1B64DA]'
+                      : 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                  }`}
                 >
                   추가
-                </button>
-              </div>
-            </section>
-
-            {/* 2. 산출물 파일 · 참고 링크 */}
-            <section className="space-y-2.5 border-t border-[#F2F4F6] pt-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-bold text-[#191F28] tabular-nums">
-                  <Link2 className="h-4 w-4 shrink-0 text-[#3182F6]" />
-                  <span>첨부 ({task.attachments.length})</span>
-                </h4>
-
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    className="sr-only"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (!file) return;
-                      setUploadingName(file.name);
-                      setUploadPct(0);
-                      const controller = new AbortController();
-                      try {
-                        const uploaded = await onUploadTaskFile({
-                          eventId: event.id,
-                          taskId: task.id,
-                          file,
-                          sharePublic: true,
-                          onProgress: (p) => setUploadPct(p),
-                          signal: controller.signal,
-                        });
-                        if (uploaded) {
-                          patchTask({
-                            attachments: [
-                              ...task.attachments,
-                              {
-                                id: createId('att'),
-                                label: uploaded.name,
-                                url: uploaded.webViewLink,
-                                driveFileItemId: uploaded.id,
-                              },
-                            ],
-                          });
-                        }
-                      } catch (err) {
-                        onToast(
-                          err instanceof Error
-                            ? err.message
-                            : '파일 업로드에 실패했습니다.'
-                        );
-                      } finally {
-                        setUploadPct(null);
-                        setUploadingName('');
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowLinkForm((v) => !v)}
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5968] hover:bg-[#E5E8EB]"
-                  >
-                    <Plus className="h-3 w-3 shrink-0" />
-                    <span>링크</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={uploadPct !== null}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#1B64DA] hover:bg-[#D4E8FF] disabled:opacity-60"
-                  >
-                    <UploadCloud className="h-3.5 w-3.5 shrink-0" />
-                    <span>파일 올리기</span>
-                  </button>
-                </div>
-              </div>
-
-              {uploadPct !== null && (
-                <div className="rounded-xl bg-[#EEF5FF]/60 px-3 py-2">
-                  <div className="mb-1 flex items-center justify-between gap-2 text-[11.5px] font-bold text-[#1B64DA]">
-                    <FilenameTruncate filename={uploadingName} className="min-w-0 flex-1" />
-                    <span className="shrink-0 tabular-nums">{uploadPct}%</span>
-                  </div>
-                  <progress
-                    max={100}
-                    value={uploadPct > 0 ? uploadPct : undefined}
-                    aria-label="업무 파일 업로드 진행률"
-                    className="tds-progress"
-                  />
-                </div>
-              )}
-
-              {task.attachments.length > 0 && (
-                <div className="divide-y divide-[#F2F4F6]">
-                  {task.attachments.map((att) => {
-                    const driveFile = att.driveFileItemId
-                      ? (snapshot.driveFiles || []).find(
-                          (f) => f.id === att.driveFileItemId
-                        )
-                      : undefined;
-
-                    return (
-                      <div
-                        key={att.id}
-                        className="flex items-center justify-between gap-2 py-2 text-[12.5px]"
-                      >
-                        {driveFile ? (
-                          <button
-                            type="button"
-                            onClick={() => void onPreviewDriveFile(driveFile)}
-                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-semibold text-[#1B64DA] hover:underline"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                            <FilenameTruncate
-                              filename={driveFile.name}
-                              sizeText={formatFileSize(driveFile.sizeBytes)}
-                              className="min-w-0 flex-1"
-                            />
-                          </button>
-                        ) : (
-                          <a
-                            href={att.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={att.label}
-                            className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-[#1B64DA] hover:underline"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                            <span className="min-w-0 truncate">{att.label}</span>
-                          </a>
-                        )}
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          {driveFile && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => void onDownloadDriveFile(driveFile)}
-                                aria-label={`${driveFile.name} 다운로드`}
-                                className="ui-target-btn rounded-lg p-1 text-[#4E5968] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  void navigator.clipboard.writeText(
-                                    driveFile.webViewLink
-                                  );
-                                  onToast('외부 공유 링크를 복사했습니다.');
-                                }}
-                                aria-label={`${driveFile.name} 공유 링크 복사`}
-                                className="ui-target-btn rounded-lg p-1 text-[#4E5968] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
-                              >
-                                <Copy className="h-3.5 w-3.5" />
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (driveFile) {
-                                void onDeleteDriveFile(driveFile);
-                              }
-                              patchTask({
-                                attachments: task.attachments.filter(
-                                  (a) => a.id !== att.id
-                                ),
-                              });
-                            }}
-                            aria-label="첨부 삭제"
-                            className="ui-target-btn rounded-lg p-1 text-[#B0B8C1] hover:text-[#F04452]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {showLinkForm && (
-                <div className="space-y-1.5 rounded-xl bg-[#F7F8FA] p-2.5">
-                  <input
-                    type="text"
-                    aria-label="링크 이름"
-                    value={newLinkLabel}
-                    onChange={(e) => setNewLinkLabel(e.target.value)}
-                    placeholder="링크 이름 (예: 기획안)"
-                    className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#3182F6]"
-                  />
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="url"
-                      aria-label="링크 주소"
-                      value={newLinkUrl}
-                      onChange={(e) => setNewLinkUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#3182F6]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddAttachment}
-                      className="shrink-0 whitespace-nowrap rounded-lg bg-[#191F28] px-3 py-1.5 text-[12px] font-semibold text-white"
-                    >
-                      저장
-                    </button>
-                  </div>
-                </div>
-              )}
-            </section>
-
-            {/* 3. 협업 코멘트 */}
-            <section className="space-y-2.5 border-t border-[#F2F4F6] pt-3.5">
-              <h4 className="flex items-center gap-1.5 text-[13.5px] font-bold text-[#191F28] tabular-nums">
-                <MessageSquare className="h-4 w-4 shrink-0 text-[#3182F6]" />
-                <span>코멘트 ({comments.length})</span>
-              </h4>
-
-              {comments.length > 0 && (
-                <div className="space-y-2">
-                  {comments.map((c) => {
-                    const author = snapshot.members.find(
-                      (m) => m.id === c.authorMemberId
-                    );
-                    return (
-                      <div
-                        key={c.id}
-                        className="flex items-start gap-2.5 rounded-xl bg-[#F7F8FA] p-3"
-                      >
-                        <MemberAvatar
-                          name={author?.name || '?'}
-                          colorToken={author?.avatarColor || 'slate'}
-                          size="xs"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <span className="whitespace-nowrap text-[12px] font-bold text-[#191F28]">
-                            {author?.name || '멤버'}
-                          </span>
-                          <p className="text-ko-wrap mt-0.5 whitespace-pre-wrap text-[13px] text-[#333D4B]">
-                            {c.body}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  aria-label="코멘트 입력"
-                  value={commentBody}
-                  onChange={(e) => setCommentBody(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && commentBody.trim()) {
-                      e.preventDefault();
-                      onAddComment(task.id, commentBody.trim());
-                      setCommentBody('');
-                    }
-                  }}
-                  placeholder="코멘트 입력"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!commentBody.trim()) return;
-                    onAddComment(task.id, commentBody.trim());
-                    setCommentBody('');
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[13px] font-semibold text-white transition hover:bg-[#1B64DA]"
-                >
-                  <Send className="h-3.5 w-3.5 shrink-0" />
-                  <span>전송</span>
                 </button>
               </div>
             </section>
@@ -1412,13 +1114,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       activeTerm={activeTerm}
       currentMember={currentMember}
       eventId={event.id}
-      taskId={task.id}
-      contextLabel={`${event.title} · ${task.title}`}
+      taskId={resolvedTask.id}
+      contextLabel={`${event.title} · ${resolvedTask.title}`}
       titlePrefix={`[${event.title}]`}
       initialTargetMode="MEMBERS"
       initialMemberIds={resolvedOwnerIds}
-      initialTitle={task.title}
-      initialBody={`"${task.title}" 마감일(${task.dueDate})을 확인해 주세요.`}
+      initialTitle={resolvedTask.title}
+      initialBody={`"${resolvedTask.title}" 마감일(${resolvedTask.dueDate})을 확인해 주세요.`}
       extraPreset={
         resolvedOwnerIds.length > 0
           ? { label: '이 업무 담당자', memberIds: resolvedOwnerIds }

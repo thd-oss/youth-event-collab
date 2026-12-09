@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Calendar, CheckCircle2, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import {
   AppSnapshot,
@@ -20,6 +20,7 @@ import {
   Member,
   PlanUpdatePushPayload,
   PushAudienceGroup,
+  SendMeetingActionToWorkspaceParams,
   TaskItem,
   TfAssignmentMode,
 } from '../types/domain';
@@ -37,7 +38,6 @@ import {
   canEditMonthlyMeetings,
   canManageEventTasks,
   canSendEventReminders,
-  getEffectiveDriveFolderAccess,
   getMemberEffectiveCapabilities,
 } from '../utils/permissions';
 import {
@@ -63,10 +63,7 @@ import {
   ManualReminderModal,
   ManualReminderPayload,
 } from '../components/ManualReminderModal';
-import {
-  MeetingDraftPrefill,
-  MeetingNotesPanel,
-} from '../components/MeetingNotesPanel';
+import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import {
   TaskAssigneeField,
@@ -147,10 +144,14 @@ interface EventWorkspaceViewProps {
     roleLabel: string;
     item: MeetingRoleChecklistItem;
   }) => string | undefined;
+  onSendMeetingActionToWorkspace?: (
+    params: SendMeetingActionToWorkspaceParams
+  ) => void;
   onCreateTask: (task: TaskItem) => void;
+  onDeleteTask?: (taskId: string) => void;
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
-  onOpenTask: (taskId: string) => void;
+  onOpenTask: (taskId: string, eventId?: string) => void;
   onSendManualReminder: (params: ManualReminderPayload) => Promise<void>;
   driveQuota: DriveQuotaInfo | null;
   onUploadDriveFile: (params: {
@@ -214,7 +215,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onCreateMeetingDocOnDrive,
   onConvertMeetingActionToTask,
   onConvertRoleChecklistToTask,
+  onSendMeetingActionToWorkspace,
   onCreateTask,
+  onDeleteTask,
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onOpenTask,
@@ -303,16 +306,43 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     Record<string, boolean>
   >({});
 
-  // 헤더 탭별 단일 Primary CTA -> 각 탭 패널 연결 시그널
-  const [meetingDraftRequest, setMeetingDraftRequest] =
-    useState<MeetingDraftPrefill | null>(null);
-  const [driveUploadSignal, setDriveUploadSignal] = useState(0);
-  const [memberAssignToggleSignal, setMemberAssignToggleSignal] = useState(0);
-
-  // 단계 내 빠른 인라인 업무 입력 상태
+  // 단계 내 빠른 인라인 업무 입력 상태 (빈 상태로 외부 클릭·탭 이동 시 자동 닫힘)
   const [quickAddPhaseId, setQuickAddPhaseId] = useState<string | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState('');
   const [quickAddDue, setQuickAddDue] = useState('');
+  const quickAddFormRef = useRef<HTMLFormElement | null>(null);
+  const quickAddInputRef = useRef<HTMLInputElement | null>(null);
+  const quickAddTitleRef = useRef('');
+  quickAddTitleRef.current = quickAddTitle;
+
+  const closeQuickAdd = () => {
+    setQuickAddPhaseId(null);
+    setQuickAddTitle('');
+  };
+
+  // 다른 서브탭으로 전환 시 열려 있던 빈/열린 빠른 추가 창을 정리해 재진입 시 키보드 자동 호출을 차단
+  useEffect(() => {
+    if (subTab !== 'tasks' && quickAddPhaseId !== null) {
+      closeQuickAdd();
+    }
+  }, [subTab, quickAddPhaseId]);
+
+  // 바깥 영역을 터치·클릭했을 때 입력 내용이 비어 있으면 즉시 닫기
+  useEffect(() => {
+    if (!quickAddPhaseId) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (quickAddTitleRef.current.trim().length > 0) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (quickAddFormRef.current?.contains(target)) return;
+      if (target.closest('[data-quick-add-toggle="true"]')) return;
+      closeQuickAdd();
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [quickAddPhaseId]);
 
   // 새 행사 생성 모달 상태
   const [createEventOpen, setCreateEventOpen] = useState(false);
@@ -333,6 +363,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setCollapsedTaskIds([]);
     setPhaseOpenOverrides({});
     setQuickAddPhaseId(null);
+    setQuickAddTitle('');
   }, [activeEvent?.id]);
 
   const [newEvtTitle, setNewEvtTitle] = useState('');
@@ -527,6 +558,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   const openCreateTaskModal = (phaseId?: string) => {
     if (!activeEvent) return;
+    closeQuickAdd();
     setNewTaskPhaseId(phaseId || selectedPhaseId || phases[0]?.id || '');
     setNewTaskTitle('');
     setNewTaskAssignee({
@@ -633,18 +665,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     canEditMonthlyMeetings(snapshot, activeTerm.id, currentMember.id) ||
     eventAssignments.some((a) => a.memberId === currentMember.id);
 
-  const canWriteFiles = useMemo(() => {
-    if (!activeEvent) return false;
-    return (
-      getEffectiveDriveFolderAccess(
-        snapshot,
-        activeTerm.id,
-        activeEvent.id,
-        currentMember.id
-      ).role === 'writer'
-    );
-  }, [snapshot, activeTerm.id, activeEvent, currentMember.id]);
-
   const activeEventColorToken = activeEvent
     ? getEventModeColorToken(activeEvent)
     : 'blue';
@@ -732,24 +752,18 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     activeTerm.id,
   ]);
 
-  const isMeAssigned = eventAssignments.some(
-    (a) => a.memberId === currentMember.id
-  );
-
-  const selectedExecRoleObj = selectedExecRoleId
-    ? standingRoles.find((r) => r.id === selectedExecRoleId)
-    : null;
-
   const canCreateEvent = caps.canManageAllEvents || caps.canManageTerm;
   const canDeleteActiveEvent =
     Boolean(onDeleteEvent) && (caps.canManageAllEvents || caps.canManageTerm);
 
-  const hasAnyActiveTaskFilter =
-    mineOnly ||
-    incompleteOnly ||
-    Boolean(selectedPhaseId) ||
-    Boolean(selectedExecRoleId) ||
-    scopeFilter !== 'all';
+  const activeFilterCount =
+    (mineOnly ? 1 : 0) +
+    (incompleteOnly ? 1 : 0) +
+    (selectedPhaseId ? 1 : 0) +
+    (selectedExecRoleId ? 1 : 0) +
+    (scopeFilter !== 'all' ? 1 : 0);
+
+  const hasAnyActiveTaskFilter = activeFilterCount > 0;
 
   const resetAllTaskFilters = () => {
     setMineOnly(false);
@@ -808,37 +822,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             }
             canManage={canManage}
             canDeleteEvent={canDeleteActiveEvent}
-            canEditMeetings={canEditTfMeetings}
-            canWriteFiles={canWriteFiles}
             canRemind={canRemind}
-            isMeAssigned={isMeAssigned}
             backLabel={backLabel}
             onBack={onBack}
             onOpenEventSwitcher={onOpenEventSwitcher}
-            onOpenCreateTask={() => openCreateTaskModal()}
-            onOpenCreateMeeting={() =>
-              setMeetingDraftRequest({
-                nonce: Date.now(),
-                title:
-                  activeEventMode === 'EXEC_ONLY'
-                    ? `${activeEvent.title} 회의록`
-                    : '',
-              })
-            }
-            onOpenUploadFile={() => setDriveUploadSignal((n) => n + 1)}
-            onOpenAssignMember={() => setMemberAssignToggleSignal((n) => n + 1)}
-            onSelfJoinTf={
-              onAssignTf && tfRoles[0]
-                ? () =>
-                    onAssignTf({
-                      eventId: activeEvent.id,
-                      memberId: currentMember.id,
-                      tfRoleId:
-                        tfRoles[tfRoles.length - 1]?.id || tfRoles[0].id,
-                      mode: 'SELF_VOLUNTEER',
-                    })
-                : undefined
-            }
             onOpenEditEvent={openEditEventModal}
             onOpenDeleteEvent={() => setDeleteConfirmOpen(true)}
             onOpenReminder={() => setReminderModalOpen(true)}
@@ -847,23 +834,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           {subTab === 'tasks' ? (
             <div className="space-y-2.5 md:space-y-4">
               <WorkspaceFilterBar
-                phases={phases}
-                allEventTasks={allEventTasks}
-                myTasksCount={myTasksCount}
-                incompleteTasksCount={incompleteTasksCount}
-                mineOnly={mineOnly}
-                incompleteOnly={incompleteOnly}
-                selectedPhaseId={selectedPhaseId}
-                selectedExecRoleName={selectedExecRoleObj?.name ?? null}
-                scopeFilter={scopeFilter}
+                activeFilterCount={activeFilterCount}
                 expandableChecklistCount={expandableChecklistTaskIds.length}
                 hasAnyExpandedChecklist={hasAnyExpandedChecklist}
-                onToggleMineOnly={() => setMineOnly((v) => !v)}
-                onToggleIncompleteOnly={() => setIncompleteOnly((v) => !v)}
-                onSelectPhase={setSelectedPhaseId}
-                onClearExecRole={() => setSelectedExecRoleId(null)}
-                onClearScope={() => setScopeFilter('all')}
-                onOpenFilterSheet={() => setFilterSheetOpen(true)}
+                onOpenFilterSheet={() => {
+                  if (!quickAddTitle.trim()) closeQuickAdd();
+                  setFilterSheetOpen(true);
+                }}
+                onResetFilters={resetAllTaskFilters}
                 onToggleAllChecklists={handleToggleAllChecklists}
               />
 
@@ -991,11 +969,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                             {canManage && (
                               <button
                                 type="button"
+                                data-quick-add-toggle="true"
                                 aria-label={`${phase.name} 단계 업무 빠른 추가`}
                                 title={`${phase.name} 업무 빠른 추가`}
                                 onClick={() => {
                                   if (quickAddPhaseId === phase.id) {
-                                    setQuickAddPhaseId(null);
+                                    closeQuickAdd();
                                   } else {
                                     setPhaseOpenOverrides((prev) => ({
                                       ...prev,
@@ -1006,6 +985,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                     setQuickAddDue(
                                       addDaysIso(activeEvent.startDate, -7)
                                     );
+                                    requestAnimationFrame(() => {
+                                      quickAddInputRef.current?.focus();
+                                    });
                                   }
                                 }}
                                 className={`ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 ${
@@ -1053,6 +1035,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         isExpanded={
                                           !collapsedTaskIds.includes(task.id)
                                         }
+                                        canDelete={canManage}
                                         onToggleExpand={
                                           handleToggleTaskChecklistExpand
                                         }
@@ -1061,33 +1044,64 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                           onToggleTaskChecklistItem
                                         }
                                         onOpenTask={onOpenTask}
+                                        onDeleteTask={onDeleteTask}
                                       />
                                     );
                                   })}
                                 </div>
                               )}
 
-                              {/* 단계 내 빠른 인라인 업무 입력 */}
+                              {/* 단계 내 빠른 인라인 업무 입력 (리스트와 조화되는 화이트+블루 톤, 빈 상태 포커스 이탈 시 자동 닫힘) */}
                               {canManage && quickAddPhaseId === phase.id && (
                                 <form
+                                  ref={quickAddFormRef}
                                   onSubmit={(e) =>
                                     handleQuickAddSubmit(e, phase.id)
                                   }
-                                  className="border-t border-[#F2F4F6] bg-[#FAFBFD] px-4 py-3 sm:px-5"
+                                  onBlur={(e) => {
+                                    const nextFocused =
+                                      e.relatedTarget as HTMLElement | null;
+                                    if (
+                                      nextFocused &&
+                                      (e.currentTarget.contains(nextFocused) ||
+                                        nextFocused.closest(
+                                          '[data-quick-add-toggle="true"]'
+                                        ))
+                                    ) {
+                                      return;
+                                    }
+                                    if (!quickAddTitleRef.current.trim()) {
+                                      closeQuickAdd();
+                                    }
+                                  }}
+                                  className="border-t border-[#E6EFFC] bg-[#F5F9FF]/75 px-4 py-3 sm:px-5"
                                 >
                                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                    <input
-                                      type="text"
-                                      aria-label={`${phase.name} 단계 업무 제목`}
-                                      required
-                                      autoFocus
-                                      value={quickAddTitle}
-                                      onChange={(e) =>
-                                        setQuickAddTitle(e.target.value)
-                                      }
-                                      placeholder={`${phase.name} 업무 제목`}
-                                      className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:text-[13.5px]"
-                                    />
+                                    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#CFE2FF] bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-[#3182F6] focus-within:ring-2 focus-within:ring-[#3182F6]/15">
+                                      <span
+                                        aria-hidden="true"
+                                        className="h-2 w-2 shrink-0 rounded-full"
+                                        style={{ backgroundColor: phasePal.bg }}
+                                      />
+                                      <input
+                                        ref={quickAddInputRef}
+                                        type="text"
+                                        aria-label={`${phase.name} 단계 업무 제목`}
+                                        required
+                                        value={quickAddTitle}
+                                        onChange={(e) =>
+                                          setQuickAddTitle(e.target.value)
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            closeQuickAdd();
+                                          }
+                                        }}
+                                        placeholder={`${phase.name} 업무 제목 입력`}
+                                        className="min-w-0 flex-1 bg-transparent py-0.5 text-[16px] font-semibold text-[#191F28] placeholder:font-medium placeholder:text-[#8B95A1] outline-none sm:text-[13.5px]"
+                                      />
+                                    </div>
                                     <div className="flex items-center gap-1.5">
                                       <input
                                         type="date"
@@ -1096,11 +1110,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         onChange={(e) =>
                                           setQuickAddDue(e.target.value)
                                         }
-                                        className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[14px] font-semibold tabular-nums text-[#333D4B] sm:w-auto sm:flex-none sm:text-[12.5px]"
+                                        className="min-w-0 flex-1 rounded-xl border border-[#CFE2FF] bg-white px-2.5 py-2 text-[14px] font-semibold tabular-nums text-[#191F28] outline-none focus:border-[#3182F6] sm:w-auto sm:flex-none sm:text-[12.5px]"
                                       />
                                       <button
                                         type="submit"
-                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white"
+                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
                                       >
                                         추가
                                       </button>
@@ -1109,7 +1123,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         onClick={() =>
                                           openCreateTaskModal(phase.id)
                                         }
-                                        className="shrink-0 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-2 text-[12px] font-semibold text-[#6B7684]"
+                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
                                       >
                                         상세
                                       </button>
@@ -1133,11 +1147,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               scope="EVENT_TF"
               event={activeEvent}
               canEdit={canEditTfMeetings}
-              externalDraftRequest={meetingDraftRequest}
-              hideHeaderCreateActions
               onSaveNote={onSaveMeetingNote}
               onDeleteNote={onDeleteMeetingNote}
               onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
+              onSendActionToWorkspace={onSendMeetingActionToWorkspace}
               onConvertActionToTask={onConvertMeetingActionToTask}
               onConvertRoleChecklistToTask={onConvertRoleChecklistToTask}
               onOpenTask={onOpenTask}
@@ -1152,8 +1165,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               currentMember={currentMember}
               canManageTf={canManage}
               canRemind={canRemind}
-              externalAddToggleSignal={memberAssignToggleSignal}
-              hideHeaderPrimaryCta
               onAssignTf={onAssignTf}
               onRemoveTf={onRemoveTf}
               onOpenReminder={() => setReminderModalOpen(true)}
@@ -1167,8 +1178,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               currentMember={currentMember}
               quota={driveQuota}
               canDeleteAny={canManage}
-              externalUploadSignal={driveUploadSignal}
-              hideUploadPrimaryCta
               onUploadFile={onUploadDriveFile}
               onCreateSubfolder={onCreateDriveSubfolder}
               onSyncFolderContents={onSyncDriveFolderContents}
@@ -1945,6 +1954,37 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
         }
       >
         <div className="space-y-5">
+          {/* 보기 조건 (내 업무 · 미완료) */}
+          <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">보기 조건</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                aria-pressed={mineOnly}
+                onClick={() => setMineOnly((v) => !v)}
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
+                  mineOnly
+                    ? 'bg-[#191F28] text-white'
+                    : 'bg-[#F2F4F6] text-[#4E5968]'
+                }`}
+              >
+                내 업무만 ({myTasksCount})
+              </button>
+              <button
+                type="button"
+                aria-pressed={incompleteOnly}
+                onClick={() => setIncompleteOnly((v) => !v)}
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
+                  incompleteOnly
+                    ? 'bg-[#3182F6] text-white'
+                    : 'bg-[#F2F4F6] text-[#4E5968]'
+                }`}
+              >
+                미완료만 ({incompleteTasksCount})
+              </button>
+            </div>
+          </div>
+
           {/* 단계 필터 */}
           <div className="space-y-2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">업무 단계</p>
