@@ -2614,7 +2614,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       <div
         role="group"
         aria-label="교회 교부금"
-        className="flex min-w-0 flex-1 items-center gap-1 rounded-2xl bg-[#F2F4F6] p-1"
+        className="flex min-w-0 flex-1 items-center gap-1 rounded-2xl bg-[#E6EAF0]/90 p-1 ring-1 ring-inset ring-[#DCE2EA]/70"
       >
         <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-bold text-[#4E5968] md:inline-flex">
           <span
@@ -2637,13 +2637,17 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveView(tab.id)}
-                className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1 py-2 text-[11.5px] font-semibold transition-all duration-150 ease-out active:scale-[0.97] sm:gap-1.5 sm:px-2 sm:py-2.5 sm:text-[13px] ${
+                className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1 py-2 text-[11.5px] font-bold transition-all duration-150 ease-out active:scale-[0.97] sm:gap-1.5 sm:px-2 sm:py-2 sm:text-[12.5px] ${
                   active
-                    ? 'bg-[#FFFFFF] text-[#3182F6] shadow-2xs'
-                    : 'text-[#4E5968] hover:text-[#191F28]'
+                    ? 'bg-[#FFFFFF] text-[#191F28] shadow-2xs'
+                    : 'text-[#6B7684] hover:text-[#191F28]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                <Icon
+                  className={`h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 ${
+                    active ? 'text-[#3182F6]' : ''
+                  }`}
+                />
                 <span className="sm:hidden">{tab.mobileLabel}</span>
                 <span className="hidden sm:inline">{tab.desktopLabel}</span>
               </button>
@@ -2965,9 +2969,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       )}
 
       {/* ===================================================================
-          메인 뷰 영역
+          메인 뷰 영역 (협업 모드와 동일: <768px 풀블리드 ContentZone / >=768px 라운드 카드)
          =================================================================== */}
-      <main className="px-4 sm:px-6 pt-5">
+      <main className="mx-auto max-w-[980px] px-0 pt-1 md:px-6 md:pt-5 print:max-w-none print:p-0">
         {activeView === 'ledger' && (
           <LedgerView
             yearMonth={yearMonth}

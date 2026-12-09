@@ -12,6 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ActionOverflowMenu,
+  ContentZone,
+  EmptyStateCard,
+  PageHeaderChrome,
+  ResponsiveTabStrip,
+} from '../../components/UiPrimitives';
+import {
   DuesEntry,
   DuesLedgerState,
   PaymentMethod,
@@ -269,52 +276,71 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
     scope === 'monthly' ? summary.periodOpeningBalance : summary.carryoverBalance;
 
   return (
-    <div className="space-y-4">
-      {/* 1. 현재 회비 잔액 히어로 요약 카드 (자체 회비 에메랄드 시맨틱) */}
-      <section className="rounded-3xl bg-white p-5 shadow-2xs ring-1 ring-[#A7F3D0]/80 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F1] px-2.5 py-0.5 text-[11.5px] font-bold text-[#007A52]">
-              <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>자체 회비</span>
-            </span>
-            <p className="pt-1 text-[13px] font-semibold text-[#6B7684]">
-              잔액 ({fiscalYear}년 누적)
-            </p>
-            <p
-              data-testid="dues-current-balance"
-              className={`text-[30px] font-extrabold tracking-tight tabular-nums sm:text-[34px] ${
-                summary.currentBalance < 0 ? 'text-[#D92D20]' : 'text-[#191F28]'
-              }`}
-            >
-              {formatWon(summary.currentBalance)}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-2.5 md:space-y-4 pb-16">
+      <PageHeaderChrome
+        title="자체 회비"
+        action={
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => openCreateModal('income')}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#008A5E] px-4 py-2.5 text-[13.5px] font-bold text-white shadow-xs transition hover:bg-[#00704C] active:scale-[0.98]"
+              className="h-9 px-3.5 rounded-xl bg-[#008A5E] hover:bg-[#00704C] text-white text-[12.5px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
             >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>회비 입출금 기록</span>
+              <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>입출금 기록</span>
             </button>
+            <ActionOverflowMenu
+              label="회비 추가 작업"
+              items={[
+                {
+                  id: 'copy-kakao',
+                  label: '카톡 복사',
+                  icon: <Copy className="h-3.5 w-3.5" />,
+                  onClick: () => void handleCopyKakaoSummary(),
+                },
+                {
+                  id: 'export-csv',
+                  label: 'CSV 저장',
+                  icon: <Download className="h-3.5 w-3.5" />,
+                  onClick: handleExportCsv,
+                },
+              ]}
+            />
           </div>
+        }
+      />
+
+      {/* 1. 현재 회비 잔액 히어로 요약 카드 (자체 회비 에메랄드 시맨틱) */}
+      <ContentZone
+        variant="metric"
+        className="ring-1 ring-inset ring-[#B7EBD4]/80"
+      >
+        <div className="space-y-1">
+          <p className="type-meta font-semibold">
+            잔액 ({fiscalYear}년 누적)
+          </p>
+          <p
+            data-testid="dues-current-balance"
+            className={`mt-1 type-kpi-value ${
+              summary.currentBalance < 0 ? 'text-[#C81E2B]' : 'text-[#191F28]'
+            }`}
+          >
+            {formatWon(summary.currentBalance)}
+          </p>
         </div>
 
         {/* 3단 요약 지표: 기초 이월금(수정 가능) · 수입 · 지출 */}
-        <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="mt-4 sm:mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <button
             type="button"
             onClick={() => {
               setFCarryover(String(duesLedger.carryoverBalance));
               setCarryoverModalOpen(true);
             }}
-            className="group flex items-center justify-between rounded-2xl bg-[#F9FAFB] px-4 py-3 text-left ring-1 ring-[#ECEFF2] transition hover:bg-[#F2F4F6]"
+            className="group flex items-center justify-between rounded-2xl bg-[#F9FAFB] px-4 py-3 text-left ring-1 ring-[#EFF2F5] transition hover:bg-[#F2F4F6]"
           >
             <div>
-              <p className="text-[11.5px] font-semibold text-[#6B7684]">
+              <p className="type-meta font-semibold">
                 {scope === 'monthly' ? '전월 이월' : `${fiscalYear}년 기초 이월금`}
               </p>
               <p className="mt-0.5 text-[16px] font-extrabold text-[#191F28] tabular-nums">
@@ -327,8 +353,8 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             </span>
           </button>
 
-          <div className="rounded-2xl bg-[#F0FBF7] px-4 py-3 ring-1 ring-[#B7EBD4]">
-            <p className="text-[11.5px] font-semibold text-[#007A52]">
+          <div className="rounded-2xl bg-[#F2FBF7] px-4 py-3 ring-1 ring-[#B7EBD4]/80">
+            <p className="type-meta font-semibold text-[#007A52]">
               {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 수입` : '연간 수입'}
             </p>
             <p className="mt-0.5 text-[16px] font-extrabold text-[#007A52] tabular-nums">
@@ -336,8 +362,8 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[#FFF5F5] px-4 py-3 ring-1 ring-[#FFE0E2]">
-            <p className="text-[11.5px] font-semibold text-[#C81E2B]">
+          <div className="rounded-2xl bg-[#FFF0F1] px-4 py-3 ring-1 ring-[#FFD6D9]/80">
+            <p className="type-meta font-semibold text-[#C81E2B]">
               {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 지출` : '연간 지출'}
             </p>
             <p className="mt-0.5 text-[16px] font-extrabold text-[#C81E2B] tabular-nums">
@@ -345,85 +371,47 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             </p>
           </div>
         </div>
-      </section>
+      </ContentZone>
 
-      {/* 2. 기간 · 유형 필터 & 내보내기 바 */}
-      <section className="space-y-3 rounded-3xl bg-white p-4 shadow-2xs ring-1 ring-[#E5E8EB]/80 sm:p-5">
+      {/* 2. 기간 · 유형 필터 & 입출금 내역 */}
+      <ContentZone variant="action" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* 월별 / 연간 전체 전환 */}
-          <div className="inline-flex rounded-xl bg-[#F2F4F6] p-1 text-[12.5px] font-bold">
-            <button
-              type="button"
-              onClick={() => setScope('monthly')}
-              className={`rounded-lg px-3 py-1.5 whitespace-nowrap transition ${
-                scope === 'monthly'
-                  ? 'bg-white text-[#191F28] shadow-2xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
-              }`}
-            >
-              {formatYearMonthLabel(yearMonth)}
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope('annual')}
-              className={`rounded-lg px-3 py-1.5 whitespace-nowrap transition ${
-                scope === 'annual'
-                  ? 'bg-white text-[#191F28] shadow-2xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
-              }`}
-            >
-              {fiscalYear}년 전체
-            </button>
-          </div>
+          <ResponsiveTabStrip
+            variant="segment"
+            fitContent
+            ariaLabel="회비 조회 기간"
+            value={scope}
+            onChange={setScope}
+            items={[
+              { id: 'monthly', label: formatYearMonthLabel(yearMonth) },
+              { id: 'annual', label: `${fiscalYear}년 전체` },
+            ]}
+          />
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => void handleCopyKakaoSummary()}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-            >
-              <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>카톡 복사</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
-            >
-              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>CSV</span>
-            </button>
-          </div>
+          <span className="type-meta rounded-md bg-[#F2F4F6] px-2 py-0.5 font-semibold">
+            {visibleRows.length}건
+          </span>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex items-center gap-1.5">
-            {(
-              [
-                { id: 'all', label: '전체' },
-                { id: 'income', label: '입금만' },
-                { id: 'expense', label: '지출만' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTypeFilter(opt.id)}
-                className={`rounded-full px-3 py-1 text-[12px] font-bold transition ${
-                  typeFilter === opt.id
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <ResponsiveTabStrip
+            variant="pill"
+            fitContent
+            ariaLabel="입출금 구분 필터"
+            value={typeFilter}
+            onChange={setTypeFilter}
+            items={[
+              { id: 'all', label: '전체' },
+              { id: 'income', label: '입금만' },
+              { id: 'expense', label: '지출만' },
+            ]}
+          />
 
           <div className="relative w-full sm:w-64">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7684]"
             />
             <input
               type="text"
@@ -431,14 +419,14 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="내용 · 입금자 · 메모 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-8 pl-8 text-[12.5px] text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-8 pl-8 text-[12.5px] text-[#191F28] placeholder:text-[#6B7684] focus:border-[#3182F6] focus:bg-white focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="검색어 지우기"
                 onClick={() => setSearchQuery('')}
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-[#8B95A1] hover:text-[#191F28]"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-[#6B7684] hover:text-[#191F28]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -448,14 +436,14 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
 
         {/* 3. 입출금 내역 리스트 */}
         {visibleRows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#D1D6DB] bg-[#FAFBFD] py-10 text-center">
-            <Wallet className="h-7 w-7 text-[#B0B8C1]" aria-hidden="true" />
-            <p className="text-[14px] font-bold text-[#4E5968]">
-              {searchQuery || typeFilter !== 'all'
-                ? '검색 결과가 없습니다.'
-                : '회비 내역이 없습니다.'}
-            </p>
-          </div>
+          <EmptyStateCard
+            icon={<Wallet className="h-5 w-5" />}
+            title={
+              searchQuery || typeFilter !== 'all'
+                ? '검색 결과가 없습니다'
+                : '회비 내역이 없습니다'
+            }
+          />
         ) : (
           <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6]">
             {visibleRows.map((row) => {
@@ -471,7 +459,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                     <div
                       className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         isIncome
-                          ? 'bg-[#E6F7F1] text-[#007A52]'
+                          ? 'bg-[#F2FBF7] text-[#007A52]'
                           : 'bg-[#FFF0F1] text-[#C81E2B]'
                       }`}
                     >
@@ -482,10 +470,10 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14.5px] font-bold text-[#191F28]">
+                      <p className="truncate type-item-title">
                         {row.title}
                       </p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684] tabular-nums">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta">
                         <span>{row.date}</span>
                         {row.counterparty && (
                           <>
@@ -503,7 +491,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                         <span>{row.paymentMethod}</span>
                       </div>
                       {row.memo && (
-                        <p className="mt-0.5 truncate text-[11.5px] text-[#8B95A1]">
+                        <p className="mt-0.5 truncate type-meta">
                           {row.memo}
                         </p>
                       )}
@@ -512,14 +500,14 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
 
                   <div className="shrink-0 text-right tabular-nums">
                     <p
-                      className={`text-[15px] font-extrabold ${
+                      className={`text-[15px] font-bold ${
                         isIncome ? 'text-[#007A52]' : 'text-[#191F28]'
                       }`}
                     >
                       {isIncome ? '+' : '-'}
                       {formatWon(row.amount)}
                     </p>
-                    <p className="mt-0.5 text-[11.5px] font-semibold text-[#8B95A1]">
+                    <p className="mt-0.5 type-meta">
                       잔액 {formatWon(row.runningBalance)}
                     </p>
                   </div>
@@ -528,7 +516,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             })}
           </div>
         )}
-      </section>
+      </ContentZone>
 
       {/* 회비 입출금 추가 / 편집 모달 */}
       <TdsDialog

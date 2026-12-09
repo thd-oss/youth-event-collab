@@ -10,6 +10,14 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  ActionOverflowMenu,
+  ContentZone,
+  EmptyStateCard,
+  PageHeaderChrome,
+  ResponsiveTabStrip,
+  SectionHeader,
+} from '../../components/UiPrimitives';
+import {
   MokjangExpenseSubType,
   MokjangGroup,
   ProcessedTransaction,
@@ -178,157 +186,256 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
     : undefined;
 
   return (
-    <div className="max-w-[980px] mx-auto space-y-5 pb-20 print-container">
-      {/* 1. 상단 컨트롤 및 목장 필터 칩 바 */}
-      <section className="no-print bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <h2 className="text-[18px] sm:text-[19px] font-bold text-[#191F28] break-words [word-break:keep-all]">
-            목장 사역비
-          </h2>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsEditingSetup((prev) => !prev)}
-              className={`h-10 px-3.5 rounded-2xl text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all duration-150 ${
-                isEditingSetup
-                  ? 'bg-[#191F28] text-[#FFFFFF]'
-                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
-              }`}
-            >
-              <Settings2 className="w-4 h-4 shrink-0" />
-              <span>예산 설정</span>
-            </button>
-
+    <div className="space-y-2.5 md:space-y-4 pb-20 print-container">
+      {/* 1. 탈박스 상단 헤더 & 1+1 수납 액션 */}
+      <PageHeaderChrome
+        className="no-print"
+        title="목장 사역비"
+        action={
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => handleCopyShareText(selectedStat)}
-              className="h-10 px-3.5 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all duration-150"
+              className="h-9 px-3 rounded-xl bg-[#EDF4FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[12.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
             >
-              <Copy className="w-4 h-4 shrink-0" />
+              <Copy className="w-3.5 h-3.5 shrink-0" />
               <span>공유 복사</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="h-10 px-4 rounded-2xl border border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F9FAFB] text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all duration-150"
-            >
-              <Printer className="w-4 h-4 shrink-0" />
-              <span>인쇄</span>
-            </button>
+            <ActionOverflowMenu
+              label="목장 추가 작업"
+              items={[
+                {
+                  id: 'setup',
+                  label: isEditingSetup ? '예산 설정 닫기' : '예산 설정',
+                  icon: <Settings2 className="h-3.5 w-3.5" />,
+                  onClick: () => setIsEditingSetup((v) => !v),
+                },
+                {
+                  id: 'print',
+                  label: '인쇄',
+                  icon: <Printer className="h-3.5 w-3.5" />,
+                  onClick: () => window.print(),
+                },
+              ]}
+            />
           </div>
-        </div>
+        }
+      />
 
-        {copiedNotice && (
-          <div className="px-4 py-3 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[13px] font-semibold flex items-center gap-2">
+      {copiedNotice && (
+        <div className="no-print px-4 md:px-0">
+          <div className="px-4 py-2.5 rounded-2xl border border-[#DCEBFF] bg-[#EDF4FF] text-[#1B64DA] text-[13px] font-semibold flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0" />
             <span className="break-words [word-break:keep-all]">
               {copiedNotice}
             </span>
           </div>
-        )}
-
-        {/* 목장 선택 필터 칩 */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setSelectedMokjangId('all')}
-            className={`px-3.5 sm:px-4 py-2 rounded-full text-[13px] sm:text-[13.5px] font-semibold shrink-0 whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-              selectedMokjangId === 'all'
-                ? 'bg-[#3182F6] text-[#FFFFFF]'
-                : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#E5E8EB]'
-            }`}
-          >
-            전체 {mokjangs.length}
-          </button>
-
-          {summary.stats.map((st) => {
-            const active = selectedMokjangId === st.mokjang.id;
-            const display = formatMokjangDisplay(st.mokjang);
-            return (
-              <button
-                key={st.mokjang.id}
-                type="button"
-                onClick={() => setSelectedMokjangId(st.mokjang.id)}
-                className={`px-3.5 sm:px-4 py-2 rounded-full text-[13px] sm:text-[13.5px] font-semibold shrink-0 whitespace-nowrap flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] ${
-                  active
-                    ? 'bg-[#191F28] text-[#FFFFFF]'
-                    : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#E5E8EB]'
-                }`}
-              >
-                <span>{display.shortName}</span>
-                {display.leader && !display.shortName.includes(display.leader) && (
-                  <span
-                    className={`text-[12px] ${
-                      active ? 'text-[#FFFFFF]/80' : 'text-[#8B95A1]'
-                    }`}
-                  >
-                    · {display.leader}
-                  </span>
-                )}
-              </button>
-            );
-          })}
         </div>
+      )}
 
-        {/* 목장 예산 설정 인라인 패널 */}
-        {isEditingSetup && (
-          <div className="bg-[#F9FAFB] rounded-2xl p-3.5 sm:p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="text-[14px] font-bold text-[#191F28] break-words [word-break:keep-all]">
-                  목장 예산 설정
+      {/* 목장 선택 필터 칩 (전체·개별 단일 #191F28 활성 언어) */}
+      <div className="no-print px-4 md:px-0">
+        <ResponsiveTabStrip
+          variant="pill"
+          surface="canvas"
+          ariaLabel="목장 필터"
+          value={selectedMokjangId}
+          onChange={setSelectedMokjangId}
+          items={[
+            { id: 'all', label: '전체', count: mokjangs.length },
+            ...summary.stats.map((st) => ({
+              id: st.mokjang.id,
+              label: formatMokjangDisplay(st.mokjang).title,
+            })),
+          ]}
+        />
+      </div>
+
+      {/* 목장 예산 설정 인라인 패널 */}
+      {isEditingSetup && (
+        <ContentZone variant="reference" className="no-print space-y-3">
+          <SectionHeader
+            title="목장 예산 설정"
+            action={
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleAddMokjang}
+                  className="h-8 px-3 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[12px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap active:scale-[0.97] transition"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>목장 추가</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingSetup(false)}
+                  className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F2F4F6] text-[#333D4B] text-[12px] font-semibold shrink-0 whitespace-nowrap active:scale-[0.97] transition"
+                >
+                  완료
+                </button>
+              </div>
+            }
+          />
+
+          {/* 모바일(< md): 목장별 카드 편집 리스트 */}
+          <div className="md:hidden space-y-2.5">
+            {mokjangs.map((mj) => (
+              <div
+                key={mj.id}
+                className="bg-white rounded-2xl p-3.5 space-y-2.5 border border-[#E5E8EB]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <label className="block type-meta font-semibold mb-1">
+                      목장명
+                    </label>
+                    <input
+                      type="text"
+                      value={mj.name}
+                      onChange={(e) =>
+                        handleMokjangFieldChange(mj.id, 'name', e.target.value)
+                      }
+                      className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[13.5px] font-bold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveMokjang(mj.id)}
+                    aria-label="목장 삭제"
+                    className="mt-5 w-9 h-9 rounded-xl bg-[#FFF0F1] text-[#C81E2B] flex items-center justify-center shrink-0 active:scale-[0.95]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="min-w-0">
+                    <label className="block type-meta font-semibold mb-1">
+                      목자
+                    </label>
+                    <input
+                      type="text"
+                      value={mj.leaderName}
+                      placeholder="목자명"
+                      onChange={(e) =>
+                        handleMokjangFieldChange(
+                          mj.id,
+                          'leaderName',
+                          e.target.value
+                        )
+                      }
+                      className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[13px] text-[#4E5968] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block type-meta font-semibold mb-1">
+                      인원
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={mj.memberCount}
+                      onChange={(e) =>
+                        handleMokjangFieldChange(
+                          mj.id,
+                          'memberCount',
+                          Math.max(1, Number(e.target.value) || 1)
+                        )
+                      }
+                      className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[13px] font-semibold text-[#191F28] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="min-w-0">
+                    <label className="block type-meta font-semibold mb-1">
+                      심방비 (원)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatNumber(mj.visitationBudget)}
+                      onChange={(e) =>
+                        handleMokjangFieldChange(
+                          mj.id,
+                          'visitationBudget',
+                          parseDigits(e.target.value)
+                        )
+                      }
+                      className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-right text-[13px] font-bold text-[#3182F6] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block type-meta font-semibold mb-1">
+                      회식비 (원)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatNumber(mj.fellowshipBudget)}
+                      onChange={(e) =>
+                        handleMokjangFieldChange(
+                          mj.id,
+                          'fellowshipBudget',
+                          parseDigits(e.target.value)
+                        )
+                      }
+                      className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-right text-[13px] font-bold text-[#1B64DA] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block type-meta font-semibold mb-1">
+                    메모
+                  </label>
+                  <input
+                    type="text"
+                    value={mj.note || ''}
+                    placeholder="메모"
+                    onChange={(e) =>
+                      handleMokjangFieldChange(mj.id, 'note', e.target.value)
+                    }
+                    className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[12.5px] text-[#4E5968] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  />
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={handleAddMokjang}
-                className="h-9 px-3 rounded-full bg-[#3182F6] text-[#FFFFFF] text-[12px] font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap active:scale-[0.97] transition-all duration-150"
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>목장 추가</span>
-              </button>
-            </div>
+            ))}
+          </div>
 
-            {/* 모바일(< md): 목장별 카드 편집 리스트 */}
-            <div className="md:hidden space-y-2.5">
-              {mokjangs.map((mj) => (
-                <div
-                  key={mj.id}
-                  className="bg-[#FFFFFF] rounded-2xl p-3.5 space-y-2.5 border border-[#E5E8EB]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <label className="block text-[11px] font-semibold text-[#8B95A1] mb-1">
-                        목장명
-                      </label>
-                      <input
-                        type="text"
+          {/* 데스크톱(>= md): 6열 설정 표 */}
+          <div
+            className="hidden md:block overflow-x-auto max-w-full"
+            role="region"
+            tabIndex={0}
+            aria-label="목장 예산 설정 표"
+          >
+            <table className="w-full border-collapse text-[12.5px] tabular-nums">
+              <thead>
+                <tr className="bg-[#E5E8EB] text-[#191F28] font-bold text-left">
+                  <th className="py-2 px-2.5 rounded-l-xl w-[22%]">목장명</th>
+                  <th className="py-2 px-2.5 w-[16%]">목자</th>
+                  <th className="py-2 px-2 w-[10%] text-center">인원</th>
+                  <th className="py-2 px-2.5 w-[18%] text-right">심방비</th>
+                  <th className="py-2 px-2.5 w-[18%] text-right">회식비</th>
+                  <th className="py-2 px-2.5 rounded-r-xl w-[16%]">메모</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E8EB]">
+                {mokjangs.map((mj) => (
+                  <tr key={mj.id} className="bg-white">
+                    <td className="p-2 align-top">
+                      <AutoResizeTextarea
                         value={mj.name}
                         onChange={(e) =>
                           handleMokjangFieldChange(mj.id, 'name', e.target.value)
                         }
-                        className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[13.5px] font-bold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        className="font-semibold text-[#191F28]"
                       />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMokjang(mj.id)}
-                      aria-label="목장 삭제"
-                      className="mt-5 w-9 h-9 rounded-xl bg-[#FFEEF0] text-[#F04452] flex items-center justify-center shrink-0 active:scale-[0.95]"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-semibold text-[#8B95A1] mb-1">
-                        목자
-                      </label>
-                      <input
-                        type="text"
+                    </td>
+                    <td className="p-2 align-top">
+                      <AutoResizeTextarea
                         value={mj.leaderName}
                         placeholder="목자명"
                         onChange={(e) =>
@@ -338,13 +445,10 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                             e.target.value
                           )
                         }
-                        className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[13px] text-[#4E5968] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        className="text-[#4E5968]"
                       />
-                    </div>
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-semibold text-[#8B95A1] mb-1">
-                        인원
-                      </label>
+                    </td>
+                    <td className="p-2 align-top text-center">
                       <input
                         type="number"
                         min={1}
@@ -356,16 +460,10 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                             Math.max(1, Number(e.target.value) || 1)
                           )
                         }
-                        className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[13px] font-semibold text-[#191F28] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        className="w-14 text-center bg-[#F9FAFB] rounded-lg py-1 font-semibold text-[#191F28] focus:outline-none tabular-nums"
                       />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-semibold text-[#8B95A1] mb-1">
-                        심방비 (원)
-                      </label>
+                    </td>
+                    <td className="p-2 align-top text-right">
                       <input
                         type="text"
                         inputMode="numeric"
@@ -377,13 +475,10 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                             parseDigits(e.target.value)
                           )
                         }
-                        className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-right text-[13px] font-bold text-[#3182F6] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        className="w-28 text-right bg-[#F9FAFB] rounded-lg px-2 py-1 font-semibold text-[#3182F6] focus:outline-none tabular-nums"
                       />
-                    </div>
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-semibold text-[#8B95A1] mb-1">
-                        회식비 (원)
-                      </label>
+                    </td>
+                    <td className="p-2 align-top text-right">
                       <input
                         type="text"
                         inputMode="numeric"
@@ -395,210 +490,94 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                             parseDigits(e.target.value)
                           )
                         }
-                        className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-right text-[13px] font-bold text-[#1B64DA] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        className="w-28 text-right bg-[#F9FAFB] rounded-lg px-2 py-1 font-semibold text-[#1B64DA] focus:outline-none tabular-nums"
                       />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#8B95A1] mb-1">
-                      메모
-                    </label>
-                    <input
-                      type="text"
-                      value={mj.note || ''}
-                      placeholder="메모"
-                      onChange={(e) =>
-                        handleMokjangFieldChange(mj.id, 'note', e.target.value)
-                      }
-                      className="w-full h-9 px-3 rounded-xl bg-[#F9FAFB] text-[12.5px] text-[#4E5968] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* 데스크톱(>= md): 6열 설정 표 */}
-            <div
-              className="hidden md:block overflow-x-auto max-w-full"
-              role="region"
-              tabIndex={0}
-              aria-label="목장 예산 설정 표"
-            >
-              <table className="w-full border-collapse text-[12.5px] tabular-nums">
-                <thead>
-                  <tr className="bg-[#E5E8EB] text-[#191F28] font-bold text-left">
-                    <th className="py-2 px-2.5 rounded-l-xl w-[22%]">목장명</th>
-                    <th className="py-2 px-2.5 w-[16%]">목자</th>
-                    <th className="py-2 px-2 w-[10%] text-center">인원</th>
-                    <th className="py-2 px-2.5 w-[18%] text-right">심방비</th>
-                    <th className="py-2 px-2.5 w-[18%] text-right">회식비</th>
-                    <th className="py-2 px-2.5 rounded-r-xl w-[16%]">메모</th>
+                    </td>
+                    <td className="p-2 align-top">
+                      <div className="flex items-start gap-1">
+                        <AutoResizeTextarea
+                          value={mj.note || ''}
+                          placeholder="메모"
+                          onChange={(e) =>
+                            handleMokjangFieldChange(mj.id, 'note', e.target.value)
+                          }
+                          className="text-[#6B7684] text-[12px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMokjang(mj.id)}
+                          aria-label="목장 삭제"
+                          className="text-[#6B7684] hover:text-[#C81E2B] p-1 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5E8EB]">
-                  {mokjangs.map((mj) => (
-                    <tr key={mj.id} className="bg-[#FFFFFF]">
-                      <td className="p-2 align-top">
-                        <AutoResizeTextarea
-                          value={mj.name}
-                          onChange={(e) =>
-                            handleMokjangFieldChange(mj.id, 'name', e.target.value)
-                          }
-                          className="font-semibold text-[#191F28]"
-                        />
-                      </td>
-                      <td className="p-2 align-top">
-                        <AutoResizeTextarea
-                          value={mj.leaderName}
-                          placeholder="목자명"
-                          onChange={(e) =>
-                            handleMokjangFieldChange(
-                              mj.id,
-                              'leaderName',
-                              e.target.value
-                            )
-                          }
-                          className="text-[#4E5968]"
-                        />
-                      </td>
-                      <td className="p-2 align-top text-center">
-                        <input
-                          type="number"
-                          min={1}
-                          value={mj.memberCount}
-                          onChange={(e) =>
-                            handleMokjangFieldChange(
-                              mj.id,
-                              'memberCount',
-                              Math.max(1, Number(e.target.value) || 1)
-                            )
-                          }
-                          className="w-14 text-center bg-[#F9FAFB] rounded-lg py-1 font-semibold text-[#191F28] focus:outline-none tabular-nums"
-                        />
-                      </td>
-                      <td className="p-2 align-top text-right">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={formatNumber(mj.visitationBudget)}
-                          onChange={(e) =>
-                            handleMokjangFieldChange(
-                              mj.id,
-                              'visitationBudget',
-                              parseDigits(e.target.value)
-                            )
-                          }
-                          className="w-28 text-right bg-[#F9FAFB] rounded-lg px-2 py-1 font-semibold text-[#3182F6] focus:outline-none tabular-nums"
-                        />
-                      </td>
-                      <td className="p-2 align-top text-right">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={formatNumber(mj.fellowshipBudget)}
-                          onChange={(e) =>
-                            handleMokjangFieldChange(
-                              mj.id,
-                              'fellowshipBudget',
-                              parseDigits(e.target.value)
-                            )
-                          }
-                          className="w-28 text-right bg-[#F9FAFB] rounded-lg px-2 py-1 font-semibold text-[#1B64DA] focus:outline-none tabular-nums"
-                        />
-                      </td>
-                      <td className="p-2 align-top">
-                        <div className="flex items-start gap-1">
-                          <AutoResizeTextarea
-                            value={mj.note || ''}
-                            placeholder="메모"
-                            onChange={(e) =>
-                              handleMokjangFieldChange(mj.id, 'note', e.target.value)
-                            }
-                            className="text-[#8B95A1] text-[12px]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMokjang(mj.id)}
-                            aria-label="목장 삭제"
-                            className="text-[#8B95A1] hover:text-[#F04452] p-1 shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
-        )}
-      </section>
+        </ContentZone>
+      )}
 
       {/* =====================================================================
           모드 A: 전체 목장 보기 (selectedMokjangId === 'all')
          ===================================================================== */}
       {selectedMokjangId === 'all' && mokjangs.length === 0 && (
-        <section className="bg-[#FFFFFF] rounded-3xl p-10 text-center space-y-3">
-          <div className="w-12 h-12 rounded-full bg-[#F2F4F6] text-[#8B95A1] flex items-center justify-center mx-auto">
-            <Users className="w-6 h-6" />
-          </div>
-          <div className="text-[16px] font-bold text-[#191F28]">
-            등록된 목장이 없습니다
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              handleAddMokjang();
-              setIsEditingSetup(true);
-            }}
-            className="h-10 px-4 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[13.5px] font-bold inline-flex items-center gap-1.5 active:scale-[0.97]"
-          >
-            <Plus className="w-4 h-4" />
-            <span>첫 목장 추가</span>
-          </button>
-        </section>
+        <ContentZone variant="action">
+          <EmptyStateCard
+            icon={<Users className="h-5 w-5" />}
+            title="등록된 목장이 없습니다"
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  handleAddMokjang();
+                  setIsEditingSetup(true);
+                }}
+                className="h-9 px-3.5 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>첫 목장 추가</span>
+              </button>
+            }
+          />
+        </ContentZone>
       )}
 
       {selectedMokjangId === 'all' && mokjangs.length > 0 && (
-        <div className="space-y-5">
+        <div className="space-y-2.5 md:space-y-4">
           {/* 전체 목장 Hero 카드 */}
-          <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4 sm:space-y-5">
+          <ContentZone variant="metric" className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <span className="text-[13px] font-semibold text-[#4E5968]">
-                  총 잔액
-                </span>
-                <div className="text-[30px] font-bold text-[#191F28] tabular-nums mt-1">
+                <span className="type-meta font-semibold">총 잔액</span>
+                <div className="mt-1 type-kpi-value text-[#191F28]">
                   {formatWon(summary.grandTotalRemaining)}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-3 py-1.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[13px] font-bold tabular-nums">
+                <span className="px-2.5 py-1 rounded-md bg-[#EDF4FF] text-[#1B64DA] text-[12px] font-bold tabular-nums">
                   소진율 {summary.grandTotalRate}%
                 </span>
               </div>
             </div>
 
             {/* 전체 요약 3열 캡슐 */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-[#F9FAFB] rounded-2xl p-4">
-                <div className="text-[12px] font-medium text-[#8B95A1]">
-                  총 배정
-                </div>
-                <div className="mt-1 text-[17px] font-bold text-[#4E5968] tabular-nums">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3.5 sm:p-4">
+                <div className="type-meta">총 배정</div>
+                <div className="mt-1 text-[16px] sm:text-[17px] font-bold text-[#333D4B] tabular-nums">
                   {formatWon(summary.grandTotalBudget)}
                 </div>
               </div>
 
-              <div className="bg-[#F9FAFB] rounded-2xl p-4">
-                <div className="text-[12px] font-medium text-[#8B95A1]">
-                  심방비
-                </div>
-                <div className="mt-1 text-[17px] font-bold text-[#3182F6] tabular-nums">
+              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3.5 sm:p-4">
+                <div className="type-meta">심방비</div>
+                <div className="mt-1 text-[16px] sm:text-[17px] font-bold text-[#3182F6] tabular-nums">
                   {formatWon(summary.grandVisitationSpent)}{' '}
-                  <span className="text-[13px] font-normal text-[#8B95A1]">
+                  <span className="type-meta font-normal">
                     / {formatWon(summary.grandVisitationBudget)}
                   </span>
                 </div>
@@ -621,13 +600,11 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#F9FAFB] rounded-2xl p-4">
-                <div className="text-[12px] font-medium text-[#8B95A1]">
-                  회식비
-                </div>
-                <div className="mt-1 text-[17px] font-bold text-[#191F28] tabular-nums">
+              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3.5 sm:p-4">
+                <div className="type-meta">회식비</div>
+                <div className="mt-1 text-[16px] sm:text-[17px] font-bold text-[#191F28] tabular-nums">
                   {formatWon(summary.grandFellowshipSpent)}{' '}
-                  <span className="text-[13px] font-normal text-[#8B95A1]">
+                  <span className="type-meta font-normal">
                     / {formatWon(summary.grandFellowshipBudget)}
                   </span>
                 </div>
@@ -650,10 +627,10 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
               </div>
             </div>
-          </section>
+          </ContentZone>
 
           {/* 목장별 카드 그리드 */}
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
             {summary.stats.map((st) => {
               const display = formatMokjangDisplay(st.mokjang);
               const isOverOrNear =
@@ -662,38 +639,41 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 st.fellowshipRemaining < 0;
 
               return (
-                <div
+                <ContentZone
                   key={st.mokjang.id}
-                  className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 flex flex-col justify-between space-y-4"
+                  variant="action"
+                  className="flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-3.5">
                     {/* 카드 상단 */}
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                          <h3 className="text-[17px] sm:text-[18px] font-bold text-[#191F28] break-words [word-break:keep-all]">
+                          <h3 className="type-zone-title break-words [word-break:keep-all]">
                             {display.title}
                           </h3>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11.5px] sm:text-[12px] font-bold tabular-nums shrink-0 whitespace-nowrap ${
+                            className={`px-2 py-0.5 rounded-md text-[11.5px] font-bold tabular-nums shrink-0 whitespace-nowrap ${
                               isOverOrNear
-                                ? 'bg-[#FFEEF0] text-[#F04452]'
-                                : 'bg-[#E8F3FF] text-[#1B64DA]'
+                                ? 'bg-[#FFF0F1] text-[#C81E2B]'
+                                : 'bg-[#EDF4FF] text-[#1B64DA]'
                             }`}
                           >
                             {st.totalRate}%
                           </span>
                         </div>
-                        <div className="text-[12.5px] text-[#8B95A1] mt-0.5 tabular-nums">
+                        <div className="type-meta mt-0.5">
                           {st.mokjang.memberCount}명
                         </div>
                       </div>
 
                       <div className="text-right shrink-0">
-                        <div className="text-[11px] text-[#8B95A1]">잔액</div>
+                        <div className="type-meta">잔액</div>
                         <div
                           className={`text-[15.5px] sm:text-[16px] font-bold tabular-nums whitespace-nowrap ${
-                            st.totalRemaining < 0 ? 'text-[#F04452]' : 'text-[#191F28]'
+                            st.totalRemaining < 0
+                              ? 'text-[#C81E2B]'
+                              : 'text-[#191F28]'
                           }`}
                         >
                           {formatWon(st.totalRemaining)}
@@ -731,7 +711,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                         onClick={() =>
                           onOpenNewMokjangTransaction(st.mokjang.id, 'visitation')
                         }
-                        className="px-3 py-1.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#4E5968] text-[12px] font-semibold active:scale-[0.97] transition-all duration-150"
+                        className="px-3 py-1.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[12px] font-semibold active:scale-[0.97] transition"
                       >
                         + 심방
                       </button>
@@ -740,7 +720,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                         onClick={() =>
                           onOpenNewMokjangTransaction(st.mokjang.id, 'fellowship')
                         }
-                        className="px-3 py-1.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#4E5968] text-[12px] font-semibold active:scale-[0.97] transition-all duration-150"
+                        className="px-3 py-1.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[12px] font-semibold active:scale-[0.97] transition"
                       >
                         + 회식
                       </button>
@@ -749,24 +729,20 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedMokjangId(st.mokjang.id)}
-                      className="px-3 py-1.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12.5px] font-bold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
+                      className="px-3 py-1.5 rounded-xl bg-[#EDF4FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[12.5px] font-bold inline-flex items-center gap-1 active:scale-[0.97] transition"
                     >
                       <span>상세 {st.transactions.length}건</span>
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
+                </ContentZone>
               );
             })}
-          </section>
+          </div>
 
           {/* 목장별 집행 요약표 */}
-          <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <h3 className="text-[16px] sm:text-[17px] font-bold text-[#191F28] min-w-0">
-                집행 요약
-              </h3>
-            </div>
+          <ContentZone variant="action" className="space-y-3">
+            <SectionHeader title="집행 요약" />
 
             <div
               className="overflow-x-auto max-w-full"
@@ -792,7 +768,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                     <th className="border border-[#E5E8EB] py-2.5 px-3 text-right">
                       회식 잔액
                     </th>
-                    <th className="border border-[#E5E8EB] py-2.5 px-3 text-right bg-[#E8F3FF] text-[#1B64DA]">
+                    <th className="border border-[#E5E8EB] py-2.5 px-3 text-right bg-[#EDF4FF] text-[#1B64DA]">
                       총 잔액
                     </th>
                     <th className="border border-[#E5E8EB] py-2.5 px-2.5">소진</th>
@@ -808,10 +784,10 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                         className="hover:bg-[#F9FAFB] cursor-pointer transition-colors"
                       >
                         <td className="border border-[#E5E8EB] py-2.5 px-3 whitespace-pre-wrap break-words [word-break:keep-all]">
-                          <div className="font-bold text-[#191F28]">
+                          <div className="type-item-title font-bold">
                             {display.title}
                           </div>
-                          <div className="text-[12px] text-[#8B95A1]">
+                          <div className="type-meta">
                             {st.mokjang.memberCount}명
                           </div>
                         </td>
@@ -819,7 +795,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           <span className="font-semibold text-[#191F28]">
                             {formatWon(st.visitationSpent)}
                           </span>{' '}
-                          <span className="text-[11.5px] text-[#8B95A1]">
+                          <span className="text-[11.5px] text-[#6B7684]">
                             / {formatWon(st.mokjang.visitationBudget)}
                           </span>
                         </td>
@@ -830,7 +806,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           <span className="font-semibold text-[#191F28]">
                             {formatWon(st.fellowshipSpent)}
                           </span>{' '}
-                          <span className="text-[11.5px] text-[#8B95A1]">
+                          <span className="text-[11.5px] text-[#6B7684]">
                             / {formatWon(st.mokjang.fellowshipBudget)}
                           </span>
                         </td>
@@ -842,10 +818,10 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                         </td>
                         <td className="border border-[#E5E8EB] py-2.5 px-2.5 text-center font-bold">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11.5px] ${
+                            className={`px-2 py-0.5 rounded-md text-[11.5px] ${
                               st.totalRate >= 85
-                                ? 'bg-[#FFEEF0] text-[#F04452]'
-                                : 'bg-[#E8F3FF] text-[#1B64DA]'
+                                ? 'bg-[#FFF0F1] text-[#C81E2B]'
+                                : 'bg-[#EDF4FF] text-[#1B64DA]'
                             }`}
                           >
                             {st.totalRate}%
@@ -857,7 +833,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </tbody>
               </table>
             </div>
-          </section>
+          </ContentZone>
         </div>
       )}
 
@@ -865,16 +841,16 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           모드 B: 개별 목장 상세 뷰
          ===================================================================== */}
       {selectedStat && selectedDisplay && (
-        <div className="space-y-5">
+        <div className="space-y-2.5 md:space-y-4">
           {/* 개별 목장 Hero 카드 */}
-          <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4 sm:space-y-5">
+          <ContentZone variant="metric" className="space-y-4 sm:space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1 rounded-full bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-md bg-[#191F28] text-white text-[12px] font-bold">
                     {selectedDisplay.shortName}
                   </span>
-                  <span className="text-[14px] font-semibold text-[#4E5968]">
+                  <span className="text-[13.5px] font-semibold text-[#4E5968]">
                     {selectedDisplay.leader
                       ? `${selectedDisplay.leader} · ${selectedStat.mokjang.memberCount}명`
                       : `${selectedStat.mokjang.memberCount}명`}
@@ -882,19 +858,17 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
 
                 {selectedStat.mokjang.note && (
-                  <p className="mt-1.5 text-[12.5px] text-[#8B95A1] break-words [word-break:keep-all]">
+                  <p className="mt-1.5 type-meta break-words [word-break:keep-all]">
                     {selectedStat.mokjang.note}
                   </p>
                 )}
 
-                <div className="mt-3 text-[13px] font-medium text-[#8B95A1]">
-                  잔액
-                </div>
-                <div className="mt-1 text-[30px] font-bold text-[#191F28] tabular-nums">
+                <div className="mt-3 type-meta font-semibold">잔액</div>
+                <div className="mt-1 type-kpi-value text-[#191F28]">
                   {formatWon(selectedStat.totalRemaining)}
                 </div>
-                <div className="mt-1 text-[13px] text-[#4E5968] tabular-nums">
-                  <strong className="text-[#191F28]">
+                <div className="mt-1 type-meta">
+                  <strong className="font-semibold text-[#191F28]">
                     {formatWon(selectedStat.totalSpent)}
                   </strong>{' '}
                   / {formatWon(selectedStat.totalBudget)} · {selectedStat.totalRate}%
@@ -910,7 +884,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                       'visitation'
                     )
                   }
-                  className="px-4 py-2.5 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-semibold active:scale-[0.97] transition-all duration-150"
+                  className="h-9 px-3.5 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[13px] font-bold whitespace-nowrap active:scale-[0.97] transition"
                 >
                   + 심방비
                 </button>
@@ -922,7 +896,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                       'fellowship'
                     )
                   }
-                  className="px-4 py-2.5 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[13px] font-semibold active:scale-[0.97] transition-all duration-150"
+                  className="h-9 px-3.5 rounded-xl bg-[#EDF4FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[13px] font-bold whitespace-nowrap active:scale-[0.97] transition"
                 >
                   + 회식비
                 </button>
@@ -930,7 +904,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
             </div>
 
             {/* 심방비 · 회식비 2열 공용 게이지 */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               <MokjangBudgetMeter
                 label="심방비"
                 spent={selectedStat.visitationSpent}
@@ -950,27 +924,21 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 variant="detailed"
               />
             </div>
-          </section>
+          </ContentZone>
 
           {/* 사용 내역 리스트 */}
-          <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                <h3 className="text-[17px] sm:text-[18px] font-bold text-[#191F28] break-words [word-break:keep-all]">
-                  사용 내역
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F2F4F6] text-[#4E5968] text-[12.5px] font-bold tabular-nums shrink-0">
+          <ContentZone variant="action" className="space-y-4">
+            <SectionHeader
+              title="사용 내역"
+              meta={
+                <span className="type-meta rounded-md bg-[#F2F4F6] px-2 py-0.5 font-semibold">
                   {selectedStat.transactions.length}건
                 </span>
-              </div>
-            </div>
+              }
+            />
 
             {selectedStat.transactions.length === 0 ? (
-              <div className="py-12 text-center bg-[#F9FAFB] rounded-2xl">
-                <div className="text-[15px] font-semibold text-[#4E5968]">
-                  지출 내역이 없습니다.
-                </div>
-              </div>
+              <EmptyStateCard compact title="지출 내역이 없습니다" />
             ) : (
               <div className="space-y-2">
                 {selectedStat.transactions.map((tx) => {
@@ -997,49 +965,49 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           onSelectTransaction(tx);
                         }
                       }}
-                      className="w-full p-3.5 sm:p-4 rounded-2xl bg-[#F9FAFB] hover:bg-[#F2F4F6] flex items-start justify-between gap-3 sm:gap-4 cursor-pointer active:scale-[0.97] transition-all duration-150"
+                      className="w-full p-3.5 sm:p-4 rounded-2xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] hover:bg-[#F2F4F6] flex items-start justify-between gap-3 sm:gap-4 cursor-pointer active:scale-[0.99] transition"
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11.5px] font-bold ${
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#EDF4FF] ${
                               isVisitation
-                                ? 'bg-[#E8F3FF] text-[#3182F6]'
-                                : 'bg-[#E8F3FF] text-[#1B64DA]'
+                                ? 'text-[#3182F6]'
+                                : 'text-[#1B64DA]'
                             }`}
                           >
                             {subLabel}
                           </span>
-                          <span className="text-[12.5px] text-[#8B95A1] tabular-nums">
+                          <span className="type-meta">
                             {formatShortDate(tx.date)}
                             {showCategory ? ` · ${tx.category}` : ''} ·{' '}
                             {tx.paymentMethod}
                           </span>
                           {tx.evidenceNo && tx.receiptImage && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] text-[#1B64DA] text-[11.5px] font-semibold tabular-nums">
+                            <span className="px-1.5 py-0.5 rounded-md bg-white ring-1 ring-[#E5E8EB] text-[#1B64DA] text-[11px] font-semibold tabular-nums">
                               증빙 {tx.evidenceNo}
                             </span>
                           )}
                           {!tx.receiptImage && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#FFEEF0] text-[#F04452] text-[11.5px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded-md bg-[#FFF0F1] text-[#C81E2B] text-[11px] font-semibold">
                               영수증 없음
                             </span>
                           )}
                         </div>
 
-                        <div className="text-[15px] sm:text-[15.5px] font-semibold text-[#191F28] whitespace-pre-wrap break-words [word-break:keep-all]">
+                        <div className="type-item-title whitespace-pre-wrap break-words [word-break:keep-all]">
                           {tx.title}
                         </div>
 
                         {tx.memo && (
-                          <div className="text-[12.5px] sm:text-[13px] text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all]">
+                          <div className="text-[12.5px] text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all]">
                             {tx.memo}
                           </div>
                         )}
                       </div>
 
                       <div className="text-right shrink-0 tabular-nums pt-0.5">
-                        <div className="text-[15.5px] sm:text-[16px] font-bold text-[#191F28] whitespace-nowrap">
+                        <div className="text-[15px] font-bold text-[#191F28] whitespace-nowrap">
                           -{formatWon(tx.amount)}
                         </div>
                       </div>
@@ -1048,7 +1016,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 })}
               </div>
             )}
-          </section>
+          </ContentZone>
         </div>
       )}
     </div>

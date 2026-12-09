@@ -4,14 +4,13 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Edit3,
   Eraser,
   Eye,
   FileText,
   FileUp,
-  FolderPlus,
   Maximize2,
   Minimize2,
-  MoreHorizontal,
   Pencil,
   Plus,
   Printer,
@@ -21,6 +20,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  ActionOverflowMenu,
+  ActionOverflowMenuItem,
+  ContentZone,
+  EmptyStateCard,
+  PageHeaderChrome,
+  ResponsiveTabStrip,
+  SubGroupHeader,
+} from '../../components/UiPrimitives';
 import {
   AppSettings,
   BudgetDocument,
@@ -48,6 +56,7 @@ import {
 import { A4ScalePreview } from './A4ScalePreview';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { BudgetDocumentImportModal } from './BudgetDocumentImportModal';
+import { TdsDialog } from './TdsDialog';
 
 interface BudgetBuilderViewProps {
   fiscalYear: number;
@@ -222,22 +231,6 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   const [screenMode, setScreenMode] =
     useState<BuilderScreenMode>('card_editor');
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
-  const headerMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!headerMenuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        headerMenuRef.current &&
-        !headerMenuRef.current.contains(e.target as Node)
-      ) {
-        setHeaderMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [headerMenuOpen]);
   const [a4ZoomMode, setA4ZoomMode] = useState<'fit' | 'actual'>('fit');
 
   // 아코디언 / 트리 UI 상태
@@ -1506,61 +1499,78 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     };
 
     return (
-      <section className="space-y-3">
+      <section className="space-y-2.5 md:space-y-3">
         {/* 섹션 헤더 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={`px-2.5 py-1 rounded-full text-[12px] font-bold ${
-                isIncome
-                  ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                  : 'bg-[#191F28] text-[#FFFFFF]'
-              }`}
-            >
-              {isIncome ? '수입 예산' : '지출 예산'}
-            </span>
-            <span className="text-[14px] font-bold text-[#191F28] tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <SubGroupHeader
+              label={isIncome ? '수입 예산' : '지출 예산'}
+              tone={isIncome ? 'blue' : 'default'}
+              count={`${groups.length}개 분류 · ${sectionItemCount}건`}
+              className="pb-0"
+            />
+            <span className="text-[13.5px] font-extrabold text-[#191F28] tabular-nums whitespace-nowrap">
               {formatWon(sectionTotal)}
-            </span>
-            <span className="text-[12.5px] text-[#8B95A1] tabular-nums">
-              ({groups.length}개 분류 · {sectionItemCount}건)
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => openInlineAdd(entryType, null, null)}
-            className={`px-3 py-1.5 rounded-full text-[12.5px] font-bold flex items-center gap-1 active:scale-[0.97] transition-all ${
-              isIncome
-                ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                : 'bg-[#FFFFFF] text-[#191F28] hover:bg-[#E5E8EB]'
-            }`}
-          >
-            <FolderPlus className="w-3.5 h-3.5" />
-            <span>{isIncome ? '새 수입 분류 추가' : '새 1차 분류 추가'}</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isIncome && expenseGroups.length + incomeGroups.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleExpandAll}
+                className="h-8 px-2.5 rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] text-[12px] font-semibold whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
+              >
+                {allExpanded ? '모두 접기' : '모두 펼치기'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openInlineAdd(entryType, null, null)}
+              className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0 text-[#4E5968]" />
+              <span>{isIncome ? '새 수입 분류' : '새 분류'}</span>
+            </button>
+          </div>
         </div>
 
         {/* 새 1차 분류 생성 폼 */}
         {isAddingNewGroup && (
-          <div className="bg-[#FFFFFF] rounded-3xl p-4">
+          <ContentZone variant="action" padding="compact">
             {renderInlineAddForm(entryType, null, null, [])}
-          </div>
+          </ContentZone>
         )}
 
         {/* 그룹 카드 목록 */}
         {groups.length === 0 ? (
           !isAddingNewGroup && (
-            <div className="bg-[#FFFFFF] rounded-3xl p-6 text-center">
-              <div className="text-[13.5px] font-medium text-[#8B95A1]">
-                {isIncome
-                  ? '등록된 수입 예산 항목이 없습니다'
-                  : '등록된 지출 예산 항목이 없습니다'}
-              </div>
+            <div className="px-4 md:px-0">
+              <EmptyStateCard
+                compact
+                icon={<FileText className="h-4 w-4" />}
+                title={
+                  isIncome
+                    ? '등록된 수입 예산 항목이 없습니다'
+                    : '등록된 지출 예산 항목이 없습니다'
+                }
+                action={
+                  !isIncome && doc.items.length === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setImportModalOpen(true)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3.5 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+                    >
+                      <FileUp className="h-3.5 w-3.5 text-[#3182F6]" />
+                      <span>문서 불러오기</span>
+                    </button>
+                  ) : undefined
+                }
+              />
             </div>
           )
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2.5 md:space-y-3">
             {groups.map((group) => {
               const isCollapsed = Boolean(collapsedGroups[group.key]);
               const isRenaming = renamingGroupKey === group.key;
@@ -1573,9 +1583,12 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               );
 
               return (
-                <div
+                <ContentZone
                   key={group.key}
-                  className="bg-[#FFFFFF] rounded-3xl overflow-hidden"
+                  as="div"
+                  variant="action"
+                  padding="none"
+                  className="overflow-hidden"
                 >
                   {/* 1차 분류 헤더 (모바일 2행으로 분류명 말줄임 방지, sm 이상 1행 유지) */}
                   <div className="px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-[#FFFFFF]">
@@ -1680,7 +1693,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         >
                           {formatWon(group.subtotal)}
                         </div>
-                        <div className="text-[11px] font-semibold text-[#8B95A1] whitespace-nowrap">
+                        <div className="text-[11px] font-semibold text-[#6B7684] whitespace-nowrap">
                           비중 {group.sharePercent}%
                         </div>
                       </div>
@@ -1924,7 +1937,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                               )}
                                             </div>
                                             {(item.formula || item.note) && (
-                                              <div className="mt-0.5 text-[11px] text-[#8B95A1] tabular-nums break-words [word-break:keep-all]">
+                                              <div className="mt-0.5 text-[11px] text-[#6B7684] tabular-nums break-words [word-break:keep-all]">
                                                 {item.formula}
                                                 {item.formula && item.note
                                                   ? ' · '
@@ -2010,7 +2023,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                   </div>
 
                                   {(item.formula || item.note) && (
-                                    <div className="hidden sm:block mt-0.5 text-[11.5px] text-[#8B95A1] tabular-nums break-words [word-break:keep-all]">
+                                    <div className="hidden sm:block mt-0.5 text-[11.5px] text-[#6B7684] tabular-nums break-words [word-break:keep-all]">
                                       {item.formula}
                                       {item.formula && item.note ? ' · ' : ''}
                                       {item.note}
@@ -2031,7 +2044,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
                               <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                                 {(item.formula || item.note) ? (
-                                  <div className="sm:hidden text-[11px] text-[#8B95A1] tabular-nums break-words [word-break:keep-all] min-w-0 flex-1">
+                                  <div className="sm:hidden text-[11px] text-[#6B7684] tabular-nums break-words [word-break:keep-all] min-w-0 flex-1">
                                     {item.formula}
                                     {item.formula && item.note ? ' · ' : ''}
                                     {item.note}
@@ -2084,7 +2097,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       </div>
                     </div>
                   )}
-                </div>
+                </ContentZone>
               );
             })}
           </div>
@@ -2093,146 +2106,115 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     );
   };
 
+  const headerOverflowItems: ActionOverflowMenuItem[] = [
+    {
+      id: 'import',
+      label: '문서 불러오기',
+      icon: <FileUp className="h-3.5 w-3.5" />,
+      onClick: () => setImportModalOpen(true),
+    },
+    {
+      id: 'doc-meta',
+      label: '문서·계좌 설정',
+      icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+      onClick: () => setIsDocMetaExpanded(true),
+    },
+    ...(activeTemplate === 'retreat_claim'
+      ? [
+          {
+            id: 'duplicate-claim',
+            label: '현재 청구서 복제',
+            icon: <Copy className="h-3.5 w-3.5" />,
+            dividerBefore: true,
+            onClick: handleDuplicateActiveClaim,
+          },
+          ...(claims.length > 1
+            ? [
+                {
+                  id: 'delete-claim',
+                  label: '현재 청구서 삭제',
+                  icon: <Trash2 className="h-3.5 w-3.5" />,
+                  tone: 'danger' as const,
+                  onClick: handleDeleteActiveClaim,
+                },
+              ]
+            : []),
+        ]
+      : []),
+    {
+      id: 'reset-template',
+      label: '샘플 복원',
+      icon: <RotateCcw className="h-3.5 w-3.5" />,
+      dividerBefore: true,
+      onClick: handleResetTemplate,
+    },
+    {
+      id: 'clear-all',
+      label: '항목 비우기',
+      icon: <Eraser className="h-3.5 w-3.5" />,
+      tone: 'danger',
+      onClick: handleClearAllItems,
+    },
+  ];
+
   return (
-    <div className="space-y-5 pb-28 sm:pb-16 print-container">
+    <div className="space-y-3.5 md:space-y-4 pb-24 sm:pb-12 print:pb-0 print-container">
       {/* =====================================================================
-          상단 컨트롤 바 (.no-print)
+          Level 1: 탈박스 상단 헤더 (.no-print)
          ===================================================================== */}
-      <section className="no-print max-w-[980px] mx-auto bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-[19px] font-bold text-[#191F28]">
-              예산안 · 청구서
-            </h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#F2F4F6] text-[#4E5968] text-[12px] font-bold tabular-nums shrink-0">
-              {fiscalYear}년
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setImportModalOpen(true)}
-              className="h-9 px-3.5 rounded-2xl bg-[#EEF5FF] text-[#1B64DA] text-[12.5px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all hover:bg-[#DCEBFF]"
-            >
-              <FileUp className="w-3.5 h-3.5" />
-              <span>문서 불러오기</span>
-            </button>
-
+      <PageHeaderChrome
+        className="no-print"
+        title="예산안·청구서"
+        badge={
+          <span className="shrink-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE] tabular-nums">
+            {fiscalYear}년
+          </span>
+        }
+        action={
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => window.print()}
-              className="h-9 px-4 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all"
+              className="h-9 px-3.5 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[12.5px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5 shrink-0" />
               <span>인쇄 / PDF</span>
             </button>
-
-            <div className="relative" ref={headerMenuRef}>
-              <button
-                type="button"
-                aria-label="예산안 추가 작업"
-                aria-expanded={headerMenuOpen}
-                onClick={() => setHeaderMenuOpen((v) => !v)}
-                className="h-9 w-9 rounded-2xl bg-[#F2F4F6] text-[#4E5968] flex items-center justify-center active:scale-[0.97] transition-all hover:bg-[#E5E8EB]"
-              >
-                <MoreHorizontal className="w-4 h-4" />
-              </button>
-              {headerMenuOpen && (
-                <div className="absolute right-0 top-11 z-30 min-w-[144px] rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-lg">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHeaderMenuOpen(false);
-                      handleResetTemplate();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#333D4B] hover:bg-[#F2F4F6]"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-[#6B7684]" />
-                    <span>샘플 복원</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHeaderMenuOpen(false);
-                      handleClearAllItems();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#F04452] hover:bg-[#FFEEF0]"
-                  >
-                    <Eraser className="w-3.5 h-3.5" />
-                    <span>항목 비우기</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <ActionOverflowMenu
+              label="예산안 추가 작업"
+              items={headerOverflowItems}
+            />
           </div>
+        }
+      />
+
+      {/* =====================================================================
+          Level 2 · 2.5 · 3: 문서 전환 / 특별예산 청구서 칩 / 보기 모드 전환
+         ===================================================================== */}
+      <div className="no-print space-y-2.5">
+        {/* Level 2: 1차 문서 전환 */}
+        <div className="px-4 md:px-0">
+          <ResponsiveTabStrip
+            variant="underline"
+            value={activeTemplate}
+            onChange={setActiveTemplate}
+            ariaLabel="예산 문서 종류"
+            className="!bg-transparent border-[#DCE2EA]"
+            items={[
+              { id: 'annual_budget', label: '연간 예산안' },
+              {
+                id: 'retreat_claim',
+                label: '특별예산·청구서',
+                count: claims.length,
+              },
+            ]}
+          />
         </div>
 
-        {/* 1. 문서 템플릿 전환 토글 */}
-        <div className="bg-[#F2F4F6] p-1 rounded-2xl grid grid-cols-2 gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveTemplate('annual_budget')}
-            className={`py-2.5 px-2.5 sm:px-4 rounded-xl text-[13px] sm:text-[13.5px] font-bold whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-              activeTemplate === 'annual_budget'
-                ? 'bg-[#FFFFFF] text-[#191F28]'
-                : 'text-[#4E5968] hover:text-[#191F28]'
-            }`}
-          >
-            연간 예산안
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTemplate('retreat_claim')}
-            className={`py-2.5 px-2.5 sm:px-4 rounded-xl text-[13px] sm:text-[13.5px] font-bold whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-              activeTemplate === 'retreat_claim'
-                ? 'bg-[#FFFFFF] text-[#191F28]'
-                : 'text-[#4E5968] hover:text-[#191F28]'
-            }`}
-          >
-            특별예산·청구서 ({claims.length})
-          </button>
-        </div>
-
-        {/* 1-2. 복수 특별예산 청구서 선택 및 추가 바 */}
+        {/* Level 2.5: 특별예산 청구서 선택 행 */}
         {activeTemplate === 'retreat_claim' && (
-          <div className="bg-[#F9FAFB] rounded-2xl p-2.5 sm:p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[12px] font-bold text-[#4E5968] shrink-0">
-                청구서 목록 ({claims.length}건)
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleDuplicateActiveClaim}
-                  className="h-7 px-2.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8EB] text-[#4E5968] text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap active:scale-[0.97]"
-                >
-                  <Copy className="w-3 h-3 shrink-0" />
-                  <span>복제</span>
-                </button>
-                {claims.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={handleDeleteActiveClaim}
-                    className="h-7 px-2.5 rounded-lg bg-[#FFEEF0] text-[#F04452] text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap active:scale-[0.97]"
-                  >
-                    <Trash2 className="w-3 h-3 shrink-0" />
-                    <span>삭제</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleAddNewClaim}
-                  className="h-7 px-2.5 rounded-lg bg-[#3182F6] text-[#FFFFFF] text-[11.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap active:scale-[0.97]"
-                >
-                  <Plus className="w-3 h-3 shrink-0" />
-                  <span>새 청구서</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="px-4 md:px-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               {claims.map((claimDoc, idx) => {
                 const isSelected = claimDoc.id === activeClaimDoc.id;
                 const claimNet = Math.max(
@@ -2253,10 +2235,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     onClick={() =>
                       setActiveClaimId(claimDoc.id || `claim-${idx + 1}`)
                     }
-                    className={`h-9 px-3 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 max-w-[240px] transition-all active:scale-[0.97] ${
+                    className={`h-9 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 max-w-[240px] transition active:scale-[0.97] ${
                       isSelected
-                        ? 'bg-[#191F28] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] text-[#4E5968] border border-[#E5E8EB] hover:bg-[#F2F4F6]'
+                        ? 'bg-[#191F28] text-white'
+                        : 'bg-white text-[#4E5968] ring-1 ring-inset ring-[#DCE2EA] hover:bg-[#F9FAFB]'
                     }`}
                   >
                     <FileText className="w-3.5 h-3.5 shrink-0 opacity-80" />
@@ -2264,7 +2246,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     {claimNet > 0 && (
                       <span
                         className={`text-[11px] font-bold tabular-nums shrink-0 ${
-                          isSelected ? 'text-[#93C5FD]' : 'text-[#3182F6]'
+                          isSelected ? 'text-[#93C5FD]' : 'text-[#1B64DA]'
                         }`}
                       >
                         {formatWon(claimNet)}
@@ -2273,50 +2255,42 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={handleAddNewClaim}
+                className="h-9 shrink-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-[#C9CFD6] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA] active:scale-[0.97]"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>새 청구서</span>
+              </button>
             </div>
           </div>
         )}
 
-        {/* 2. 편집 / A4 미리보기 전환 */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#F9FAFB] p-2 rounded-2xl">
-          <div className="bg-[#E5E8EB] p-1 rounded-xl grid grid-cols-2 gap-1 flex-1">
-            <button
-              type="button"
-              onClick={() => setScreenMode('card_editor')}
-              className={`py-2 px-3 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] ${
-                screenMode === 'card_editor'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <Smartphone className="w-4 h-4 shrink-0" />
-              <span>계층 편집</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreenMode('a4_preview')}
-              className={`py-2 px-3 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] ${
-                screenMode === 'a4_preview'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <Eye className="w-4 h-4 shrink-0" />
-              <span>A4 미리보기</span>
-            </button>
-          </div>
-
-          {screenMode === 'card_editor' &&
-            expenseGroups.length + incomeGroups.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleExpandAll}
-                className="px-3.5 py-2 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold shrink-0 hover:bg-[#E5E8EB] active:scale-[0.97]"
-              >
-                {allExpanded ? '분류 모두 접기' : '분류 모두 펼치기'}
-              </button>
-            )}
+        {/* Level 3: 2차 뷰 전환 (편집 | A4 미리보기) */}
+        <div className="@container flex items-center justify-between gap-2 px-4 md:px-0">
+          <ResponsiveTabStrip
+            variant="segment"
+            fitContent
+            value={screenMode}
+            onChange={setScreenMode}
+            ariaLabel="예산 보기 모드"
+            items={[
+              {
+                id: 'card_editor',
+                label: '계층 편집',
+                shortLabel: '편집',
+                icon: <Smartphone className="h-3.5 w-3.5" />,
+              },
+              {
+                id: 'a4_preview',
+                label: 'A4 미리보기',
+                shortLabel: 'A4 보기',
+                icon: <Eye className="h-3.5 w-3.5" />,
+              },
+            ]}
+          />
 
           {screenMode === 'a4_preview' && (
             <button
@@ -2324,28 +2298,30 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               onClick={() =>
                 setA4ZoomMode((prev) => (prev === 'fit' ? 'actual' : 'fit'))
               }
-              className="px-3.5 py-2 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.97]"
+              className="h-9 px-3 rounded-xl border border-[#E5E8EB] bg-white text-[#333D4B] text-[12px] font-semibold flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
             >
               {a4ZoomMode === 'fit' ? (
                 <>
-                  <Maximize2 className="w-3.5 h-3.5 text-[#3182F6]" />
+                  <Maximize2 className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
                   <span>100% 보기</span>
                 </>
               ) : (
                 <>
-                  <Minimize2 className="w-3.5 h-3.5 text-[#3182F6]" />
+                  <Minimize2 className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
                   <span>화면 맞춤</span>
                 </>
               )}
             </button>
           )}
         </div>
-      </section>
+      </div>
 
       {/* 토스트 알림 */}
       {feedback && (
-        <div className="no-print max-w-[980px] mx-auto px-4 py-3 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[13px] font-bold">
-          {feedback}
+        <div className="no-print px-4 md:px-0">
+          <div className="px-4 py-3 rounded-2xl bg-[#EDF4FF] text-[#1B64DA] text-[13px] font-bold">
+            {feedback}
+          </div>
         </div>
       )}
 
@@ -2353,56 +2329,62 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           모드 A: 계층형 예산 계획 대시보드 & 트리 에디터
          ===================================================================== */}
       {screenMode === 'card_editor' && (
-        <div className="no-print max-w-[980px] mx-auto space-y-5">
+        <div className="no-print space-y-4 md:space-y-5">
           {/* 1. 예산 총액 요약 + 사역별 비중 막대 */}
-          <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4">
+          <ContentZone variant="metric" className="space-y-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="text-[12px] font-bold text-[#3182F6]">
+              <div className="min-w-0">
+                <span className="type-meta font-semibold text-[#1B64DA]">
                   {activeTemplate === 'retreat_claim'
                     ? '교회 실청구액'
                     : '예산 요청액'}
                 </span>
-                <div className="text-[26px] sm:text-[30px] font-bold text-[#191F28] tabular-nums tracking-tight mt-0.5">
+                <div className="type-kpi-value text-[#191F28] mt-1">
                   {formatWon(netChurchClaimAmount)}
                 </div>
-                <div className="text-[12.5px] font-medium text-[#4E5968] tabular-nums mt-0.5">
+                <div className="type-meta mt-0.5">
                   {numberToKoreanCurrency(netChurchClaimAmount)}
                 </div>
               </div>
 
-              <span className="px-3 py-1.5 rounded-full bg-[#F9FAFB] text-[#4E5968] text-[12px] font-bold tabular-nums shrink-0">
+              <span className="px-2.5 py-1 rounded-full bg-[#F6F8FB] ring-1 ring-inset ring-[#E8ECEF] text-[#4E5968] text-[12px] font-bold tabular-nums shrink-0 whitespace-nowrap">
                 {expenseGroups.length + incomeGroups.length}개 분류 ·{' '}
                 {doc.items.length}건
               </span>
             </div>
 
-            {/* 지출 / 수입 / 자체부담 요약 캡슐 */}
+            {/* 지출 / 자체부담(설정 시트 연결) / 별도 수입 요약 캡슐 */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 tabular-nums">
-              <div className="bg-[#F9FAFB] rounded-2xl p-3.5">
-                <div className="text-[11.5px] text-[#8B95A1]">지출 총액</div>
+              <div className="rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
+                <div className="type-meta font-semibold">지출 총액</div>
                 <div className="text-[15.5px] font-bold text-[#191F28] mt-0.5">
                   {formatWon(totalExpense)}
                 </div>
               </div>
 
-              <div className="bg-[#F9FAFB] rounded-2xl p-3.5">
-                <div className="text-[11.5px] text-[#8B95A1]">
-                  자체 부담금 차감
-                </div>
-                <div className="text-[15.5px] font-bold text-[#4E5968] mt-0.5">
-                  -{formatWon(doc.selfBurdenAmount)}
-                </div>
-              </div>
-
-              <div className="bg-[#F9FAFB] rounded-2xl p-3.5 col-span-2 sm:col-span-1">
-                <div className="text-[11.5px] text-[#8B95A1]">
-                  별도 수입
-                </div>
-                <div className="text-[15.5px] font-bold text-[#3182F6] mt-0.5">
+              <div className="sm:order-3 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
+                <div className="type-meta font-semibold">별도 수입</div>
+                <div className="text-[15.5px] font-bold text-[#1B64DA] mt-0.5">
                   +{formatWon(totalIncome)}
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsDocMetaExpanded(true)}
+                className="group col-span-2 sm:col-span-1 sm:order-2 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
+              >
+                <div className="min-w-0">
+                  <div className="type-meta font-semibold">자체 부담금</div>
+                  <div className="text-[15.5px] font-bold text-[#333D4B] mt-0.5 truncate">
+                    -{formatWon(doc.selfBurdenAmount)}
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
+                  <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>설정</span>
+                </span>
+              </button>
             </div>
 
             {/* 1차 사역별 지출 비중 스택 바 */}
@@ -2440,251 +2422,19 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         style={{ backgroundColor: g.color }}
                       />
                       <span className="font-semibold">{g.category}</span>
-                      <span className="text-[#8B95A1]">{g.sharePercent}%</span>
+                      <span className="type-meta">{g.sharePercent}%</span>
                     </button>
                   ))}
                 </div>
               </div>
             )}
-          </section>
+          </ContentZone>
 
           {/* 2. 지출 예산 계층 트리 */}
           {renderSection('expense', expenseGroups, totalExpense)}
 
           {/* 3. 수입 예산 계층 트리 */}
           {renderSection('income', incomeGroups, totalIncome)}
-
-          {/* 4. 문서 개요 · 자체부담금 · 수령계좌 설정 아코디언 */}
-          <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-5 space-y-3">
-            <button
-              type="button"
-              onClick={() => setIsDocMetaExpanded((prev) => !prev)}
-              className="w-full flex items-center justify-between gap-2 text-left"
-            >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <SlidersHorizontal className="w-4 h-4 text-[#3182F6] shrink-0" />
-                <span className="text-[14px] font-bold text-[#191F28] break-words [word-break:keep-all]">
-                  문서 정보 · 자체 부담금 · 수령 계좌 설정
-                </span>
-              </div>
-              <span className="px-2.5 py-1 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[12px] font-semibold flex items-center gap-1 shrink-0">
-                {isDocMetaExpanded ? (
-                  <>
-                    <span>접기</span>
-                    <ChevronDown className="w-3.5 h-3.5 rotate-180" />
-                  </>
-                ) : (
-                  <>
-                    <span>열기</span>
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </span>
-            </button>
-
-            {isDocMetaExpanded && (
-              <div className="space-y-4 pt-3 border-t border-[#E5E8EB]">
-                {/* 자체 부담금 */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-[#F9FAFB] p-3.5 rounded-2xl">
-                  <div className="sm:col-span-7">
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      자체 부담금 내역
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.selfBurdenNote}
-                      onChange={(e) =>
-                        handleFieldChange('selfBurdenNote', e.target.value)
-                      }
-                      placeholder="예: 참가자 등록비"
-                      className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                    />
-                  </div>
-                  <div className="sm:col-span-5">
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      자체 부담금 (원)
-                    </label>
-                    <div className="relative flex items-center">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={formatNumber(doc.selfBurdenAmount)}
-                        onChange={(e) =>
-                          handleFieldChange(
-                            'selfBurdenAmount',
-                            parseDigits(e.target.value)
-                          )
-                        }
-                        className="w-full h-10 pl-3 pr-8 rounded-xl bg-[#FFFFFF] text-right text-[14.5px] font-bold text-[#191F28] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                      />
-                      <span className="absolute right-3 text-[12.5px] font-bold text-[#4E5968] pointer-events-none">
-                        원
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 문서 기본정보 */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      문서 제목
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.title}
-                      onChange={(e) =>
-                        handleFieldChange('title', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      청구 부서
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.department}
-                      onChange={(e) =>
-                        handleFieldChange('department', e.target.value)
-                      }
-                      placeholder={settings.departmentName}
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      사역/행사명
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.eventName}
-                      onChange={(e) =>
-                        handleFieldChange('eventName', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      일시 / 기간
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.eventPeriod}
-                      onChange={(e) =>
-                        handleFieldChange('eventPeriod', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      대상 / 인원
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.participants}
-                      onChange={(e) =>
-                        handleFieldChange('participants', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                    />
-                  </div>
-                </div>
-
-                {/* 계좌 및 청구인 */}
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      입금 은행
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.bankName}
-                      onChange={(e) =>
-                        handleFieldChange('bankName', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] font-semibold text-[#191F28] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      계좌 번호
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.accountNumber}
-                      onChange={(e) =>
-                        handleFieldChange('accountNumber', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] font-semibold text-[#191F28] tabular-nums focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      예금주
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.accountHolder}
-                      onChange={(e) =>
-                        handleFieldChange('accountHolder', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] text-[#191F28] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                      청구인
-                    </label>
-                    <input
-                      type="text"
-                      value={doc.proposerName}
-                      onChange={(e) =>
-                        handleFieldChange('proposerName', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] text-[13px] font-bold text-[#191F28] focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* 5. 하단 고정 미리보기/인쇄 바 */}
-          <div className="sticky sticky-bottom-safe z-20 bg-[#191F28] text-[#FFFFFF] rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-2 sm:gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] text-[#8B95A1] truncate">
-                실청구/요청 총액 ({doc.items.length}건)
-              </div>
-              <div className="text-[15.5px] sm:text-[16px] font-bold tabular-nums truncate">
-                {formatWon(netChurchClaimAmount)}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setScreenMode('a4_preview')}
-                className="h-10 px-3 sm:px-3.5 rounded-xl bg-[#FFFFFF]/15 text-[#FFFFFF] text-[12.5px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97]"
-              >
-                <Eye className="w-4 h-4 shrink-0" />
-                <span className="sm:hidden">미리보기</span>
-                <span className="hidden sm:inline">A4 미리보기</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="h-10 px-3 sm:px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97]"
-              >
-                <Printer className="w-4 h-4 shrink-0" />
-                <span className="sm:hidden">인쇄</span>
-                <span className="hidden sm:inline">인쇄/PDF</span>
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
@@ -2695,7 +2445,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         role={a4ZoomMode === 'actual' ? 'region' : undefined}
         tabIndex={a4ZoomMode === 'actual' ? 0 : undefined}
         aria-label={a4ZoomMode === 'actual' ? '예산서 A4 미리보기' : undefined}
-        className={`max-w-[980px] mx-auto print-force-show ${
+        className={`max-w-[980px] mx-auto px-3 md:px-0 print:px-0 print-force-show ${
           screenMode === 'card_editor' ? 'hidden' : 'block'
         } ${
           a4ZoomMode === 'actual'
@@ -3324,6 +3074,187 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           </article>
         </A4ScalePreview>
       </div>
+
+      <TdsDialog
+        open={isDocMetaExpanded}
+        onClose={() => setIsDocMetaExpanded(false)}
+        title="문서 · 계좌 설정"
+        variant="bottom-sheet"
+      >
+        <div className="space-y-4">
+          {/* 자체 부담금 */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-[#F6F8FB] p-3.5 rounded-2xl ring-1 ring-inset ring-[#E8ECEF]">
+            <div className="sm:col-span-7">
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                자체 부담금 내역
+              </label>
+              <input
+                type="text"
+                value={doc.selfBurdenNote}
+                onChange={(e) =>
+                  handleFieldChange('selfBurdenNote', e.target.value)
+                }
+                placeholder="예: 참가자 등록비"
+                className="w-full h-10 px-3 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                자체 부담금 (원)
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatNumber(doc.selfBurdenAmount)}
+                  onChange={(e) =>
+                    handleFieldChange(
+                      'selfBurdenAmount',
+                      parseDigits(e.target.value)
+                    )
+                  }
+                  className="w-full h-10 pl-3 pr-8 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-right text-[14.5px] font-bold text-[#191F28] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+                <span className="absolute right-3 text-[12.5px] font-bold text-[#4E5968] pointer-events-none">
+                  원
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 문서 기본정보 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                문서 제목
+              </label>
+              <input
+                type="text"
+                value={doc.title}
+                onChange={(e) => handleFieldChange('title', e.target.value)}
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                청구 부서
+              </label>
+              <input
+                type="text"
+                value={doc.department}
+                onChange={(e) =>
+                  handleFieldChange('department', e.target.value)
+                }
+                placeholder={settings.departmentName}
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                사역/행사명
+              </label>
+              <input
+                type="text"
+                value={doc.eventName}
+                onChange={(e) =>
+                  handleFieldChange('eventName', e.target.value)
+                }
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                일시 / 기간
+              </label>
+              <input
+                type="text"
+                value={doc.eventPeriod}
+                onChange={(e) =>
+                  handleFieldChange('eventPeriod', e.target.value)
+                }
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                대상 / 인원
+              </label>
+              <input
+                type="text"
+                value={doc.participants}
+                onChange={(e) =>
+                  handleFieldChange('participants', e.target.value)
+                }
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+          </div>
+
+          {/* 계좌 및 청구인 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                입금 은행
+              </label>
+              <input
+                type="text"
+                value={doc.bankName}
+                onChange={(e) => handleFieldChange('bankName', e.target.value)}
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                계좌 번호
+              </label>
+              <input
+                type="text"
+                value={doc.accountNumber}
+                onChange={(e) =>
+                  handleFieldChange('accountNumber', e.target.value)
+                }
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] font-semibold text-[#191F28] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                예금주
+              </label>
+              <input
+                type="text"
+                value={doc.accountHolder}
+                onChange={(e) =>
+                  handleFieldChange('accountHolder', e.target.value)
+                }
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
+                청구인
+              </label>
+              <input
+                type="text"
+                value={doc.proposerName}
+                onChange={(e) =>
+                  handleFieldChange('proposerName', e.target.value)
+                }
+                className="w-full h-10 px-3 rounded-xl bg-[#F6F8FB] text-[13px] font-bold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              />
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setIsDocMetaExpanded(false)}
+              className="w-full h-11 rounded-2xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[14px] font-bold active:scale-[0.98] transition"
+            >
+              완료
+            </button>
+          </div>
+        </div>
+      </TdsDialog>
 
       <BudgetDocumentImportModal
         open={importModalOpen}

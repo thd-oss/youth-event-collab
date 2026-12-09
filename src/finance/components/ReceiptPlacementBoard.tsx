@@ -4,7 +4,6 @@ import {
   ArrowRight,
   GripVertical,
   Image as ImageIcon,
-  LayoutGrid,
   Minimize2,
   Plus,
   RotateCcw,
@@ -13,6 +12,11 @@ import {
   SquareDashed,
   X,
 } from 'lucide-react';
+import {
+  ActionOverflowMenu,
+  ContentZone,
+  SectionHeader,
+} from '../../components/UiPrimitives';
 import {
   ProcessedTransaction,
   ReceiptDensity,
@@ -38,6 +42,7 @@ import { ReceiptImg, ResolvedSvgImage } from './ReceiptImg';
 export interface ReceiptPlacementBoardProps {
   pages: ReceiptPageLayout[];
   density: ReceiptDensity;
+  onChangeDensity?: (next: ReceiptDensity) => void;
   transactionMap: Map<string, ProcessedTransaction>;
   imageDimensions: Record<string, { width: number; height: number }>;
   slotCompositeByPosition: Record<
@@ -131,6 +136,7 @@ function renderSegmentGroupFallbackPreview(args: {
 export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
   pages,
   density,
+  onChangeDensity,
   transactionMap,
   imageDimensions,
   slotCompositeByPosition,
@@ -310,56 +316,89 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
       : 'aspect-[844/945] max-h-[210px]';
 
   return (
-    <div className="no-print max-w-[980px] mx-auto space-y-4 pb-24 sm:pb-10">
+    <div className="no-print space-y-2.5 md:space-y-4 pb-24 sm:pb-10">
       {/* 상단 툴바 */}
-      <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-9 h-9 rounded-2xl bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
-            <LayoutGrid className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[14.5px] font-bold text-[#191F28] tabular-nums">
-              영수증철 {pages.length}장 · 배치 {totalFilledSlots}칸
+      <ContentZone
+        variant="action"
+        padding="compact"
+        className="relative z-10"
+      >
+        <SectionHeader
+          title={`영수증철 ${pages.length}장`}
+          meta={<span className="type-meta">배치 {totalFilledSlots}칸</span>}
+          action={
+            <div className="flex items-center gap-1.5">
+              {onChangeDensity && (
+                <div
+                  role="group"
+                  aria-label="영수증 배치 밀도"
+                  className="inline-flex items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={density === 2}
+                    onClick={() => onChangeDensity(2)}
+                    className={`h-8 rounded-[10px] px-2.5 text-[12px] font-bold whitespace-nowrap transition ${
+                      density === 2
+                        ? 'bg-white text-[#191F28] shadow-2xs'
+                        : 'text-[#6B7684] hover:text-[#191F28]'
+                    }`}
+                  >
+                    2칸
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={density === 4}
+                    onClick={() => onChangeDensity(4)}
+                    className={`h-8 rounded-[10px] px-2.5 text-[12px] font-bold whitespace-nowrap transition ${
+                      density === 4
+                        ? 'bg-white text-[#191F28] shadow-2xs'
+                        : 'text-[#6B7684] hover:text-[#191F28]'
+                    }`}
+                  >
+                    4칸
+                  </button>
+                </div>
+              )}
+
+              <ActionOverflowMenu
+                label="배치 추가 작업"
+                items={[
+                  {
+                    id: 'compact',
+                    label: '자동 채우기',
+                    icon: <Minimize2 className="h-4 w-4" />,
+                    onClick: () => {
+                      setSelectedCoord(null);
+                      onCompact();
+                    },
+                  },
+                  {
+                    id: 'reset',
+                    label: '기본 순서로',
+                    icon: <RotateCcw className="h-4 w-4" />,
+                    onClick: () => {
+                      setSelectedCoord(null);
+                      onResetOrder();
+                    },
+                  },
+                ]}
+              />
             </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedCoord(null);
-              onCompact();
-            }}
-            className="flex-1 sm:flex-none h-9 px-3.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12.5px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all"
-          >
-            <Minimize2 className="w-3.5 h-3.5 shrink-0" />
-            <span>자동 채우기</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedCoord(null);
-              onResetOrder();
-            }}
-            className="flex-1 sm:flex-none h-9 px-3.5 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all"
-          >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-            <span>기본 순서로</span>
-          </button>
-        </div>
-      </section>
+          }
+        />
+      </ContentZone>
 
       {/* A4 페이지별 슬롯 격자 카드 */}
-      <div className="space-y-4">
+      <div className="space-y-2.5 md:space-y-4">
         {pages.map((page, pageIdx) => {
           const filledInPage = page.slots.filter((s) => s.kind !== 'empty').length;
 
           return (
-            <section
+            <ContentZone
               key={page.pageId}
-              className="bg-[#FFFFFF] rounded-3xl p-3.5 sm:p-5 space-y-3"
+              variant="action"
+              className="space-y-3"
             >
               {/* 페이지 헤더 */}
               <div className="flex items-center justify-between gap-2">
@@ -367,7 +406,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                   <span className="px-2.5 py-1 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold">
                     Page {pageIdx + 1}
                   </span>
-                  <span className="text-[12.5px] font-semibold text-[#4E5968]">
+                  <span className="type-meta font-semibold">
                     {density === 2 ? '1행2열' : '2행2열'} · {filledInPage}/{density}칸
                   </span>
                 </div>
@@ -395,7 +434,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                         onDrop={(e) => handleDrop(e, pageIdx, slotIdx)}
                         className={`rounded-2xl border-2 border-dashed p-3 flex flex-col items-center justify-center text-center transition-all min-h-[160px] ${
                           isDragOver || isSwapTargetHint
-                            ? 'border-[#3182F6] bg-[#E8F3FF]/45 cursor-pointer'
+                            ? 'border-[#3182F6] bg-[#EDF4FF]/60 cursor-pointer'
                             : 'border-[#D1D6DB] bg-[#F9FAFB]'
                         }`}
                       >
@@ -403,14 +442,14 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                           className={`w-5 h-5 mb-1.5 ${
                             isDragOver || isSwapTargetHint
                               ? 'text-[#3182F6]'
-                              : 'text-[#8B95A1]'
+                              : 'text-[#6B7684]'
                           }`}
                         />
                         <span
                           className={`text-[12.5px] font-bold ${
                             isDragOver || isSwapTargetHint
                               ? 'text-[#1B64DA]'
-                              : 'text-[#8B95A1]'
+                              : 'text-[#6B7684]'
                           }`}
                         >
                           {isDragOver
@@ -428,7 +467,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                     return (
                       <div
                         key={posKey}
-                        className="rounded-2xl border border-dashed border-[#D1D6DB] bg-[#F9FAFB] p-3 flex items-center justify-center text-[12px] text-[#8B95A1] min-h-[160px]"
+                        className="rounded-2xl border border-dashed border-[#D1D6DB] bg-[#F9FAFB] p-3 flex items-center justify-center type-meta min-h-[160px]"
                       >
                         빈 칸
                       </div>
@@ -462,9 +501,9 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                         isOverflowSlot ? 'border-l-4 border-l-[#3182F6]' : ''
                       } ${
                         isSelected
-                          ? 'border-[#3182F6] ring-2 ring-[#3182F6] bg-[#E8F3FF]/25'
+                          ? 'border-[#3182F6] ring-2 ring-[#3182F6] bg-[#EDF4FF]/30'
                           : isDragOver
-                            ? 'border-[#3182F6] ring-2 ring-[#3182F6] bg-[#E8F3FF]/35'
+                            ? 'border-[#3182F6] ring-2 ring-[#3182F6] bg-[#EDF4FF]/45'
                             : isSwapTargetHint
                               ? 'border-[#3182F6]/45 hover:border-[#3182F6]'
                               : 'border-[#E5E8EB] hover:border-[#D1D6DB]'
@@ -482,7 +521,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                       {/* 슬롯 상단 헤더 (< sm 2단 분리로 137px 셀 오버플로우 원천 차단) */}
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1 min-w-0">
-                          <GripVertical className="w-3.5 h-3.5 text-[#8B95A1] shrink-0 hidden sm:block cursor-grab" />
+                          <GripVertical className="w-3.5 h-3.5 text-[#6B7684] shrink-0 hidden sm:block cursor-grab" />
                           <span className="px-1.5 py-0.5 rounded-md bg-[#191F28] text-[#FFFFFF] text-[10.5px] sm:text-[11px] font-bold tabular-nums shrink-0 whitespace-nowrap">
                             {tx.evidenceNo || '#'}
                             {isOverflowSlot && meta
@@ -490,7 +529,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                               : ''}
                           </span>
                           {isSegmentGroup && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-[#E8F3FF] text-[#1B64DA] text-[10px] sm:text-[10.5px] font-bold tabular-nums shrink-0 whitespace-nowrap">
+                            <span className="px-1.5 py-0.5 rounded-md bg-[#EDF4FF] text-[#1B64DA] text-[10px] sm:text-[10.5px] font-bold tabular-nums shrink-0 whitespace-nowrap">
                               {pieceCount}조각
                             </span>
                           )}
@@ -536,9 +575,9 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                             }`}
                           />
                         ) : (
-                          <div className="flex flex-col items-center justify-center text-center text-[#8B95A1] gap-1 py-4">
+                          <div className="flex flex-col items-center justify-center text-center text-[#6B7684] gap-1 py-4">
                             <ImageIcon className="w-5 h-5" />
-                            <span className="text-[11px] font-semibold text-[#F04452]">
+                            <span className="text-[11px] font-semibold text-[#C81E2B]">
                               미첨부
                             </span>
                           </div>
@@ -563,7 +602,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                             }}
                             className={`w-full sm:w-auto h-8 sm:h-7 px-2.5 sm:px-2 rounded-lg text-[11.5px] sm:text-[11px] font-bold shrink-0 flex items-center justify-center gap-1 whitespace-nowrap active:scale-[0.96] transition-all ${
                               isSegmentGroup || longFlag
-                                ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                                ? 'bg-[#EDF4FF] text-[#1B64DA]'
                                 : 'bg-[#F2F4F6] text-[#4E5968]'
                             }`}
                           >
@@ -590,24 +629,26 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                   );
                 })}
               </div>
-            </section>
+            </ContentZone>
           );
         })}
       </div>
 
       {/* 하단 페이지 추가 버튼 */}
-      <button
-        type="button"
-        onClick={onAddPage}
-        className="w-full h-12 rounded-2xl border-2 border-dashed border-[#D1D6DB] bg-[#FFFFFF] hover:border-[#3182F6] text-[#4E5968] hover:text-[#3182F6] text-[13.5px] font-bold flex items-center justify-center gap-1.5 active:scale-[0.99] transition-all"
-      >
-        <Plus className="w-4 h-4" />
-        <span>페이지 추가</span>
-      </button>
+      <div className="px-4 md:px-0">
+        <button
+          type="button"
+          onClick={onAddPage}
+          className="w-full h-12 rounded-2xl border-2 border-dashed border-[#D1D6DB] bg-[#FFFFFF] hover:border-[#3182F6] text-[#4E5968] hover:text-[#3182F6] text-[13.5px] font-bold flex items-center justify-center gap-1.5 active:scale-[0.99] transition-all"
+        >
+          <Plus className="w-4 h-4" />
+          <span>페이지 추가</span>
+        </button>
+      </div>
 
       {/* 슬롯 선택 시 하단 고정 액션바 (모바일·데스크톱 공용 탭-투-스왑/이동) */}
       {validSelectedCoord && selectedSlot && (
-        <div className="sticky sticky-bottom-safe z-20 bg-[#191F28] text-[#FFFFFF] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-lg">
+        <div className="sticky sticky-bottom-safe z-20 mx-4 md:mx-0 bg-[#191F28] text-[#FFFFFF] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-lg">
           <div className="text-[12.5px] font-bold tabular-nums min-w-0 truncate">
             {selectedLabel} 선택됨
           </div>

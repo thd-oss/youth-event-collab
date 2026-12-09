@@ -2,13 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
-  CheckSquare,
-  ChevronDown,
-  ChevronUp,
   Edit3,
   Eye,
   FileSpreadsheet,
-  Image as ImageIcon,
   Layers,
   LayoutGrid,
   Maximize2,
@@ -18,9 +14,15 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
-  Square,
   Upload,
 } from 'lucide-react';
+import {
+  ContentZone,
+  EmptyStateCard,
+  PageHeaderChrome,
+  ResponsiveTabStrip,
+  TdsSwitch,
+} from '../../components/UiPrimitives';
 import {
   ACCOUNT_LABELS,
   AccountType,
@@ -77,6 +79,7 @@ import { CategoryBudgetAllocation } from '../utils/syncManager';
 import { A4ScalePreview } from './A4ScalePreview';
 import { ReceiptPlacementBoard } from './ReceiptPlacementBoard';
 import { ReceiptSplitEditor } from './ReceiptSplitEditor';
+import { TdsDialog } from './TdsDialog';
 
 interface PrintCenterViewProps {
   yearMonth: string;
@@ -627,13 +630,6 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
     });
   };
 
-  const toggleApprovalBox = () => {
-    onUpdateSettings({
-      ...settings,
-      showApprovalBox: !settings.showApprovalBox,
-    });
-  };
-
   const handleInlinePhotoUpload = async (
     tx: ProcessedTransaction,
     file?: File
@@ -743,466 +739,191 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   const hasAnyReceiptEvidence = allExpenseEvidenceItems.length > 0;
 
   return (
-    <div className="space-y-5 pb-24 sm:pb-12 print-container">
+    <div className="space-y-2.5 md:space-y-4 pb-24 sm:pb-12 print-container">
       {/* =====================================================================
-          1. 상단 컨트롤 & 3단 모드 전환 바 (@media print 시 완벽 숨김: .no-print)
+          1. 탈박스 상단 헤더 + 1차 작업 단계 탭 (@media print 시 완벽 숨김: .no-print)
          ===================================================================== */}
-      <section className="no-print max-w-[980px] mx-auto bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-          <h2 className="text-[18px] sm:text-[19px] font-bold text-[#191F28]">
-            결산서 · 영수증철 인쇄
-          </h2>
+      <PageHeaderChrome
+        className="no-print"
+        title="결산·인쇄"
+        action={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsConfigExpanded(true)}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12.5px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+            >
+              <SlidersHorizontal
+                className="h-3.5 w-3.5 shrink-0 text-[#6B7684]"
+                aria-hidden="true"
+              />
+              <span>옵션</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={isPreparingPrint}
-            onClick={() => void handlePrint()}
-            className="h-11 px-5 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[14px] font-semibold flex items-center justify-center gap-2 shrink-0 whitespace-nowrap active:scale-[0.97] transition-all duration-150 disabled:opacity-60"
-          >
-            <Printer className="w-4 h-4 shrink-0" />
-            {isPreparingPrint ? '인쇄 준비 중...' : '인쇄 / PDF 저장'}
-          </button>
-        </div>
+            <button
+              type="button"
+              disabled={isPreparingPrint}
+              onClick={() => void handlePrint()}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#3182F6] px-3.5 text-[12.5px] font-bold text-white whitespace-nowrap transition hover:bg-[#1B64DA] active:scale-[0.97] disabled:opacity-60"
+            >
+              <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{isPreparingPrint ? '준비 중...' : '인쇄 / PDF'}</span>
+            </button>
+          </div>
+        }
+      />
 
-        {uploadErrorMsg && (
-          <div className="px-3.5 py-2.5 rounded-2xl bg-[#FFEEF0] text-[#F04452] text-[12.5px] font-semibold flex items-center justify-between gap-2">
+      {uploadErrorMsg && (
+        <div className="no-print px-4 md:px-0">
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#FFD6DA] bg-[#FFF0F1] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#C81E2B]">
             <span className="min-w-0 break-words [word-break:keep-all]">
               {uploadErrorMsg}
             </span>
             <button
               type="button"
               onClick={() => setUploadErrorMsg(null)}
-              className="px-2 py-1 rounded-lg bg-[#FFFFFF] text-[#F04452] text-[11.5px] font-bold shrink-0"
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#C81E2B] ring-1 ring-inset ring-[#FFD6DA]"
             >
               닫기
             </button>
           </div>
-        )}
-
-        {/* 3단 화면 모드 전환 탭 + 상시 노출 1행2열 / 2행2열 토글 */}
-        <div className="flex flex-col gap-2.5 bg-[#F9FAFB] p-2 sm:p-2.5 rounded-2xl">
-          <div className="bg-[#E5E8EB] p-1 rounded-xl grid grid-cols-3 gap-1">
-            <button
-              type="button"
-              onClick={() => setScreenMode('mobile_inspector')}
-              className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-[13px] font-bold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-                screenMode === 'mobile_inspector'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <Smartphone className="w-4 h-4 shrink-0" />
-              <span className="sm:hidden tabular-nums">
-                검수 ({allExpenseEvidenceItems.length})
-              </span>
-              <span className="hidden sm:inline tabular-nums">
-                영수증 검수 ({allExpenseEvidenceItems.length})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreenMode('layout_board')}
-              className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-[13px] font-bold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-                screenMode === 'layout_board'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4 shrink-0" />
-              <span className="sm:hidden">배치</span>
-              <span className="hidden sm:inline">배치 편집</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreenMode('a4_preview')}
-              className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-[13px] font-bold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-                screenMode === 'a4_preview'
-                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                  : 'text-[#4E5968] hover:text-[#191F28]'
-              }`}
-            >
-              <Eye className="w-4 h-4 shrink-0" />
-              <span className="sm:hidden">A4 보기</span>
-              <span className="hidden sm:inline">A4 미리보기</span>
-            </button>
-          </div>
-
-          {/* 상단 승격: 1행2열(2칸) / 2행2열(4칸) 밀도 전환 + A4 줌 토글 */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="grid grid-cols-2 w-full sm:w-auto sm:inline-grid items-center gap-1 bg-[#FFFFFF] p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => handleDensityChange(2)}
-                className={`min-h-9 px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-                  density === 2
-                    ? 'bg-[#191F28] text-[#FFFFFF]'
-                    : 'text-[#4E5968] hover:text-[#191F28]'
-                }`}
-              >
-                1행2열 (2칸)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDensityChange(4)}
-                className={`min-h-9 px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-                  density === 4
-                    ? 'bg-[#191F28] text-[#FFFFFF]'
-                    : 'text-[#4E5968] hover:text-[#191F28]'
-                }`}
-              >
-                2행2열 (4칸)
-              </button>
-            </div>
-
-            {screenMode === 'a4_preview' && (
-              <button
-                type="button"
-                onClick={() =>
-                  setA4ZoomMode((prev) => (prev === 'fit' ? 'actual' : 'fit'))
-                }
-                className="w-full sm:w-auto min-h-9 px-3.5 py-2 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap active:scale-[0.97] transition-all duration-150"
-              >
-                {a4ZoomMode === 'fit' ? (
-                  <>
-                    <Maximize2 className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-                    <span>100% 보기</span>
-                  </>
-                ) : (
-                  <>
-                    <Minimize2 className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-                    <span>화면 맞춤</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
         </div>
+      )}
 
-        {/* 출력 문서 구성 선택 */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {[
+      <div className="no-print px-4 md:px-0">
+        <ResponsiveTabStrip<PrintScreenMode>
+          variant="segment"
+          equalWidth
+          ariaLabel="결산 작업 단계"
+          value={screenMode}
+          onChange={setScreenMode}
+          items={[
             {
-              id: 'both',
-              label: '세트 전체 출력',
-              sub: `결산서 + 영수증철 ${receiptPageCount}매`,
+              id: 'mobile_inspector',
+              label: '영수증 검수',
+              shortLabel: '검수',
+              count: allExpenseEvidenceItems.length,
+              icon: <Smartphone className="h-3.5 w-3.5" />,
             },
             {
-              id: 'ledger_only',
-              label: '1. 월별 장부만',
-              sub: 'A4 결산서',
+              id: 'layout_board',
+              label: '배치 편집',
+              shortLabel: '배치',
+              icon: <LayoutGrid className="h-3.5 w-3.5" />,
             },
             {
-              id: 'receipts_only',
-              label: '2. 영수증 증빙철만',
-              sub: `영수증철 ${receiptPageCount}매`,
+              id: 'a4_preview',
+              label: 'A4 미리보기',
+              shortLabel: 'A4 보기',
+              icon: <Eye className="h-3.5 w-3.5" />,
             },
-          ].map((opt) => {
-            const active = outputMode === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setOutputMode(opt.id as PrintOutputMode)}
-                className={`p-3 rounded-2xl text-left transition-all duration-150 active:scale-[0.97] ${
-                  active
-                    ? 'bg-[#3182F6] text-[#FFFFFF]'
-                    : 'bg-[#F9FAFB] text-[#191F28] hover:bg-[#E5E8EB]'
-                }`}
-              >
-                <div className="text-[13px] font-bold">{opt.label}</div>
-                <div
-                  className={`text-[11.5px] mt-0.5 tabular-nums ${
-                    active ? 'text-[#FFFFFF]/85' : 'text-[#8B95A1]'
-                  }`}
-                >
-                  {opt.sub}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 인쇄 옵션 & 결재란 상세 설정 아코디언 */}
-        <div className="bg-[#F9FAFB] rounded-2xl p-3.5 sm:p-4 space-y-3">
-          <button
-            type="button"
-            onClick={() => setIsConfigExpanded((prev) => !prev)}
-            className="w-full flex items-center justify-between gap-2 text-left"
-          >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <SlidersHorizontal className="w-4 h-4 text-[#3182F6] shrink-0" />
-              <span className="text-[13px] font-bold text-[#191F28] break-words [word-break:keep-all]">
-                스캔 보정 · 미첨부 · 결재선 설정
-              </span>
-            </div>
-            <span className="px-2.5 py-1 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap">
-              {isConfigExpanded ? (
-                <>
-                  <span>접기</span>
-                  <ChevronUp className="w-3.5 h-3.5" />
-                </>
-              ) : (
-                <>
-                  <span>옵션 열기</span>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </>
-              )}
-            </span>
-          </button>
-
-          {isConfigExpanded && (
-            <div className="space-y-4 pt-3 border-t border-[#E5E8EB]">
-              {/* 이미지 보정 & 공란 옵션 */}
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#4E5968]">
-                  <ImageIcon className="w-4 h-4 text-[#3182F6]" />
-                  영수증 출력 옵션
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFitMode((prev) =>
-                        prev === 'contain' ? 'width' : 'contain'
-                      )
-                    }
-                    className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all duration-150"
-                  >
-                    <Layers className="w-3.5 h-3.5 text-[#3182F6]" />
-                    {fitMode === 'contain'
-                      ? '비율: 전체 맞춤'
-                      : '비율: 폭 맞춤'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setScanFilter((prev) => !prev)}
-                    className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all duration-150 ${
-                      scanFilter
-                        ? 'bg-[#3182F6] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] text-[#4E5968]'
-                    }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>스캔 보정 필터 {scanFilter ? 'ON' : 'OFF'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIncludeMissingSlots((prev) => !prev)}
-                    className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all duration-150"
-                  >
-                    {includeMissingSlots ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-[#3182F6]" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5 text-[#8B95A1]" />
-                    )}
-                    미첨부 지출도 공란 표시
-                  </button>
-                </div>
-              </div>
-
-              {/* 결재란 직분 커스터마이징 */}
-              <div className="space-y-2.5 pt-2 border-t border-[#E5E8EB]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12.5px] font-bold text-[#4E5968]">
-                    결재선 직분 & 작성자 정보
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <select
-                      value={accountFilter}
-                      onChange={(e) =>
-                        onAccountFilterChange(e.target.value as AccountType)
-                      }
-                      className="h-9 px-3 rounded-xl bg-[#FFFFFF] text-[12px] font-semibold text-[#191F28] focus:outline-none max-w-full"
-                    >
-                      <option value="all">계정: 전체 통합</option>
-                      <option value="general">계정: 일반회계(운영비)</option>
-                      <option value="retreat">계정: 수련회·행사비</option>
-                      <option value="mission">계정: 목적헌금·선교</option>
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={toggleApprovalBox}
-                      className={`h-9 px-3 rounded-xl text-[12px] font-semibold whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
-                        settings.showApprovalBox
-                          ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                          : 'bg-[#E5E8EB] text-[#4E5968]'
-                      }`}
-                    >
-                      결재란 {settings.showApprovalBox ? '표시 중' : '숨김'}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                  <div>
-                    <label className="block text-[11px] text-[#8B95A1] mb-1">
-                      소속 부서명
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.departmentName}
-                      onChange={(e) =>
-                        onUpdateSettings({
-                          ...settings,
-                          departmentName: e.target.value,
-                        })
-                      }
-                      className="w-full h-9 px-2.5 rounded-xl bg-[#FFFFFF] text-[12.5px] font-medium text-[#191F28] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[#8B95A1] mb-1">
-                      작성자(회계)
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.authorName}
-                      onChange={(e) =>
-                        onUpdateSettings({
-                          ...settings,
-                          authorName: e.target.value,
-                        })
-                      }
-                      className="w-full h-9 px-2.5 rounded-xl bg-[#FFFFFF] text-[12.5px] font-medium text-[#191F28] focus:outline-none"
-                    />
-                  </div>
-                  {([0, 1, 2, 3] as const).map((idx) => (
-                    <div key={idx}>
-                      <label className="block text-[11px] text-[#8B95A1] mb-1">
-                        결재란 {idx + 1}열 직분
-                      </label>
-                      <input
-                        type="text"
-                        value={settings.approvalRoles[idx]}
-                        onChange={(e) => handleRoleChange(idx, e.target.value)}
-                        className="w-full h-9 px-2.5 rounded-xl bg-[#FFFFFF] text-[12.5px] font-medium text-[#191F28] focus:outline-none"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
+          ]}
+        />
+      </div>
 
       {/* =====================================================================
           모드 A: 영수증 검수 카드 피드 (긴 영수증 자동 감지 · 분할 진입)
          ===================================================================== */}
       {screenMode === 'mobile_inspector' && (
-        <div className="no-print max-w-[980px] mx-auto space-y-4">
+        <div className="no-print space-y-2.5 md:space-y-4">
           {/* 1. 월간 결산 요약 & 증빙 첨부율 카드 */}
-          <section className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-6 space-y-4">
+          <ContentZone variant="metric" className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <span className="text-[12px] font-bold text-[#3182F6]">
+                <div className="type-meta font-semibold text-[#1B64DA]">
                   {yearMonthTitle} · {ACCOUNT_LABELS[accountFilter]} 결산 요약
-                </span>
-                <div className="text-[22px] sm:text-[28px] font-bold text-[#191F28] tabular-nums tracking-tight mt-0.5">
+                </div>
+                <div className="type-kpi-value mt-1 text-[#191F28]">
                   잔액 {formatWon(currentBalance)}
                 </div>
-                <div className="text-[12.5px] font-medium text-[#4E5968] tabular-nums mt-0.5 break-words [word-break:keep-all]">
+                <div className="type-meta mt-0.5 break-words [word-break:keep-all]">
                   {numberToKoreanCurrency(currentBalance)}
                 </div>
               </div>
 
-              <div
-                className={`px-3 py-1.5 rounded-2xl text-[12px] font-bold tabular-nums shrink-0 whitespace-nowrap ${
+              <span
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-bold tabular-nums ${
                   missingReceiptCount === 0
-                    ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                    : 'bg-[#FFEEF0] text-[#F04452]'
+                    ? 'bg-[#EDF4FF] text-[#1B64DA]'
+                    : 'bg-[#FFF0F1] text-[#C81E2B]'
                 }`}
               >
                 {missingReceiptCount === 0
                   ? `증빙 ${allExpenseEvidenceItems.length}건 완료`
                   : `미첨부 ${missingReceiptCount}건`}
-              </div>
+              </span>
             </div>
 
             <div className="grid grid-cols-3 gap-2 tabular-nums">
-              <div className="bg-[#F9FAFB] rounded-2xl p-2.5 sm:p-3 min-w-0">
-                <div className="text-[11px] text-[#8B95A1]">전월 이월</div>
-                <div className="text-[12px] sm:text-[13.5px] font-bold text-[#4E5968] tracking-tight whitespace-nowrap truncate mt-0.5">
+              <div className="min-w-0 rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-2.5 sm:p-3">
+                <div className="type-meta">전월 이월</div>
+                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-[#4E5968] sm:text-[14px]">
                   {formatWon(carryoverAmount)}
                 </div>
               </div>
-              <div className="bg-[#F9FAFB] rounded-2xl p-2.5 sm:p-3 min-w-0">
-                <div className="text-[11px] text-[#8B95A1]">금월 수입</div>
-                <div className="text-[12px] sm:text-[13.5px] font-bold text-[#3182F6] tracking-tight whitespace-nowrap truncate mt-0.5">
+              <div className="min-w-0 rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-2.5 sm:p-3">
+                <div className="type-meta">금월 수입</div>
+                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-[#1B64DA] sm:text-[14px]">
                   +{formatWon(monthlyIncome)}
                 </div>
               </div>
-              <div className="bg-[#F9FAFB] rounded-2xl p-2.5 sm:p-3 min-w-0">
-                <div className="text-[11px] text-[#8B95A1]">금월 지출</div>
-                <div className="text-[12px] sm:text-[13.5px] font-bold text-[#191F28] tracking-tight whitespace-nowrap truncate mt-0.5">
+              <div className="min-w-0 rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-2.5 sm:p-3">
+                <div className="type-meta">금월 지출</div>
+                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-[#191F28] sm:text-[14px]">
                   -{formatWon(monthlyExpense)}
                 </div>
               </div>
             </div>
 
             {/* 증빙 필터 탭 */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-              {[
+            <ResponsiveTabStrip<InspectorFilter>
+              variant="pill"
+              ariaLabel="영수증 검수 필터"
+              value={inspectorFilter}
+              onChange={setInspectorFilter}
+              items={[
                 {
                   id: 'all',
-                  label: `전체 (${allExpenseEvidenceItems.length})`,
+                  label: '전체',
+                  count: allExpenseEvidenceItems.length,
                 },
                 {
                   id: 'missing',
-                  label: `미첨부 (${missingReceiptCount})`,
+                  label: '미첨부',
+                  count: missingReceiptCount,
                 },
                 {
                   id: 'attached',
-                  label: `첨부됨 (${attachedReceiptCount})`,
+                  label: '첨부됨',
+                  count: attachedReceiptCount,
                 },
                 ...(longReceiptCount > 0
                   ? [
                       {
-                        id: 'long',
-                        label: `긴 영수증 (${longReceiptCount})`,
+                        id: 'long' as const,
+                        label: '긴 영수증',
+                        count: longReceiptCount,
                       },
                     ]
                   : []),
-              ].map((tab) => {
-                const active = inspectorFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() =>
-                      setInspectorFilter(tab.id as InspectorFilter)
-                    }
-                    className={`px-3.5 py-2 rounded-full text-[12.5px] font-bold shrink-0 transition-all active:scale-[0.97] ${
-                      active
-                        ? 'bg-[#191F28] text-[#FFFFFF]'
-                        : 'bg-[#F2F4F6] text-[#4E5968]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+              ]}
+            />
+          </ContentZone>
 
           {/* 2. 영수증 증빙 카드 리스트 (#01 ~ #N) */}
           {filteredInspectorItems.length === 0 ? (
-            <div className="bg-[#FFFFFF] rounded-3xl p-10 text-center space-y-2">
-              <CheckCircle2 className="w-9 h-9 text-[#3182F6] mx-auto" />
-              <div className="text-[15px] font-bold text-[#191F28]">
-                {inspectorFilter === 'missing'
-                  ? '미첨부 영수증이 없습니다'
-                  : '지출 증빙 내역이 없습니다'}
-              </div>
+            <div className="px-4 md:px-0">
+              <EmptyStateCard
+                icon={<CheckCircle2 className="h-5 w-5 text-[#3182F6]" />}
+                title={
+                  inspectorFilter === 'missing'
+                    ? '미첨부 영수증이 없습니다'
+                    : '지출 증빙 내역이 없습니다'
+                }
+              />
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-4">
               {filteredInspectorItems.map((tx) => {
                 const mj = tx.mokjangId
                   ? mokjangMap.get(tx.mokjangId)
@@ -1213,67 +934,67 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 const isLong = longReceiptTxIds.has(tx.id);
 
                 return (
-                  <div
+                  <ContentZone
                     key={tx.id}
-                    className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-3.5"
+                    as="article"
+                    variant="action"
+                    className="flex flex-col justify-between space-y-3.5"
                   >
                     {/* 상단 헤더 */}
                     <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-1 min-w-0">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2.5 py-0.5 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold tabular-nums">
+                          <span className="rounded-lg bg-[#191F28] px-2.5 py-0.5 text-[12px] font-bold text-white tabular-nums">
                             증빙 {tx.evidenceNo}
                           </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-[#F2F4F6] text-[#4E5968] text-[11.5px] font-semibold tabular-nums">
+                          <span className="rounded-lg bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
                             {formatShortDate(tx.date)}
                           </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold">
+                          <span className="rounded-lg bg-[#EDF4FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA]">
                             {tx.category}
                             {tx.subCategory ? ` › ${tx.subCategory}` : ''}
                             {tx.detailCategory ? ` › ${tx.detailCategory}` : ''}
                           </span>
                           {mj && (
-                            <span className="px-2 py-0.5 rounded-lg bg-[#F9FAFB] text-[#4E5968] text-[11px] font-semibold">
+                            <span className="rounded-lg bg-[#F9FAFB] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
                               {mj.name.split(' ')[0]}
                             </span>
                           )}
                         </div>
-                        <div className="text-[15.5px] font-bold text-[#191F28] break-words [word-break:keep-all]">
+                        <div className="type-item-title break-words [word-break:keep-all]">
                           {tx.title}
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0 tabular-nums">
-                        <div className="text-[16px] font-bold text-[#191F28]">
+                      <div className="shrink-0 text-right tabular-nums">
+                        <div className="text-[15.5px] font-bold text-[#191F28]">
                           {formatWon(tx.amount)}
                         </div>
-                        <div className="text-[11px] text-[#8B95A1]">
-                          {tx.paymentMethod}
-                        </div>
+                        <div className="type-meta">{tx.paymentMethod}</div>
                       </div>
                     </div>
 
                     {/* 영수증 이미지 프리뷰 또는 즉시 등록 */}
-                    <div className="rounded-2xl bg-[#F9FAFB] overflow-hidden flex flex-col items-center justify-center min-h-[210px] p-3 relative">
+                    <div className="relative flex min-h-[210px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-3">
                       {tx.receiptImage ? (
-                        <div className="w-full flex flex-col items-center space-y-2.5">
+                        <div className="flex w-full flex-col items-center space-y-2.5">
                           {/* 우상단 분할/긴 영수증 뱃지 */}
                           {isSplit ? (
                             <button
                               type="button"
                               onClick={() => handleOpenSplitEditor(tx, 'place')}
-                              className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-xl bg-[#191F28]/90 text-[#FFFFFF] text-[11.5px] font-bold flex items-center gap-1 active:scale-[0.97]"
+                              className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-xl bg-[#191F28]/90 px-2.5 py-1 text-[11.5px] font-bold text-white active:scale-[0.97]"
                             >
-                              <Scissors className="w-3 h-3" />
+                              <Scissors className="h-3 w-3" />
                               <span>{splitPieceCount}조각 분할됨</span>
                             </button>
                           ) : isLong ? (
                             <button
                               type="button"
                               onClick={() => handleOpenSplitEditor(tx, 'cut')}
-                              className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold flex items-center gap-1 active:scale-[0.97]"
+                              className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-xl bg-[#EDF4FF] px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] active:scale-[0.97]"
                             >
-                              <Scissors className="w-3 h-3" />
+                              <Scissors className="h-3 w-3" />
                               <span>긴 영수증 · 분할</span>
                             </button>
                           ) : null}
@@ -1283,14 +1004,14 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             alt={`증빙 ${tx.evidenceNo}`}
                             fallbackHeightClass="min-h-[180px]"
                             onLoad={(e) => handleRecordImageDimensions(tx.id, e)}
-                            className={`max-h-[260px] w-full object-contain rounded-xl bg-[#FFFFFF] ${
+                            className={`max-h-[260px] w-full rounded-xl bg-white object-contain ${
                               scanFilter ? 'receipt-scan-filter' : ''
                             }`}
                           />
 
-                          <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
-                            <label className="flex-1 min-w-[100px] h-9 px-3 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-[0.97]">
-                              <Camera className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+                          <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-1">
+                            <label className="flex h-9 min-w-[100px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]">
+                              <Camera className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" />
                               <span>
                                 {isUploading ? '저장 중...' : '사진 교체'}
                               </span>
@@ -1314,34 +1035,34 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                   isSplit ? 'place' : 'cut'
                                 )
                               }
-                              className={`h-9 px-3 rounded-xl text-[12px] font-bold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] ${
+                              className={`flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl px-3 text-[12px] font-bold whitespace-nowrap transition active:scale-[0.97] ${
                                 isSplit || isLong
-                                  ? 'bg-[#3182F6] text-[#FFFFFF]'
-                                  : 'bg-[#FFFFFF] text-[#191F28]'
+                                  ? 'bg-[#EDF4FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                                  : 'border border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
                               }`}
                             >
-                              <Scissors className="w-3.5 h-3.5 shrink-0" />
+                              <Scissors className="h-3.5 w-3.5 shrink-0" />
                               <span>{isSplit ? '분할 수정' : '분할'}</span>
                             </button>
 
                             <button
                               type="button"
                               onClick={() => onSelectTransaction(tx)}
-                              className="h-9 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97]"
+                              className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
                             >
-                              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                              <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" />
                               <span>상세</span>
                             </button>
                           </div>
                         </div>
                       ) : (
-                        <div className="w-full py-6 px-4 text-center space-y-3">
-                          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFEEF0] text-[#F04452] text-[12px] font-bold">
+                        <div className="w-full space-y-3 px-4 py-6 text-center">
+                          <div className="inline-flex items-center gap-1 rounded-full bg-[#FFF0F1] px-2.5 py-1 text-[12px] font-bold text-[#C81E2B]">
                             [{tx.evidenceNo}] 영수증 미첨부
                           </div>
                           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                            <label className="h-10 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[12.5px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-[0.97]">
-                              <Camera className="w-4 h-4" />
+                            <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EDF4FF] px-3.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] active:scale-[0.97]">
+                              <Camera className="h-4 w-4" />
                               <span>
                                 {isUploading ? '저장 중...' : '사진 등록'}
                               </span>
@@ -1360,9 +1081,9 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onSelectTransaction(tx)}
-                              className="h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[#191F28] text-[12.5px] font-semibold flex items-center gap-1.5 active:scale-[0.97]"
+                              className="flex h-9 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3.5 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] active:scale-[0.97]"
                             >
-                              <Sparkles className="w-4 h-4 text-[#3182F6]" />
+                              <Sparkles className="h-4 w-4 text-[#3182F6]" />
                               <span>AI 스캔</span>
                             </button>
                           </div>
@@ -1372,7 +1093,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
 
                     {/* 하단 산출근거 메모 인라인 편집란 */}
                     <div>
-                      <label className="block text-[11.5px] font-semibold text-[#8B95A1] mb-1">
+                      <label className="type-meta mb-1 block font-semibold">
                         산출근거 · 메모
                       </label>
                       <input
@@ -1382,47 +1103,14 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           handleInlineMemoChange(tx, e.target.value)
                         }
                         placeholder="산출근거 입력"
-                        className="w-full h-10 px-3.5 rounded-xl bg-[#F9FAFB] text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 text-[13px] text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                       />
                     </div>
-                  </div>
+                  </ContentZone>
                 );
               })}
             </div>
           )}
-
-          {/* 모바일 하단 고정 미리보기/인쇄 바 (하단 카드 가림 방지 여백 포함) */}
-          <div className="h-4 sm:hidden" aria-hidden="true" />
-          <div className="sticky sticky-bottom-safe z-20 bg-[#191F28] text-[#FFFFFF] rounded-2xl p-3.5 flex items-center justify-between gap-2.5 shadow-lg">
-            <div className="min-w-0">
-              <div className="text-[11px] text-[#8B95A1] truncate">
-                장부 1장 + 영수증철 {receiptPageCount}장
-              </div>
-              <div className="text-[14px] sm:text-[14.5px] font-bold tabular-nums truncate">
-                증빙 {attachedReceiptCount}/{allExpenseEvidenceItems.length}건 첨부
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setScreenMode('layout_board')}
-                className="h-10 px-3 rounded-xl bg-[#FFFFFF]/15 text-[#FFFFFF] text-[12.5px] font-semibold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97]"
-              >
-                <LayoutGrid className="w-4 h-4 shrink-0" />
-                <span>배치</span>
-              </button>
-              <button
-                type="button"
-                disabled={isPreparingPrint}
-                onClick={() => void handlePrint()}
-                className="h-10 px-3.5 sm:px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] disabled:opacity-60"
-              >
-                <Printer className="w-4 h-4 shrink-0" />
-                <span>{isPreparingPrint ? '준비 중' : '인쇄/PDF'}</span>
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
@@ -1430,10 +1118,11 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           모드 B: 자유 슬롯 배치 보드 (A4 격자 단위 스왑·빈 칸·배치 수정)
          ===================================================================== */}
       {screenMode === 'layout_board' && (
-        <div className="no-print max-w-[980px] mx-auto">
+        <div className="no-print">
           <ReceiptPlacementBoard
             pages={resolvedPages}
             density={density}
+            onChangeDensity={handleDensityChange}
             transactionMap={transactionMap}
             imageDimensions={effectiveImageDimensions}
             slotCompositeByPosition={slotCompositeByPosition}
@@ -1450,6 +1139,97 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       )}
 
       {/* =====================================================================
+          모드 C 로컬 프리뷰 툴바 (중립 출력 범위 · 밀도 · 확대)
+         ===================================================================== */}
+      {screenMode === 'a4_preview' && (
+        <ContentZone
+          variant="reference"
+          padding="compact"
+          className="no-print"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <ResponsiveTabStrip<PrintOutputMode>
+              variant="segment"
+              fitContent
+              ariaLabel="출력 문서 범위"
+              value={outputMode}
+              onChange={setOutputMode}
+              items={[
+                { id: 'both', label: '전체' },
+                { id: 'ledger_only', label: '결산서' },
+                {
+                  id: 'receipts_only',
+                  label: '영수증철',
+                  count: receiptPageCount,
+                },
+              ]}
+            />
+
+            <div className="flex flex-wrap items-center gap-2">
+              {outputMode !== 'ledger_only' && (
+                <div
+                  role="group"
+                  aria-label="영수증 배치 밀도"
+                  className="inline-flex items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={density === 2}
+                    onClick={() => handleDensityChange(2)}
+                    className={`h-8 rounded-[10px] px-2.5 text-[12px] font-bold whitespace-nowrap transition ${
+                      density === 2
+                        ? 'bg-white text-[#191F28] shadow-2xs'
+                        : 'text-[#6B7684] hover:text-[#191F28]'
+                    }`}
+                  >
+                    2칸
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={density === 4}
+                    onClick={() => handleDensityChange(4)}
+                    className={`h-8 rounded-[10px] px-2.5 text-[12px] font-bold whitespace-nowrap transition ${
+                      density === 4
+                        ? 'bg-white text-[#191F28] shadow-2xs'
+                        : 'text-[#6B7684] hover:text-[#191F28]'
+                    }`}
+                  >
+                    4칸
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setA4ZoomMode((prev) => (prev === 'fit' ? 'actual' : 'fit'))
+                }
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+              >
+                {a4ZoomMode === 'fit' ? (
+                  <>
+                    <Maximize2
+                      className="h-3.5 w-3.5 shrink-0 text-[#6B7684]"
+                      aria-hidden="true"
+                    />
+                    <span>100% 보기</span>
+                  </>
+                ) : (
+                  <>
+                    <Minimize2
+                      className="h-3.5 w-3.5 shrink-0 text-[#6B7684]"
+                      aria-hidden="true"
+                    />
+                    <span>화면 맞춤</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </ContentZone>
+      )}
+
+      {/* =====================================================================
           모드 C & 실제 인쇄 DOM: 문서 1 (결산 보고서) + 문서 2 (영수증 증빙철)
           - 화면에서는 a4_preview 탭일 때만 노출, @media print 시(.print-force-show) 항상 출력
          ===================================================================== */}
@@ -1460,7 +1240,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           screenMode === 'a4_preview' && a4ZoomMode === 'actual' ? 0 : undefined
         }
         aria-label={screenMode === 'a4_preview' ? 'A4 미리보기' : undefined}
-        className={`max-w-[980px] mx-auto space-y-6 print-force-show ${
+        className={`max-w-[980px] mx-auto space-y-6 px-3 md:px-0 print:px-0 print-force-show ${
           screenMode === 'a4_preview'
             ? a4ZoomMode === 'actual'
               ? 'block overflow-x-auto max-w-full print:overflow-visible'
@@ -2078,6 +1858,160 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
             );
           })}
       </div>
+
+      {/* =====================================================================
+          인쇄 옵션 & 결재선 시트 (TdsDialog)
+         ===================================================================== */}
+      <TdsDialog
+        open={isConfigExpanded}
+        onClose={() => setIsConfigExpanded(false)}
+        title="인쇄 옵션"
+        variant="bottom-sheet"
+      >
+        <div className="space-y-5">
+          {/* 영수증 출력 옵션 */}
+          <div className="space-y-2.5">
+            <h3 className="type-zone-title-ref">영수증 출력 옵션</h3>
+
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Layers
+                  className="h-4 w-4 shrink-0 text-[#6B7684]"
+                  aria-hidden="true"
+                />
+                <span className="text-[14px] font-semibold text-[#191F28]">
+                  영수증 이미지 비율
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFitMode((prev) =>
+                    prev === 'contain' ? 'width' : 'contain'
+                  )
+                }
+                className="h-8 shrink-0 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-bold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+              >
+                {fitMode === 'contain' ? '비율: 전체 맞춤' : '비율: 폭 맞춤'}
+              </button>
+            </div>
+
+            <TdsSwitch
+              id="print-opt-scan-filter"
+              label="스캔 보정 필터"
+              checked={scanFilter}
+              onChange={setScanFilter}
+            />
+
+            <TdsSwitch
+              id="print-opt-include-missing"
+              label="미첨부 지출 공란 표시"
+              checked={includeMissingSlots}
+              onChange={setIncludeMissingSlots}
+            />
+          </div>
+
+          {/* 결재선 & 계정 */}
+          <div className="space-y-3 border-t border-[#EFF2F5] pt-4">
+            <h3 className="type-zone-title-ref">결재선 · 계정</h3>
+
+            <div>
+              <label
+                htmlFor="print-opt-account"
+                className="type-meta mb-1.5 block font-semibold"
+              >
+                회계 계정 범위
+              </label>
+              <select
+                id="print-opt-account"
+                value={accountFilter}
+                onChange={(e) =>
+                  onAccountFilterChange(e.target.value as AccountType)
+                }
+                className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-semibold text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              >
+                <option value="all">계정: 전체 통합</option>
+                <option value="general">계정: 일반회계(운영비)</option>
+                <option value="retreat">계정: 수련회·행사비</option>
+                <option value="mission">계정: 목적헌금·선교</option>
+              </select>
+            </div>
+
+            <TdsSwitch
+              id="print-opt-approval-box"
+              label="결재란 표시"
+              checked={settings.showApprovalBox}
+              onChange={(checked) =>
+                onUpdateSettings({
+                  ...settings,
+                  showApprovalBox: checked,
+                })
+              }
+            />
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="type-meta mb-1 block font-semibold">
+                  소속 부서명
+                </label>
+                <input
+                  type="text"
+                  value={settings.departmentName}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      ...settings,
+                      departmentName: e.target.value,
+                    })
+                  }
+                  className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-medium text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+              <div>
+                <label className="type-meta mb-1 block font-semibold">
+                  작성자(회계)
+                </label>
+                <input
+                  type="text"
+                  value={settings.authorName}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      ...settings,
+                      authorName: e.target.value,
+                    })
+                  }
+                  className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-medium text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {([0, 1, 2, 3] as const).map((idx) => (
+                <div key={idx}>
+                  <label className="type-meta mb-1 block font-semibold">
+                    결재란 {idx + 1}열 직분
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.approvalRoles[idx]}
+                    onChange={(e) => handleRoleChange(idx, e.target.value)}
+                    className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-medium text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setIsConfigExpanded(false)}
+              className="h-11 w-full rounded-2xl bg-[#191F28] text-[14px] font-bold text-white transition hover:bg-[#333D4B] active:scale-[0.98]"
+            >
+              완료
+            </button>
+          </div>
+        </div>
+      </TdsDialog>
 
       {/* =====================================================================
           영수증 다중 분할 & 슬롯 내 자유 배치 에디터 모달

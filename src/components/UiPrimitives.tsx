@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, MoreHorizontal } from 'lucide-react';
 import { COLOR_PALETTE, COLOR_TOKENS, ColorToken, HandoffStatus } from '../types/domain';
 
 export interface RolePillProps {
@@ -587,6 +587,8 @@ export interface ResponsiveTabStripProps<T extends string> {
   equalWidth?: boolean;
   /** true일 때 콘텐츠 폭에 맞춤(w-fit max-w-full). w-auto flex item 내부 0px 붕괴 방지 */
   fitContent?: boolean;
+  /** pill/underline 스크롤 페이드 배경 표면 ('white' | 'canvas') */
+  surface?: 'white' | 'canvas';
   ariaLabel?: string;
   className?: string;
 }
@@ -604,6 +606,7 @@ export function ResponsiveTabStrip<T extends string>({
   variant = 'pill',
   equalWidth = false,
   fitContent = false,
+  surface = 'white',
   ariaLabel,
   className = '',
 }: ResponsiveTabStripProps<T>) {
@@ -645,7 +648,11 @@ export function ResponsiveTabStrip<T extends string>({
       : '';
 
   const fadeFromClass =
-    variant === 'segment' ? 'from-[#E6EAF0]' : 'from-white';
+    variant === 'segment'
+      ? 'from-[#E6EAF0]'
+      : surface === 'canvas'
+      ? 'from-[#F2F4F6]'
+      : 'from-white';
   const fadeRadiusLeft = variant === 'segment' ? 'rounded-l-2xl' : '';
   const fadeRadiusRight = variant === 'segment' ? 'rounded-r-2xl' : '';
 
@@ -1333,3 +1340,118 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
 };
 
 export const ExpandableMemberChips = ExpandableAttendeeChips;
+
+export interface ActionOverflowMenuItem {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  onClick: () => void;
+  tone?: 'default' | 'danger';
+  disabled?: boolean;
+  dividerBefore?: boolean;
+}
+
+export interface ActionOverflowMenuProps {
+  label: string;
+  items: ReadonlyArray<ActionOverflowMenuItem>;
+  buttonClassName?: string;
+  align?: 'right' | 'left';
+}
+
+/**
+ * 3개 이상의 보조 액션을 수납하는 단일 `⋯` 더보기 메뉴 프리미티브.
+ * 외부 클릭·Escape 키 닫기, aria-menu 속성, 모바일 44px 터치 영역을 통합 제공한다.
+ */
+export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
+  label,
+  items,
+  buttonClassName = '',
+  align = 'right',
+}) => {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <div ref={rootRef} className="relative inline-flex shrink-0">
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={`ui-target-btn inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] hover:text-[#191F28] active:scale-[0.97] ${buttonClassName}`}
+      >
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label={label}
+          className={`absolute top-11 z-40 min-w-[168px] rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-[0_12px_32px_rgba(25,31,40,0.14)] ${
+            align === 'left' ? 'left-0' : 'right-0'
+          }`}
+        >
+          {items.map((item) => (
+            <React.Fragment key={item.id}>
+              {item.dividerBefore && (
+                <div
+                  role="separator"
+                  className="my-1 h-px bg-[#EFF2F5]"
+                />
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick();
+                }}
+                className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                  item.tone === 'danger'
+                    ? 'text-[#C81E2B] hover:bg-[#FFF0F1]'
+                    : 'text-[#333D4B] hover:bg-[#F2F4F6]'
+                }`}
+              >
+                {item.icon && (
+                  <span
+                    className={`inline-flex shrink-0 items-center ${
+                      item.tone === 'danger' ? 'text-[#F04452]' : 'text-[#6B7684]'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {item.icon}
+                  </span>
+                )}
+                <span>{item.label}</span>
+              </button>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
