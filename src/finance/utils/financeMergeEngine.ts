@@ -26,6 +26,17 @@ export interface FinanceThreeWayMergeResult {
   conflictedEntities: number;
 }
 
+export type FinanceCoreCollection =
+  | 'transactions'
+  | 'annual_budget'
+  | 'claims'
+  | 'dues';
+
+export interface FinanceMergeSafetyOptions {
+  /** 사용자가 UI에서 명시적으로 비우기·마지막 항목 삭제·초기화를 수행한 컬렉션 목록 */
+  explicitlyClearedCollections?: ReadonlySet<FinanceCoreCollection>;
+}
+
 const SYNCED_BASE_STORAGE_PREFIX = 'deungju_finance_synced_base_v1_';
 const memoryBaseByYear = new Map<number, FinanceCloudSnapshot>();
 
@@ -102,6 +113,8 @@ function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt
       merged: T;
       pickedRemote: boolean;
     };
+    /** false(기본값)이면 빈 로컬 배열로 원격 전체를 일괄 삭제하는 오판을 원천 차단한다. */
+    allowEmptyLocalDeletion?: boolean;
   }
 ): {
   items: T[];
@@ -109,6 +122,19 @@ function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt
   conflictedEntities: number;
 } {
   const eq = options?.isEqual ?? stableEqual;
+
+  if (
+    !options?.allowEmptyLocalDeletion &&
+    localArr.length === 0 &&
+    remoteArr.length > 0
+  ) {
+    // 명시적 비우기 권한 없이 로컬이 빈 배열인 경우 원격 전체 삭제를 방지하고 원격 데이터를 보존
+    return {
+      items: [...remoteArr],
+      mergedRemoteChanges: true,
+      conflictedEntities: 0,
+    };
+  }
 
   if (!Array.isArray(baseArr)) {
     // base 부재 시 양쪽 합집합 (원격 전용 항목 보존, 동일 ID는 최신/로컬 우선)
@@ -281,7 +307,8 @@ function mergeScalarThreeWay<T>(
 function mergeBudgetDocumentThreeWay(
   baseDoc: BudgetDocument | undefined,
   localDoc: BudgetDocument,
-  remoteDoc: BudgetDocument
+  remoteDoc: BudgetDocument,
+  allowEmptyLocalDeletion = false
 ): {
   doc: BudgetDocument;
   mergedRemoteChanges: boolean;
@@ -293,7 +320,8 @@ function mergeBudgetDocumentThreeWay(
   const itemsRes = mergeByIdThreeWay<BudgetLineItem>(
     baseDoc?.items,
     localDoc.items || [],
-    remoteDoc.items || []
+    remoteDoc.items || [],
+    { allowEmptyLocalDeletion }
   );
   if (itemsRes.mergedRemoteChanges) mergedRemoteChanges = true;
   conflictedEntities += itemsRes.conflictedEntities;
@@ -337,7 +365,8 @@ function mergeBudgetsThreeWay(
   baseBudgets: BudgetsMap | undefined,
   localBudgets: BudgetsMap,
   remoteBudgets: BudgetsMap,
-  fiscalYear: number
+  fiscalYear: number,
+  safety?: FinanceMergeSafetyOptions
 ): {
   budgets: BudgetsMap;
   mergedRemoteChanges: boolean;
@@ -346,10 +375,18 @@ function mergeBudgetsThreeWay(
   let mergedRemoteChanges = false;
   let conflictedEntities = 0;
 
+  const allowClearAnnual = Boolean(
+    safety?.explicitlyClearedCollections?.has('annual_budget')
+  );
+  const allowClearClaims = Boolean(
+    safety?.explicitlyClearedCollections?.has('claims')
+  );
+
   const annualRes = mergeBudgetDocumentThreeWay(
     baseBudgets?.annual_budget,
     localBudgets.annual_budget,
-    remoteBudgets.annual_budget
+    remoteBudgets.annual_budget,
+    allowClearAnnual
   );
   if (annualRes.mergedRemoteChanges) mergedRemoteChanges = true;
   conflictedEntities += annualRes.conflictedEntities;
@@ -365,8 +402,9 @@ function mergeBudgetsThreeWay(
     withId(localBudgets.claims),
     withId(remoteBudgets.claims),
     {
+      allowEmptyLocalDeletion: allowClearClaims,
       resolveConflict: (b, l, r) => {
-        const sub = mergeBudgetDocumentThreeWay(b, l, r);
+        const sub = mergeBudgetDocumentThreeWay(b, l, r, allowClearClaims);
         return {
           merged: { ...sub.doc, id: l.id },
           pickedRemote: sub.mergedRemoteChanges,
@@ -527,16 +565,20 @@ export function mergeFinanceSnapshotsThreeWay(
   base: FinanceCloudSnapshot | null,
   local: FinanceCloudSnapshot,
   remote: FinanceCloudSnapshot,
-  fiscalYear: number
+  fiscalYear: number,
+  safety?: FinanceMergeSafetyOptions
 ): FinanceThreeWayMergeResult {
   let mergedRemoteChanges = false;
   let conflictedEntities = 0;
+
+  const cleared = safety?.explicitlyClearedCollections;
 
   const txRes = mergeByIdThreeWay<Transaction>(
     base?.transactions,
     local.transactions,
     remote.transactions,
     {
+      allowEmptyLocalDeletion: Boolean(cleared?.has('transactions')),
       isEqual: transactionEqual,
       resolveConflict: (_b, l, r) => {
         const { chosen, pickedRemote } = pickNewerByTimestamp(l, r);
@@ -568,7 +610,10 @@ export function mergeFinanceSnapshotsThreeWay(
   const duesEntriesRes = mergeByIdThreeWay<DuesEntry>(
     base?.duesLedger?.entries,
     local.duesLedger?.entries || [],
-    remote.duesLedger?.entries || []
+    remote.duesLedger?.entries || [],
+    {
+      allowEmptyLocalDeletion: Boolean(cleared?.has('dues')),
+    }
   );
   if (duesEntriesRes.mergedRemoteChanges) mergedRemoteChanges = true;
   conflictedEntities += duesEntriesRes.conflictedEntities;
@@ -605,7 +650,8 @@ export function mergeFinanceSnapshotsThreeWay(
     base?.budgets,
     local.budgets,
     remote.budgets,
-    fiscalYear
+    fiscalYear,
+    safety
   );
   if (budgetsRes.mergedRemoteChanges) mergedRemoteChanges = true;
   conflictedEntities += budgetsRes.conflictedEntities;
@@ -705,6 +751,156 @@ export function saveFinanceSyncedBase(
   } catch {
     // localStorage 용량 초과 시에도 인메모리 base는 보존
   }
+}
+
+/**
+ * 회계 스냅샷에 사용자가 작성한 실질 데이터(장부·예산안·청구서·회비·목장예산)가 1건이라도 있는지 검사한다.
+ * - 조직도에서 자동 파생된 0원 목장 명단만 있는 경우는 빈 상태로 간주한다.
+ */
+export function hasAnyFinanceData(
+  snapshot: Pick<
+    FinanceCloudSnapshot,
+    'transactions' | 'mokjangs' | 'duesLedger' | 'budgets'
+  >
+): boolean {
+  if ((snapshot.transactions?.length || 0) > 0) return true;
+  if ((snapshot.budgets?.annual_budget?.items?.length || 0) > 0) return true;
+  if (
+    (snapshot.budgets?.claims || []).some(
+      (claim) => (claim.items?.length || 0) > 0
+    )
+  ) {
+    return true;
+  }
+  if (
+    (snapshot.duesLedger?.entries?.length || 0) > 0 ||
+    (Number(snapshot.duesLedger?.carryoverBalance) || 0) !== 0
+  ) {
+    return true;
+  }
+  if (
+    (snapshot.mokjangs || []).some(
+      (m) =>
+        (Number(m.visitationBudget) || 0) > 0 ||
+        (Number(m.fellowshipBudget) || 0) > 0
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 영속화된 syncedBase와 현재 로컬 스냅샷을 비교해 새로고침 이후에도 미업로드 변경분을 감지한다.
+ */
+export function hasLocalUnsyncedDiff(
+  base: FinanceCloudSnapshot | null,
+  local: FinanceCloudSnapshot
+): boolean {
+  if (!base) {
+    return hasAnyFinanceData(local);
+  }
+  const baseTxs = (base.transactions || []).map(normalizeTransactionForCompare);
+  const localTxs = (local.transactions || []).map(normalizeTransactionForCompare);
+  if (!stableEqual(baseTxs, localTxs)) return true;
+
+  const stripUpdatedAt = (doc?: BudgetDocument) =>
+    doc ? { ...doc, updatedAt: '' } : null;
+  if (
+    !stableEqual(
+      stripUpdatedAt(base.budgets?.annual_budget),
+      stripUpdatedAt(local.budgets?.annual_budget)
+    )
+  ) {
+    return true;
+  }
+  if (
+    !stableEqual(
+      (base.budgets?.claims || []).map(stripUpdatedAt),
+      (local.budgets?.claims || []).map(stripUpdatedAt)
+    )
+  ) {
+    return true;
+  }
+  if (!stableEqual(base.mokjangs || [], local.mokjangs || [])) return true;
+  if (
+    !stableEqual(
+      {
+        carryover: Number(base.duesLedger?.carryoverBalance) || 0,
+        entries: base.duesLedger?.entries || [],
+      },
+      {
+        carryover: Number(local.duesLedger?.carryoverBalance) || 0,
+        entries: local.duesLedger?.entries || [],
+      }
+    )
+  ) {
+    return true;
+  }
+  if (!stableEqual(base.receiptLayouts || {}, local.receiptLayouts || {})) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 대량 소실 차단기(Mass-Wipe Circuit Breaker):
+ * 원격 시트에 존재하던 핵심 컬렉션이 명시적 사용자 삭제 권한 없이 한꺼번에 0건으로 줄어드는 경우를 탐지한다.
+ */
+export function detectUnexpectedMassWipe(
+  remote: FinanceCloudSnapshot,
+  nextUpload: FinanceCloudSnapshot,
+  explicitlyCleared?: ReadonlySet<FinanceCoreCollection>
+): string[] {
+  const blocked: string[] = [];
+
+  const remoteTxCount = remote.transactions?.length || 0;
+  const nextTxCount = nextUpload.transactions?.length || 0;
+  if (
+    remoteTxCount > 0 &&
+    nextTxCount === 0 &&
+    !explicitlyCleared?.has('transactions')
+  ) {
+    blocked.push(`장부 내역(${remoteTxCount}건 → 0건)`);
+  }
+
+  const remoteAnnualCount = remote.budgets?.annual_budget?.items?.length || 0;
+  const nextAnnualCount = nextUpload.budgets?.annual_budget?.items?.length || 0;
+  if (
+    remoteAnnualCount > 0 &&
+    nextAnnualCount === 0 &&
+    !explicitlyCleared?.has('annual_budget')
+  ) {
+    blocked.push(`연간 예산안(${remoteAnnualCount}건 → 0건)`);
+  }
+
+  const remoteClaimCount = (remote.budgets?.claims || []).reduce(
+    (sum, c) => sum + (c.items?.length || 0),
+    0
+  );
+  const nextClaimCount = (nextUpload.budgets?.claims || []).reduce(
+    (sum, c) => sum + (c.items?.length || 0),
+    0
+  );
+  if (
+    remoteClaimCount > 0 &&
+    nextClaimCount === 0 &&
+    !explicitlyCleared?.has('claims')
+  ) {
+    blocked.push(`특별예산·청구서(${remoteClaimCount}건 → 0건)`);
+  }
+
+  const remoteDuesCount = remote.duesLedger?.entries?.length || 0;
+  const nextDuesCount = nextUpload.duesLedger?.entries?.length || 0;
+  if (
+    remoteDuesCount > 0 &&
+    nextDuesCount === 0 &&
+    !explicitlyCleared?.has('dues')
+  ) {
+    blocked.push(`회비 관리(${remoteDuesCount}건 → 0건)`);
+  }
+
+  return blocked;
 }
 
 export function loadFinanceSyncedBase(

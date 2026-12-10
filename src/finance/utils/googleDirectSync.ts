@@ -118,6 +118,17 @@ const SHEET_NAMES = {
 
 const DUES_CARRYOVER_ROW_ID = '__DUES_CARRYOVER__';
 
+/** 구글 시트 셀의 콤마 포함 문자열("2,000,000")도 안전하게 숫자로 변환한다. */
+function parseSheetNumber(raw: unknown): number {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  const cleaned = String(raw ?? '')
+    .replace(/,/g, '')
+    .trim();
+  if (!cleaned) return 0;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 export type GoogleSession = GoogleAuthSession;
 
 export interface GoogleWorkspaceInfo {
@@ -639,31 +650,33 @@ export async function ensureGoogleWorkspace(
     const sheetRowCounts = await ensureAllSheetTabs(accessToken, spreadsheetId);
   }
 
-  // 6) 기존 시트에 이미 저장된 행이 있는지 확인
+  // 6) 기존 시트에 이미 저장된 행이 있는지 Fail-Closed로 엄격 확인
+  //    (조회 실패 시 절대 false로 폴백하지 않아 기존 시트를 빈 시트로 오판·덮어쓰는 사고를 원천 차단)
   let hasExistingData = false;
   if (!createdNewSpreadsheet) {
-    try {
-      const ranges = [
-        `${SHEET_NAMES.LEDGER}!A2:A3`,
-        `${SHEET_NAMES.BUDGET_ITEMS}!A2:A3`,
-        `${SHEET_NAMES.MOKJANG}!A2:A3`,
-      ];
-      const checkValRes = await googleApiFetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGet?${ranges
-          .map((r) => `ranges=${encodeURIComponent(r)}`)
-          .join('&')}`,
-        accessToken
+    const ranges = [
+      `${SHEET_NAMES.LEDGER}!A2:A3`,
+      `${SHEET_NAMES.BUDGET_ITEMS}!A2:A3`,
+      `${SHEET_NAMES.BUDGET_META}!A2:A3`,
+      `${SHEET_NAMES.MOKJANG}!A2:A3`,
+      `${SHEET_NAMES.DUES}!A2:A3`,
+    ];
+    const checkValRes = await googleApiFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGet?${ranges
+        .map((r) => `ranges=${encodeURIComponent(r)}`)
+        .join('&')}`,
+      accessToken
+    );
+    if (!checkValRes.ok) {
+      throw new Error(
+        `기존 회계 시트 상태 확인 실패 (HTTP ${checkValRes.status}). 데이터 보호를 위해 동기화를 중단했습니다.`
       );
-      if (checkValRes.ok) {
-        const valData = await checkValRes.json();
-        hasExistingData = (valData.valueRanges || []).some(
-          (vr: { values?: unknown[][] }) =>
-            Array.isArray(vr.values) && vr.values.length > 0
-        );
-      }
-    } catch {
-      hasExistingData = false;
     }
+    const valData = await checkValRes.json();
+    hasExistingData = (valData.valueRanges || []).some(
+      (vr: { values?: unknown[][] }) =>
+        Array.isArray(vr.values) && vr.values.length > 0
+    );
   }
 
   if (!remoteModifiedTime && spreadsheetId) {
@@ -1327,7 +1340,7 @@ export async function pullAllFromGoogleSheets(
       mokjangSubType,
       title: String(r[8] || ''),
       memo: String(r[9] || ''),
-      amount: Number(r[10]) || 0,
+      amount: parseSheetNumber(r[10]),
       paymentMethod: (String(r[11] || '체크카드') as PaymentMethod) || '체크카드',
       receiptImage: r[13] ? String(r[13]) : undefined,
       receiptDriveUrl: r[14] ? String(r[14]) : undefined,
@@ -1348,9 +1361,9 @@ export async function pullAllFromGoogleSheets(
       id: String(r[0]),
       name: String(r[1] || ''),
       leaderName: String(r[2] || ''),
-      memberCount: Number(r[3]) || 1,
-      visitationBudget: Number(r[4]) || 0,
-      fellowshipBudget: Number(r[5]) || 0,
+      memberCount: parseSheetNumber(r[3]) || 1,
+      visitationBudget: parseSheetNumber(r[4]),
+      fellowshipBudget: parseSheetNumber(r[5]),
       note: String(r[6] || ''),
     });
   }
@@ -1423,7 +1436,7 @@ export async function pullAllFromGoogleSheets(
     target.proposerName = String(r[9] || '');
     target.proposerRole = String(r[10] || '');
     target.requestDate = String(r[11] || '');
-    target.selfBurdenAmount = Number(r[12]) || 0;
+    target.selfBurdenAmount = parseSheetNumber(r[12]);
     target.selfBurdenNote = String(r[13] || '');
     target.bankName = String(r[14] || '');
     target.accountNumber = String(r[15] || '');
@@ -1446,7 +1459,7 @@ export async function pullAllFromGoogleSheets(
     if (!r || !r[0]) continue;
     const rawKey = String(r[0]).trim();
     const rawNote = String(r[8] || '');
-    const rawAmount = Number(r[7]) || 0;
+    const rawAmount = parseSheetNumber(r[7]);
     const isTbd =
       String(r[10] || '').toLowerCase() === 'true' ||
       (rawAmount === 0 && rawNote.trim() === '추후책정');
@@ -1551,10 +1564,8 @@ export async function pullAllFromGoogleSheets(
     if (!r || !r[0]) continue;
     const rowId = String(r[0]).trim();
     if (rowId === DUES_CARRYOVER_ROW_ID || String(r[2]) === 'carryover') {
-      const parsedCarry = Number(r[6]);
-      if (Number.isFinite(parsedCarry)) {
-        duesCarryoverBalance = Math.round(parsedCarry);
-      }
+      const parsedCarry = parseSheetNumber(r[6]);
+      duesCarryoverBalance = Math.round(parsedCarry);
       if (r[9] || r[8]) {
         duesCarryoverUpdatedAt = String(r[9] || r[8]);
       }
@@ -1575,7 +1586,7 @@ export async function pullAllFromGoogleSheets(
       title: String(r[3] || ''),
       counterparty: r[4] ? String(r[4]) : undefined,
       paymentMethod,
-      amount: Number(r[6]) || 0,
+      amount: parseSheetNumber(r[6]),
       memo: r[7] ? String(r[7]) : undefined,
       createdAt: String(r[8] || new Date().toISOString()),
       ...(r[9] ? { updatedAt: String(r[9]) } : {}),

@@ -1108,6 +1108,16 @@ function ensureLegacyMigratedToFiscalYear(): void {
 }
 
 export const SyncManager = {
+  hasStoredActiveFiscalYear(): boolean {
+    ensureLegacyMigratedToFiscalYear();
+    try {
+      const raw = Number(localStorage.getItem(STORAGE_KEYS.ACTIVE_FISCAL_YEAR));
+      return isValidFiscalYear(raw);
+    } catch {
+      return false;
+    }
+  },
+
   loadActiveFiscalYear(): number {
     ensureLegacyMigratedToFiscalYear();
     try {
