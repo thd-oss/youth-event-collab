@@ -433,6 +433,7 @@ export function mergeTaskItemThreeWay(
         ? mergedAssigneeIds[0]
         : pickField('assigneeMemberId'),
     ...(mergedAssigneeIds ? { assigneeMemberIds: mergedAssigneeIds } : {}),
+    dueDateMode: pickField('dueDateMode'),
     offsetDaysFromEvent: pickField('offsetDaysFromEvent'),
     dueDate: pickField('dueDate'),
     isDatePinned: pickField('isDatePinned'),

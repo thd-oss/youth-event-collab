@@ -3,7 +3,7 @@ import {
   Bell,
   Calendar,
   CalendarPlus,
-  Pin,
+  Link2,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -21,7 +21,9 @@ import {
   createId,
   getEventScopedCandidateMemberIds,
   getTaskExplicitAssigneeIds,
+  isTaskDateLinkedToEvent,
   resolveTaskAndChecklistOwnerMembers,
+  resolveTaskDueDateFields,
 } from '../utils/scheduleEngine';
 import {
   diffCalendarDays,
@@ -142,6 +144,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     (r) => r.taskId === resolvedTask.id
   );
 
+  const isLinkedToEvent = isTaskDateLinkedToEvent(resolvedTask);
+
   const patchTask = (patch: Partial<TaskItem>) => {
     onUpdateTask({
       ...resolvedTask,
@@ -151,11 +155,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   };
 
   const handleDueDateChange = (nextDate: string) => {
-    const newOffset = diffCalendarDays(event.startDate, nextDate);
-    patchTask({
-      dueDate: nextDate,
-      offsetDaysFromEvent: newOffset,
-    });
+    patchTask(
+      resolveTaskDueDateFields(event.startDate, nextDate, isLinkedToEvent)
+    );
   };
 
   const handleAssigneeFieldChange = (next: TaskAssigneeValue) => {
@@ -224,10 +226,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               {formatDDayLabel(resolvedTask.dueDate, today)})
             </span>
           </span>
-          {resolvedTask.isDatePinned && (
+          {isLinkedToEvent && (
             <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
-              <Pin className="h-2.5 w-2.5 shrink-0" />
-              <span>고정</span>
+              <Link2 className="h-2.5 w-2.5 shrink-0" />
+              <span>행사 연동</span>
             </span>
           )}
         </>
@@ -347,7 +349,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               className="mb-1 flex flex-wrap items-center gap-1 text-[12px] font-semibold text-[#6B7684]"
             >
               <span>마감일</span>
-              {resolvedTask.offsetDaysFromEvent !== null && (
+              {isLinkedToEvent && resolvedTask.offsetDaysFromEvent !== null && (
                 <span className="whitespace-nowrap text-[#3182F6] tabular-nums">
                   ({formatRelativeOffset(resolvedTask.offsetDaysFromEvent)})
                 </span>
@@ -365,16 +367,26 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           <div className="@min-[420px]:col-span-2">
             <TdsSwitch
-              id={`${idPrefix}-pin`}
-              checked={resolvedTask.isDatePinned}
+              id={`${idPrefix}-link-event`}
+              checked={isLinkedToEvent}
               disabled={!canEdit}
-              onChange={(checked) => patchTask({ isDatePinned: checked })}
-              label="마감일 고정"
+              onChange={(checked) =>
+                patchTask(
+                  resolveTaskDueDateFields(
+                    event.startDate,
+                    resolvedTask.dueDate,
+                    checked
+                  )
+                )
+              }
+              label="행사 일정과 연동"
               meta={
-                resolvedTask.isDatePinned ? (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA]">
-                    <Pin className="h-3 w-3 shrink-0" />
-                    <span>고정됨</span>
+                isLinkedToEvent && resolvedTask.offsetDaysFromEvent !== null ? (
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                    <Link2 className="h-3 w-3 shrink-0" />
+                    <span>
+                      행사 {formatRelativeOffset(resolvedTask.offsetDaysFromEvent)}
+                    </span>
                   </span>
                 ) : undefined
               }

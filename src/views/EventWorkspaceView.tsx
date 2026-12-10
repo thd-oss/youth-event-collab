@@ -34,12 +34,12 @@ import {
   getTasksProgress,
   pickDefaultWorkspaceEvent,
   resolveTaskAndChecklistOwnerMembers,
+  resolveTaskDueDateFields,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
   addDaysIso,
   compareIsoDates,
-  diffCalendarDays,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
@@ -553,9 +553,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
       ownerKind: 'TF_ROLE',
       targetStandingRoleId: undefined,
       targetTfRoleId: tfRoles[0]?.id,
-      offsetDaysFromEvent: diffCalendarDays(activeEvent.startDate, due),
-      dueDate: due,
-      isDatePinned: false,
+      ...resolveTaskDueDateFields(activeEvent.startDate, due, false),
       status: 'TODO',
       requiresHandoff: false,
       handoffStatus: 'NONE',

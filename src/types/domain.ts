@@ -305,6 +305,9 @@ export interface TaskComment {
   createdAt: string;
 }
 
+/** 업무 마감일 계산 방식: FIXED=개별 독립 날짜(기본), LINKED_TO_EVENT=행사 시작일 변동 연동(D-N) */
+export type TaskDueDateMode = 'FIXED' | 'LINKED_TO_EVENT';
+
 /** 단일 업무 SSOT — TF 일정표와 상시 직책 인박스가 동일 레코드를 공유 */
 export interface TaskItem {
   id: string;
@@ -319,10 +322,12 @@ export interface TaskItem {
   assigneeMemberId?: string;
   /** 복수 담당 회원 ID 목록 (직접 지정 시 주 담당자 목록, 역할 지정 시 추가 공동 담당자) */
   assigneeMemberIds?: string[];
-  /** 행사 시작일 기준 상대 일수 (예: -21, -7, 0, +7). null이면 수동 날짜 */
+  /** 마감일 연동 모드 (미지정 레거시 데이터는 개별 독립 FIXED로 해석) */
+  dueDateMode?: TaskDueDateMode;
+  /** 행사 시작일 기준 상대 일수 (예: -21, -7, 0, +7). 독립 날짜면 null */
   offsetDaysFromEvent: number | null;
   dueDate: string; // YYYY-MM-DD
-  /** true이면 행사 D-Day 변경 시 자동 재계산에서 제외 */
+  /** 구버전 호환 플래그 (dueDateMode === 'FIXED'일 때 true) */
   isDatePinned: boolean;
   status: TaskStatus;
   /** 경량 핸드오프 활성화 여부 */

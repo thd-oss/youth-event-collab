@@ -780,6 +780,8 @@ details.tds-details:not([open])::details-content {
   --a4-paper-width: 210mm;
   --a4-paper-height: 297mm;
   --a4-system-margin: 10mm;
+  /* border-collapse 표 외곽선(1.5px) 절반 돌출분이 인쇄 페이지 경계에서 클리핑되지 않도록 미세 안전 인셋 확보 */
+  --a4-border-safe-inset: 2px;
   --a4-printable-width: calc(
     var(--a4-paper-width) - (var(--a4-system-margin) * 2)
   );
@@ -807,7 +809,7 @@ details.tds-details:not([open])::details-content {
 .a4-page {
   width: var(--a4-printable-width);
   min-height: var(--a4-printable-height);
-  padding: 0;
+  padding: var(--a4-border-safe-inset);
   margin: 0;
   box-sizing: border-box;
   background: #FFFFFF;
@@ -818,6 +820,7 @@ details.tds-details:not([open])::details-content {
 .a4-page-receipt {
   height: var(--a4-safe-print-height);
   min-height: var(--a4-safe-print-height);
+  padding: 0 var(--a4-border-safe-inset);
   overflow: hidden;
 }
 
@@ -835,6 +838,8 @@ details.tds-details:not([open])::details-content {
     height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
   }
 
   .no-print {
@@ -910,11 +915,12 @@ details.tds-details:not([open])::details-content {
   .a4-page {
     width: 100% !important;
     min-height: auto !important;
-    padding: 0 !important;
+    padding: var(--a4-border-safe-inset) !important;
     margin: 0 !important;
     box-sizing: border-box !important;
     background: #FFFFFF !important;
     box-shadow: none !important;
+    overflow: visible !important;
     page-break-after: auto !important;
     break-after: auto !important;
   }
@@ -928,6 +934,7 @@ details.tds-details:not([open])::details-content {
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
+    padding: 0 var(--a4-border-safe-inset) !important;
     height: var(--a4-safe-print-height) !important;
     min-height: var(--a4-safe-print-height) !important;
     overflow: hidden !important;

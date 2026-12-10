@@ -126,13 +126,14 @@ import {
   getEventProgress,
   getPrimaryContactMemberIds,
   instantiateFromTemplate,
+  isTaskDateLinkedToEvent,
   pickDefaultWorkspaceEvent,
   resolveTaskAndChecklistOwnerMembers,
+  resolveTaskDueDateFields,
   resolveTaskOwnerMembers,
 } from './utils/scheduleEngine';
 import {
   compareIsoDates,
-  diffCalendarDays,
   formatDDayLabel,
   todayPlainDateIso,
 } from './utils/temporalBridge';
@@ -2442,23 +2443,32 @@ function AppShell() {
       ...updated,
       colorToken: getEventColorToken(updated),
     };
+    let movedLinkedTaskCount = 0;
     commitSnapshot(
       (prev) => {
         const old = prev.events.find((e) => e.id === normalizedEvent.id);
-        const dateChanged = old && old.startDate !== normalizedEvent.startDate;
+        const dateChanged = Boolean(
+          old && old.startDate !== normalizedEvent.startDate
+        );
+        const shouldCascade = cascadeTaskDates && dateChanged;
+        if (shouldCascade) {
+          movedLinkedTaskCount = prev.tasks.filter(
+            (t) =>
+              t.eventId === normalizedEvent.id && isTaskDateLinkedToEvent(t)
+          ).length;
+        }
         return {
           ...prev,
           events: prev.events.map((e) =>
             e.id === normalizedEvent.id ? normalizedEvent : e
           ),
-          tasks:
-            cascadeTaskDates && dateChanged
-              ? cascadeRecalculateTaskDates(
-                  prev.tasks,
-                  normalizedEvent.id,
-                  normalizedEvent.startDate
-                )
-              : prev.tasks,
+          tasks: shouldCascade
+            ? cascadeRecalculateTaskDates(
+                prev.tasks,
+                normalizedEvent.id,
+                normalizedEvent.startDate
+              )
+            : prev.tasks,
         };
       },
       { immediate: Boolean(pushPayload && pushPayload.recipientMemberIds.length > 0) }
@@ -2498,8 +2508,8 @@ function AppShell() {
     }
 
     showToast(
-      cascadeTaskDates
-        ? '행사 일정과 하위 상대 일정(D-N)을 자동 업데이트했습니다.'
+      movedLinkedTaskCount > 0
+        ? `행사 일정과 연동된 업무 ${movedLinkedTaskCount}건의 마감일을 함께 업데이트했습니다.`
         : '행사 정보를 저장했습니다.'
     );
   };
@@ -2920,9 +2930,7 @@ function AppShell() {
         ? [actionItem.ownerMemberId]
         : undefined,
       targetTfRoleId: actionItem.ownerMemberId ? undefined : firstTfRole?.id,
-      offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
-      dueDate,
-      isDatePinned: false,
+      ...resolveTaskDueDateFields(event.startDate, dueDate, false),
       status: actionItem.done ? 'DONE' : 'TODO',
       requiresHandoff: false,
       handoffStatus: 'NONE',
@@ -2998,9 +3006,7 @@ function AppShell() {
       targetTfRoleId: matchedTfRole?.id,
       assigneeMemberId: assignees[0],
       assigneeMemberIds: assignees.length > 0 ? assignees : undefined,
-      offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
-      dueDate,
-      isDatePinned: false,
+      ...resolveTaskDueDateFields(event.startDate, dueDate, false),
       status: params.item.done ? 'DONE' : 'TODO',
       requiresHandoff: false,
       handoffStatus: 'NONE',
@@ -3209,9 +3215,7 @@ function AppShell() {
       assigneeMemberId: assigneeIds?.[0],
       assigneeMemberIds: assigneeIds,
       targetTfRoleId: matchedTfRole?.id || (!assigneeIds ? firstTfRole?.id : undefined),
-      offsetDaysFromEvent: diffCalendarDays(event.startDate, dueDate),
-      dueDate,
-      isDatePinned: false,
+      ...resolveTaskDueDateFields(event.startDate, dueDate, false),
       status: itemDone ? 'DONE' : 'TODO',
       requiresHandoff: false,
       handoffStatus: 'NONE',

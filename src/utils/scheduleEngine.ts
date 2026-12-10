@@ -289,7 +289,46 @@ export function getTaskOwnerLabel(
   };
 }
 
-/** 행사 D-Day 변경 시 핀 고정되지 않은 하위 업무 날짜 일괄 Cascade 재계산 */
+/**
+ * 업무 마감일이 행사 시작일 변동과 연동되도록 명시적으로 설정되었는지 판별한다.
+ * - dueDateMode 미지정(구버전 레거시 데이터)은 개별 독립 마감일(false)로 안전하게 해석한다.
+ */
+export function isTaskDateLinkedToEvent(
+  task: Pick<TaskItem, 'dueDateMode' | 'offsetDaysFromEvent'>
+): boolean {
+  return (
+    task.dueDateMode === 'LINKED_TO_EVENT' && task.offsetDaysFromEvent !== null
+  );
+}
+
+/**
+ * 업무 마감일 저장 시 독립(FIXED) / 행사 일정 연동(LINKED_TO_EVENT) 필드를 일관되게 계산한다.
+ */
+export function resolveTaskDueDateFields(
+  eventStartDate: string,
+  dueDate: string,
+  linkToEvent: boolean
+): Pick<
+  TaskItem,
+  'dueDate' | 'dueDateMode' | 'offsetDaysFromEvent' | 'isDatePinned'
+> {
+  if (linkToEvent) {
+    return {
+      dueDate,
+      dueDateMode: 'LINKED_TO_EVENT',
+      offsetDaysFromEvent: diffCalendarDays(eventStartDate, dueDate),
+      isDatePinned: false,
+    };
+  }
+  return {
+    dueDate,
+    dueDateMode: 'FIXED',
+    offsetDaysFromEvent: null,
+    isDatePinned: true,
+  };
+}
+
+/** 행사 D-Day 변경 시 '행사 일정과 연동'으로 설정된 하위 업무 마감일만 Cascade 재계산 */
 export function cascadeRecalculateTaskDates(
   tasks: TaskItem[],
   eventId: string,
@@ -298,7 +337,9 @@ export function cascadeRecalculateTaskDates(
   const nowIso = new Date().toISOString();
   return tasks.map((task) => {
     if (task.eventId !== eventId) return task;
-    if (task.isDatePinned || task.offsetDaysFromEvent === null) return task;
+    if (!isTaskDateLinkedToEvent(task) || task.offsetDaysFromEvent === null) {
+      return task;
+    }
     return {
       ...task,
       dueDate: addDaysIso(newEventStartDate, task.offsetDaysFromEvent),
@@ -307,7 +348,7 @@ export function cascadeRecalculateTaskDates(
   });
 }
 
-/** 행사 템플릿(플레이북)으로부터 업무 + 기본 알림 규칙 일괄 인스턴스화 */
+/** 행사 템플릿(플레이북)으로부터 업무 + 기본 알림 규칙 일괄 인스턴스화 (템플릿 업무는 기본 행사 일정 연동) */
 export function instantiateFromTemplate(
   event: EventItem,
   template: EventTemplate,
@@ -331,6 +372,7 @@ export function instantiateFromTemplate(
         tpl.ownerKind === 'STANDING_ROLE' ? tpl.targetStandingRoleId : undefined,
       targetTfRoleId:
         tpl.ownerKind === 'TF_ROLE' ? tpl.targetTfRoleId : undefined,
+      dueDateMode: 'LINKED_TO_EVENT',
       offsetDaysFromEvent: tpl.offsetDaysFromEvent,
       dueDate,
       isDatePinned: false,

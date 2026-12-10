@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
+import { Link2 } from 'lucide-react';
 import {
   AppSnapshot,
   ColorToken,
@@ -24,11 +25,16 @@ import {
   EVENT_CATEGORY_META,
   getEventColorToken,
 } from '../../utils/planTagEngine';
-import { createId } from '../../utils/scheduleEngine';
+import {
+  createId,
+  isTaskDateLinkedToEvent,
+  resolveTaskDueDateFields,
+} from '../../utils/scheduleEngine';
 import {
   addDaysIso,
   compareIsoDates,
   diffCalendarDays,
+  formatRelativeOffset,
   isValidIsoDate,
 } from '../../utils/temporalBridge';
 import { ChangePushComposer } from '../ChangePushComposer';
@@ -360,18 +366,19 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
     setPushMessage('');
   }, [open, activeEvent, snapshot.tfAssignments]);
 
-  const cascadeImpact = useMemo(() => {
-    if (!activeEvent || !startDate || startDate === activeEvent.startDate) {
-      return null;
-    }
-    let movable = 0;
-    let pinned = 0;
+  const linkedTaskCounts = useMemo(() => {
+    let linked = 0;
+    let independent = 0;
     allEventTasks.forEach((t) => {
-      if (t.isDatePinned || t.offsetDaysFromEvent === null) pinned += 1;
-      else movable += 1;
+      if (isTaskDateLinkedToEvent(t)) linked += 1;
+      else independent += 1;
     });
-    return { movable, pinned };
-  }, [activeEvent, startDate, allEventTasks]);
+    return { linked, independent };
+  }, [allEventTasks]);
+
+  const isStartDateChanged = Boolean(
+    activeEvent && startDate && startDate !== activeEvent.startDate
+  );
 
   return (
     <TdsModal
@@ -465,7 +472,11 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
               };
             }
 
-            onUpdateEvent(updatedEvent, cascadeDates, pushPayload);
+            onUpdateEvent(
+              updatedEvent,
+              cascadeDates && linkedTaskCounts.linked > 0,
+              pushPayload
+            );
             onClose();
           }}
           className="space-y-4"
@@ -566,24 +577,32 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             />
           </div>
 
-          <TdsSwitch
-            id={`${idPrefix}-edit-cascade`}
-            checked={cascadeDates}
-            onChange={setCascadeDates}
-            label="하위 업무 마감일 함께 이동"
-            meta={
-              cascadeImpact ? (
-                <>
-                  <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
-                    이동 {cascadeImpact.movable}건
+          {linkedTaskCounts.linked > 0 && (
+            <TdsSwitch
+              id={`${idPrefix}-edit-cascade`}
+              checked={cascadeDates}
+              onChange={setCascadeDates}
+              label="연동된 업무 마감일 함께 이동"
+              meta={
+                isStartDateChanged ? (
+                  <>
+                    <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+                      연동 {linkedTaskCounts.linked}건
+                    </span>
+                    {linkedTaskCounts.independent > 0 && (
+                      <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
+                        독립 {linkedTaskCounts.independent}건
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                    연동 {linkedTaskCounts.linked}건
                   </span>
-                  <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
-                    고정 {cascadeImpact.pinned}건
-                  </span>
-                </>
-              ) : undefined
-            }
-          />
+                )
+              }
+            />
+          )}
 
           <div className="space-y-2.5">
             <TdsSwitch
@@ -674,6 +693,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     assigneeMemberIds: [],
   });
   const [dueDate, setDueDate] = useState('');
+  const [linkToEventDate, setLinkToEventDate] = useState(false);
 
   useEffect(() => {
     if (!open || !activeEvent) return;
@@ -681,6 +701,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     setTitle('');
     setAssignee({ ownerKind: 'INDIVIDUAL', assigneeMemberIds: [] });
     setDueDate(addDaysIso(activeEvent.startDate, -14));
+    setLinkToEventDate(false);
   }, [open, activeEvent, initialPhaseId, phases]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -705,9 +726,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       assigneeMemberIds:
         uniqueAssignees.length > 0 ? uniqueAssignees : undefined,
       assigneeMemberId: uniqueAssignees[0] || undefined,
-      offsetDaysFromEvent: diffCalendarDays(activeEvent.startDate, due),
-      dueDate: due,
-      isDatePinned: false,
+      ...resolveTaskDueDateFields(activeEvent.startDate, due, linkToEventDate),
       status: 'TODO',
       requiresHandoff: false,
       handoffStatus: 'NONE',
@@ -804,6 +823,29 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             />
           </div>
         </div>
+
+        <TdsSwitch
+          id={`${idPrefix}-nt-link-event`}
+          checked={linkToEventDate}
+          onChange={setLinkToEventDate}
+          label="행사 일정과 연동"
+          meta={
+            linkToEventDate && activeEvent ? (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                <Link2 className="h-3 w-3 shrink-0" />
+                <span>
+                  행사{' '}
+                  {formatRelativeOffset(
+                    diffCalendarDays(
+                      activeEvent.startDate,
+                      dueDate || activeEvent.startDate
+                    )
+                  )}
+                </span>
+              </span>
+            ) : undefined
+          }
+        />
 
         <TaskAssigneeField
           snapshot={snapshot}

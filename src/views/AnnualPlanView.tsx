@@ -46,6 +46,7 @@ import {
   getMemberEffectiveCapabilities,
   isAssignmentTfLead,
 } from '../utils/permissions';
+import { isTaskDateLinkedToEvent } from '../utils/scheduleEngine';
 import {
   addDaysIso,
   compareIsoDates,
@@ -382,6 +383,18 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const [fCustomTagsText, setFCustomTagsText] = useState('');
   const [fTemplateId, setFTemplateId] = useState<string>('');
   const [fCascadeDates, setFCascadeDates] = useState(true);
+
+  const editingEventLinkCounts = useMemo(() => {
+    if (!editingEvent) return { linked: 0, independent: 0 };
+    let linked = 0;
+    let independent = 0;
+    snapshot.tasks.forEach((t) => {
+      if (t.eventId !== editingEvent.id) return;
+      if (isTaskDateLinkedToEvent(t)) linked += 1;
+      else independent += 1;
+    });
+    return { linked, independent };
+  }, [editingEvent, snapshot.tasks]);
   const [fPushEnabled, setFPushEnabled] = useState(false);
   const [fPushTargetMode, setFPushTargetMode] = useState<'GROUPS' | 'MEMBERS'>(
     'GROUPS'
@@ -821,7 +834,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         };
       }
 
-      onUpdateEvent(updatedEvent, fCascadeDates, pushPayload);
+      onUpdateEvent(
+        updatedEvent,
+        fCascadeDates && editingEventLinkCounts.linked > 0,
+        pushPayload
+      );
     } else {
       onCreateEvent({
         title: fTitle.trim(),
@@ -2750,11 +2767,31 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {editingEvent && (
             <>
-              <TdsSwitch
-                checked={fCascadeDates}
-                onChange={setFCascadeDates}
-                label="D-Day 변경 시 하위 업무 마감일 자동 이동"
-              />
+              {editingEventLinkCounts.linked > 0 && (
+                <TdsSwitch
+                  checked={fCascadeDates}
+                  onChange={setFCascadeDates}
+                  label="연동된 업무 마감일 함께 이동"
+                  meta={
+                    fStartDate && fStartDate !== editingEvent.startDate ? (
+                      <>
+                        <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+                          연동 {editingEventLinkCounts.linked}건
+                        </span>
+                        {editingEventLinkCounts.independent > 0 && (
+                          <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
+                            독립 {editingEventLinkCounts.independent}건
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                        연동 {editingEventLinkCounts.linked}건
+                      </span>
+                    )
+                  }
+                />
+              )}
               <ChangePushComposer
                 snapshot={snapshot}
                 termId={activeTerm.id}
