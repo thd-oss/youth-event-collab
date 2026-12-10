@@ -4649,6 +4649,7 @@ function AppShell() {
               onSelectEvent={(evtId) => openEventWorkspace(evtId, 'tasks', 'hub')}
               onOpenTask={(tId) => openTaskInWorkspace(tId)}
               onToggleTaskDone={handleToggleTaskDone}
+              onToggleTaskChecklistItem={handleToggleTaskChecklistItem}
               onOpenRotations={handleOpenRotationsTab}
               onOpenBudgetStatusTab={handleOpenBudgetStatusTab}
               onOpenTfApply={() => {

@@ -1,11 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  CheckCircle2,
-  CheckSquare,
-  Circle,
-  Paperclip,
-} from 'lucide-react';
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
@@ -18,7 +12,6 @@ import { getEventColorToken } from '../utils/planTagEngine';
 import {
   getEventProgress,
   getMemberTermTfEvents,
-  getTaskProgress,
   resolveTaskAndChecklistOwnerMembers,
 } from '../utils/scheduleEngine';
 import {
@@ -34,6 +27,7 @@ import {
   SectionHeader,
 } from '../components/UiPrimitives';
 import { HomeMokjangBudgetCard } from '../components/HomeMokjangBudgetCard';
+import { HomeTaskChecklistRow } from '../components/HomeTaskChecklistRow';
 import { HomeWeeklyRotationCard } from '../components/HomeWeeklyRotationCard';
 
 interface MyHubViewProps {
@@ -43,6 +37,7 @@ interface MyHubViewProps {
   onSelectEvent: (eventId: string) => void;
   onOpenTask: (taskId: string) => void;
   onToggleTaskDone: (taskId: string) => void;
+  onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
   onOpenRotations: () => void;
   onOpenBudgetStatusTab: () => void;
   onOpenTfApply: () => void;
@@ -60,6 +55,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   onSelectEvent,
   onOpenTask,
   onToggleTaskDone,
+  onToggleTaskChecklistItem,
   onOpenRotations,
   onOpenBudgetStatusTab,
   onOpenTfApply,
@@ -67,6 +63,22 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 }) => {
   const today = todayPlainDateIso();
   const [bucketFilter, setBucketFilter] = useState<'all' | 'week'>('all');
+  // 기본값은 모두 펼침 상태(true). 사용자가 명시적으로 접은 taskId만 true로 기록한다.
+  const [collapsedChecklistByTaskId, setCollapsedChecklistByTaskId] = useState<
+    Record<string, boolean>
+  >({});
+
+  const memberById = useMemo(
+    () => new Map(snapshot.members.map((m) => [m.id, m])),
+    [snapshot.members]
+  );
+
+  const toggleChecklistExpanded = (taskId: string) => {
+    setCollapsedChecklistByTaskId((prev) => ({
+      ...prev,
+      [taskId]: !prev[taskId],
+    }));
+  };
 
   const termEvents = useMemo(
     () => snapshot.events.filter((e) => e.termId === activeTerm.id),
@@ -182,86 +194,20 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     bucketFilter,
   ]);
 
-  const renderSubTaskRow = (task: TaskItem) => {
-    const progress = getTaskProgress(task);
-    const hasChecklist = progress.checklistTotal > 0;
-    const checklistPercent = hasChecklist
-      ? Math.round((progress.checklistDone / progress.checklistTotal) * 100)
-      : 0;
-    const diff = diffCalendarDays(today, task.dueDate);
-    const isOverdue = diff < 0;
-    const isSoon = diff >= 0 && diff <= 7;
-
-    return (
-      <div
-        key={task.id}
-        className="@container flex items-center justify-between gap-2 py-2.5 transition-colors duration-150 first:pt-2 last:pb-1 hover:bg-[#F8FAFC] @min-[520px]:rounded-xl @min-[520px]:px-2"
-      >
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-          <button
-            type="button"
-            onClick={() => onToggleTaskDone(task.id)}
-            aria-label={`${task.title} 완료 전환`}
-            className={`ui-target-btn mt-0.5 flex shrink-0 items-center justify-center touch-manipulation select-none transition-colors duration-150 ${
-              isOverdue
-                ? 'text-[#F04452] hover:text-[#D92D20]'
-                : 'text-[#B0B8C1] hover:text-[#3182F6]'
-            }`}
-          >
-            {task.status === 'DONE' ? (
-              <CheckCircle2 className="h-[18px] w-[18px] text-[#00A870]" />
-            ) : (
-              <Circle className="h-[18px] w-[18px]" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenTask(task.id)}
-            className="group min-w-0 flex-1 text-left touch-manipulation"
-          >
-            <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-medium leading-snug text-[#333D4B] group-hover:text-[#1B64DA]">
-              {task.title}
-            </p>
-          </button>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {hasChecklist && (
-            <span
-              className={`hidden shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums @min-[380px]:inline-flex ${
-                checklistPercent === 100
-                  ? 'bg-[#ECFDF5] text-[#007A52]'
-                  : 'bg-[#F2F4F6] text-[#6B7684]'
-              }`}
-            >
-              <CheckSquare className="h-3 w-3 shrink-0" />
-              <span>
-                {progress.checklistDone}/{progress.checklistTotal}
-              </span>
-            </span>
-          )}
-          {task.attachments.length > 0 && (
-            <span className="hidden shrink-0 items-center gap-0.5 text-[11px] text-[#8B95A1] tabular-nums @min-[460px]:inline-flex">
-              <Paperclip className="h-3 w-3 shrink-0" />
-              {task.attachments.length}
-            </span>
-          )}
-          <span
-            className={`shrink-0 whitespace-nowrap text-[11.5px] tabular-nums ${
-              isOverdue
-                ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
-                : isSoon
-                ? 'font-bold text-[#B45309]'
-                : 'font-medium text-[#8B95A1]'
-            }`}
-          >
-            {formatDDayLabel(task.dueDate, today)}
-          </span>
-        </div>
-      </div>
-    );
-  };
+  const renderSubTaskRow = (task: TaskItem) => (
+    <HomeTaskChecklistRow
+      key={task.id}
+      task={task}
+      today={today}
+      memberById={memberById}
+      currentMemberId={currentMember.id}
+      isChecklistExpanded={!collapsedChecklistByTaskId[task.id]}
+      onToggleChecklistExpanded={toggleChecklistExpanded}
+      onOpenTask={onOpenTask}
+      onToggleTaskDone={onToggleTaskDone}
+      onToggleChecklistItem={onToggleTaskChecklistItem}
+    />
+  );
 
   return (
     <div className="space-y-2.5 md:space-y-5">
