@@ -794,11 +794,18 @@ export function computeYearEndBalancesByAccount(
   };
 }
 
+export interface DetailCategoryBudgetAllocation {
+  detailCategory: string;
+  annualBudget: number;
+  monthlyBudget: number;
+}
+
 export interface SubCategoryBudgetAllocation {
   subCategory: string;
   annualBudget: number;
   monthlyBudget: number;
   detailNames: string[];
+  detailAllocations?: Record<string, DetailCategoryBudgetAllocation>;
 }
 
 export interface CategoryBudgetAllocation {
@@ -2161,6 +2168,20 @@ export function deriveDynamicFiscalSchema(
   const budgetExpenseCategories: string[] = [];
   const budgetIncomeCategories: string[] = [];
 
+  const subItemCounts = new Map<string, number>();
+  annualBudget.items.forEach((item) => {
+    if (item.entryType === 'income') return;
+    const cat = item.category.trim();
+    if (!cat) return;
+    const subLabel =
+      item.subCategory?.trim() ||
+      item.detailCategory?.trim() ||
+      item.itemName.trim();
+    if (!subLabel) return;
+    const key = `${cat}::${subLabel}`;
+    subItemCounts.set(key, (subItemCounts.get(key) || 0) + 1);
+  });
+
   annualBudget.items.forEach((item) => {
     const cat = item.category.trim();
     if (!cat) return;
@@ -2200,17 +2221,44 @@ export function deriveDynamicFiscalSchema(
           annualBudget: 0,
           monthlyBudget: 0,
           detailNames: [],
+          detailAllocations: {},
         };
       }
       const subAlloc = categoryAllocations[cat].subAllocations[subLabel];
+      if (!subAlloc.detailAllocations) {
+        subAlloc.detailAllocations = {};
+      }
       subAlloc.annualBudget += itemAmount;
       subAlloc.monthlyBudget = Math.round(
         subAlloc.annualBudget / MONTHS_PER_YEAR
       );
 
-      const detailLabel = item.detailCategory?.trim();
-      if (detailLabel && !subAlloc.detailNames.includes(detailLabel)) {
-        subAlloc.detailNames.push(detailLabel);
+      const subGroupCount = subItemCounts.get(`${cat}::${subLabel}`) || 0;
+      const explicitDetail = item.detailCategory?.trim() || '';
+      const fallbackDetail =
+        !explicitDetail &&
+        subGroupCount > 1 &&
+        item.itemName.trim() &&
+        item.itemName.trim() !== subLabel
+          ? item.itemName.trim()
+          : '';
+      const detailLabel = explicitDetail || fallbackDetail;
+
+      if (detailLabel) {
+        if (!subAlloc.detailNames.includes(detailLabel)) {
+          subAlloc.detailNames.push(detailLabel);
+        }
+        if (!subAlloc.detailAllocations[detailLabel]) {
+          subAlloc.detailAllocations[detailLabel] = {
+            detailCategory: detailLabel,
+            annualBudget: 0,
+            monthlyBudget: 0,
+          };
+        }
+        subAlloc.detailAllocations[detailLabel].annualBudget += itemAmount;
+        subAlloc.detailAllocations[detailLabel].monthlyBudget = Math.round(
+          subAlloc.detailAllocations[detailLabel].annualBudget / MONTHS_PER_YEAR
+        );
       }
     }
   });
@@ -2244,11 +2292,24 @@ export function deriveDynamicFiscalSchema(
           annualBudget: 0,
           monthlyBudget: 0,
           detailNames: [],
+          detailAllocations: {},
         };
       }
       const subAlloc = categoryAllocations[cat].subAllocations[sub];
-      if (detail && !subAlloc.detailNames.includes(detail)) {
-        subAlloc.detailNames.push(detail);
+      if (!subAlloc.detailAllocations) {
+        subAlloc.detailAllocations = {};
+      }
+      if (detail) {
+        if (!subAlloc.detailNames.includes(detail)) {
+          subAlloc.detailNames.push(detail);
+        }
+        if (!subAlloc.detailAllocations[detail]) {
+          subAlloc.detailAllocations[detail] = {
+            detailCategory: detail,
+            annualBudget: 0,
+            monthlyBudget: 0,
+          };
+        }
       }
     }
   });

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Camera,
+  ChevronDown,
   ChevronRight,
   Download,
   FileCheck2,
@@ -37,7 +38,10 @@ import {
   formatYearMonthKorean,
 } from '../utils/koreanCurrency';
 import { CategoryBudgetAllocation } from '../utils/syncManager';
-import { CategoryBudgetPeriodSheet } from './CategoryBudgetPeriodSheet';
+import {
+  BudgetPeriodSheetCategoryNode,
+  CategoryBudgetPeriodSheet,
+} from './CategoryBudgetPeriodSheet';
 
 interface LedgerViewProps {
   yearMonth: string;
@@ -94,9 +98,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   const [listFilter, setListFilter] = useState<ListFilterType>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isPeriodSheetOpen, setIsPeriodSheetOpen] = useState<boolean>(false);
-  const [focusedPeriodCategory, setFocusedPeriodCategory] = useState<
+  const [focusedPeriodPlanKey, setFocusedPeriodPlanKey] = useState<
     string | null
   >(null);
+  const [expandedCategories, setExpandedCategories] = useState<
+    Record<string, boolean>
+  >({});
 
   const mokjangMap = useMemo(
     () => new Map(mokjangs.map((m) => [m.id, m])),
@@ -178,14 +185,42 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
     ]
   );
 
-  const periodSheetCategories = useMemo(
+  const periodSheetCategories = useMemo<BudgetPeriodSheetCategoryNode[]>(
     () =>
       budgetComparison.map((item) => ({
+        planKey: item.planKey,
         category: item.category,
         annualBudget: item.annualBudget,
+        subItems: item.subItems
+          .filter((sub) => !sub.isUnassignedFallback)
+          .map((sub) => ({
+            planKey: sub.planKey,
+            label: sub.subCategory,
+            annualBudget: sub.annualBudget,
+            details: sub.details
+              .filter((d) => !d.isUnassignedFallback)
+              .map((d) => ({
+                planKey: d.planKey,
+                label: d.detailCategory,
+                annualBudget: d.annualBudget,
+              })),
+          })),
       })),
     [budgetComparison]
   );
+
+  const toggleCategoryExpanded = (category: string) => {
+    setExpandedCategories((prev) => ({
+      ...prev,
+      [category]: !prev[category],
+    }));
+  };
+
+  const openPeriodSheetForKey = (planKey: string | null) => {
+    if (!onUpdateCategoryBudgetPlans) return;
+    setFocusedPeriodPlanKey(planKey);
+    setIsPeriodSheetOpen(true);
+  };
 
   const accounts: AccountType[] = ['all', 'general', 'retreat', 'mission'];
 
@@ -334,7 +369,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
         </div>
       )}
 
-      {/* 4. 사역별 예산 집행 현황 (사역별 개별 기간·배정액 기준) */}
+      {/* 4. 사역별 예산 집행 현황 (1차 터치 시 2·3차 세부 항목 집행률 펼침) */}
       <ContentZone variant="action" className="space-y-3">
         <SectionHeader
           title="사역별 예산 집행"
@@ -342,10 +377,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
             onUpdateCategoryBudgetPlans && budgetComparison.length > 0 ? (
               <button
                 type="button"
-                onClick={() => {
-                  setFocusedPeriodCategory(null);
-                  setIsPeriodSheetOpen(true);
-                }}
+                onClick={() => openPeriodSheetForKey(null)}
                 className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F9FAFB] text-[#333D4B] text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
@@ -358,101 +390,348 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
         {budgetComparison.length === 0 ? (
           <EmptyStateCard compact title="등록된 예산 항목이 없습니다" />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 items-start gap-2.5">
             {budgetComparison.map((item) => {
-              const interactive = Boolean(onUpdateCategoryBudgetPlans);
-              const handleOpenCategory = () => {
-                if (!interactive) return;
-                setFocusedPeriodCategory(item.category);
-                setIsPeriodSheetOpen(true);
-              };
+              const hasSubItems = item.subItems.length > 0;
+              const isExpanded = Boolean(
+                hasSubItems && expandedCategories[item.category]
+              );
+              const canEditPeriods = Boolean(onUpdateCategoryBudgetPlans);
 
               return (
                 <div
                   key={item.category}
-                  role={interactive ? 'button' : undefined}
-                  tabIndex={interactive ? 0 : undefined}
-                  onClick={interactive ? handleOpenCategory : undefined}
-                  onKeyDown={
-                    interactive
-                      ? (e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleOpenCategory();
-                          }
-                        }
-                      : undefined
-                  }
-                  className={`bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3 space-y-1.5 tabular-nums min-w-0 transition ${
-                    interactive
-                      ? 'cursor-pointer hover:bg-[#F2F4F6]/80 active:scale-[0.99]'
-                      : ''
-                  }`}
+                  className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl overflow-hidden tabular-nums min-w-0"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[13px] min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-semibold text-[#191F28] break-words [word-break:keep-all] min-w-0">
-                        {item.category}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold leading-none whitespace-nowrap ${
-                          item.window.isCustomConfigured
-                            ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                            : 'bg-[#ECEFF3] text-[#4E5968]'
-                        }`}
-                      >
-                        {item.window.badgeLabel}
-                      </span>
+                  {/* 1차 사역 헤더 (터치 시 하위 2·3차 세부 항목 펼침/접힘) */}
+                  <button
+                    type="button"
+                    disabled={!hasSubItems}
+                    aria-expanded={hasSubItems ? isExpanded : undefined}
+                    onClick={() => {
+                      if (hasSubItems) {
+                        toggleCategoryExpanded(item.category);
+                      }
+                    }}
+                    className={`w-full p-3 space-y-1.5 text-left transition ${
+                      hasSubItems
+                        ? 'cursor-pointer hover:bg-[#F2F4F6]/80 active:bg-[#ECEFF3]/80'
+                        : 'cursor-default'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[13px] min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-semibold text-[#191F28] break-words [word-break:keep-all] min-w-0">
+                          {item.category}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold leading-none whitespace-nowrap ${
+                            item.window.isCustomConfigured
+                              ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                              : 'bg-[#ECEFF3] text-[#4E5968]'
+                          }`}
+                        >
+                          {item.window.badgeLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[#4E5968] whitespace-nowrap">
+                          <strong className="font-bold text-[#191F28]">
+                            {formatWon(item.periodSpent)}
+                          </strong>
+                          {item.window.showBudgetTarget &&
+                            (item.targetBudget > 0 ? (
+                              <span className="type-meta">
+                                {' '}
+                                / {item.window.budgetPrefix}{' '}
+                                {formatWon(item.targetBudget)} (
+                                <span
+                                  className={
+                                    item.isOverBudget
+                                      ? 'font-bold text-[#F04452]'
+                                      : ''
+                                  }
+                                >
+                                  {item.rate}%
+                                </span>
+                                )
+                              </span>
+                            ) : (
+                              <span className="type-meta">
+                                {' '}
+                                / {item.window.budgetPrefix} 0원
+                                {item.isOverBudget && (
+                                  <span className="ml-1 font-bold text-[#F04452]">
+                                    초과
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                        </span>
+                        {hasSubItems && (
+                          <ChevronDown
+                            className={`w-4 h-4 text-[#8B95A1] shrink-0 transition-transform duration-200 ${
+                              isExpanded ? 'rotate-180 text-[#333D4B]' : ''
+                            }`}
+                          />
+                        )}
+                      </div>
                     </div>
 
-                    <span className="text-[#4E5968] shrink-0 whitespace-nowrap">
-                      <strong className="font-bold text-[#191F28]">
-                        {formatWon(item.periodSpent)}
-                      </strong>
-                      {item.window.showBudgetTarget &&
-                        (item.targetBudget > 0 ? (
-                          <span className="type-meta">
-                            {' '}
-                            / {item.window.budgetPrefix}{' '}
-                            {formatWon(item.targetBudget)} (
-                            <span
-                              className={
-                                item.isOverBudget
-                                  ? 'font-bold text-[#F04452]'
-                                  : ''
+                    {item.window.showBudgetTarget && (
+                      <div className="h-1.5 rounded-full bg-[#E5E8EB] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            item.isOverBudget ? 'bg-[#F04452]' : 'bg-[#3182F6]'
+                          }`}
+                          style={{
+                            width: `${
+                              item.isOverBudget
+                                ? 100
+                                : Math.min(100, Math.max(0, item.rate))
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    )}
+                  </button>
+
+                  {/* 펼쳐진 2차 및 3차 세부 항목 집행 현황 */}
+                  {isExpanded && (
+                    <div className="border-t border-[#ECEFF3] bg-white px-3 py-2.5 space-y-2.5">
+                      {item.subItems.map((sub) => {
+                        const subInteractive =
+                          canEditPeriods && !sub.isUnassignedFallback;
+                        return (
+                          <div key={sub.planKey} className="space-y-1.5">
+                            {/* 2차 항목 행 */}
+                            <div
+                              role={subInteractive ? 'button' : undefined}
+                              tabIndex={subInteractive ? 0 : undefined}
+                              onClick={
+                                subInteractive
+                                  ? () => openPeriodSheetForKey(sub.planKey)
+                                  : undefined
                               }
+                              onKeyDown={
+                                subInteractive
+                                  ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        openPeriodSheetForKey(sub.planKey);
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              className={`space-y-1 rounded-xl px-1.5 py-1 -mx-1.5 transition ${
+                                subInteractive
+                                  ? 'cursor-pointer hover:bg-[#F9FAFB] active:bg-[#F2F4F6]'
+                                  : ''
+                              }`}
                             >
-                              {item.rate}%
-                            </span>
-                            )
-                          </span>
-                        ) : (
-                          <span className="type-meta">
-                            {' '}
-                            / {item.window.budgetPrefix} 0원
-                            {item.isOverBudget && (
-                              <span className="ml-1 font-bold text-[#F04452]">
-                                초과
-                              </span>
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 text-[12.5px] min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className={`font-semibold break-words [word-break:keep-all] min-w-0 ${
+                                      sub.isUnassignedFallback
+                                        ? 'text-[#8B95A1]'
+                                        : 'text-[#333D4B]'
+                                    }`}
+                                  >
+                                    {sub.subCategory}
+                                  </span>
+                                  {sub.window.isCustomConfigured && (
+                                    <span className="shrink-0 rounded-md bg-[#E8F3FF] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#1B64DA] whitespace-nowrap">
+                                      {sub.window.badgeLabel}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <span className="text-[12px] text-[#4E5968] shrink-0 whitespace-nowrap">
+                                  <strong className="font-bold text-[#191F28]">
+                                    {formatWon(sub.periodSpent)}
+                                  </strong>
+                                  {sub.window.showBudgetTarget &&
+                                    (sub.targetBudget > 0 ? (
+                                      <span className="text-[#8B95A1]">
+                                        {' '}
+                                        / {sub.window.budgetPrefix}{' '}
+                                        {formatWon(sub.targetBudget)} (
+                                        <span
+                                          className={
+                                            sub.isOverBudget
+                                              ? 'font-bold text-[#F04452]'
+                                              : ''
+                                          }
+                                        >
+                                          {sub.rate}%
+                                        </span>
+                                        )
+                                      </span>
+                                    ) : (
+                                      <span className="text-[#8B95A1]">
+                                        {' '}
+                                        / {sub.window.budgetPrefix} 0원
+                                        {sub.isOverBudget && (
+                                          <span className="ml-1 font-bold text-[#F04452]">
+                                            초과
+                                          </span>
+                                        )}
+                                      </span>
+                                    ))}
+                                </span>
+                              </div>
+
+                              {sub.window.showBudgetTarget && (
+                                <div className="h-1 rounded-full bg-[#ECEFF3] overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      sub.isOverBudget
+                                        ? 'bg-[#F04452]'
+                                        : 'bg-[#3182F6]'
+                                    }`}
+                                    style={{
+                                      width: `${
+                                        sub.isOverBudget
+                                          ? 100
+                                          : Math.min(100, Math.max(0, sub.rate))
+                                      }%`,
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 3차 세부 내역 목록 */}
+                            {sub.details.length > 0 && (
+                              <div className="ml-2 pl-2.5 border-l-2 border-[#ECEFF3] space-y-1.5">
+                                {sub.details.map((detail) => {
+                                  const detailInteractive =
+                                    canEditPeriods &&
+                                    !detail.isUnassignedFallback;
+                                  return (
+                                    <div
+                                      key={detail.planKey}
+                                      role={
+                                        detailInteractive ? 'button' : undefined
+                                      }
+                                      tabIndex={
+                                        detailInteractive ? 0 : undefined
+                                      }
+                                      onClick={
+                                        detailInteractive
+                                          ? () =>
+                                              openPeriodSheetForKey(
+                                                detail.planKey
+                                              )
+                                          : undefined
+                                      }
+                                      onKeyDown={
+                                        detailInteractive
+                                          ? (e) => {
+                                              if (
+                                                e.key === 'Enter' ||
+                                                e.key === ' '
+                                              ) {
+                                                e.preventDefault();
+                                                openPeriodSheetForKey(
+                                                  detail.planKey
+                                                );
+                                              }
+                                            }
+                                          : undefined
+                                      }
+                                      className={`space-y-1 rounded-lg px-1.5 py-0.5 -mx-1.5 transition ${
+                                        detailInteractive
+                                          ? 'cursor-pointer hover:bg-[#F9FAFB] active:bg-[#F2F4F6]'
+                                          : ''
+                                      }`}
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[12px] min-w-0">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <span
+                                            className={`break-words [word-break:keep-all] min-w-0 ${
+                                              detail.isUnassignedFallback
+                                                ? 'text-[#8B95A1]'
+                                                : 'font-medium text-[#4E5968]'
+                                            }`}
+                                          >
+                                            {detail.detailCategory}
+                                          </span>
+                                          {detail.window.isCustomConfigured && (
+                                            <span className="shrink-0 rounded-md bg-[#E8F3FF] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#1B64DA] whitespace-nowrap">
+                                              {detail.window.badgeLabel}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <span className="text-[11.5px] text-[#4E5968] shrink-0 whitespace-nowrap">
+                                          <strong className="font-semibold text-[#191F28]">
+                                            {formatWon(detail.periodSpent)}
+                                          </strong>
+                                          {detail.window.showBudgetTarget &&
+                                            (detail.targetBudget > 0 ? (
+                                              <span className="text-[#8B95A1]">
+                                                {' '}
+                                                / {detail.window.budgetPrefix}{' '}
+                                                {formatWon(detail.targetBudget)}{' '}
+                                                (
+                                                <span
+                                                  className={
+                                                    detail.isOverBudget
+                                                      ? 'font-bold text-[#F04452]'
+                                                      : ''
+                                                  }
+                                                >
+                                                  {detail.rate}%
+                                                </span>
+                                                )
+                                              </span>
+                                            ) : (
+                                              <span className="text-[#8B95A1]">
+                                                {' '}
+                                                / {detail.window.budgetPrefix}{' '}
+                                                0원
+                                                {detail.isOverBudget && (
+                                                  <span className="ml-1 font-bold text-[#F04452]">
+                                                    초과
+                                                  </span>
+                                                )}
+                                              </span>
+                                            ))}
+                                        </span>
+                                      </div>
+
+                                      {detail.window.showBudgetTarget && (
+                                        <div className="h-1 rounded-full bg-[#F2F4F6] overflow-hidden">
+                                          <div
+                                            className={`h-full rounded-full ${
+                                              detail.isOverBudget
+                                                ? 'bg-[#F04452]'
+                                                : 'bg-[#3182F6]/85'
+                                            }`}
+                                            style={{
+                                              width: `${
+                                                detail.isOverBudget
+                                                  ? 100
+                                                  : Math.min(
+                                                      100,
+                                                      Math.max(0, detail.rate)
+                                                    )
+                                              }%`,
+                                            }}
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             )}
-                          </span>
-                        ))}
-                    </span>
-                  </div>
-                  {item.window.showBudgetTarget && (
-                    <div className="h-1.5 rounded-full bg-[#E5E8EB] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          item.isOverBudget ? 'bg-[#F04452]' : 'bg-[#3182F6]'
-                        }`}
-                        style={{
-                          width: `${
-                            item.isOverBudget
-                              ? 100
-                              : Math.min(100, Math.max(0, item.rate))
-                          }%`,
-                        }}
-                      />
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -655,7 +934,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           yearMonth={yearMonth}
           categories={periodSheetCategories}
           plans={categoryBudgetPlans}
-          focusedCategory={focusedPeriodCategory}
+          focusedPlanKey={focusedPeriodPlanKey}
           onSave={onUpdateCategoryBudgetPlans}
           onFlushSync={onFlushSync}
         />

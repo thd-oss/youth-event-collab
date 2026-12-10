@@ -56,6 +56,10 @@ import {
   resolveItemCalcSpec,
 } from '../utils/budgetFormulaParser';
 import {
+  migrateCategoryBudgetPlanKeysOnCategoryRename,
+  migrateCategoryBudgetPlanKeysOnSubRename,
+} from '../utils/categoryBudgetPeriod';
+import {
   formatNumber,
   formatShortDate,
   formatWon,
@@ -820,22 +824,14 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       }
       return item;
     });
-    let nextCategoryBudgetPlans = doc.categoryBudgetPlans;
-    if (
-      activeTemplate === 'annual_budget' &&
-      entryType === 'expense' &&
-      doc.categoryBudgetPlans &&
-      doc.categoryBudgetPlans[oldCategory]
-    ) {
-      const migrated = { ...doc.categoryBudgetPlans };
-      const existingPlan = migrated[oldCategory];
-      delete migrated[oldCategory];
-      if (!migrated[nextCat]) {
-        migrated[nextCat] = existingPlan;
-      }
-      nextCategoryBudgetPlans =
-        Object.keys(migrated).length > 0 ? migrated : undefined;
-    }
+    const nextCategoryBudgetPlans =
+      activeTemplate === 'annual_budget' && entryType === 'expense'
+        ? migrateCategoryBudgetPlanKeysOnCategoryRename(
+            doc.categoryBudgetPlans,
+            oldCategory,
+            nextCat
+          )
+        : doc.categoryBudgetPlans;
     onUpdateBudget(activeTemplate, {
       ...doc,
       ...(activeTemplate === 'annual_budget'
@@ -873,8 +869,20 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       }
       return item;
     });
+    const nextCategoryBudgetPlans =
+      activeTemplate === 'annual_budget' && entryType === 'expense'
+        ? migrateCategoryBudgetPlanKeysOnSubRename(
+            doc.categoryBudgetPlans,
+            category,
+            oldSubCategory,
+            nextSub
+          )
+        : doc.categoryBudgetPlans;
     onUpdateBudget(activeTemplate, {
       ...doc,
+      ...(activeTemplate === 'annual_budget'
+        ? { categoryBudgetPlans: nextCategoryBudgetPlans }
+        : {}),
       items: nextItems,
     });
     setRenamingSubGroupKey(null);

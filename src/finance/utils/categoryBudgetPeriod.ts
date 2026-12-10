@@ -9,6 +9,101 @@ import type { CategoryBudgetAllocation } from './syncManager';
 const MONTHS_PER_YEAR = 12;
 const QUARTERS_PER_YEAR = 4;
 const HALVES_PER_YEAR = 2;
+export const BUDGET_PLAN_KEY_SEP = '::';
+
+export function buildCategoryBudgetPlanKey(category: string): string {
+  return category.trim();
+}
+
+export function buildSubCategoryBudgetPlanKey(
+  category: string,
+  subCategory: string
+): string {
+  return `${category.trim()}${BUDGET_PLAN_KEY_SEP}${subCategory.trim()}`;
+}
+
+export function buildDetailCategoryBudgetPlanKey(
+  category: string,
+  subCategory: string,
+  detailCategory: string
+): string {
+  return `${category.trim()}${BUDGET_PLAN_KEY_SEP}${subCategory.trim()}${BUDGET_PLAN_KEY_SEP}${detailCategory.trim()}`;
+}
+
+/** 1차 분류명 변경 시 해당 1차 및 하위 2·3차 기간 설정 키를 일괄 이전 */
+export function migrateCategoryBudgetPlanKeysOnCategoryRename(
+  plans: Record<string, CategoryBudgetPeriodPlan> | undefined,
+  oldCategory: string,
+  nextCategory: string
+): Record<string, CategoryBudgetPeriodPlan> | undefined {
+  if (!plans) return undefined;
+  const oldKey = oldCategory.trim();
+  const nextKey = nextCategory.trim();
+  if (!oldKey || !nextKey || oldKey === nextKey) return plans;
+
+  const oldPrefix = `${oldKey}${BUDGET_PLAN_KEY_SEP}`;
+  const nextPrefix = `${nextKey}${BUDGET_PLAN_KEY_SEP}`;
+  const migrated: Record<string, CategoryBudgetPeriodPlan> = {};
+  let changed = false;
+
+  for (const [key, val] of Object.entries(plans)) {
+    if (key === oldKey) {
+      changed = true;
+      if (!plans[nextKey]) {
+        migrated[nextKey] = val;
+      }
+    } else if (key.startsWith(oldPrefix)) {
+      changed = true;
+      const targetKey = `${nextPrefix}${key.slice(oldPrefix.length)}`;
+      if (!plans[targetKey]) {
+        migrated[targetKey] = val;
+      }
+    } else {
+      migrated[key] = val;
+    }
+  }
+
+  if (!changed) return plans;
+  return Object.keys(migrated).length > 0 ? migrated : undefined;
+}
+
+/** 2차 분류명 변경 시 해당 2차 및 하위 3차 기간 설정 키를 일괄 이전 */
+export function migrateCategoryBudgetPlanKeysOnSubRename(
+  plans: Record<string, CategoryBudgetPeriodPlan> | undefined,
+  category: string,
+  oldSubCategory: string,
+  nextSubCategory: string
+): Record<string, CategoryBudgetPeriodPlan> | undefined {
+  if (!plans) return undefined;
+  const oldKey = buildSubCategoryBudgetPlanKey(category, oldSubCategory);
+  const nextKey = buildSubCategoryBudgetPlanKey(category, nextSubCategory);
+  if (oldKey === nextKey) return plans;
+
+  const oldPrefix = `${oldKey}${BUDGET_PLAN_KEY_SEP}`;
+  const nextPrefix = `${nextKey}${BUDGET_PLAN_KEY_SEP}`;
+  const migrated: Record<string, CategoryBudgetPeriodPlan> = {};
+  let changed = false;
+
+  for (const [key, val] of Object.entries(plans)) {
+    if (key === oldKey) {
+      changed = true;
+      if (!plans[nextKey]) {
+        migrated[nextKey] = val;
+      }
+    } else if (key.startsWith(oldPrefix)) {
+      changed = true;
+      const targetKey = `${nextPrefix}${key.slice(oldPrefix.length)}`;
+      if (!plans[targetKey]) {
+        migrated[targetKey] = val;
+      }
+    } else {
+      migrated[key] = val;
+    }
+  }
+
+  if (!changed) return plans;
+  return Object.keys(migrated).length > 0 ? migrated : undefined;
+}
 
 export const CATEGORY_BUDGET_PERIOD_MODES: ReadonlyArray<{
   id: CategoryBudgetPeriodMode;
@@ -382,7 +477,38 @@ export function resolveCategoryPeriodWindow(
   };
 }
 
+export interface DetailCategoryExecutionStat {
+  planKey: string;
+  category: string;
+  subCategory: string;
+  detailCategory: string;
+  annualBudget: number;
+  periodSpent: number;
+  periodCount: number;
+  targetBudget: number;
+  rate: number;
+  isOverBudget: boolean;
+  isUnassignedFallback?: boolean;
+  window: ResolvedCategoryPeriodWindow;
+}
+
+export interface SubCategoryExecutionStat {
+  planKey: string;
+  category: string;
+  subCategory: string;
+  annualBudget: number;
+  periodSpent: number;
+  periodCount: number;
+  targetBudget: number;
+  rate: number;
+  isOverBudget: boolean;
+  isUnassignedFallback?: boolean;
+  window: ResolvedCategoryPeriodWindow;
+  details: DetailCategoryExecutionStat[];
+}
+
 export interface CategoryExecutionStat {
+  planKey: string;
   category: string;
   annualBudget: number;
   /** 설정된 대상 기간 내 누적 지출액 */
@@ -400,6 +526,39 @@ export interface CategoryExecutionStat {
   /** 목표 예산 초과 여부 */
   isOverBudget: boolean;
   window: ResolvedCategoryPeriodWindow;
+  /** 2차 항목 및 하위 3차 세부 내역별 집행 현황 */
+  subItems: SubCategoryExecutionStat[];
+  /** 하위(2차·3차) 중 개별 기간 설정이 적용된 항목 수 */
+  customConfiguredSubCount: number;
+}
+
+function summarizeWindowExecution(
+  expenses: Transaction[],
+  window: ResolvedCategoryPeriodWindow
+): {
+  periodSpent: number;
+  periodCount: number;
+  rate: number;
+  isOverBudget: boolean;
+} {
+  let periodSpent = 0;
+  let periodCount = 0;
+  for (const tx of expenses) {
+    if (tx.date >= window.startDate && tx.date <= window.endDate) {
+      periodSpent += tx.amount;
+      periodCount += 1;
+    }
+  }
+  const isOverBudget =
+    (window.targetBudget > 0 && periodSpent > window.targetBudget) ||
+    (window.hasExplicitZeroTarget && periodSpent > 0);
+  const rate =
+    window.targetBudget > 0
+      ? Math.round((periodSpent / window.targetBudget) * 100)
+      : isOverBudget
+        ? 100
+        : 0;
+  return { periodSpent, periodCount, rate, isOverBudget };
 }
 
 export interface ComputeCategoryExecutionArgs {
@@ -456,42 +615,211 @@ export function computeCategoryExecutionStats({
       );
 
   return orderedCategories.map((category) => {
-    const annualBudget = categoryAllocations[category]?.annualBudget || 0;
-    const plan = categoryBudgetPlans?.[category];
+    const allocation = categoryAllocations[category];
+    const annualBudget = allocation?.annualBudget || 0;
+    const catPlanKey = buildCategoryBudgetPlanKey(category);
+    const plan = categoryBudgetPlans?.[catPlanKey];
     const window = resolveCategoryPeriodWindow(yearMonth, annualBudget, plan);
 
     const catExpenses = expensesByCat.get(category) || [];
-    let periodSpent = 0;
-    let periodCount = 0;
+    const catExec = summarizeWindowExecution(catExpenses, window);
+    const monthInfo = monthStatsByCat.get(category) || { count: 0, total: 0 };
+
+    // 2차 및 3차 세부 항목별 집계 (기본 '연간', 개별 설정이 있는 항목만 해당 설정값 기준)
+    const subAllocMap = allocation?.subAllocations || {};
+    const txSubNames = new Set<string>();
+    const expensesBySub = new Map<string, Transaction[]>();
+    const unassignedSubExpenses: Transaction[] = [];
+
     for (const tx of catExpenses) {
-      if (tx.date >= window.startDate && tx.date <= window.endDate) {
-        periodSpent += tx.amount;
-        periodCount += 1;
+      const sub = (tx.subCategory || '').trim();
+      if (!sub) {
+        unassignedSubExpenses.push(tx);
+        continue;
+      }
+      txSubNames.add(sub);
+      const list = expensesBySub.get(sub);
+      if (list) {
+        list.push(tx);
+      } else {
+        expensesBySub.set(sub, [tx]);
       }
     }
 
-    const monthInfo = monthStatsByCat.get(category) || { count: 0, total: 0 };
-    const isOverBudget =
-      (window.targetBudget > 0 && periodSpent > window.targetBudget) ||
-      (window.hasExplicitZeroTarget && periodSpent > 0);
-    const rate =
-      window.targetBudget > 0
-        ? Math.round((periodSpent / window.targetBudget) * 100)
-        : isOverBudget
-          ? 100
-          : 0;
+    const orderedSubNames = Array.from(
+      new Set([
+        ...(allocation?.itemNames || []),
+        ...Object.keys(subAllocMap),
+        ...Array.from(txSubNames),
+      ])
+    );
+
+    let customConfiguredSubCount = 0;
+    const subItems: SubCategoryExecutionStat[] = orderedSubNames.map(
+      (subCategory) => {
+        const subAlloc = subAllocMap[subCategory];
+        const subAnnualBudget = subAlloc?.annualBudget || 0;
+        const subPlanKey = buildSubCategoryBudgetPlanKey(category, subCategory);
+        const subPlan = categoryBudgetPlans?.[subPlanKey];
+        const subWindow = resolveCategoryPeriodWindow(
+          yearMonth,
+          subAnnualBudget,
+          subPlan
+        );
+        if (subWindow.isCustomConfigured) {
+          customConfiguredSubCount += 1;
+        }
+
+        const subExpenses = expensesBySub.get(subCategory) || [];
+        const subExec = summarizeWindowExecution(subExpenses, subWindow);
+
+        // 3차 세부 내역 집계
+        const detailAllocMap = subAlloc?.detailAllocations || {};
+        const expensesByDetail = new Map<string, Transaction[]>();
+        const unassignedDetailExpenses: Transaction[] = [];
+        const txDetailNames = new Set<string>();
+
+        for (const tx of subExpenses) {
+          const detail = (tx.detailCategory || '').trim();
+          if (!detail) {
+            unassignedDetailExpenses.push(tx);
+            continue;
+          }
+          txDetailNames.add(detail);
+          const list = expensesByDetail.get(detail);
+          if (list) {
+            list.push(tx);
+          } else {
+            expensesByDetail.set(detail, [tx]);
+          }
+        }
+
+        const orderedDetailNames = Array.from(
+          new Set([
+            ...(subAlloc?.detailNames || []),
+            ...Object.keys(detailAllocMap),
+            ...Array.from(txDetailNames),
+          ])
+        );
+
+        const details: DetailCategoryExecutionStat[] = orderedDetailNames.map(
+          (detailCategory) => {
+            const detailAlloc = detailAllocMap[detailCategory];
+            const detailAnnualBudget = detailAlloc?.annualBudget || 0;
+            const detailPlanKey = buildDetailCategoryBudgetPlanKey(
+              category,
+              subCategory,
+              detailCategory
+            );
+            const detailPlan = categoryBudgetPlans?.[detailPlanKey];
+            const detailWindow = resolveCategoryPeriodWindow(
+              yearMonth,
+              detailAnnualBudget,
+              detailPlan
+            );
+            if (detailWindow.isCustomConfigured) {
+              customConfiguredSubCount += 1;
+            }
+            const detailExpenses = expensesByDetail.get(detailCategory) || [];
+            const detailExec = summarizeWindowExecution(
+              detailExpenses,
+              detailWindow
+            );
+
+            return {
+              planKey: detailPlanKey,
+              category,
+              subCategory,
+              detailCategory,
+              annualBudget: detailAnnualBudget,
+              periodSpent: detailExec.periodSpent,
+              periodCount: detailExec.periodCount,
+              targetBudget: detailWindow.targetBudget,
+              rate: detailExec.rate,
+              isOverBudget: detailExec.isOverBudget,
+              window: detailWindow,
+            };
+          }
+        );
+
+        // 3차 항목이 존재하는데 3차 분류를 비워둔 거래가 있을 때만 합계 정합용 미지정 행 추가
+        if (details.length > 0 && unassignedDetailExpenses.length > 0) {
+          const fallbackExec = summarizeWindowExecution(
+            unassignedDetailExpenses,
+            subWindow
+          );
+          if (fallbackExec.periodSpent > 0) {
+            details.push({
+              planKey: `${subPlanKey}${BUDGET_PLAN_KEY_SEP}__unassigned`,
+              category,
+              subCategory,
+              detailCategory: '세부 미지정',
+              annualBudget: 0,
+              periodSpent: fallbackExec.periodSpent,
+              periodCount: fallbackExec.periodCount,
+              targetBudget: 0,
+              rate: 0,
+              isOverBudget: false,
+              isUnassignedFallback: true,
+              window: resolveCategoryPeriodWindow(yearMonth, 0, undefined),
+            });
+          }
+        }
+
+        return {
+          planKey: subPlanKey,
+          category,
+          subCategory,
+          annualBudget: subAnnualBudget,
+          periodSpent: subExec.periodSpent,
+          periodCount: subExec.periodCount,
+          targetBudget: subWindow.targetBudget,
+          rate: subExec.rate,
+          isOverBudget: subExec.isOverBudget,
+          window: subWindow,
+          details,
+        };
+      }
+    );
+
+    // 2차 분류가 비어 있는 지출이 있을 때만 합계 정합용 미지정 행 추가
+    if (unassignedSubExpenses.length > 0) {
+      const fallbackExec = summarizeWindowExecution(
+        unassignedSubExpenses,
+        window
+      );
+      if (fallbackExec.periodSpent > 0) {
+        subItems.push({
+          planKey: `${catPlanKey}${BUDGET_PLAN_KEY_SEP}__unassigned`,
+          category,
+          subCategory: '기타 · 분류 미지정',
+          annualBudget: 0,
+          periodSpent: fallbackExec.periodSpent,
+          periodCount: fallbackExec.periodCount,
+          targetBudget: 0,
+          rate: 0,
+          isOverBudget: false,
+          isUnassignedFallback: true,
+          window: resolveCategoryPeriodWindow(yearMonth, 0, undefined),
+          details: [],
+        });
+      }
+    }
 
     return {
+      planKey: catPlanKey,
       category,
       annualBudget,
-      periodSpent,
-      periodCount,
+      periodSpent: catExec.periodSpent,
+      periodCount: catExec.periodCount,
       monthSpent: monthInfo.total,
       monthCount: monthInfo.count,
       targetBudget: window.targetBudget,
-      rate,
-      isOverBudget,
+      rate: catExec.rate,
+      isOverBudget: catExec.isOverBudget,
       window,
+      subItems,
+      customConfiguredSubCount,
     };
   });
 }
