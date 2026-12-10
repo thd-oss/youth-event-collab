@@ -2,6 +2,7 @@ import {
   AppSettings,
   BudgetDocument,
   BudgetLineItem,
+  ChurchBudgetSupportPlan,
   DuesEntry,
   DuesLedgerState,
   MokjangGroup,
@@ -38,14 +39,230 @@ export interface FinanceMergeSafetyOptions {
 }
 
 const SYNCED_BASE_STORAGE_PREFIX = 'deungju_finance_synced_base_v1_';
+const LOCAL_DIRTY_STORAGE_PREFIX = 'deungju_finance_local_dirty_v1_';
 const memoryBaseByYear = new Map<number, FinanceCloudSnapshot>();
+const memoryDirtyYears = new Set<number>();
+
+function canonicalizeValue(value: unknown): unknown {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeValue);
+  }
+  const obj = value as Record<string, unknown>;
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(obj).sort()) {
+    const v = obj[key];
+    if (v !== undefined) {
+      sorted[key] = canonicalizeValue(v);
+    }
+  }
+  return sorted;
+}
 
 function stableEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a === undefined || b === undefined || a === null || b === null) {
     return a === b;
   }
-  return JSON.stringify(a) === JSON.stringify(b);
+  return JSON.stringify(canonicalizeValue(a)) === JSON.stringify(canonicalizeValue(b));
+}
+
+function normalizeBudgetLineItemForCompare(
+  item: BudgetLineItem
+): Record<string, unknown> {
+  return {
+    id: item.id,
+    entryType: item.entryType || 'expense',
+    category: item.category || '',
+    subCategory: item.subCategory || '',
+    detailCategory: item.detailCategory || '',
+    itemName: item.itemName || '',
+    formula: item.formula || '',
+    amount: item.isTbd ? 0 : Number(item.amount) || 0,
+    isTbd: Boolean(item.isTbd),
+    note: item.note || '',
+  };
+}
+
+export function budgetLineItemEqual(
+  a: BudgetLineItem,
+  b: BudgetLineItem
+): boolean {
+  return stableEqual(
+    normalizeBudgetLineItemForCompare(a),
+    normalizeBudgetLineItemForCompare(b)
+  );
+}
+
+function normalizeMokjangForCompare(m: MokjangGroup): Record<string, unknown> {
+  return {
+    id: m.id,
+    name: m.name || '',
+    leaderName: m.leaderName || '',
+    memberCount: Number(m.memberCount) || 1,
+    visitationBudget: Number(m.visitationBudget) || 0,
+    fellowshipBudget: Number(m.fellowshipBudget) || 0,
+    note: m.note || '',
+  };
+}
+
+function mokjangEqual(a: MokjangGroup, b: MokjangGroup): boolean {
+  return stableEqual(
+    normalizeMokjangForCompare(a),
+    normalizeMokjangForCompare(b)
+  );
+}
+
+const BUDGET_META_SCALAR_KEYS: ReadonlyArray<
+  Exclude<
+    keyof BudgetDocument,
+    'id' | 'templateType' | 'items' | 'updatedAt' | 'churchSupportPlan'
+  >
+> = [
+  'fiscalYear',
+  'title',
+  'subtitle',
+  'department',
+  'eventName',
+  'eventPeriod',
+  'eventLocation',
+  'participants',
+  'proposerName',
+  'proposerRole',
+  'requestDate',
+  'selfBurdenAmount',
+  'selfBurdenNote',
+  'bankName',
+  'accountNumber',
+  'accountHolder',
+  'purposeNote',
+  'approvalLock',
+];
+
+const CHURCH_SUPPORT_PLAN_KEYS: ReadonlyArray<keyof ChurchBudgetSupportPlan> = [
+  'approvalRoles',
+  'retreatSupportOverride',
+  'retreatNoteOverride',
+  'winterRetreatClaimAmount',
+  'summerRetreatClaimAmount',
+  'retreatScheduleNote',
+  'monthlySupportOverride',
+  'monthlyNoteOverride',
+];
+
+function normalizeChurchSupportPlanForCompare(
+  plan?: ChurchBudgetSupportPlan
+): Record<string, unknown> {
+  return {
+    approvalRoles: plan?.approvalRoles ?? null,
+    retreatSupportOverride: plan?.retreatSupportOverride ?? null,
+    retreatNoteOverride: plan?.retreatNoteOverride?.trim() || '',
+    winterRetreatClaimAmount: plan?.winterRetreatClaimAmount ?? null,
+    summerRetreatClaimAmount: plan?.summerRetreatClaimAmount ?? null,
+    retreatScheduleNote: plan?.retreatScheduleNote?.trim() || '',
+    monthlySupportOverride: plan?.monthlySupportOverride ?? null,
+    monthlyNoteOverride: plan?.monthlyNoteOverride?.trim() || '',
+  };
+}
+
+function normalizeBudgetDocForCompare(
+  doc?: BudgetDocument
+): Record<string, unknown> | null {
+  if (!doc) return null;
+  const meta: Record<string, unknown> = {
+    id: doc.id || '',
+    templateType: doc.templateType,
+    churchSupportPlan: normalizeChurchSupportPlanForCompare(
+      doc.churchSupportPlan
+    ),
+    items: (doc.items || []).map(normalizeBudgetLineItemForCompare),
+  };
+  for (const key of BUDGET_META_SCALAR_KEYS) {
+    const val = doc[key];
+    meta[key] =
+      key === 'approvalLock'
+        ? doc.approvalLock?.locked
+          ? doc.approvalLock
+          : null
+        : val ?? '';
+  }
+  return meta;
+}
+
+/**
+ * 실제 내용이 변경되거나 새로 추가된 예산 항목에만 `updatedAt`을 기록하고,
+ * 미변경 항목의 기존 `updatedAt`은 그대로 보존한다.
+ */
+export function stampChangedBudgetDocument(
+  prevDoc: BudgetDocument | undefined,
+  nextDoc: BudgetDocument,
+  nowIso: string = new Date().toISOString()
+): BudgetDocument {
+  const prevById = new Map(
+    (prevDoc?.items || []).map((item) => [item.id, item])
+  );
+  let anyItemChanged = (prevDoc?.items?.length || 0) !== (nextDoc.items?.length || 0);
+
+  const stampedItems = (nextDoc.items || []).map((item) => {
+    const prev = prevById.get(item.id);
+    if (!prev || !budgetLineItemEqual(prev, item)) {
+      anyItemChanged = true;
+      return { ...item, updatedAt: nowIso };
+    }
+    // calcSpec만 보강된 경우에도 시각적 내용 변경이 없으므로 기존 updatedAt 보존
+    if (prev.updatedAt) {
+      return { ...item, updatedAt: prev.updatedAt };
+    }
+    const { updatedAt: _u, ...rest } = item;
+    void _u;
+    return rest;
+  });
+
+  const prevMetaOnly = prevDoc
+    ? { ...normalizeBudgetDocForCompare(prevDoc), items: [] }
+    : null;
+  const nextMetaOnly = { ...normalizeBudgetDocForCompare(nextDoc), items: [] };
+  const anyMetaChanged = !prevMetaOnly || !stableEqual(prevMetaOnly, nextMetaOnly);
+
+  return {
+    ...nextDoc,
+    items: stampedItems,
+    updatedAt:
+      anyItemChanged || anyMetaChanged
+        ? nowIso
+        : prevDoc?.updatedAt || nextDoc.updatedAt,
+  };
+}
+
+export function stampChangedBudgetsMap(
+  prevBudgets: BudgetsMap | undefined,
+  nextBudgets: BudgetsMap,
+  fiscalYear: number,
+  nowIso: string = new Date().toISOString()
+): BudgetsMap {
+  const normalizedNext = normalizeBudgetsMap(nextBudgets, fiscalYear);
+  const stampedAnnual = stampChangedBudgetDocument(
+    prevBudgets?.annual_budget,
+    normalizedNext.annual_budget,
+    nowIso
+  );
+  const prevClaimsById = new Map(
+    (prevBudgets?.claims || []).map((c, idx) => [c.id || `claim-${idx + 1}`, c])
+  );
+  const stampedClaims = normalizedNext.claims.map((claim, idx) => {
+    const cid = claim.id || `claim-${idx + 1}`;
+    return stampChangedBudgetDocument(prevClaimsById.get(cid), claim, nowIso);
+  });
+  return normalizeBudgetsMap(
+    {
+      annual_budget: stampedAnnual,
+      claims: stampedClaims,
+      retreat_claim: stampedClaims[0],
+    },
+    fiscalYear
+  );
 }
 
 /**
@@ -89,7 +306,8 @@ function getTimestampMs(iso?: string): number {
 
 function pickNewerByTimestamp<T extends { updatedAt?: string; createdAt?: string }>(
   local: T,
-  remote: T
+  remote: T,
+  options?: { preferRemoteOnTie?: boolean }
 ): { chosen: T; pickedRemote: boolean } {
   const localTs = getTimestampMs(local.updatedAt || local.createdAt);
   const remoteTs = getTimestampMs(remote.updatedAt || remote.createdAt);
@@ -97,10 +315,23 @@ function pickNewerByTimestamp<T extends { updatedAt?: string; createdAt?: string
     if (remoteTs > localTs) {
       return { chosen: remote, pickedRemote: true };
     }
+    if (localTs > remoteTs) {
+      return { chosen: local, pickedRemote: false };
+    }
+    return options?.preferRemoteOnTie
+      ? { chosen: remote, pickedRemote: true }
+      : { chosen: local, pickedRemote: false };
+  }
+  // 한쪽만 유효한 타임스탬프를 가지면(최신 스키마 수정본) 타임스탬프가 있는 쪽을 우선해 구버전 캐시 역덮어쓰기를 차단
+  if (Number.isFinite(remoteTs) && !Number.isFinite(localTs)) {
+    return { chosen: remote, pickedRemote: true };
+  }
+  if (Number.isFinite(localTs) && !Number.isFinite(remoteTs)) {
     return { chosen: local, pickedRemote: false };
   }
-  // 타임스탬프 비교 불가 시 방금 저장을 요청한 로컬 변경을 우선
-  return { chosen: local, pickedRemote: false };
+  return options?.preferRemoteOnTie
+    ? { chosen: remote, pickedRemote: true }
+    : { chosen: local, pickedRemote: false };
 }
 
 function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt?: string }>(
@@ -115,6 +346,8 @@ function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt
     };
     /** false(기본값)이면 빈 로컬 배열로 원격 전체를 일괄 삭제하는 오판을 원천 차단한다. */
     allowEmptyLocalDeletion?: boolean;
+    /** 타임스탬프 비교가 불가능할 때 원격을 우선할지 여부 (base 부재 시 좀비 캐시 역덮어쓰기 방지) */
+    preferRemoteOnTie?: boolean;
   }
 ): {
   items: T[];
@@ -122,6 +355,7 @@ function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt
   conflictedEntities: number;
 } {
   const eq = options?.isEqual ?? stableEqual;
+  const preferRemoteOnTie = options?.preferRemoteOnTie ?? !Array.isArray(baseArr);
 
   if (
     !options?.allowEmptyLocalDeletion &&
@@ -157,7 +391,8 @@ function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt
         } else {
           const { chosen, pickedRemote } = pickNewerByTimestamp(
             existingLocal,
-            remoteItem
+            remoteItem,
+            { preferRemoteOnTie }
           );
           if (idx >= 0) items[idx] = chosen;
           if (pickedRemote) mergedRemoteChanges = true;
@@ -211,7 +446,9 @@ function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt
           if (res.pickedRemote) mergedRemoteChanges = true;
           conflictedEntities++;
         } else {
-          const { chosen, pickedRemote } = pickNewerByTimestamp(l, r);
+          const { chosen, pickedRemote } = pickNewerByTimestamp(l, r, {
+            preferRemoteOnTie,
+          });
           items.push(chosen);
           if (pickedRemote) mergedRemoteChanges = true;
           conflictedEntities++;
@@ -260,7 +497,9 @@ function mergeByIdThreeWay<T extends { id: string; updatedAt?: string; createdAt
         if (res.pickedRemote) mergedRemoteChanges = true;
         conflictedEntities++;
       } else {
-        const { chosen, pickedRemote } = pickNewerByTimestamp(l, r);
+        const { chosen, pickedRemote } = pickNewerByTimestamp(l, r, {
+          preferRemoteOnTie,
+        });
         items.push(chosen);
         if (pickedRemote) mergedRemoteChanges = true;
         conflictedEntities++;
@@ -321,41 +560,122 @@ function mergeBudgetDocumentThreeWay(
     baseDoc?.items,
     localDoc.items || [],
     remoteDoc.items || [],
-    { allowEmptyLocalDeletion }
+    {
+      allowEmptyLocalDeletion,
+      isEqual: budgetLineItemEqual,
+      preferRemoteOnTie: !baseDoc,
+      resolveConflict: (_b, l, r) => {
+        const { chosen, pickedRemote } = pickNewerByTimestamp(l, r, {
+          preferRemoteOnTie: !baseDoc,
+        });
+        // 선택된 항목에 calcSpec이 없지만 수식이 같아 반대쪽 calcSpec을 재사용할 수 있으면 보존
+        const preservedCalcSpec =
+          chosen.calcSpec ||
+          (chosen.formula === l.formula ? l.calcSpec : undefined) ||
+          (chosen.formula === r.formula ? r.calcSpec : undefined);
+        return {
+          merged: {
+            ...chosen,
+            ...(preservedCalcSpec ? { calcSpec: preservedCalcSpec } : {}),
+          },
+          pickedRemote,
+        };
+      },
+    }
   );
   if (itemsRes.mergedRemoteChanges) mergedRemoteChanges = true;
   conflictedEntities += itemsRes.conflictedEntities;
 
-  const { items: _bItems, ...baseMeta } = baseDoc || ({} as BudgetDocument);
-  const { items: _lItems, ...localMeta } = localDoc;
-  const { items: _rItems, ...remoteMeta } = remoteDoc;
-  void _bItems;
-  void _lItems;
-  void _rItems;
-
   const localTs = getTimestampMs(localDoc.updatedAt);
   const remoteTs = getTimestampMs(remoteDoc.updatedAt);
-  const preferRemote =
-    Number.isFinite(localTs) && Number.isFinite(remoteTs) && remoteTs > localTs;
+  const preferRemoteMeta =
+    (Number.isFinite(localTs) && Number.isFinite(remoteTs) && remoteTs > localTs) ||
+    (Number.isFinite(remoteTs) && !Number.isFinite(localTs)) ||
+    (!baseDoc && !Number.isFinite(localTs) && !Number.isFinite(remoteTs));
 
-  const metaRes = mergeScalarThreeWay(
-    baseDoc ? baseMeta : undefined,
-    localMeta,
-    remoteMeta,
-    preferRemote
-  );
-  if (metaRes.mergedRemoteChanges) mergedRemoteChanges = true;
-  if (metaRes.conflicted) conflictedEntities++;
+  // 문서 메타데이터를 통짜 덮어쓰기 대신 필드 단위로 독립 3-Way 병합 (계좌·제목·잠금 등 동시 편집 100% 보존)
+  const mergedDoc: BudgetDocument = {
+    ...localDoc,
+    items: itemsRes.items,
+  };
+
+  for (const key of BUDGET_META_SCALAR_KEYS) {
+    const baseVal = baseDoc
+      ? key === 'approvalLock'
+        ? baseDoc.approvalLock?.locked
+          ? baseDoc.approvalLock
+          : undefined
+        : baseDoc[key]
+      : undefined;
+    const localVal =
+      key === 'approvalLock'
+        ? localDoc.approvalLock?.locked
+          ? localDoc.approvalLock
+          : undefined
+        : localDoc[key];
+    const remoteVal =
+      key === 'approvalLock'
+        ? remoteDoc.approvalLock?.locked
+          ? remoteDoc.approvalLock
+          : undefined
+        : remoteDoc[key];
+
+    // base가 없고 한쪽만 비어 있는 계좌/텍스트 필드인 경우: 비어 있지 않은 값을 우선 보존
+    let preferRemoteForField = preferRemoteMeta;
+    if (
+      !baseDoc &&
+      (key === 'bankName' || key === 'accountNumber' || key === 'accountHolder')
+    ) {
+      const lStr = String(localVal || '').trim();
+      const rStr = String(remoteVal || '').trim();
+      if (lStr && !rStr) preferRemoteForField = false;
+      else if (!lStr && rStr) preferRemoteForField = true;
+    }
+
+    const res = mergeScalarThreeWay(
+      baseDoc ? baseVal : undefined,
+      localVal,
+      remoteVal,
+      preferRemoteForField
+    );
+    (mergedDoc as unknown as Record<string, unknown>)[key] = res.value;
+    if (res.mergedRemoteChanges) mergedRemoteChanges = true;
+    if (res.conflicted) conflictedEntities++;
+  }
+
+  // churchSupportPlan도 하위 필드별로 독립 3-Way 병합
+  const basePlan = baseDoc?.churchSupportPlan;
+  const localPlan = localDoc.churchSupportPlan;
+  const remotePlan = remoteDoc.churchSupportPlan;
+  if (basePlan || localPlan || remotePlan) {
+    const nextPlan: ChurchBudgetSupportPlan = {};
+    for (const pKey of CHURCH_SUPPORT_PLAN_KEYS) {
+      const bVal = baseDoc ? (basePlan?.[pKey] ?? null) : undefined;
+      const lVal = localPlan?.[pKey] ?? null;
+      const rVal = remotePlan?.[pKey] ?? null;
+      const res = mergeScalarThreeWay(
+        bVal,
+        lVal,
+        rVal,
+        preferRemoteMeta
+      );
+      if (res.value !== null && res.value !== undefined && res.value !== '') {
+        (nextPlan as unknown as Record<string, unknown>)[pKey] = res.value;
+      }
+      if (res.mergedRemoteChanges) mergedRemoteChanges = true;
+      if (res.conflicted) conflictedEntities++;
+    }
+    mergedDoc.churchSupportPlan =
+      Object.keys(nextPlan).length > 0 ? nextPlan : undefined;
+  }
+
+  mergedDoc.updatedAt =
+    preferRemoteMeta && remoteDoc.updatedAt
+      ? remoteDoc.updatedAt
+      : localDoc.updatedAt || remoteDoc.updatedAt || new Date().toISOString();
 
   return {
-    doc: {
-      ...metaRes.value,
-      items: itemsRes.items,
-      updatedAt:
-        preferRemote && remoteDoc.updatedAt
-          ? remoteDoc.updatedAt
-          : localDoc.updatedAt || remoteDoc.updatedAt || new Date().toISOString(),
-    },
+    doc: mergedDoc,
     mergedRemoteChanges,
     conflictedEntities,
   };
@@ -581,7 +901,9 @@ export function mergeFinanceSnapshotsThreeWay(
       allowEmptyLocalDeletion: Boolean(cleared?.has('transactions')),
       isEqual: transactionEqual,
       resolveConflict: (_b, l, r) => {
-        const { chosen, pickedRemote } = pickNewerByTimestamp(l, r);
+        const { chosen, pickedRemote } = pickNewerByTimestamp(l, r, {
+          preferRemoteOnTie: !base,
+        });
         // 선택된 쪽에 Drive URL이 없는데 반대쪽에 이미 업로드된 Drive URL이 있다면 보존
         const fallbackDriveUrl = chosen.receiptDriveUrl || l.receiptDriveUrl || r.receiptDriveUrl;
         const fallbackImage = chosen.receiptImage || l.receiptImage || r.receiptImage;
@@ -602,7 +924,11 @@ export function mergeFinanceSnapshotsThreeWay(
   const mokjangRes = mergeByIdThreeWay<MokjangGroup>(
     base?.mokjangs,
     local.mokjangs,
-    remote.mokjangs
+    remote.mokjangs,
+    {
+      isEqual: mokjangEqual,
+      preferRemoteOnTie: !base,
+    }
   );
   if (mokjangRes.mergedRemoteChanges) mergedRemoteChanges = true;
   conflictedEntities += mokjangRes.conflictedEntities;
@@ -791,38 +1117,86 @@ export function hasAnyFinanceData(
 }
 
 /**
+ * 현재 기기에서 사용자가 실제로 회계 데이터를 수정했음을 영속 표시한다.
+ * (구버전 캐시만 있는 유휴 기기가 기준선(base) 부재 시 시트를 역덮어쓰는 좀비 롤백 차단용)
+ */
+export function markFinanceLocalDirty(fiscalYear: number): void {
+  memoryDirtyYears.add(fiscalYear);
+  try {
+    localStorage.setItem(
+      `${LOCAL_DIRTY_STORAGE_PREFIX}${fiscalYear}`,
+      new Date().toISOString()
+    );
+  } catch {
+    // 스토리지 예외 시에도 인메모리 상태 유지
+  }
+}
+
+export function clearFinanceLocalDirty(fiscalYear: number): void {
+  memoryDirtyYears.delete(fiscalYear);
+  try {
+    localStorage.removeItem(`${LOCAL_DIRTY_STORAGE_PREFIX}${fiscalYear}`);
+  } catch {
+    // 무시
+  }
+}
+
+export function hasFinanceLocalDirty(fiscalYear: number): boolean {
+  if (memoryDirtyYears.has(fiscalYear)) return true;
+  try {
+    const raw = localStorage.getItem(
+      `${LOCAL_DIRTY_STORAGE_PREFIX}${fiscalYear}`
+    );
+    if (raw) {
+      memoryDirtyYears.add(fiscalYear);
+      return true;
+    }
+  } catch {
+    // 무시
+  }
+  return false;
+}
+
+/**
  * 영속화된 syncedBase와 현재 로컬 스냅샷을 비교해 새로고침 이후에도 미업로드 변경분을 감지한다.
+ * - base가 없는(초기 연결/다른 기기 구버전 캐시) 경우에는 false를 반환해 좀비 역덮어쓰기를 차단하고,
+ *   실제 사용자 편집 여부는 hasFinanceLocalDirty(fiscalYear)로 별도 판별한다.
  */
 export function hasLocalUnsyncedDiff(
   base: FinanceCloudSnapshot | null,
   local: FinanceCloudSnapshot
 ): boolean {
   if (!base) {
-    return hasAnyFinanceData(local);
+    return false;
   }
   const baseTxs = (base.transactions || []).map(normalizeTransactionForCompare);
   const localTxs = (local.transactions || []).map(normalizeTransactionForCompare);
   if (!stableEqual(baseTxs, localTxs)) return true;
 
-  const stripUpdatedAt = (doc?: BudgetDocument) =>
-    doc ? { ...doc, updatedAt: '' } : null;
   if (
     !stableEqual(
-      stripUpdatedAt(base.budgets?.annual_budget),
-      stripUpdatedAt(local.budgets?.annual_budget)
+      normalizeBudgetDocForCompare(base.budgets?.annual_budget),
+      normalizeBudgetDocForCompare(local.budgets?.annual_budget)
     )
   ) {
     return true;
   }
   if (
     !stableEqual(
-      (base.budgets?.claims || []).map(stripUpdatedAt),
-      (local.budgets?.claims || []).map(stripUpdatedAt)
+      (base.budgets?.claims || []).map(normalizeBudgetDocForCompare),
+      (local.budgets?.claims || []).map(normalizeBudgetDocForCompare)
     )
   ) {
     return true;
   }
-  if (!stableEqual(base.mokjangs || [], local.mokjangs || [])) return true;
+  if (
+    !stableEqual(
+      (base.mokjangs || []).map(normalizeMokjangForCompare),
+      (local.mokjangs || []).map(normalizeMokjangForCompare)
+    )
+  ) {
+    return true;
+  }
   if (
     !stableEqual(
       {
@@ -841,6 +1215,20 @@ export function hasLocalUnsyncedDiff(
     return true;
   }
   return false;
+}
+
+/**
+ * 명시적 로컬 수정 플래그(dirty) 또는 syncedBase 대비 실질 차이를 종합해
+ * 현재 기기에 아직 클라우드에 올라가지 않은 진짜 로컬 수정분이 있는지 판별한다.
+ */
+export function hasPersistedLocalUnsyncedEdits(
+  fiscalYear: number,
+  local: FinanceCloudSnapshot
+): boolean {
+  if (hasFinanceLocalDirty(fiscalYear)) return true;
+  const base = loadFinanceSyncedBase(fiscalYear);
+  if (!base) return false;
+  return hasLocalUnsyncedDiff(base, local);
 }
 
 /**

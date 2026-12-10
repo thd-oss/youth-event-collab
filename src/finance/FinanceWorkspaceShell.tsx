@@ -106,15 +106,18 @@ import {
   startAdaptiveSyncPoller,
 } from '../utils/adaptivePollScheduler';
 import {
+  clearFinanceLocalDirty,
   detectUnexpectedMassWipe,
   FinanceCloudSnapshot,
   FinanceCoreCollection,
   hasAnyFinanceData,
-  hasLocalUnsyncedDiff,
+  hasPersistedLocalUnsyncedEdits,
   loadFinanceSyncedBase,
+  markFinanceLocalDirty,
   mergeFinanceSnapshotsThreeWay,
   patchUploadedReceiptsIntoTransactions,
   saveFinanceSyncedBase,
+  stampChangedBudgetsMap,
 } from './utils/financeMergeEngine';
 
 const AUTO_SYNC_DEBOUNCE_MS = 500;
@@ -562,11 +565,27 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     };
   }, []);
 
-  const bumpDataRevision = useCallback(() => {
-    const next = dataRevisionRef.current + 1;
-    dataRevisionRef.current = next;
-    setDataRevision(next);
-  }, []);
+  const bumpDataRevision = useCallback(
+    (options?: { markDirty?: boolean; fiscalYear?: number }) => {
+      const targetFy = options?.fiscalYear ?? activeFiscalYearRef.current;
+      if (options?.markDirty !== false) {
+        markFinanceLocalDirty(targetFy);
+      }
+      const next = dataRevisionRef.current + 1;
+      dataRevisionRef.current = next;
+      setDataRevision(next);
+      if (
+        isCloudHydratedRef.current &&
+        !isBootstrappingRef.current &&
+        loadGoogleSession() &&
+        settingsRef.current.googleSpreadsheetId &&
+        settingsRef.current.googleAutoSync !== false
+      ) {
+        setSyncStatus('syncing');
+      }
+    },
+    []
+  );
 
   // 바텀시트 및 설정 모달 상태
   const [isTxSheetOpen, setIsTxSheetOpen] = useState<boolean>(false);
@@ -806,7 +825,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleUpdateBudgets = (nextBudgets: BudgetsMap) => {
     const fy = activeFiscalYearRef.current;
     const prevBudgets = budgetsRef.current;
-    const normalized = normalizeBudgetsMap(nextBudgets, fy);
+    const normalized = stampChangedBudgetsMap(prevBudgets, nextBudgets, fy);
 
     const prevAnnualCount = prevBudgets.annual_budget.items.length;
     const nextAnnualCount = normalized.annual_budget.items.length;
@@ -981,10 +1000,10 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     }
 
     bumpDataRevision();
-    if (googleSession && nextSettings.googleSpreadsheetId) {
-      setSyncStatus('synced');
-    } else {
+    if (!googleSession || !nextSettings.googleSpreadsheetId) {
       setSyncStatus(nextSettings.gasWebAppUrl.trim() ? 'synced' : 'local');
+    } else if (nextSettings.googleAutoSync === false) {
+      setSyncStatus('synced');
     }
   };
 
@@ -1138,6 +1157,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           if (deptHealed || settingsHealed) {
             bumpDataRevision();
           } else {
+            clearFinanceLocalDirty(targetYear);
             lastSyncedRevisionRef.current = dataRevisionRef.current;
           }
           setLastSyncError(null);
@@ -1344,6 +1364,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             receiptLayouts: receiptLayoutsRef.current,
           });
           explicitlyClearedCollectionsRef.current.clear();
+          if (dataRevisionRef.current === revisionAtPushStart) {
+            clearFinanceLocalDirty(fy);
+          }
           lastSyncedRevisionRef.current = revisionAtPushStart;
           setLastSyncError(null);
           setSyncStatus('synced');
@@ -1359,8 +1382,10 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         }
 
         // 2) 드라이브에 기존 작업 데이터가 있는 경우: 동일 버전 / 자동 이어받기 / 무손실 3-Way 병합 / 충돌 보호 분기
-        const persistedDirty = hasLocalUnsyncedDiff(
-          loadFinanceSyncedBase(fy),
+        //    명시적 로컬 수정(dirty) 또는 syncedBase 대비 실제 차이만 미저장 로컬 변경으로 인정해
+        //    기준선(base)이 없는 유휴 기기/구버전 캐시의 좀비 역덮어쓰기를 원천 차단한다.
+        const persistedDirty = hasPersistedLocalUnsyncedEdits(
+          fy,
           localSnapshotAtBind
         );
         const hasLocalUnsavedEdits =
@@ -1390,6 +1415,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         );
 
         if (isSameCloudVersion && !hasLocalUnsavedEdits) {
+          clearFinanceLocalDirty(fy);
           setLastSyncError(null);
           setSyncStatus('synced');
           setIsCloudHydrated(true);
@@ -1410,7 +1436,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         if (
           isLocalSampleOrEmpty ||
           isSwitchedAccount ||
-          (isSameAccount && isSameSheet && !hasLocalUnsavedEdits && isCloudNewer)
+          (!hasLocalUnsavedEdits && (!isSameSheet || isCloudNewer))
         ) {
           await applyCloudPull(
             session.accessToken,
@@ -1429,8 +1455,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           };
         }
 
-        // 동일 계정·동일 시트에서 새로고침 전 미업로드 로컬 변경이 남아 있으면 덮어쓰지 않고 무손실 3-Way 병합
-        if (isSameAccount && isSameSheet && hasLocalUnsavedEdits) {
+        // 동일 계정에서 새로고침 전 미업로드 로컬 변경이 남아 있으면 덮어쓰지 않고 무손실 3-Way 병합
+        if (isSameAccount && hasLocalUnsavedEdits) {
           const pulled = await pullAllFromGoogleSheets(
             session.accessToken,
             workspace.spreadsheetId,
@@ -1658,6 +1684,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           receiptLayouts: receiptLayoutsRef.current,
         });
         explicitlyClearedCollectionsRef.current.clear();
+        if (dataRevisionRef.current === revisionAtPushStart) {
+          clearFinanceLocalDirty(fy);
+        }
         lastSyncedRevisionRef.current = revisionAtPushStart;
         setLastSyncError(null);
         setSyncStatus('synced');
@@ -1923,6 +1952,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             setSettings(syncedSettings);
             settingsRef.current = syncedSettings;
             SyncManager.saveSettings(syncedSettings);
+            clearFinanceLocalDirty(fy);
             lastSyncedRevisionRef.current = revisionAtPushStart;
             setLastSyncError(null);
             setSyncStatus('synced');
@@ -2001,9 +2031,11 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             setSettings(syncedSettings);
             settingsRef.current = syncedSettings;
             SyncManager.saveSettings(syncedSettings);
+            // Push 도중 추가 편집이 남아 있으므로 dirty를 유지하고 'synced'로 거짓 표시하지 않는다.
+            markFinanceLocalDirty(fy);
             lastSyncedRevisionRef.current = revisionAtPushStart;
             setLastSyncError(null);
-            setSyncStatus('synced');
+            setSyncStatus('syncing');
           }
         } else {
           // 회기 전환 중 완료된 푸시는 해당 회기의 워크스페이스 메타만 안전하게 기록
@@ -2057,6 +2089,29 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     },
     [showSyncToast]
   );
+
+  const flushPendingCloudSync = useCallback(() => {
+    if (
+      !isCloudHydratedRef.current ||
+      isBootstrappingRef.current ||
+      pendingCloudConflictRef.current ||
+      settingsRef.current.googleAutoSync === false ||
+      !settingsRef.current.googleSpreadsheetId ||
+      !settingsRef.current.googleReceiptFolderId
+    ) {
+      return;
+    }
+    if (dataRevisionRef.current === lastSyncedRevisionRef.current) return;
+    if (isPushingGoogleRef.current) {
+      setSyncStatus('syncing');
+      return;
+    }
+    if (autoSyncTimerRef.current) {
+      clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
+    void handleGooglePushAll(true);
+  }, [handleGooglePushAll]);
 
   const handleGooglePullAll = async () => {
     const activeSession = await ensureFreshGoogleSession();
@@ -2222,13 +2277,116 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             isSameSheet ? existingRef?.lastCloudModifiedTime : undefined
           );
 
-          const localTargetHasData = hasAnyFinanceData({
+          const targetLocalSnapshot: FinanceCloudSnapshot = {
             transactions: nextTxs,
             mokjangs: nextMokjangs,
             duesLedger: nextDues,
             budgets: nextBudgets,
-          });
-          if (workspace.hasExistingData && (!hadLocalTarget || !localTargetHasData || isCloudNewer)) {
+            settings: connectedSettings,
+            receiptLayouts: nextLayouts,
+          };
+          const localTargetHasData = hasAnyFinanceData(targetLocalSnapshot);
+          const targetHasUnsyncedEdits = hasPersistedLocalUnsyncedEdits(
+            targetYear,
+            targetLocalSnapshot
+          );
+
+          if (
+            workspace.hasExistingData &&
+            targetHasUnsyncedEdits &&
+            localTargetHasData
+          ) {
+            // 대상 회기에 미업로드 로컬 변경분이 남아 있으면 덮어쓰지 않고 무손실 3-Way 병합 후 업로드
+            const pulled = await pullAllFromGoogleSheets(
+              activeSession.accessToken,
+              workspace.spreadsheetId,
+              connectedSettings,
+              targetYear
+            );
+            const { settings: healedRemoteSettings } =
+              applyWorkspaceDefaultsToSettings(
+                pulled.settings,
+                workspaceDefaultsRef.current
+              );
+            const { budgets: normalizedRemoteBudgets } =
+              syncBudgetsWithDepartment(
+                pulled.budgets,
+                healedRemoteSettings.departmentName,
+                undefined,
+                healedRemoteSettings.authorName
+              );
+            const resolvedRemoteMokjangs = mergePulledMokjangsWithOrgChart(
+              pulled.mokjangs,
+              orgChartRef.current,
+              workspaceMembersRef.current
+            );
+            const remoteSnapshot: FinanceCloudSnapshot = {
+              transactions: pulled.transactions,
+              mokjangs: resolvedRemoteMokjangs,
+              duesLedger: pulled.duesLedger,
+              budgets: normalizedRemoteBudgets,
+              settings: healedRemoteSettings,
+              receiptLayouts: pulled.receiptLayouts,
+            };
+            const mergeRes = mergeFinanceSnapshotsThreeWay(
+              loadFinanceSyncedBase(targetYear),
+              targetLocalSnapshot,
+              remoteSnapshot,
+              targetYear
+            );
+            const mergedSettings = applyCloudRefToSettings(
+              mergeRes.merged.settings,
+              targetYear,
+              {
+                ...cloudRef,
+                lastCloudModifiedTime:
+                  pulled.remoteModifiedTime ||
+                  workspace.remoteModifiedTime ||
+                  cloudRef.lastCloudModifiedTime,
+              }
+            );
+            setTransactions(mergeRes.merged.transactions);
+            transactionsRef.current = mergeRes.merged.transactions;
+            SyncManager.saveTransactions(
+              mergeRes.merged.transactions,
+              targetYear
+            );
+
+            setMokjangs(mergeRes.merged.mokjangs);
+            mokjangsRef.current = mergeRes.merged.mokjangs;
+            SyncManager.saveMokjangs(mergeRes.merged.mokjangs, targetYear);
+
+            setDuesLedger(mergeRes.merged.duesLedger);
+            duesLedgerRef.current = mergeRes.merged.duesLedger;
+            SyncManager.saveDuesLedger(mergeRes.merged.duesLedger, targetYear);
+
+            setBudgets(mergeRes.merged.budgets);
+            budgetsRef.current = mergeRes.merged.budgets;
+            SyncManager.saveBudgets(mergeRes.merged.budgets, targetYear);
+
+            setReceiptLayouts(mergeRes.merged.receiptLayouts);
+            receiptLayoutsRef.current = mergeRes.merged.receiptLayouts;
+            SyncManager.saveReceiptLayouts(
+              mergeRes.merged.receiptLayouts,
+              targetYear
+            );
+
+            setSettings(mergedSettings);
+            settingsRef.current = mergedSettings;
+            SyncManager.saveSettings(mergedSettings);
+
+            setLastSyncError(null);
+            setSyncStatus('syncing');
+            setIsCloudHydrated(true);
+            isCloudHydratedRef.current = true;
+            bumpDataRevision({ markDirty: true, fiscalYear: targetYear });
+          } else if (
+            workspace.hasExistingData &&
+            (!hadLocalTarget ||
+              !localTargetHasData ||
+              !isSameSheet ||
+              isCloudNewer)
+          ) {
             await applyCloudPull(
               activeSession.accessToken,
               workspace.spreadsheetId,
@@ -2284,9 +2442,11 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               settings: savedSettings,
               receiptLayouts: nextLayouts,
             });
+            clearFinanceLocalDirty(targetYear);
             setLastSyncError(null);
             setSyncStatus('synced');
           } else {
+            clearFinanceLocalDirty(targetYear);
             setLastSyncError(null);
             setSyncStatus('synced');
           }
@@ -2318,6 +2478,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       activeTermYear,
       applyCloudPull,
       applyFinanceVaultError,
+      bumpDataRevision,
       handleGooglePushAll,
       isSwitchingYear,
       mergeDiscoveredFiscalYears,
@@ -2512,6 +2673,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           settings: syncedSettings,
           receiptLayouts: created.receiptLayouts,
         });
+        clearFinanceLocalDirty(params.targetYear);
         setLastSyncError(null);
         setSyncStatus('synced');
         setIsCloudHydrated(true);
@@ -4090,6 +4252,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             fiscalYear={activeFiscalYear}
             budgets={budgets}
             onUpdateBudgets={handleUpdateBudgets}
+            onFlushSync={flushPendingCloudSync}
             settings={settings}
             onUpdateSettings={handleUpdateSettings}
             activeExpenseCategories={fiscalSchema.activeExpenseCategories}

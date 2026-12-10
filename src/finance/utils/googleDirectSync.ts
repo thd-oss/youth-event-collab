@@ -963,6 +963,7 @@ export async function pushAllToGoogleSheets(
       '심방비예산',
       '회식비예산',
       '비고',
+      '수정일시',
     ],
     ...payload.mokjangs.map((m) => [
       m.id,
@@ -972,6 +973,7 @@ export async function pushAllToGoogleSheets(
       Number(m.visitationBudget) || 0,
       Number(m.fellowshipBudget) || 0,
       m.note || '',
+      m.updatedAt || '',
     ]),
   ];
 
@@ -996,6 +998,8 @@ export async function pushAllToGoogleSheets(
       '비고',
       '3차분류',
       '추후책정',
+      '수정일시',
+      '산출스펙',
     ],
   ];
 
@@ -1072,6 +1076,13 @@ export async function pushAllToGoogleSheets(
     ]);
 
     doc.items.forEach((item) => {
+      const serializedCalcSpec =
+        item.calcSpec &&
+        typeof item.calcSpec.unitPrice === 'number' &&
+        Number.isFinite(item.calcSpec.unitPrice) &&
+        item.calcSpec.unitPrice > 0
+          ? JSON.stringify(item.calcSpec)
+          : '';
       budgetItemRows.push([
         key,
         item.id,
@@ -1084,6 +1095,8 @@ export async function pushAllToGoogleSheets(
         item.note || (item.isTbd ? '추후책정' : ''),
         item.detailCategory || '',
         item.isTbd ? 'true' : '',
+        item.updatedAt || '',
+        serializedCalcSpec,
       ]);
     });
   });
@@ -1276,8 +1289,8 @@ export async function pullAllFromGoogleSheets(
 
   const ranges = [
     `${SHEET_NAMES.LEDGER}!A1:T`,
-    `${SHEET_NAMES.MOKJANG}!A1:G`,
-    `${SHEET_NAMES.BUDGET_ITEMS}!A1:K`,
+    `${SHEET_NAMES.MOKJANG}!A1:H`,
+    `${SHEET_NAMES.BUDGET_ITEMS}!A1:M`,
     `${SHEET_NAMES.BUDGET_META}!A1:S`,
     `${SHEET_NAMES.SETTINGS}!A1:C`,
     `${SHEET_NAMES.DUES}!A1:J`,
@@ -1377,6 +1390,7 @@ export async function pullAllFromGoogleSheets(
       visitationBudget: parseSheetNumber(r[4]),
       fellowshipBudget: parseSheetNumber(r[5]),
       note: String(r[6] || ''),
+      ...(r[7] ? { updatedAt: String(r[7]).trim() } : {}),
     });
   }
 
@@ -1511,6 +1525,49 @@ export async function pullAllFromGoogleSheets(
     const isTbd =
       String(r[10] || '').toLowerCase() === 'true' ||
       (rawAmount === 0 && rawNote.trim() === '추후책정');
+    const itemUpdatedAt = r[11] ? String(r[11]).trim() : '';
+    let parsedCalcSpec: BudgetLineItem['calcSpec'];
+    if (r[12]) {
+      try {
+        const rawSpec = JSON.parse(String(r[12])) as Partial<{
+          unitPrice: number;
+          qty: number;
+          qtyUnit: string;
+          freq: number;
+          freqUnit: string;
+        }>;
+        if (
+          rawSpec &&
+          typeof rawSpec === 'object' &&
+          typeof rawSpec.unitPrice === 'number' &&
+          Number.isFinite(rawSpec.unitPrice) &&
+          rawSpec.unitPrice > 0
+        ) {
+          parsedCalcSpec = {
+            unitPrice: Math.round(rawSpec.unitPrice),
+            ...(typeof rawSpec.qty === 'number' &&
+            Number.isFinite(rawSpec.qty) &&
+            rawSpec.qty > 0
+              ? { qty: rawSpec.qty }
+              : {}),
+            ...(typeof rawSpec.qtyUnit === 'string' && rawSpec.qtyUnit.trim()
+              ? { qtyUnit: rawSpec.qtyUnit.trim() }
+              : {}),
+            ...(typeof rawSpec.freq === 'number' &&
+            Number.isFinite(rawSpec.freq) &&
+            rawSpec.freq > 0
+              ? { freq: rawSpec.freq }
+              : {}),
+            ...(typeof rawSpec.freqUnit === 'string' &&
+            rawSpec.freqUnit.trim()
+              ? { freqUnit: rawSpec.freqUnit.trim() }
+              : {}),
+          };
+        }
+      } catch {
+        parsedCalcSpec = undefined;
+      }
+    }
     const item: BudgetLineItem = {
       id: String(r[1] || `bg-${Date.now()}-${i}`),
       entryType: String(r[2]) === 'income' ? 'income' : 'expense',
@@ -1519,9 +1576,11 @@ export async function pullAllFromGoogleSheets(
       detailCategory: r[9] ? String(r[9]) : undefined,
       itemName: String(r[5] || ''),
       formula: String(r[6] || ''),
+      ...(parsedCalcSpec ? { calcSpec: parsedCalcSpec } : {}),
       amount: isTbd ? 0 : rawAmount,
       ...(isTbd ? { isTbd: true } : {}),
       note: rawNote,
+      ...(itemUpdatedAt ? { updatedAt: itemUpdatedAt } : {}),
     };
     if (rawKey === 'annual_budget') {
       annualDoc.items.push(item);

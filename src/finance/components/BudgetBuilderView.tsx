@@ -81,6 +81,7 @@ interface BudgetBuilderViewProps {
   fiscalYear: number;
   budgets: BudgetsMap;
   onUpdateBudgets: (nextBudgets: BudgetsMap) => void;
+  onFlushSync?: () => void;
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
   activeExpenseCategories: string[];
@@ -182,6 +183,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   fiscalYear,
   budgets,
   onUpdateBudgets,
+  onFlushSync,
   settings,
   activeExpenseCategories,
   activeIncomeCategories = [],
@@ -1618,7 +1620,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setEditingItemId(null)}
+                onClick={() => {
+                  setEditingItemId(null);
+                  onFlushSync?.();
+                }}
                 className="h-8 px-3 rounded-lg bg-[#3182F6] text-[#FFFFFF] text-[12px] font-bold flex items-center gap-1 whitespace-nowrap active:scale-[0.97]"
               >
                 <Check className="w-3.5 h-3.5" />
@@ -4085,7 +4090,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
       <TdsDialog
         open={isDocMetaExpanded}
-        onClose={() => setIsDocMetaExpanded(false)}
+        onClose={() => {
+          setIsDocMetaExpanded(false);
+          onFlushSync?.();
+        }}
         title={
           activeTemplate === 'annual_budget'
             ? '결재 · 지원금 · 계좌 설정'
@@ -4606,7 +4614,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             <div className="pt-2">
               <button
                 type="button"
-                onClick={() => setIsDocMetaExpanded(false)}
+                onClick={() => {
+                  setIsDocMetaExpanded(false);
+                  onFlushSync?.();
+                }}
                 className="w-full h-11 rounded-2xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[14px] font-bold active:scale-[0.98] transition"
               >
                 완료
@@ -4780,7 +4791,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => setIsDocMetaExpanded(false)}
+              onClick={() => {
+                setIsDocMetaExpanded(false);
+                onFlushSync?.();
+              }}
               className="w-full h-11 rounded-2xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[14px] font-bold active:scale-[0.98] transition"
             >
               완료

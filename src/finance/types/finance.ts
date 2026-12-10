@@ -172,6 +172,7 @@ export interface BudgetLineItem {
   amount: number; // 청구/예산 금액
   isTbd?: boolean; // true이면 금액 대신 '추후책정' 표기
   note: string; // 비고
+  updatedAt?: string; // 항목별 최종 수정 시각 (다기기 3-Way 병합 최신 판정용)
 }
 
 /** 연간 예산안 하단 '교회 지원 요청 금액' 설정 및 결재선 (등주교회 청년부 공식 양식) */
