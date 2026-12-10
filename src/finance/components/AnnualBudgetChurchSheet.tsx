@@ -22,7 +22,7 @@ export interface AnnualBudgetGroupView {
 interface AnnualBudgetChurchSheetProps {
   fiscalYear: number;
   doc: BudgetDocument;
-  incomeItems: BudgetLineItem[];
+  incomeGroups: AnnualBudgetGroupView[];
   expenseGroups: AnnualBudgetGroupView[];
   supportSummary: AnnualChurchSupportSummary;
   onChangeDocField: <K extends keyof BudgetDocument>(
@@ -75,18 +75,72 @@ function formatMinistryCellText(item: BudgetLineItem): string {
     : baseName;
 }
 
-/** 수입 예산 산출근거 열 표시 문자열 조합 */
+/** 수입 예산 산출근거 열 표시 문자열 조합: 항목명(2·3차/설명) + (산출식) + (비고) */
 function formatIncomeBasisText(item: BudgetLineItem): string {
-  const title = item.itemName?.trim() || '';
+  const cat = item.category?.trim() || '';
+  const sub = item.subCategory?.trim() || '';
+  const detail = item.detailCategory?.trim() || '';
+  const desc = item.itemName?.trim() || '';
+
+  const nameParts: string[] = [];
+  if (sub && sub !== cat) {
+    nameParts.push(sub);
+  }
+  if (detail && detail !== sub && detail !== cat) {
+    nameParts.push(detail);
+  }
+  if (desc && desc !== detail && desc !== sub && desc !== cat) {
+    nameParts.push(desc);
+  }
+
+  const label = nameParts.join(' ');
   const formula = item.formula?.trim() || '';
   const note = item.note?.trim() || '';
-  if (title && formula) {
-    return `${title}(${formula})${note ? ` ${note}` : ''}`;
+
+  const suffixParts: string[] = [];
+  if (formula) {
+    if (!label) {
+      suffixParts.push(formula);
+    } else if (!label.includes(formula)) {
+      const wrapped =
+        formula.startsWith('(') && formula.endsWith(')')
+          ? formula
+          : `(${formula})`;
+      suffixParts.push(wrapped);
+    }
   }
-  if (formula) return `${formula}${note ? ` ${note}` : ''}`;
-  if (title) return `${title}${note ? ` ${note}` : ''}`;
-  if (note) return note;
+  if (note && note !== '추후책정' && !label.includes(note)) {
+    const wrappedNote =
+      note.startsWith('(') && note.endsWith(')') ? note : `(${note})`;
+    suffixParts.push(wrappedNote);
+  }
+
+  if (label && suffixParts.length > 0) {
+    return `${label} ${suffixParts.join(' ')}`;
+  }
+  if (label) return label;
+  if (suffixParts.length > 0) return suffixParts.join(' ');
   return item.amount > 0 ? formatNumber(item.amount) : '-';
+}
+
+/** 1차 구분 내 동일 2차 세목(subCategory) 항목을 첫 등장 순서대로 묶어 항목 셀을 1회만 병합 표시 */
+function groupItemsByDisplayedSubCategory(
+  items: BudgetLineItem[]
+): Array<{ subLabel: string; items: BudgetLineItem[] }> {
+  const map = new Map<string, BudgetLineItem[]>();
+  for (const item of items) {
+    const subLabel = item.subCategory?.trim() || '';
+    const list = map.get(subLabel);
+    if (list) {
+      list.push(item);
+    } else {
+      map.set(subLabel, [item]);
+    }
+  }
+  return Array.from(map.entries()).map(([subLabel, bucketItems]) => ({
+    subLabel,
+    items: bucketItems,
+  }));
 }
 
 /**
@@ -101,7 +155,7 @@ export const AnnualBudgetChurchSheet: React.FC<
 > = ({
   fiscalYear,
   doc,
-  incomeItems,
+  incomeGroups,
   expenseGroups,
   supportSummary,
   onChangeDocField,
@@ -109,6 +163,10 @@ export const AnnualBudgetChurchSheet: React.FC<
   onOpenSupportConfig,
   onAddBlankExpenseRow,
 }) => {
+  const totalIncomeRowCount = incomeGroups.reduce(
+    (sum, g) => sum + g.items.length,
+    0
+  );
   const plan = doc.churchSupportPlan || {};
   const retreatNoteText =
     plan.retreatNoteOverride?.trim() ||
@@ -220,7 +278,7 @@ export const AnnualBudgetChurchSheet: React.FC<
           </tr>
         </thead>
         <tbody>
-          {incomeItems.length === 0 ? (
+          {totalIncomeRowCount === 0 ? (
             <tr className="bg-[#EEF2FA]">
               <td
                 colSpan={3}
@@ -228,40 +286,56 @@ export const AnnualBudgetChurchSheet: React.FC<
               >
                 등록된 수입 예산 항목이 없습니다
               </td>
-              <td className="border border-[#111111] py-1.5 px-2 text-right font-semibold text-[#111111] w-[14%]">
+              <td className="border border-[#111111] py-1.5 px-2 text-right font-semibold text-[#111111]">
                 0
               </td>
             </tr>
           ) : (
-            incomeItems.map((item, idx) => (
-              <tr
-                key={item.id}
-                onClick={() => onEditItemFromSheet?.(item)}
-                className={`bg-[#EEF2FA] ${
-                  onEditItemFromSheet
-                    ? 'cursor-pointer hover:bg-[#E1E8F7] transition-colors'
-                    : ''
-                }`}
-              >
-                <td className="border border-[#111111] py-[2px] px-2 text-center font-medium text-[#111111] break-keep">
-                  {item.category || item.subCategory || '수입'}
-                </td>
-                <td className="border border-[#111111] py-[2px] px-2 text-center text-[#111111] break-words [word-break:keep-all]">
-                  {formatIncomeBasisText(item)}
-                </td>
-                <td className="border border-[#111111] py-[2px] px-2 text-right text-[#111111]">
-                  {item.isTbd ? '추후책정' : formatNumber(item.amount)}
-                </td>
-                {idx === 0 && (
-                  <td
-                    rowSpan={incomeItems.length}
-                    className="border border-[#111111] py-[2px] px-2 text-right font-semibold text-[#111111] align-middle"
-                  >
-                    {formatNumber(supportSummary.totalIncome)}
-                  </td>
-                )}
-              </tr>
-            ))
+            (() => {
+              let globalIncomeRowIdx = 0;
+              return incomeGroups.map((group) =>
+                group.items.map((item, itemIdxInGroup) => {
+                  const isFirstOfTable = globalIncomeRowIdx === 0;
+                  const isFirstOfGroup = itemIdxInGroup === 0;
+                  globalIncomeRowIdx += 1;
+
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() => onEditItemFromSheet?.(item)}
+                      className={`bg-[#EEF2FA] ${
+                        onEditItemFromSheet
+                          ? 'cursor-pointer hover:bg-[#E1E8F7] transition-colors'
+                          : ''
+                      }`}
+                    >
+                      {isFirstOfGroup && (
+                        <td
+                          rowSpan={group.items.length}
+                          className="border border-[#111111] py-[2px] px-2 text-center font-medium text-[#111111] align-middle break-keep"
+                        >
+                          {group.category || item.subCategory || '수입'}
+                        </td>
+                      )}
+                      <td className="border border-[#111111] py-[2px] px-2 text-center text-[#111111] break-words [word-break:keep-all]">
+                        {formatIncomeBasisText(item)}
+                      </td>
+                      <td className="border border-[#111111] py-[2px] px-2 text-right text-[#111111]">
+                        {item.isTbd ? '추후책정' : formatNumber(item.amount)}
+                      </td>
+                      {isFirstOfTable && (
+                        <td
+                          rowSpan={totalIncomeRowCount}
+                          className="border border-[#111111] py-[2px] px-2 text-right font-semibold text-[#111111] align-middle"
+                        >
+                          {formatNumber(supportSummary.totalIncome)}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              );
+            })()
           )}
         </tbody>
       </table>
@@ -306,16 +380,19 @@ export const AnnualBudgetChurchSheet: React.FC<
             </tr>
           ) : (
             expenseGroups.map((group, groupIdx) => {
+              const mergedSubBuckets = groupItemsByDisplayedSubCategory(
+                group.items
+              );
               const groupRowCount = group.items.length;
               const isAllTbd =
                 group.subtotal === 0 &&
                 group.items.every((it) => it.isTbd || it.amount === 0);
               let renderedInGroup = 0;
 
-              return group.subGroups.map((subGroup) => {
-                const subRowCount = subGroup.items.length;
+              return mergedSubBuckets.map((subBucket) => {
+                const subRowCount = subBucket.items.length;
 
-                return subGroup.items.map((item, itemIdxInSub) => {
+                return subBucket.items.map((item, itemIdxInSub) => {
                   const isFirstOfGroup = renderedInGroup === 0;
                   const isFirstOfSub = itemIdxInSub === 0;
                   renderedInGroup += 1;
@@ -349,7 +426,7 @@ export const AnnualBudgetChurchSheet: React.FC<
                           rowSpan={subRowCount}
                           className={`border border-[#111111] ${groupTopBorder} py-[2px] px-1.5 text-center font-medium text-[#111111] align-middle break-keep`}
                         >
-                          {item.subCategory?.trim() || ''}
+                          {subBucket.subLabel}
                         </td>
                       )}
 

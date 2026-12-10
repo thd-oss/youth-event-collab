@@ -28,7 +28,7 @@ import {
   EmptyStateCard,
   PageHeaderChrome,
   ResponsiveTabStrip,
-  SubGroupHeader,
+  SectionHeader,
 } from '../../components/UiPrimitives';
 import {
   AppSettings,
@@ -493,11 +493,6 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   const annualSupportSummary = useMemo(
     () => computeAnnualChurchSupportSummary(doc),
     [doc]
-  );
-
-  const incomeItems = useMemo(
-    () => doc.items.filter((item) => item.entryType === 'income'),
-    [doc.items]
   );
 
   const showToast = (msg: string) => {
@@ -1793,40 +1788,54 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     };
 
     return (
-      <section className="space-y-2.5 md:space-y-3">
-        {/* 섹션 헤더 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-0">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <SubGroupHeader
-              label={isIncome ? '수입 예산' : '지출 예산'}
-              tone={isIncome ? 'blue' : 'default'}
-              count={`${groups.length}개 분류 · ${sectionItemCount}건`}
-              className="pb-0"
-            />
-            <span className="text-[13.5px] font-extrabold text-[#191F28] tabular-nums whitespace-nowrap">
-              {formatWon(sectionTotal)}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {!isIncome && expenseGroups.length + incomeGroups.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleExpandAll}
-                className="h-8 px-2.5 rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] text-[12px] font-semibold whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
+      <section className="space-y-3 md:space-y-3.5">
+        {/* L2 섹션 헤더 (앱 전역 표준 SectionHeader · 18px ExtraBold) */}
+        <div className="px-4 pt-1 md:px-0">
+          <SectionHeader
+            title={isIncome ? '수입 예산' : '지출 예산'}
+            tone="action"
+            badge={
+              <span
+                className={`rounded-md px-2 py-0.5 text-[11.5px] font-bold leading-none tabular-nums ${
+                  isIncome
+                    ? 'bg-[#EDF4FF] text-[#1B64DA]'
+                    : 'bg-[#F2F4F6] text-[#4E5968]'
+                }`}
               >
-                {allExpanded ? '모두 접기' : '모두 펼치기'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => openInlineAdd(entryType, null, null)}
-              className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0 text-[#4E5968]" />
-              <span>{isIncome ? '새 수입 분류' : '새 분류'}</span>
-            </button>
-          </div>
+                {groups.length}개 분류 · {sectionItemCount}건
+              </span>
+            }
+            meta={
+              <span
+                className={`text-[15.5px] font-extrabold tabular-nums whitespace-nowrap ${
+                  isIncome ? 'text-[#1B64DA]' : 'text-[#191F28]'
+                }`}
+              >
+                {formatWon(sectionTotal)}
+              </span>
+            }
+            action={
+              <>
+                {!isIncome && expenseGroups.length + incomeGroups.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleExpandAll}
+                    className="h-8 px-2.5 rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] text-[12px] font-semibold whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
+                  >
+                    {allExpanded ? '모두 접기' : '모두 펼치기'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openInlineAdd(entryType, null, null)}
+                  className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0 text-[#4E5968]" />
+                  <span>{isIncome ? '새 수입 분류' : '새 분류'}</span>
+                </button>
+              </>
+            }
+          />
         </div>
 
         {/* 새 1차 분류 생성 폼 */}
@@ -2897,7 +2906,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             <AnnualBudgetChurchSheet
               fiscalYear={fiscalYear}
               doc={doc}
-              incomeItems={incomeItems}
+              incomeGroups={incomeGroups}
               expenseGroups={expenseGroups}
               supportSummary={annualSupportSummary}
               onChangeDocField={handleFieldChange}
@@ -3135,42 +3144,61 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           </tr>
                         )}
 
-                        {group.subGroups.map((subGroup) => (
-                          <React.Fragment key={subGroup.key}>
-                            {subGroup.items.length >= 2 && (
-                              <tr className="bg-[#F9FAFB] text-[10.5px] font-semibold text-[#4E5968] print-keep-with-next">
-                                <td
-                                  colSpan={3}
-                                  className="border border-[#E5E8EB] border-l-[#191F28] py-1 px-3 text-left"
-                                >
-                                  └ {subGroup.subCategory}{' '}
-                                  <span className="font-normal text-[#8B95A1]">
-                                    ({subGroup.items.length}건)
-                                  </span>
-                                </td>
-                                <td className="border border-[#E5E8EB] py-1 px-2 text-right font-bold text-[#191F28]">
-                                  소계 {formatWon(subGroup.subtotal)}
-                                </td>
-                                <td className="border border-[#E5E8EB] border-r-[#191F28] py-1 px-2 text-center text-[9.5px] text-[#8B95A1]">
-                                  2차 소계
-                                </td>
-                              </tr>
-                            )}
+                        {(() => {
+                          const hasSubGroupHeaders = group.subGroups.some(
+                            (sg) => sg.items.length >= 2
+                          );
+                          let renderedInGroup = 0;
 
-                            {subGroup.items.map((item) => {
-                              const hasDetail = Boolean(
-                                item.detailCategory?.trim()
-                              );
-                              return (
-                                <tr key={item.id}>
-                                  <td className="border border-[#E5E8EB] border-l-[#191F28] bg-[#F9FAFB]/50 p-1.5 text-center font-semibold text-[#4E5968] align-top whitespace-pre-wrap break-words [word-break:keep-all]">
-                                    <div>{group.category}</div>
-                                    {group.items.length === 1 && (
-                                      <div className="text-[9.5px] font-normal text-[#8B95A1] mt-0.5">
-                                        ({group.sharePercent}%)
-                                      </div>
-                                    )}
+                          return group.subGroups.map((subGroup) => (
+                            <React.Fragment key={subGroup.key}>
+                              {subGroup.items.length >= 2 && (
+                                <tr className="bg-[#F9FAFB] text-[10.5px] font-semibold text-[#4E5968] print-keep-with-next">
+                                  <td
+                                    colSpan={3}
+                                    className="border border-[#E5E8EB] border-l-[#191F28] py-1 px-3 text-left"
+                                  >
+                                    └ {subGroup.subCategory}{' '}
+                                    <span className="font-normal text-[#8B95A1]">
+                                      ({subGroup.items.length}건)
+                                    </span>
                                   </td>
+                                  <td className="border border-[#E5E8EB] py-1 px-2 text-right font-bold text-[#191F28]">
+                                    소계 {formatWon(subGroup.subtotal)}
+                                  </td>
+                                  <td className="border border-[#E5E8EB] border-r-[#191F28] py-1 px-2 text-center text-[9.5px] text-[#8B95A1]">
+                                    2차 소계
+                                  </td>
+                                </tr>
+                              )}
+
+                              {subGroup.items.map((item, itemIdxInSub) => {
+                                const hasDetail = Boolean(
+                                  item.detailCategory?.trim()
+                                );
+                                const showCategoryCell = hasSubGroupHeaders
+                                  ? itemIdxInSub === 0
+                                  : renderedInGroup === 0;
+                                const categoryRowSpan = hasSubGroupHeaders
+                                  ? subGroup.items.length
+                                  : group.items.length;
+                                renderedInGroup += 1;
+
+                                return (
+                                  <tr key={item.id}>
+                                    {showCategoryCell && (
+                                      <td
+                                        rowSpan={categoryRowSpan}
+                                        className="border border-[#E5E8EB] border-l-[#191F28] bg-[#F9FAFB]/50 p-1.5 text-center font-semibold text-[#4E5968] align-middle whitespace-pre-wrap break-words [word-break:keep-all]"
+                                      >
+                                        <div>{group.category}</div>
+                                        {group.items.length === 1 && (
+                                          <div className="text-[9.5px] font-normal text-[#8B95A1] mt-0.5">
+                                            ({group.sharePercent}%)
+                                          </div>
+                                        )}
+                                      </td>
+                                    )}
                                   <td className="border border-[#E5E8EB] p-1.5 align-top space-y-0.5">
                                     <AutoResizeTextarea
                                       value={item.subCategory || ''}
@@ -3278,7 +3306,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                               );
                             })}
                           </React.Fragment>
-                        ))}
+                          ));
+                        })()}
                       </React.Fragment>
                     ))}
 
@@ -3301,32 +3330,52 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         </tr>
                         {incomeGroups.map((group) => (
                           <React.Fragment key={group.key}>
-                            {group.subGroups.map((subGroup) => (
-                              <React.Fragment key={subGroup.key}>
-                                {subGroup.items.length >= 2 && (
-                                  <tr className="bg-[#F9FAFB] text-[10.5px] font-semibold text-[#4E5968] print-keep-with-next">
-                                    <td
-                                      colSpan={3}
-                                      className="border border-[#E5E8EB] border-l-[#191F28] py-1 px-3 text-left"
-                                    >
-                                      └ {subGroup.subCategory}{' '}
-                                      <span className="font-normal text-[#8B95A1]">
-                                        ({subGroup.items.length}건)
-                                      </span>
-                                    </td>
-                                    <td className="border border-[#E5E8EB] py-1 px-2 text-right font-bold text-[#3182F6]">
-                                      +{formatWon(subGroup.subtotal)}
-                                    </td>
-                                    <td className="border border-[#E5E8EB] border-r-[#191F28] py-1 px-2 text-center text-[9.5px] text-[#8B95A1]">
-                                      2차 소계
-                                    </td>
-                                  </tr>
-                                )}
-                                {subGroup.items.map((item) => (
-                                  <tr key={item.id}>
-                                    <td className="border border-[#E5E8EB] border-l-[#191F28] bg-[#F9FAFB]/50 p-1.5 text-center font-semibold text-[#1B64DA] align-top whitespace-pre-wrap break-words [word-break:keep-all]">
-                                      {group.category}
-                                    </td>
+                            {(() => {
+                              const hasSubGroupHeaders = group.subGroups.some(
+                                (sg) => sg.items.length >= 2
+                              );
+                              let renderedInGroup = 0;
+
+                              return group.subGroups.map((subGroup) => (
+                                <React.Fragment key={subGroup.key}>
+                                  {subGroup.items.length >= 2 && (
+                                    <tr className="bg-[#F9FAFB] text-[10.5px] font-semibold text-[#4E5968] print-keep-with-next">
+                                      <td
+                                        colSpan={3}
+                                        className="border border-[#E5E8EB] border-l-[#191F28] py-1 px-3 text-left"
+                                      >
+                                        └ {subGroup.subCategory}{' '}
+                                        <span className="font-normal text-[#8B95A1]">
+                                          ({subGroup.items.length}건)
+                                        </span>
+                                      </td>
+                                      <td className="border border-[#E5E8EB] py-1 px-2 text-right font-bold text-[#3182F6]">
+                                        +{formatWon(subGroup.subtotal)}
+                                      </td>
+                                      <td className="border border-[#E5E8EB] border-r-[#191F28] py-1 px-2 text-center text-[9.5px] text-[#8B95A1]">
+                                        2차 소계
+                                      </td>
+                                    </tr>
+                                  )}
+                                  {subGroup.items.map((item, itemIdxInSub) => {
+                                    const showCategoryCell = hasSubGroupHeaders
+                                      ? itemIdxInSub === 0
+                                      : renderedInGroup === 0;
+                                    const categoryRowSpan = hasSubGroupHeaders
+                                      ? subGroup.items.length
+                                      : group.items.length;
+                                    renderedInGroup += 1;
+
+                                    return (
+                                      <tr key={item.id}>
+                                        {showCategoryCell && (
+                                          <td
+                                            rowSpan={categoryRowSpan}
+                                            className="border border-[#E5E8EB] border-l-[#191F28] bg-[#F9FAFB]/50 p-1.5 text-center font-semibold text-[#1B64DA] align-middle whitespace-pre-wrap break-words [word-break:keep-all]"
+                                          >
+                                            {group.category}
+                                          </td>
+                                        )}
                                     <td className="border border-[#E5E8EB] p-1.5 align-top whitespace-pre-wrap break-words [word-break:keep-all]">
                                       <div
                                         className={
@@ -3358,9 +3407,11 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       {item.note || '-'}
                                     </td>
                                   </tr>
-                                ))}
-                              </React.Fragment>
-                            ))}
+                                    );
+                                  })}
+                                </React.Fragment>
+                              ));
+                            })()}
                           </React.Fragment>
                         ))}
                       </>
