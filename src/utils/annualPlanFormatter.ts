@@ -1,4 +1,5 @@
 import { AppSnapshot, EventItem, FiscalTerm } from '../types/domain';
+import { computeAnnualPlanColumnLayout } from '../finance/utils/printTableColumnSizer';
 import { getEventProgress } from './scheduleEngine';
 import {
   getTermRotationSchedules,
@@ -384,6 +385,31 @@ export function buildPrintableAnnualPlanHtml(
   const author = activeTerm.planAuthorLabel || `${snapshot.workspace.name} 임원단`;
   const printedDate = todayPlainDateIso();
 
+  const planCols = computeAnnualPlanColumnLayout({
+    rowCount: sorted.length,
+    quarterLabels: sorted.flatMap((evt) => {
+      const q = getQuarterInfo(evt.startDate);
+      return [q.quarterLabel, q.monthLabel];
+    }),
+    dateLocationTexts: sorted.flatMap((evt) => [
+      formatDateRangeShort(evt.startDate, evt.endDate),
+      evt.location || '장소 미정',
+    ]),
+    categoryLabels: sorted.map((evt) =>
+      evt.planMeta?.category
+        ? EVENT_CATEGORY_META[evt.planMeta.category].label
+        : '기타 사역'
+    ),
+    audienceTexts: sorted.flatMap((evt) => [
+      evt.planMeta?.targetAudience || '청년부 전체',
+      evt.planMeta?.expectedHeadcount ? `약 ${evt.planMeta.expectedHeadcount}명` : '-',
+    ]),
+    budgetTexts: [
+      ...sorted.map((evt) => formatKrw(evt.planMeta?.estimatedBudgetKrw)),
+      formatKrw(stats.totalBudgetKrw),
+    ],
+  });
+
   const rowsHtml = sorted
     .map((evt, idx) => {
       const q = getQuarterInfo(evt.startDate);
@@ -479,7 +505,7 @@ export function buildPrintableAnnualPlanHtml(
   <title>${escapeHtml(snapshot.workspace.name)} ${escapeHtml(activeTerm.name)} 연간 행사 계획안</title>
   <style>
     :root {
-      --print-font-body: 12pt;
+      --print-font-body: 11pt;
       --print-font-subhead: 13pt;
       --print-font-section: 14pt;
       --print-font-title: 20pt;
@@ -700,14 +726,14 @@ export function buildPrintableAnnualPlanHtml(
 
     <table class="plan">
       <colgroup>
-        <col style="width:4%;" />
-        <col style="width:6%;" />
-        <col style="width:15%;" />
-        <col style="width:27%;" />
-        <col style="width:8%;" />
-        <col style="width:11%;" />
-        <col style="width:11%;" />
-        <col style="width:18%;" />
+        <col style="width:${planCols[0]};" />
+        <col style="width:${planCols[1]};" />
+        <col style="width:${planCols[2]};" />
+        <col style="width:${planCols[3]};" />
+        <col style="width:${planCols[4]};" />
+        <col style="width:${planCols[5]};" />
+        <col style="width:${planCols[6]};" />
+        <col style="width:${planCols[7]};" />
       </colgroup>
       <thead>
         <tr>

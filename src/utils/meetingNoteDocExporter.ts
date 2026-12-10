@@ -137,7 +137,7 @@ export function buildMeetingNoteDocumentHtml(
   <title>${escapeHtml(note.title)} — ${escapeHtml(snapshot.workspace.name)}</title>
   <style>
     :root {
-      --print-font-body: 12pt;
+      --print-font-body: 11pt;
       --print-font-subhead: 13pt;
       --print-font-section: 14pt;
       --print-font-title: 20pt;

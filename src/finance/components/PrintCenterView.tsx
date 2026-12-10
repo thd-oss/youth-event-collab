@@ -41,6 +41,7 @@ import {
   Transaction,
 } from '../types/finance';
 import { compressReceiptImage } from '../utils/imageCompressor';
+import { computeSettlementTableColumnLayout } from '../utils/printTableColumnSizer';
 import { resolveReceiptDisplayUrl } from '../utils/receiptImageLoader';
 import { ReceiptImg, ResolvedSvgImage } from './ReceiptImg';
 import {
@@ -431,6 +432,46 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       : rowCount > 12
         ? 'py-1.5 px-1.5 print-type-body'
         : 'py-2 px-2 print-type-body';
+
+  const settlementTableCols = useMemo(() => {
+    const categories = processedTransactions.map((tx) => tx.category);
+    const incomeTexts = [
+      ...processedTransactions
+        .filter((tx) => tx.type === 'income')
+        .map((tx) => formatNumber(tx.amount)),
+      formatNumber(carryoverAmount + monthlyIncome),
+    ];
+    const expenseTexts = [
+      ...processedTransactions
+        .filter((tx) => tx.type === 'expense')
+        .map((tx) => formatNumber(tx.amount)),
+      formatNumber(monthlyExpense),
+    ];
+    const balanceTexts = [
+      ...processedTransactions.map((tx) => formatNumber(tx.runningBalance)),
+      formatNumber(currentBalance),
+    ];
+    const evidenceTexts = [
+      ...processedTransactions
+        .map((tx) => tx.evidenceNo || '')
+        .filter(Boolean),
+      `${allExpenseEvidenceItems.length}건`,
+    ];
+    return computeSettlementTableColumnLayout({
+      categories,
+      incomeTexts,
+      expenseTexts,
+      balanceTexts,
+      evidenceTexts,
+    });
+  }, [
+    processedTransactions,
+    carryoverAmount,
+    monthlyIncome,
+    monthlyExpense,
+    currentBalance,
+    allExpenseEvidenceItems.length,
+  ]);
 
   const commitDensityPages = (
     nextPages: ReceiptPageLayout[],
@@ -1382,14 +1423,14 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
 
                   <table className="print-table print-type-body border border-[#191F28] tabular-nums">
                     <colgroup>
-                      <col style={{ width: '8%' }} />
-                      <col style={{ width: '7%' }} />
-                      <col style={{ width: '15%' }} />
-                      <col style={{ width: '25%' }} />
-                      <col style={{ width: '12.5%' }} />
-                      <col style={{ width: '12.5%' }} />
-                      <col style={{ width: '13%' }} />
-                      <col style={{ width: '7%' }} />
+                      <col style={{ width: settlementTableCols[0] }} />
+                      <col style={{ width: settlementTableCols[1] }} />
+                      <col style={{ width: settlementTableCols[2] }} />
+                      <col style={{ width: settlementTableCols[3] }} />
+                      <col style={{ width: settlementTableCols[4] }} />
+                      <col style={{ width: settlementTableCols[5] }} />
+                      <col style={{ width: settlementTableCols[6] }} />
+                      <col style={{ width: settlementTableCols[7] }} />
                     </colgroup>
                     <thead>
                       <tr className="bg-[#F2F4F6] print-type-subhead text-[#191F28] text-center">

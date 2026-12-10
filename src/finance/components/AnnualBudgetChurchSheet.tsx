@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import { BudgetDocument, BudgetLineItem } from '../types/finance';
 import { AnnualChurchSupportSummary } from '../utils/annualBudgetChurchPreset';
 import { formatNumber } from '../utils/koreanCurrency';
+import { computeAnnualBudgetColumnLayout } from '../utils/printTableColumnSizer';
 
 export interface AnnualBudgetSubGroupView {
   key: string;
@@ -187,6 +188,39 @@ export const AnnualBudgetChurchSheet: React.FC<
     .filter(Boolean)
     .join(' ');
 
+  const { table4Cols, table5Cols } = useMemo(() => {
+    const incomeCategories = incomeGroups.map(
+      (g) => g.category || g.items[0]?.subCategory || '수입'
+    );
+    const expenseCategories = expenseGroups.map((g) => g.category);
+    const expenseSubCategories = expenseGroups.flatMap((g) =>
+      g.items.map((it) => it.subCategory?.trim() || '').filter(Boolean)
+    );
+    const individualAmountTexts = [
+      ...incomeGroups.flatMap((g) =>
+        g.items.map((it) => (it.isTbd ? '추후책정' : formatNumber(it.amount)))
+      ),
+      ...expenseGroups.flatMap((g) =>
+        g.items.map((it) => (it.isTbd ? '추후책정' : formatNumber(it.amount)))
+      ),
+      formatNumber(supportSummary.retreatSupport),
+      formatNumber(supportSummary.monthlySupport),
+    ];
+    const totalAmountTexts = [
+      formatNumber(supportSummary.totalIncome),
+      ...expenseGroups.map((g) => formatNumber(g.subtotal)),
+      formatNumber(supportSummary.totalExpense),
+      formatNumber(supportSummary.totalSupportRequest),
+    ];
+    return computeAnnualBudgetColumnLayout({
+      incomeCategories,
+      expenseCategories,
+      expenseSubCategories,
+      individualAmountTexts,
+      totalAmountTexts,
+    });
+  }, [incomeGroups, expenseGroups, supportSummary]);
+
   return (
     <article
       aria-label="청년부 회계 예산(안) A4 공문서"
@@ -275,10 +309,10 @@ export const AnnualBudgetChurchSheet: React.FC<
       {/* 2. 표 1 — 수입 예산 */}
       <table className="print-table print-type-body print-avoid-break border-[1.5px] border-[#111111] tabular-nums">
         <colgroup>
-          <col style={{ width: '28%' }} />
-          <col style={{ width: '38%' }} />
-          <col style={{ width: '17%' }} />
-          <col style={{ width: '17%' }} />
+          <col style={{ width: table4Cols[0] }} />
+          <col style={{ width: table4Cols[1] }} />
+          <col style={{ width: table4Cols[2] }} />
+          <col style={{ width: table4Cols[3] }} />
         </colgroup>
         <thead>
           <tr className="bg-[#D9E1F2]">
@@ -360,11 +394,11 @@ export const AnnualBudgetChurchSheet: React.FC<
       {/* 3. 표 2 — 지출 예산 5열 세로병합표 (다중 페이지 시 thead 반복 + 1차 구분별 tbody 보호) */}
       <table className="print-table print-type-body mt-2.5 border-[1.5px] border-[#111111] tabular-nums">
         <colgroup>
-          <col style={{ width: '13%' }} />
-          <col style={{ width: '15%' }} />
-          <col style={{ width: '38%' }} />
-          <col style={{ width: '17%' }} />
-          <col style={{ width: '17%' }} />
+          <col style={{ width: table5Cols[0] }} />
+          <col style={{ width: table5Cols[1] }} />
+          <col style={{ width: table5Cols[2] }} />
+          <col style={{ width: table5Cols[3] }} />
+          <col style={{ width: table5Cols[4] }} />
         </colgroup>
         <thead>
           <tr className="bg-[#D9D9D9]">
@@ -509,10 +543,10 @@ export const AnnualBudgetChurchSheet: React.FC<
       {/* 4. 표 3 — 교회 지원 요청 금액 (통째로 페이지 넘김 보호) */}
       <table className="print-table print-type-body print-avoid-break mt-3 border-[1.5px] border-[#111111] tabular-nums">
         <colgroup>
-          <col style={{ width: '28%' }} />
-          <col style={{ width: '38%' }} />
-          <col style={{ width: '17%' }} />
-          <col style={{ width: '17%' }} />
+          <col style={{ width: table4Cols[0] }} />
+          <col style={{ width: table4Cols[1] }} />
+          <col style={{ width: table4Cols[2] }} />
+          <col style={{ width: table4Cols[3] }} />
         </colgroup>
         <thead>
           <tr className="bg-[#D9D9D9]">

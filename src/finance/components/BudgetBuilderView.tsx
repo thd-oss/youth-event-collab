@@ -61,6 +61,7 @@ import {
   formatWon,
   numberToKoreanCurrency,
 } from '../utils/koreanCurrency';
+import { computeClaimTableColumnLayout } from '../utils/printTableColumnSizer';
 import {
   INITIAL_ANNUAL_BUDGET,
   INITIAL_RETREAT_BUDGET,
@@ -536,6 +537,43 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     () => computeAnnualChurchSupportSummary(doc),
     [doc]
   );
+
+  const claimTableCols = useMemo(() => {
+    const categories = [
+      ...expenseGroups.map((g) => g.category),
+      ...incomeGroups.map((g) => g.category),
+    ];
+    const amountTexts = [
+      ...doc.items.map((it) => formatNumber(it.amount)),
+      ...expenseGroups.map((g) => formatWon(g.subtotal)),
+      ...expenseGroups.flatMap((g) =>
+        g.subGroups.map((sg) => formatWon(sg.subtotal))
+      ),
+      ...incomeGroups.map((g) => `+${formatWon(g.subtotal)}`),
+      formatWon(totalExpense),
+      `+${formatWon(totalIncome)}`,
+      formatWon(netChurchClaimAmount),
+    ];
+    const noteTexts = doc.items
+      .map((it) => it.note?.trim() || '')
+      .filter(Boolean);
+    return computeClaimTableColumnLayout({
+      categories,
+      amountTexts,
+      selfBurdenText: `-${formatNumber(doc.selfBurdenAmount)}원`,
+      noteTexts,
+      isEditable: !isLocked,
+    });
+  }, [
+    expenseGroups,
+    incomeGroups,
+    doc.items,
+    doc.selfBurdenAmount,
+    totalExpense,
+    totalIncome,
+    netChurchClaimAmount,
+    isLocked,
+  ]);
 
   const showToast = (msg: string) => {
     setFeedback(msg);
@@ -3387,11 +3425,11 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
                 <table className="print-table print-type-body border border-[#191F28] tabular-nums">
                   <colgroup>
-                    <col style={{ width: '15%' }} />
-                    <col style={{ width: '24%' }} />
-                    <col style={{ width: '26%' }} />
-                    <col style={{ width: '20%' }} />
-                    <col style={{ width: '15%' }} />
+                    <col style={{ width: claimTableCols[0] }} />
+                    <col style={{ width: claimTableCols[1] }} />
+                    <col style={{ width: claimTableCols[2] }} />
+                    <col style={{ width: claimTableCols[3] }} />
+                    <col style={{ width: claimTableCols[4] }} />
                   </colgroup>
                   <thead>
                     <tr className="bg-[#F2F4F6] print-type-subhead text-[#191F28] text-center">
