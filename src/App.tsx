@@ -4547,6 +4547,7 @@ function AppShell() {
               cloudStatus?.financeRootFolderUrl ||
               snapshot.workspace.financeDriveRootFolderUrl
             }
+            canManageFinance={capabilities.canManageFinance}
             canManageTerm={capabilities.canManageTerm}
             onProvisionFinanceVault={
               repo.mode === 'google_direct' &&

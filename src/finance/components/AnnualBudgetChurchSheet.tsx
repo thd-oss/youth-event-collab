@@ -29,6 +29,7 @@ interface AnnualBudgetChurchSheetProps {
     key: K,
     value: BudgetDocument[K]
   ) => void;
+  readOnly?: boolean;
   onEditItemFromSheet?: (item: BudgetLineItem) => void;
   onOpenSupportConfig?: () => void;
   onAddBlankExpenseRow?: () => void;
@@ -159,10 +160,14 @@ export const AnnualBudgetChurchSheet: React.FC<
   expenseGroups,
   supportSummary,
   onChangeDocField,
+  readOnly = false,
   onEditItemFromSheet,
   onOpenSupportConfig,
   onAddBlankExpenseRow,
 }) => {
+  const effectiveEditItem = readOnly ? undefined : onEditItemFromSheet;
+  const effectiveOpenSupportConfig = readOnly ? undefined : onOpenSupportConfig;
+  const effectiveAddBlankExpenseRow = readOnly ? undefined : onAddBlankExpenseRow;
   const totalIncomeRowCount = incomeGroups.reduce(
     (sum, g) => sum + g.items.length,
     0
@@ -210,52 +215,60 @@ export const AnnualBudgetChurchSheet: React.FC<
 
         <div className="mt-0.5 mb-1 flex items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-1.5 min-w-0 flex-1 flex-wrap">
-            <span className="relative inline-grid items-center max-w-full">
-              <span
-                aria-hidden="true"
-                className="col-start-1 row-start-1 invisible whitespace-pre text-[20px] font-extrabold tracking-tight leading-tight px-1"
-              >
+            {readOnly ? (
+              <span className="text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight">
                 {doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
               </span>
-              <input
-                type="text"
-                size={1}
-                aria-label="예산안 문서 제목"
-                value={doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
-                onChange={(e) => onChangeDocField('title', e.target.value)}
-                className="col-start-1 row-start-1 w-full min-w-0 bg-transparent text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight focus:bg-[#F9FAFB] focus:outline-none rounded px-1 -ml-1 print:hidden"
-              />
-              <span className="hidden print:inline col-start-1 row-start-1 text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight">
-                {doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
+            ) : (
+              <span className="relative inline-grid items-center max-w-full">
+                <span
+                  aria-hidden="true"
+                  className="col-start-1 row-start-1 invisible whitespace-pre text-[20px] font-extrabold tracking-tight leading-tight px-1"
+                >
+                  {doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
+                </span>
+                <input
+                  type="text"
+                  size={1}
+                  aria-label="예산안 문서 제목"
+                  value={doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
+                  onChange={(e) => onChangeDocField('title', e.target.value)}
+                  className="col-start-1 row-start-1 w-full min-w-0 bg-transparent text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight focus:bg-[#F9FAFB] focus:outline-none rounded px-1 -ml-1 print:hidden"
+                />
+                <span className="hidden print:inline col-start-1 row-start-1 text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight">
+                  {doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
+                </span>
               </span>
-            </span>
+            )}
             <span className="text-[11px] font-bold text-[#111111] whitespace-nowrap shrink-0">
               (단위-원)
             </span>
           </div>
 
-          <div className="no-print flex items-center gap-1.5 shrink-0">
-            {onOpenSupportConfig && (
-              <button
-                type="button"
-                onClick={onOpenSupportConfig}
-                className="px-2.5 py-1 rounded-full bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[11.5px] font-semibold inline-flex items-center gap-1"
-              >
-                <Pencil className="w-3 h-3" />
-                <span>결재·지원금·계좌 설정</span>
-              </button>
-            )}
-            {onAddBlankExpenseRow && (
-              <button
-                type="button"
-                onClick={onAddBlankExpenseRow}
-                className="px-2.5 py-1 rounded-full bg-[#E8F3FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[11.5px] font-semibold inline-flex items-center gap-1"
-              >
-                <Plus className="w-3 h-3" />
-                <span>행 추가</span>
-              </button>
-            )}
-          </div>
+          {!readOnly && (effectiveOpenSupportConfig || effectiveAddBlankExpenseRow) && (
+            <div className="no-print flex items-center gap-1.5 shrink-0">
+              {effectiveOpenSupportConfig && (
+                <button
+                  type="button"
+                  onClick={effectiveOpenSupportConfig}
+                  className="px-2.5 py-1 rounded-full bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[11.5px] font-semibold inline-flex items-center gap-1"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>결재·지원금·계좌 설정</span>
+                </button>
+              )}
+              {effectiveAddBlankExpenseRow && (
+                <button
+                  type="button"
+                  onClick={effectiveAddBlankExpenseRow}
+                  className="px-2.5 py-1 rounded-full bg-[#E8F3FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[11.5px] font-semibold inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>행 추가</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -302,9 +315,13 @@ export const AnnualBudgetChurchSheet: React.FC<
                   return (
                     <tr
                       key={item.id}
-                      onClick={() => onEditItemFromSheet?.(item)}
+                      onClick={
+                        effectiveEditItem
+                          ? () => effectiveEditItem(item)
+                          : undefined
+                      }
                       className={`bg-[#EEF2FA] ${
-                        onEditItemFromSheet
+                        effectiveEditItem
                           ? 'cursor-pointer hover:bg-[#E1E8F7] transition-colors'
                           : ''
                       }`}
@@ -405,9 +422,13 @@ export const AnnualBudgetChurchSheet: React.FC<
                   return (
                     <tr
                       key={item.id}
-                      onClick={() => onEditItemFromSheet?.(item)}
+                      onClick={
+                        effectiveEditItem
+                          ? () => effectiveEditItem(item)
+                          : undefined
+                      }
                       className={
-                        onEditItemFromSheet
+                        effectiveEditItem
                           ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
                           : ''
                       }
@@ -499,9 +520,9 @@ export const AnnualBudgetChurchSheet: React.FC<
         </thead>
         <tbody>
           <tr
-            onClick={onOpenSupportConfig}
+            onClick={effectiveOpenSupportConfig}
             className={
-              onOpenSupportConfig
+              effectiveOpenSupportConfig
                 ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
                 : ''
             }
@@ -524,9 +545,9 @@ export const AnnualBudgetChurchSheet: React.FC<
           </tr>
 
           <tr
-            onClick={onOpenSupportConfig}
+            onClick={effectiveOpenSupportConfig}
             className={
-              onOpenSupportConfig
+              effectiveOpenSupportConfig
                 ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
                 : ''
             }
@@ -557,9 +578,9 @@ export const AnnualBudgetChurchSheet: React.FC<
           </tr>
 
           <tr
-            onClick={onOpenSupportConfig}
+            onClick={effectiveOpenSupportConfig}
             className={`bg-[#D9D9D9] border-t border-[#111111] ${
-              onOpenSupportConfig ? 'cursor-pointer hover:bg-[#CFD3D9]' : ''
+              effectiveOpenSupportConfig ? 'cursor-pointer hover:bg-[#CFD3D9]' : ''
             }`}
           >
             <td colSpan={4} className="border border-[#111111] py-2 px-3 text-center">

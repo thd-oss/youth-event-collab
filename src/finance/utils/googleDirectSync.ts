@@ -1037,6 +1037,18 @@ export async function pushAllToGoogleSheets(
   ];
 
   docEntries.forEach(({ key, doc }) => {
+    const metaPayload: Record<string, unknown> = {
+      ...(doc.churchSupportPlan || {}),
+    };
+    if (doc.approvalLock?.locked) {
+      metaPayload.__approvalLock = doc.approvalLock;
+    }
+    if (doc.updatedAt) {
+      metaPayload.__updatedAt = doc.updatedAt;
+    }
+    const serializedMetaExt =
+      Object.keys(metaPayload).length > 0 ? JSON.stringify(metaPayload) : '';
+
     budgetMetaRows.push([
       key,
       Number(doc.fiscalYear) || activeFiscalYear,
@@ -1056,7 +1068,7 @@ export async function pushAllToGoogleSheets(
       doc.accountNumber || '',
       doc.accountHolder || '',
       doc.purposeNote || '',
-      doc.churchSupportPlan ? JSON.stringify(doc.churchSupportPlan) : '',
+      serializedMetaExt,
     ]);
 
     doc.items.forEach((item) => {
@@ -1444,9 +1456,45 @@ export async function pullAllFromGoogleSheets(
     target.purposeNote = String(r[17] || '');
     if (r[18]) {
       try {
-        const parsedPlan = JSON.parse(String(r[18]));
-        if (parsedPlan && typeof parsedPlan === 'object') {
-          target.churchSupportPlan = parsedPlan;
+        const parsedExt = JSON.parse(String(r[18]));
+        if (parsedExt && typeof parsedExt === 'object') {
+          const { __approvalLock, __updatedAt, ...restPlan } = parsedExt as Record<
+            string,
+            unknown
+          >;
+          if (typeof __updatedAt === 'string' && __updatedAt.trim()) {
+            target.updatedAt = __updatedAt.trim();
+          }
+          if (
+            __approvalLock &&
+            typeof __approvalLock === 'object' &&
+            Boolean((__approvalLock as { locked?: unknown }).locked)
+          ) {
+            const rawLock = __approvalLock as {
+              locked?: unknown;
+              lockedAt?: unknown;
+              lockedBy?: unknown;
+              lockedByRole?: unknown;
+            };
+            target.approvalLock = {
+              locked: true,
+              lockedAt:
+                typeof rawLock.lockedAt === 'string' && rawLock.lockedAt
+                  ? rawLock.lockedAt
+                  : new Date().toISOString(),
+              lockedBy:
+                typeof rawLock.lockedBy === 'string' && rawLock.lockedBy.trim()
+                  ? rawLock.lockedBy.trim()
+                  : '회계',
+              ...(typeof rawLock.lockedByRole === 'string' &&
+              rawLock.lockedByRole.trim()
+                ? { lockedByRole: rawLock.lockedByRole.trim() }
+                : {}),
+            };
+          }
+          if (Object.keys(restPlan).length > 0) {
+            target.churchSupportPlan = restPlan;
+          }
         }
       } catch {
         // 잘못된 JSON 무시

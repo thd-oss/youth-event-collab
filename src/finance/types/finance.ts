@@ -190,6 +190,14 @@ export interface ChurchBudgetSupportPlan {
   monthlyNoteOverride?: string;
 }
 
+/** 예산안·특별예산 청구서 결재 확정 수정 잠금 상태 */
+export interface BudgetApprovalLock {
+  locked: boolean;
+  lockedAt: string;
+  lockedBy: string;
+  lockedByRole?: string;
+}
+
 export type BudgetTemplateType = 'retreat_claim' | 'annual_budget';
 
 export interface BudgetDocument {
@@ -213,6 +221,8 @@ export interface BudgetDocument {
   accountHolder: string;
   purposeNote: string;
   churchSupportPlan?: ChurchBudgetSupportPlan;
+  /** 결재 확정 시 수정 잠금 메타 (null/undefined이면 편집 가능) */
+  approvalLock?: BudgetApprovalLock | null;
   items: BudgetLineItem[];
   updatedAt?: string;
 }

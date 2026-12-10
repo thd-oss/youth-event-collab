@@ -9,6 +9,7 @@ import {
   Eye,
   FileText,
   FileUp,
+  Lock,
   Maximize2,
   Minimize2,
   Pencil,
@@ -18,6 +19,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Trash2,
+  Unlock,
   X,
 } from 'lucide-react';
 import { ConfirmActionModal } from '../../components/ConfirmActionModal';
@@ -83,6 +85,9 @@ interface BudgetBuilderViewProps {
   activeExpenseCategories: string[];
   activeIncomeCategories?: string[];
   initialTemplate?: BudgetTemplateType;
+  canManageFinance?: boolean;
+  currentMemberName?: string;
+  currentMemberRoleLabel?: string;
 }
 
 type BuilderScreenMode = 'card_editor' | 'a4_preview';
@@ -180,6 +185,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   activeExpenseCategories,
   activeIncomeCategories = [],
   initialTemplate = 'annual_budget',
+  canManageFinance = true,
+  currentMemberName,
+  currentMemberRoleLabel,
 }) => {
   const [activeTemplate, setActiveTemplate] =
     useState<BudgetTemplateType>(initialTemplate);
@@ -216,6 +224,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     templateType: BudgetTemplateType,
     nextDoc: BudgetDocument
   ) => {
+    const stampedUpdatedAt = new Date().toISOString();
     if (templateType === 'annual_budget') {
       onUpdateBudgets({
         ...budgets,
@@ -224,6 +233,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           id: 'annual_budget',
           templateType: 'annual_budget',
           fiscalYear: nextDoc.fiscalYear || fiscalYear,
+          updatedAt: stampedUpdatedAt,
         },
       });
       return;
@@ -237,6 +247,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             id: targetId,
             templateType: 'retreat_claim' as const,
             fiscalYear: nextDoc.fiscalYear || fiscalYear,
+            updatedAt: stampedUpdatedAt,
           }
         : c
     );
@@ -251,6 +262,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     useState<BuilderScreenMode>('card_editor');
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [churchPresetConfirmOpen, setChurchPresetConfirmOpen] = useState(false);
+  const [lockConfirmMode, setLockConfirmMode] = useState<
+    'lock' | 'unlock' | null
+  >(null);
   const [a4ZoomMode, setA4ZoomMode] = useState<'fit' | 'actual'>('fit');
 
   // 아코디언 / 트리 UI 상태
@@ -293,6 +307,18 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
   const doc =
     activeTemplate === 'annual_budget' ? budgets.annual_budget : activeClaimDoc;
+  const isLocked = Boolean(doc.approvalLock?.locked);
+
+  const lockedAtDateLabel = useMemo(() => {
+    const raw = doc.approvalLock?.lockedAt;
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}.${m}.${day}`;
+  }, [doc.approvalLock?.lockedAt]);
 
   // 템플릿 또는 활성 청구서 전환 시 편집/입력 패널 초기화
   useEffect(() => {
@@ -300,8 +326,21 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     setAddingTarget(null);
     setRenamingGroupKey(null);
     setRenamingSubGroupKey(null);
+    setLockConfirmMode(null);
     setFeedback('');
   }, [activeTemplate, activeClaimId, fiscalYear]);
+
+  // 결재 확정 잠금 시 열려 있던 편집기/모달 일괄 종료
+  useEffect(() => {
+    if (!isLocked) return;
+    setEditingItemId(null);
+    setAddingTarget(null);
+    setRenamingGroupKey(null);
+    setRenamingSubGroupKey(null);
+    setIsDocMetaExpanded(false);
+    setImportModalOpen(false);
+    setChurchPresetConfirmOpen(false);
+  }, [isLocked]);
 
   const handleAddNewClaim = () => {
     const newClaim = createBlankClaimDocument(
@@ -337,6 +376,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       templateType: 'retreat_claim',
       fiscalYear,
       title: `${activeClaimDoc.title} (사본)`,
+      approvalLock: undefined,
+      updatedAt: new Date().toISOString(),
       items: activeClaimDoc.items.map((item, idx) => ({
         ...item,
         id: `bg-${Date.now()}-${idx}`,
@@ -353,6 +394,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleDeleteActiveClaim = () => {
+    if (isLocked) return;
     if (claims.length <= 1) return;
     if (
       !window.confirm(
@@ -500,10 +542,55 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     setTimeout(() => setFeedback(''), 2600);
   };
 
+  const handleRequestLockMode = (mode: 'lock' | 'unlock') => {
+    if (!canManageFinance) {
+      showToast('회계 관리 권한이 있는 임원만 잠금·해제할 수 있습니다.');
+      return;
+    }
+    setLockConfirmMode(mode);
+  };
+
+  const handleConfirmLockToggle = () => {
+    if (!lockConfirmMode) return;
+    if (!canManageFinance) {
+      setLockConfirmMode(null);
+      showToast('회계 관리 권한이 있는 임원만 잠금·해제할 수 있습니다.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    if (lockConfirmMode === 'lock') {
+      onUpdateBudget(activeTemplate, {
+        ...doc,
+        approvalLock: {
+          locked: true,
+          lockedAt: nowIso,
+          lockedBy:
+            currentMemberName?.trim() || settings.authorName?.trim() || '회계',
+          lockedByRole:
+            currentMemberRoleLabel?.trim() ||
+            settings.authorRole?.trim() ||
+            '회계',
+        },
+        updatedAt: nowIso,
+      });
+      setLockConfirmMode(null);
+      showToast('결재 확정으로 수정이 잠겼습니다.');
+      return;
+    }
+    onUpdateBudget(activeTemplate, {
+      ...doc,
+      approvalLock: undefined,
+      updatedAt: nowIso,
+    });
+    setLockConfirmMode(null);
+    showToast('수정 잠금이 해제되었습니다.');
+  };
+
   const handleFieldChange = <K extends keyof BudgetDocument>(
     key: K,
     value: BudgetDocument[K]
   ) => {
+    if (isLocked) return;
     onUpdateBudget(activeTemplate, {
       ...doc,
       [key]: value,
@@ -511,6 +598,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleUpdateSupportPlan = (patch: Partial<ChurchBudgetSupportPlan>) => {
+    if (isLocked) return;
     onUpdateBudget(activeTemplate, {
       ...doc,
       churchSupportPlan: {
@@ -521,6 +609,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleResetSupportPlanOverrides = () => {
+    if (isLocked) return;
     const prev = doc.churchSupportPlan || {};
     onUpdateBudget(activeTemplate, {
       ...doc,
@@ -533,6 +622,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleApplyChurchPreset = (force = false) => {
+    if (isLocked) return;
     if (activeTemplate !== 'annual_budget') return;
     if (!force && doc.items.length > 0) {
       setChurchPresetConfirmOpen(true);
@@ -549,6 +639,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleToggleItemTbd = (id: string, nextTbd: boolean) => {
+    if (isLocked) return;
     const nextItems = doc.items.map((item) => {
       if (item.id !== id) return item;
       if (nextTbd) {
@@ -581,6 +672,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     key: K,
     value: BudgetLineItem[K]
   ) => {
+    if (isLocked) return;
     const nextItems = doc.items.map((item) =>
       item.id === id ? { ...item, [key]: value } : item
     );
@@ -591,6 +683,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleItemFormulaChange = (id: string, nextFormula: string) => {
+    if (isLocked) return;
     const parsed = parseBudgetFormula(nextFormula);
     const nextItems = doc.items.map((item) => {
       if (item.id !== id) return item;
@@ -629,6 +722,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleItemDirectAmountChange = (id: string, nextAmount: number) => {
+    if (isLocked) return;
     const nextItems = doc.items.map((item) => {
       if (item.id !== id) return item;
       const prevSpec = resolveItemCalcSpec(item);
@@ -656,6 +750,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleRemoveRow = (id: string) => {
+    if (isLocked) return;
     if (editingItemId === id) setEditingItemId(null);
     onUpdateBudget(activeTemplate, {
       ...doc,
@@ -668,6 +763,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     oldCategory: string,
     newCategoryRaw: string
   ) => {
+    if (isLocked) return;
     const nextCat = newCategoryRaw.trim();
     if (!nextCat || nextCat === oldCategory) {
       setRenamingGroupKey(null);
@@ -696,6 +792,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     oldSubCategory: string,
     newSubCategoryRaw: string
   ) => {
+    if (isLocked) return;
     const nextSub = newSubCategoryRaw.trim();
     if (!nextSub || nextSub === oldSubCategory) {
       setRenamingSubGroupKey(null);
@@ -742,6 +839,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     category: string | null,
     subCategory: string | null = null
   ) => {
+    if (isLocked) return;
     setEditingItemId(null);
     setRenamingGroupKey(null);
     setRenamingSubGroupKey(null);
@@ -797,7 +895,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
   const handleSubmitInlineAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addingTarget) return;
+    if (isLocked || !addingTarget) return;
 
     const cleanCategory =
       (addingTarget.category || draft.category).trim() ||
@@ -888,6 +986,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleOpenEditItem = (item: BudgetLineItem) => {
+    if (isLocked) return;
     if (editingItemId === item.id) {
       setEditingItemId(null);
       return;
@@ -911,6 +1010,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     fStr: string,
     fUnit: string
   ) => {
+    if (isLocked) return;
     const unitPrice = parseDigits(uStr);
     const qty = parseDigits(qStr);
     const freq = parseDigits(fStr);
@@ -954,6 +1054,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleAddBlankRowForA4 = () => {
+    if (isLocked) return;
     const newItem: BudgetLineItem = {
       id: `bg-${Date.now()}`,
       entryType: 'expense',
@@ -972,6 +1073,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleClearAllItems = () => {
+    if (isLocked) return;
     onUpdateBudget(activeTemplate, {
       ...doc,
       items: [],
@@ -986,6 +1088,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   };
 
   const handleResetTemplate = () => {
+    if (isLocked) return;
     const rawDefaultDoc =
       activeTemplate === 'retreat_claim'
         ? INITIAL_RETREAT_BUDGET
@@ -1825,14 +1928,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     {allExpanded ? '모두 접기' : '모두 펼치기'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => openInlineAdd(entryType, null, null)}
-                  className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
-                >
-                  <Plus className="w-3.5 h-3.5 shrink-0 text-[#4E5968]" />
-                  <span>{isIncome ? '새 수입 분류' : '새 분류'}</span>
-                </button>
+                {!isLocked && (
+                  <button
+                    type="button"
+                    onClick={() => openInlineAdd(entryType, null, null)}
+                    className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap hover:bg-[#F2F4F6] active:scale-[0.97] transition"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0 text-[#4E5968]" />
+                    <span>{isIncome ? '새 수입 분류' : '새 분류'}</span>
+                  </button>
+                )}
               </>
             }
           />
@@ -1858,7 +1963,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     : '등록된 지출 예산 항목이 없습니다'
                 }
                 action={
-                  !isIncome && doc.items.length === 0 ? (
+                  !isLocked && !isIncome && doc.items.length === 0 ? (
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       {activeTemplate === 'annual_budget' && (
                         <button
@@ -1984,19 +2089,21 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           <span className="px-2 py-0.5 rounded-full bg-[#F2F4F6] text-[#4E5968] text-[11px] font-semibold tabular-nums shrink-0 whitespace-nowrap">
                             {group.items.length}건
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRenamingSubGroupKey(null);
-                              setRenamingGroupKey(group.key);
-                              setRenameGroupValue(group.category);
-                            }}
-                            aria-label="1차 분류 이름 변경"
-                            title="1차 분류 이름 변경"
-                            className="w-8 h-8 rounded-lg text-[#8B95A1] hover:text-[#191F28] hover:bg-[#F2F4F6] flex items-center justify-center shrink-0"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
+                          {!isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingSubGroupKey(null);
+                                setRenamingGroupKey(group.key);
+                                setRenameGroupValue(group.category);
+                              }}
+                              aria-label="1차 분류 이름 변경"
+                              title="1차 분류 이름 변경"
+                              className="w-8 h-8 rounded-lg text-[#8B95A1] hover:text-[#191F28] hover:bg-[#F2F4F6] flex items-center justify-center shrink-0"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2020,16 +2127,18 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openInlineAdd(entryType, group.category, null)
-                        }
-                        className="h-8 px-2.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-all"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>항목</span>
-                      </button>
+                      {!isLocked && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openInlineAdd(entryType, group.category, null)
+                          }
+                          className="h-8 px-2.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-all"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>항목</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -2160,23 +2269,25 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                         <span className="px-1.5 py-0.5 rounded-full bg-[#FFFFFF] text-[#4E5968] text-[11px] font-semibold tabular-nums shrink-0">
                                           {subGroup.items.length}건
                                         </span>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setRenamingGroupKey(null);
-                                            setRenamingSubGroupKey(
-                                              subGroup.key
-                                            );
-                                            setRenameSubGroupValue(
-                                              subGroup.subCategory
-                                            );
-                                          }}
-                                          aria-label="2차 분류 이름 변경"
-                                          title="2차 분류 이름 변경"
-                                          className="w-8 h-8 rounded-lg text-[#8B95A1] hover:text-[#191F28] hover:bg-[#FFFFFF] flex items-center justify-center shrink-0"
-                                        >
-                                          <Pencil className="w-3 h-3" />
-                                        </button>
+                                        {!isLocked && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setRenamingGroupKey(null);
+                                              setRenamingSubGroupKey(
+                                                subGroup.key
+                                              );
+                                              setRenameSubGroupValue(
+                                                subGroup.subCategory
+                                              );
+                                            }}
+                                            aria-label="2차 분류 이름 변경"
+                                            title="2차 분류 이름 변경"
+                                            className="w-8 h-8 rounded-lg text-[#8B95A1] hover:text-[#191F28] hover:bg-[#FFFFFF] flex items-center justify-center shrink-0"
+                                          >
+                                            <Pencil className="w-3 h-3" />
+                                          </button>
+                                        )}
                                       </div>
                                     )}
                                   </div>
@@ -2195,20 +2306,22 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                         ? '추후책정'
                                         : formatWon(subGroup.subtotal)}
                                     </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        openInlineAdd(
-                                          entryType,
-                                          group.category,
-                                          subGroup.subCategory
-                                        )
-                                      }
-                                      className="h-8 px-2.5 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold flex items-center gap-0.5 whitespace-nowrap active:scale-[0.97]"
-                                    >
-                                      <Plus className="w-3 h-3" />
-                                      <span>3차</span>
-                                    </button>
+                                    {!isLocked && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openInlineAdd(
+                                            entryType,
+                                            group.category,
+                                            subGroup.subCategory
+                                          )
+                                        }
+                                        className="h-8 px-2.5 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold flex items-center gap-0.5 whitespace-nowrap active:scale-[0.97]"
+                                      >
+                                        <Plus className="w-3 h-3" />
+                                        <span>3차</span>
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
 
@@ -2235,21 +2348,31 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       return (
                                         <div
                                           key={item.id}
-                                          role="button"
-                                          tabIndex={0}
-                                          onClick={() =>
-                                            handleOpenEditItem(item)
+                                          role={isLocked ? undefined : 'button'}
+                                          tabIndex={isLocked ? undefined : 0}
+                                          onClick={
+                                            isLocked
+                                              ? undefined
+                                              : () => handleOpenEditItem(item)
                                           }
-                                          onKeyDown={(e) => {
-                                            if (
-                                              e.key === 'Enter' ||
-                                              e.key === ' '
-                                            ) {
-                                              e.preventDefault();
-                                              handleOpenEditItem(item);
-                                            }
-                                          }}
-                                          className="group px-2.5 sm:px-3 py-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#F2F4F6] flex items-start justify-between gap-2 cursor-pointer transition-all duration-150 active:scale-[0.99]"
+                                          onKeyDown={
+                                            isLocked
+                                              ? undefined
+                                              : (e) => {
+                                                  if (
+                                                    e.key === 'Enter' ||
+                                                    e.key === ' '
+                                                  ) {
+                                                    e.preventDefault();
+                                                    handleOpenEditItem(item);
+                                                  }
+                                                }
+                                          }
+                                          className={`group px-2.5 sm:px-3 py-2.5 rounded-xl bg-[#FFFFFF] flex items-start justify-between gap-2 ${
+                                            isLocked
+                                              ? ''
+                                              : 'hover:bg-[#F2F4F6] cursor-pointer transition-all duration-150 active:scale-[0.99]'
+                                          }`}
                                         >
                                           <div className="min-w-0 flex-1">
                                             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -2300,7 +2423,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                                 ? '추후책정'
                                                 : formatWon(item.amount)}
                                             </span>
-                                            <Pencil className="hidden sm:block w-3.5 h-3.5 text-[#8B95A1] opacity-60 group-hover:opacity-100 group-hover:text-[#3182F6] transition-opacity" />
+                                            {!isLocked && (
+                                              <Pencil className="hidden sm:block w-3.5 h-3.5 text-[#8B95A1] opacity-60 group-hover:opacity-100 group-hover:text-[#3182F6] transition-opacity" />
+                                            )}
                                           </div>
                                         </div>
                                       );
@@ -2341,16 +2466,28 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           return (
                             <div
                               key={item.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => handleOpenEditItem(item)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleOpenEditItem(item);
-                                }
-                              }}
-                              className="group px-3 sm:px-3.5 py-2.5 rounded-2xl bg-[#F9FAFB] hover:bg-[#F2F4F6] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 cursor-pointer transition-all duration-150 active:scale-[0.99]"
+                              role={isLocked ? undefined : 'button'}
+                              tabIndex={isLocked ? undefined : 0}
+                              onClick={
+                                isLocked
+                                  ? undefined
+                                  : () => handleOpenEditItem(item)
+                              }
+                              onKeyDown={
+                                isLocked
+                                  ? undefined
+                                  : (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        handleOpenEditItem(item);
+                                      }
+                                    }
+                              }
+                              className={`group px-3 sm:px-3.5 py-2.5 rounded-2xl bg-[#F9FAFB] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 ${
+                                isLocked
+                                  ? ''
+                                  : 'hover:bg-[#F2F4F6] cursor-pointer transition-all duration-150 active:scale-[0.99]'
+                              }`}
                             >
                               <div className="flex items-start justify-between gap-2 sm:block min-w-0 sm:flex-1">
                                 <div className="min-w-0 flex-1">
@@ -2420,21 +2557,23 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                   <span className="sm:hidden" />
                                 )}
 
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openInlineAdd(
-                                      entryType,
-                                      group.category,
-                                      subGroup.subCategory
-                                    );
-                                  }}
-                                  className="h-8 px-2.5 rounded-lg bg-[#FFFFFF] text-[#4E5968] hover:bg-[#E8F3FF] hover:text-[#1B64DA] text-[11.5px] font-bold flex items-center gap-0.5 whitespace-nowrap shrink-0 active:scale-[0.97]"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                  <span>3차</span>
-                                </button>
+                                {!isLocked && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openInlineAdd(
+                                        entryType,
+                                        group.category,
+                                        subGroup.subCategory
+                                      );
+                                    }}
+                                    className="h-8 px-2.5 rounded-lg bg-[#FFFFFF] text-[#4E5968] hover:bg-[#E8F3FF] hover:text-[#1B64DA] text-[11.5px] font-bold flex items-center gap-0.5 whitespace-nowrap shrink-0 active:scale-[0.97]"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                    <span>3차</span>
+                                  </button>
+                                )}
                                 <span
                                   className={`hidden sm:inline text-[14.5px] font-bold tabular-nums whitespace-nowrap ${
                                     item.isTbd
@@ -2448,7 +2587,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                     ? '추후책정'
                                     : formatWon(item.amount)}
                                 </span>
-                                <Pencil className="hidden sm:block w-3.5 h-3.5 text-[#8B95A1] opacity-60 group-hover:opacity-100 group-hover:text-[#3182F6] transition-opacity" />
+                                {!isLocked && (
+                                  <Pencil className="hidden sm:block w-3.5 h-3.5 text-[#8B95A1] opacity-60 group-hover:opacity-100 group-hover:text-[#3182F6] transition-opacity" />
+                                )}
                               </div>
                             </div>
                           );
@@ -2477,70 +2618,94 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     );
   };
 
-  const headerOverflowItems: ActionOverflowMenuItem[] = [
-    ...(activeTemplate === 'annual_budget'
-      ? [
-          {
-            id: 'apply-church-preset',
-            label: '우리 교회 기본 양식 불러오기',
-            icon: <FileText className="h-3.5 w-3.5" />,
-            onClick: () => handleApplyChurchPreset(false),
-          },
-        ]
-      : []),
-    {
-      id: 'import',
-      label: '문서 불러오기',
-      icon: <FileUp className="h-3.5 w-3.5" />,
-      onClick: () => setImportModalOpen(true),
-    },
-    {
-      id: 'doc-meta',
-      label:
-        activeTemplate === 'annual_budget'
-          ? '결재·지원금·계좌 설정'
-          : '문서·계좌 설정',
-      icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
-      onClick: () => setIsDocMetaExpanded(true),
-    },
-    ...(activeTemplate === 'retreat_claim'
-      ? [
-          {
-            id: 'duplicate-claim',
-            label: '현재 청구서 복제',
-            icon: <Copy className="h-3.5 w-3.5" />,
-            dividerBefore: true,
-            onClick: handleDuplicateActiveClaim,
-          },
-          ...(claims.length > 1
-            ? [
-                {
-                  id: 'delete-claim',
-                  label: '현재 청구서 삭제',
-                  icon: <Trash2 className="h-3.5 w-3.5" />,
-                  tone: 'danger' as const,
-                  onClick: handleDeleteActiveClaim,
-                },
-              ]
-            : []),
-          {
-            id: 'reset-template',
-            label: '샘플 복원',
-            icon: <RotateCcw className="h-3.5 w-3.5" />,
-            dividerBefore: true,
-            onClick: handleResetTemplate,
-          },
-        ]
-      : []),
-    {
-      id: 'clear-all',
-      label: '항목 비우기',
-      icon: <Eraser className="h-3.5 w-3.5" />,
-      dividerBefore: activeTemplate === 'annual_budget',
-      tone: 'danger',
-      onClick: handleClearAllItems,
-    },
-  ];
+  const headerOverflowItems: ActionOverflowMenuItem[] = isLocked
+    ? [
+        ...(activeTemplate === 'retreat_claim'
+          ? [
+              {
+                id: 'duplicate-claim',
+                label: '현재 청구서 복제',
+                icon: <Copy className="h-3.5 w-3.5" />,
+                onClick: handleDuplicateActiveClaim,
+              },
+            ]
+          : []),
+      ]
+    : [
+        ...(activeTemplate === 'annual_budget'
+          ? [
+              {
+                id: 'apply-church-preset',
+                label: '우리 교회 기본 양식 불러오기',
+                icon: <FileText className="h-3.5 w-3.5" />,
+                onClick: () => handleApplyChurchPreset(false),
+              },
+            ]
+          : []),
+        {
+          id: 'import',
+          label: '문서 불러오기',
+          icon: <FileUp className="h-3.5 w-3.5" />,
+          onClick: () => setImportModalOpen(true),
+        },
+        {
+          id: 'doc-meta',
+          label:
+            activeTemplate === 'annual_budget'
+              ? '결재·지원금·계좌 설정'
+              : '문서·계좌 설정',
+          icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+          onClick: () => setIsDocMetaExpanded(true),
+        },
+        ...(canManageFinance
+          ? [
+              {
+                id: 'lock-budget',
+                label: '결재 확정 · 수정 잠금',
+                icon: <Lock className="h-3.5 w-3.5" />,
+                dividerBefore: true,
+                onClick: () => handleRequestLockMode('lock'),
+              },
+            ]
+          : []),
+        ...(activeTemplate === 'retreat_claim'
+          ? [
+              {
+                id: 'duplicate-claim',
+                label: '현재 청구서 복제',
+                icon: <Copy className="h-3.5 w-3.5" />,
+                dividerBefore: true,
+                onClick: handleDuplicateActiveClaim,
+              },
+              ...(claims.length > 1
+                ? [
+                    {
+                      id: 'delete-claim',
+                      label: '현재 청구서 삭제',
+                      icon: <Trash2 className="h-3.5 w-3.5" />,
+                      tone: 'danger' as const,
+                      onClick: handleDeleteActiveClaim,
+                    },
+                  ]
+                : []),
+              {
+                id: 'reset-template',
+                label: '샘플 복원',
+                icon: <RotateCcw className="h-3.5 w-3.5" />,
+                dividerBefore: true,
+                onClick: handleResetTemplate,
+              },
+            ]
+          : []),
+        {
+          id: 'clear-all',
+          label: '항목 비우기',
+          icon: <Eraser className="h-3.5 w-3.5" />,
+          dividerBefore: activeTemplate === 'annual_budget',
+          tone: 'danger',
+          onClick: handleClearAllItems,
+        },
+      ];
 
   return (
     <div className="space-y-3.5 md:space-y-4 pb-24 sm:pb-12 print:space-y-0 print:pb-0 print-container">
@@ -2565,10 +2730,12 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               <Printer className="w-3.5 h-3.5 shrink-0" />
               <span>인쇄 / PDF</span>
             </button>
-            <ActionOverflowMenu
-              label="예산안 추가 작업"
-              items={headerOverflowItems}
-            />
+            {headerOverflowItems.length > 0 && (
+              <ActionOverflowMenu
+                label="예산안 추가 작업"
+                items={headerOverflowItems}
+              />
+            )}
           </div>
         }
       />
@@ -2586,7 +2753,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             ariaLabel="예산 문서 종류"
             className="!bg-transparent border-[#DCE2EA]"
             items={[
-              { id: 'annual_budget', label: '연간 예산안' },
+              {
+                id: 'annual_budget',
+                label: '연간 예산안',
+                icon: budgets.annual_budget.approvalLock?.locked ? (
+                  <Lock className="h-3.5 w-3.5 text-[#B45309]" />
+                ) : undefined,
+              },
               {
                 id: 'retreat_claim',
                 label: '특별예산·청구서',
@@ -2626,7 +2799,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         : 'bg-white text-[#4E5968] ring-1 ring-inset ring-[#DCE2EA] hover:bg-[#F9FAFB]'
                     }`}
                   >
-                    <FileText className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                    {claimDoc.approvalLock?.locked ? (
+                      <Lock
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isSelected ? 'text-[#FCD34D]' : 'text-[#B45309]'
+                        }`}
+                        aria-label="결재 확정 잠금"
+                      />
+                    ) : (
+                      <FileText className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                    )}
                     <span className="truncate">{shortLabel}</span>
                     {claimNet > 0 && (
                       <span
@@ -2701,6 +2883,43 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         </div>
       </div>
 
+      {/* 결재 확정 잠금 상태 바 (.no-print) */}
+      {isLocked && (
+        <div className="no-print px-4 md:px-0">
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F3D19C] bg-[#FFFBEB] px-3.5 py-2.5 text-[#92400E]"
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <Lock
+                className="h-4 w-4 shrink-0 text-[#B45309]"
+                aria-hidden="true"
+              />
+              <span className="text-[13px] font-bold text-[#78350F]">
+                결재 확정 · 수정 잠금됨
+              </span>
+              {(lockedAtDateLabel || doc.approvalLock?.lockedBy) && (
+                <span className="text-[12px] font-semibold text-[#92400E]/85 tabular-nums">
+                  {[lockedAtDateLabel, doc.approvalLock?.lockedBy]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
+            </div>
+            {canManageFinance && (
+              <button
+                type="button"
+                onClick={() => handleRequestLockMode('unlock')}
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border border-[#E9C488] bg-white px-3 text-[12px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7] active:scale-[0.97]"
+              >
+                <Unlock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>잠금 해제</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 토스트 알림 */}
       {feedback && (
         <div className="no-print px-4 md:px-0">
@@ -2762,12 +2981,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsDocMetaExpanded(true)}
-                  className="group col-span-2 sm:col-span-1 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
-                >
-                  <div className="min-w-0">
+                {isLocked ? (
+                  <div className="col-span-2 sm:col-span-1 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
                     <div className="type-meta font-semibold">
                       수련회 · 월별 지원
                     </div>
@@ -2776,11 +2991,27 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       {formatNumber(annualSupportSummary.monthlySupport)}
                     </div>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
-                    <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>설정</span>
-                  </span>
-                </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsDocMetaExpanded(true)}
+                    className="group col-span-2 sm:col-span-1 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
+                  >
+                    <div className="min-w-0">
+                      <div className="type-meta font-semibold">
+                        수련회 · 월별 지원
+                      </div>
+                      <div className="text-[13px] font-bold text-[#333D4B] mt-1 truncate">
+                        {formatNumber(annualSupportSummary.retreatSupport)} ·{' '}
+                        {formatNumber(annualSupportSummary.monthlySupport)}
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
+                      <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>설정</span>
+                    </span>
+                  </button>
+                )}
               </div>
             ) : (
               /* 지출 / 자체부담(설정 시트 연결) / 별도 수입 요약 캡슐 */
@@ -2799,22 +3030,31 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsDocMetaExpanded(true)}
-                  className="group col-span-2 sm:col-span-1 sm:order-2 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
-                >
-                  <div className="min-w-0">
+                {isLocked ? (
+                  <div className="col-span-2 sm:col-span-1 sm:order-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
                     <div className="type-meta font-semibold">자체 부담금</div>
                     <div className="text-[15.5px] font-bold text-[#333D4B] mt-0.5 truncate">
                       -{formatWon(doc.selfBurdenAmount)}
                     </div>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
-                    <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>설정</span>
-                  </span>
-                </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsDocMetaExpanded(true)}
+                    className="group col-span-2 sm:col-span-1 sm:order-2 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
+                  >
+                    <div className="min-w-0">
+                      <div className="type-meta font-semibold">자체 부담금</div>
+                      <div className="text-[15.5px] font-bold text-[#333D4B] mt-0.5 truncate">
+                        -{formatWon(doc.selfBurdenAmount)}
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
+                      <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>설정</span>
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -2910,12 +3150,21 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               expenseGroups={expenseGroups}
               supportSummary={annualSupportSummary}
               onChangeDocField={handleFieldChange}
-              onEditItemFromSheet={(item) => {
-                setScreenMode('card_editor');
-                handleOpenEditItem(item);
-              }}
-              onOpenSupportConfig={() => setIsDocMetaExpanded(true)}
-              onAddBlankExpenseRow={handleAddBlankRowForA4}
+              readOnly={isLocked}
+              onEditItemFromSheet={
+                isLocked
+                  ? undefined
+                  : (item) => {
+                      setScreenMode('card_editor');
+                      handleOpenEditItem(item);
+                    }
+              }
+              onOpenSupportConfig={
+                isLocked ? undefined : () => setIsDocMetaExpanded(true)
+              }
+              onAddBlankExpenseRow={
+                isLocked ? undefined : handleAddBlankRowForA4
+              }
             />
           ) : (
           <article className="a4-page a4-page-flow flex flex-col justify-between">
@@ -2936,15 +3185,21 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
                   <AutoResizeTextarea
                     value={doc.title}
+                    readOnly={isLocked}
                     onChange={(e) => handleFieldChange('title', e.target.value)}
-                    className="text-[22px] font-bold text-[#191F28] mt-1 focus:bg-[#F9FAFB] rounded px-1 -ml-1"
+                    className={`text-[22px] font-bold text-[#191F28] mt-1 rounded px-1 -ml-1 ${
+                      isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                    }`}
                   />
                   <AutoResizeTextarea
                     value={doc.subtitle}
+                    readOnly={isLocked}
                     onChange={(e) =>
                       handleFieldChange('subtitle', e.target.value)
                     }
-                    className="text-[12px] text-[#4E5968] mt-0.5 focus:bg-[#F9FAFB] rounded px-1 -ml-1"
+                    className={`text-[12px] text-[#4E5968] mt-0.5 rounded px-1 -ml-1 ${
+                      isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                    }`}
                   />
                 </div>
 
@@ -3009,10 +3264,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2 w-[35%] align-middle">
                         <AutoResizeTextarea
                           value={doc.department}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('department', e.target.value)
                           }
-                          className="font-medium focus:bg-[#F9FAFB] rounded px-1"
+                          className={`font-medium rounded px-1 ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                       <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 w-[15%] text-left font-bold align-middle">
@@ -3022,10 +3280,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         <input
                           type="date"
                           value={doc.requestDate}
+                          readOnly={isLocked}
+                          tabIndex={isLocked ? -1 : undefined}
                           onChange={(e) =>
                             handleFieldChange('requestDate', e.target.value)
                           }
-                          className="w-full bg-transparent focus:outline-none focus:bg-[#F9FAFB] font-medium tabular-nums px-1"
+                          className={`w-full bg-transparent focus:outline-none font-medium tabular-nums px-1 ${
+                            isLocked
+                              ? 'pointer-events-none'
+                              : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                     </tr>
@@ -3036,10 +3300,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2 align-middle">
                         <AutoResizeTextarea
                           value={doc.eventName}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('eventName', e.target.value)
                           }
-                          className="font-semibold focus:bg-[#F9FAFB] rounded px-1"
+                          className={`font-semibold rounded px-1 ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                       <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
@@ -3048,10 +3315,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2 align-middle">
                         <AutoResizeTextarea
                           value={doc.eventPeriod}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('eventPeriod', e.target.value)
                           }
-                          className="focus:bg-[#F9FAFB] rounded px-1"
+                          className={`rounded px-1 ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                     </tr>
@@ -3062,10 +3332,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2 align-middle">
                         <AutoResizeTextarea
                           value={doc.eventLocation}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('eventLocation', e.target.value)
                           }
-                          className="focus:bg-[#F9FAFB] rounded px-1"
+                          className={`rounded px-1 ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                       <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
@@ -3074,10 +3347,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2 align-middle">
                         <AutoResizeTextarea
                           value={doc.participants}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('participants', e.target.value)
                           }
-                          className="focus:bg-[#F9FAFB] rounded px-1"
+                          className={`rounded px-1 ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                     </tr>
@@ -3091,14 +3367,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   <span className="text-[11.5px] font-bold text-[#191F28]">
                     2. 분류별 예산 산출 기초 명세 (단가 × 수량 × 횟수)
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleAddBlankRowForA4}
-                    className="no-print px-3 py-1 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center gap-1 active:scale-[0.97]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>빈 항목 행 추가</span>
-                  </button>
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={handleAddBlankRowForA4}
+                      className="no-print px-3 py-1 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center gap-1 active:scale-[0.97]"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>빈 항목 행 추가</span>
+                    </button>
+                  )}
                 </div>
 
                 <table className="w-full border-collapse border border-[#191F28] text-[11.5px] tabular-nums table-fixed">
@@ -3202,6 +3480,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                   <td className="border border-[#E5E8EB] p-1.5 align-top space-y-0.5">
                                     <AutoResizeTextarea
                                       value={item.subCategory || ''}
+                                      readOnly={isLocked}
                                       placeholder="2차 분류"
                                       onChange={(e) =>
                                         handleItemChange(
@@ -3210,7 +3489,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                           e.target.value
                                         )
                                       }
-                                      className={`focus:bg-[#F9FAFB] rounded px-1 py-0.5 ${
+                                      className={`${
+                                        isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                                      } rounded px-1 py-0.5 ${
                                         hasDetail
                                           ? 'text-[10.5px] font-semibold text-[#4E5968]'
                                           : 'font-bold text-[#191F28]'
@@ -3223,6 +3504,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                         </span>
                                         <AutoResizeTextarea
                                           value={item.detailCategory || ''}
+                                          readOnly={isLocked}
                                           placeholder="3차 분류"
                                           onChange={(e) =>
                                             handleItemChange(
@@ -3231,7 +3513,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                               e.target.value || undefined
                                             )
                                           }
-                                          className="font-bold text-[#191F28] focus:bg-[#F9FAFB] rounded px-1 py-0.5"
+                                          className={`font-bold text-[#191F28] rounded px-1 py-0.5 ${
+                                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                                          }`}
                                         />
                                       </div>
                                     )}
@@ -3239,6 +3523,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       (!item.subCategory && !hasDetail)) && (
                                       <AutoResizeTextarea
                                         value={item.itemName}
+                                        readOnly={isLocked}
                                         placeholder="설명"
                                         onChange={(e) =>
                                           handleItemChange(
@@ -3247,13 +3532,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                             e.target.value
                                           )
                                         }
-                                        className="text-[10.5px] text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5 print:placeholder-transparent"
+                                        className={`text-[10.5px] text-[#4E5968] rounded px-1 py-0.5 print:placeholder-transparent ${
+                                          isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                                        }`}
                                       />
                                     )}
                                   </td>
                                   <td className="border border-[#E5E8EB] p-1.5 align-top">
                                     <AutoResizeTextarea
                                       value={item.formula}
+                                      readOnly={isLocked}
                                       placeholder="단가 × 수량 × 횟수"
                                       onChange={(e) =>
                                         handleItemFormulaChange(
@@ -3261,13 +3549,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                           e.target.value
                                         )
                                       }
-                                      className="text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5 print:placeholder-transparent"
+                                      className={`text-[#4E5968] rounded px-1 py-0.5 print:placeholder-transparent ${
+                                        isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                                      }`}
                                     />
                                   </td>
                                   <td className="border border-[#E5E8EB] p-1.5 align-top">
                                     <input
                                       type="text"
                                       inputMode="numeric"
+                                      readOnly={isLocked}
                                       value={formatNumber(item.amount)}
                                       onChange={(e) =>
                                         handleItemDirectAmountChange(
@@ -3275,13 +3566,16 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                           parseDigits(e.target.value)
                                         )
                                       }
-                                      className="w-full text-right font-bold text-[#191F28] bg-transparent focus:outline-none focus:bg-[#F9FAFB] rounded px-1 py-0.5 tabular-nums"
+                                      className={`w-full text-right font-bold text-[#191F28] bg-transparent focus:outline-none rounded px-1 py-0.5 tabular-nums ${
+                                        isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                                      }`}
                                     />
                                   </td>
                                   <td className="border border-[#E5E8EB] border-r-[#191F28] p-1.5 align-top">
                                     <div className="flex items-start gap-1">
                                       <AutoResizeTextarea
                                         value={item.note}
+                                        readOnly={isLocked}
                                         onChange={(e) =>
                                           handleItemChange(
                                             item.id,
@@ -3290,16 +3584,22 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                           )
                                         }
                                         placeholder="-"
-                                        className="text-center text-[11px] text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5"
+                                        className={`text-center text-[11px] text-[#4E5968] rounded px-1 py-0.5 ${
+                                          isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                                        }`}
                                       />
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveRow(item.id)}
-                                        title="행 삭제"
-                                        className="no-print text-[#8B95A1] hover:text-[#F04452] p-0.5 shrink-0"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
+                                      {!isLocked && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleRemoveRow(item.id)
+                                          }
+                                          title="행 삭제"
+                                          className="no-print text-[#8B95A1] hover:text-[#F04452] p-0.5 shrink-0"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
                                     </div>
                                   </td>
                                 </tr>
@@ -3443,11 +3743,14 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       >
                         <AutoResizeTextarea
                           value={doc.selfBurdenNote}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('selfBurdenNote', e.target.value)
                           }
                           placeholder="자체 부담금 내역"
-                          className="text-[#4E5968] focus:bg-[#F9FAFB] rounded px-1 py-0.5 print:placeholder-transparent"
+                          className={`text-[#4E5968] rounded px-1 py-0.5 print:placeholder-transparent ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                       <td className="border border-[#191F28] py-1.5 px-2 align-middle">
@@ -3456,6 +3759,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           <input
                             type="text"
                             inputMode="numeric"
+                            readOnly={isLocked}
                             value={formatNumber(doc.selfBurdenAmount)}
                             onChange={(e) =>
                               handleFieldChange(
@@ -3463,7 +3767,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                 parseDigits(e.target.value)
                               )
                             }
-                            className="w-full min-w-0 flex-1 text-right bg-transparent focus:outline-none focus:bg-[#F9FAFB] rounded px-0.5 py-0.5 tabular-nums"
+                            className={`w-full min-w-0 flex-1 text-right bg-transparent focus:outline-none rounded px-0.5 py-0.5 tabular-nums ${
+                              isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                            }`}
                           />
                           <span className="shrink-0">원</span>
                         </div>
@@ -3505,10 +3811,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2.5 w-[18%] align-middle">
                         <AutoResizeTextarea
                           value={doc.bankName}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('bankName', e.target.value)
                           }
-                          className="font-semibold text-[#191F28] focus:bg-[#F9FAFB]"
+                          className={`font-semibold text-[#191F28] ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                       <th className="border border-[#191F28] bg-[#F2F4F6] py-2 px-3 w-[14%] text-left font-bold align-middle">
@@ -3517,10 +3826,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2.5 w-[24%] align-middle">
                         <AutoResizeTextarea
                           value={doc.accountNumber}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('accountNumber', e.target.value)
                           }
-                          className="font-bold text-[#191F28] focus:bg-[#F9FAFB] tabular-nums"
+                          className={`font-bold text-[#191F28] tabular-nums ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                       <th className="border border-[#191F28] bg-[#F2F4F6] py-2 px-3 w-[11%] text-left font-bold align-middle">
@@ -3529,10 +3841,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       <td className="border border-[#191F28] py-1.5 px-2.5 w-[19%] align-middle">
                         <AutoResizeTextarea
                           value={doc.accountHolder}
+                          readOnly={isLocked}
                           onChange={(e) =>
                             handleFieldChange('accountHolder', e.target.value)
                           }
-                          className="font-semibold text-[#191F28] focus:bg-[#F9FAFB]"
+                          className={`font-semibold text-[#191F28] ${
+                            isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                          }`}
                         />
                       </td>
                     </tr>
@@ -3545,10 +3860,13 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             <div className="pt-4 mt-4 border-t border-[#191F28] space-y-4 print-avoid-break">
               <AutoResizeTextarea
                 value={doc.purposeNote}
+                readOnly={isLocked}
                 onChange={(e) =>
                   handleFieldChange('purposeNote', e.target.value)
                 }
-                className="text-center text-[12.5px] font-medium text-[#191F28] focus:bg-[#F9FAFB] py-1"
+                className={`text-center text-[12.5px] font-medium text-[#191F28] py-1 ${
+                  isLocked ? '' : 'focus:bg-[#F9FAFB]'
+                }`}
               />
 
               <div className="flex flex-col items-end space-y-1.5 text-[12.5px] tabular-nums pr-2">
@@ -3562,6 +3880,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     <span>청구인({doc.proposerRole}):</span>
                     <input
                       type="text"
+                      readOnly={isLocked}
                       value={doc.proposerName}
                       onChange={(e) =>
                         handleFieldChange('proposerName', e.target.value)
@@ -4037,6 +4356,52 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       </TdsDialog>
 
       <ConfirmActionModal
+        open={lockConfirmMode !== null}
+        title={
+          lockConfirmMode === 'lock'
+            ? '결재 확정 및 수정 잠금'
+            : '결재 확정 잠금 해제'
+        }
+        targetName={
+          doc.title?.trim() ||
+          (activeTemplate === 'annual_budget'
+            ? `${fiscalYear} 청년부 회계 예산(안)`
+            : `${fiscalYear} 특별예산 청구서`)
+        }
+        impactBadges={
+          lockConfirmMode === 'lock'
+            ? [
+                activeTemplate === 'annual_budget'
+                  ? '연간 예산안'
+                  : '특별예산·청구서',
+                `항목 ${doc.items.length}건`,
+                formatWon(
+                  activeTemplate === 'annual_budget'
+                    ? annualSupportSummary.totalSupportRequest
+                    : netChurchClaimAmount
+                ),
+              ]
+            : [
+                ...(lockedAtDateLabel ? [`확정일 ${lockedAtDateLabel}`] : []),
+                ...(doc.approvalLock?.lockedBy
+                  ? [`확정자 ${doc.approvalLock.lockedBy}`]
+                  : []),
+              ]
+        }
+        warningLine={
+          lockConfirmMode === 'unlock'
+            ? '결재 확정된 문서입니다. 잠금을 해제하면 항목과 금액을 다시 수정할 수 있습니다.'
+            : undefined
+        }
+        confirmLabel={
+          lockConfirmMode === 'lock' ? '결재 확정 · 잠금' : '잠금 해제'
+        }
+        tone={lockConfirmMode === 'lock' ? 'primary' : 'danger'}
+        onConfirm={handleConfirmLockToggle}
+        onClose={() => setLockConfirmMode(null)}
+      />
+
+      <ConfirmActionModal
         open={churchPresetConfirmOpen}
         title="우리 교회 기본 양식 불러오기"
         targetName={`${fiscalYear} 청년부 회계 예산(안)`}
@@ -4060,6 +4425,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         existingExpenseCategories={activeExpenseCategories}
         existingIncomeCategories={activeIncomeCategories}
         onApplyDocument={(nextDoc, meta) => {
+          if (isLocked) return;
           onUpdateBudget(activeTemplate, nextDoc);
           showToast(`"${meta.fileName}" ${meta.count}건 적용됨`);
         }}

@@ -721,6 +721,9 @@ export function normalizeBudgetsMap(
     id: 'annual_budget',
     templateType: 'annual_budget',
     fiscalYear: annualBase.fiscalYear || fiscalYear,
+    approvalLock: annualBase.approvalLock?.locked
+      ? annualBase.approvalLock
+      : undefined,
     items: Array.isArray(annualBase.items) ? annualBase.items : [],
   };
 
@@ -747,6 +750,7 @@ export function normalizeBudgetsMap(
       id: cid,
       templateType: 'retreat_claim',
       fiscalYear: c.fiscalYear || fiscalYear,
+      approvalLock: c.approvalLock?.locked ? c.approvalLock : undefined,
       items: Array.isArray(c.items) ? c.items : [],
     };
   });
@@ -850,6 +854,10 @@ export function syncBudgetDocumentWithDepartment(
   nextAuthorName?: string,
   prevAuthorName?: string
 ): { doc: BudgetDocument; changed: boolean } {
+  // 결재 확정 잠금 문서는 전역 부서·작성자 자동 보정으로 변경하지 않는다.
+  if (doc.approvalLock?.locked) {
+    return { doc, changed: false };
+  }
   const cleanNextDept = nextDeptName.trim();
   const cleanPrevDept = prevDeptName?.trim() || '';
   const cleanNextAuthor = nextAuthorName?.trim() || '';

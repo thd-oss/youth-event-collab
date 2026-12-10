@@ -253,6 +253,8 @@ export interface FinanceWorkspaceShellProps {
   financeRootFolderId?: string;
   /** 재정 권한자 전용 Google Drive 보안 루트 폴더 URL */
   financeRootFolderUrl?: string;
+  /** 현재 사용자가 전역 회계 관리 권한(canManageFinance)을 가지는지 여부 */
+  canManageFinance?: boolean;
   /** 현재 사용자가 회기/워크스페이스 관리 권한(회장·관리자)을 가지는지 여부 */
   canManageTerm?: boolean;
   /** 관리자용: 재정 전용 Google Drive 루트 폴더를 즉시 생성·연결하는 콜백 */
@@ -280,6 +282,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   collabRootFolderId,
   financeRootFolderId,
   financeRootFolderUrl,
+  canManageFinance = true,
   canManageTerm = false,
   onProvisionFinanceVault,
 }) => {
@@ -4091,6 +4094,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             onUpdateSettings={handleUpdateSettings}
             activeExpenseCategories={fiscalSchema.activeExpenseCategories}
             activeIncomeCategories={fiscalSchema.activeIncomeCategories}
+            canManageFinance={canManageFinance}
+            currentMemberName={currentMemberName}
+            currentMemberRoleLabel={currentMemberRoleLabel}
           />
         )}
       </main>
