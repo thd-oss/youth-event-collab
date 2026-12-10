@@ -32,6 +32,7 @@ import {
   googleAuthorizedFetch,
   loadStoredGoogleSession,
   signInWithSharedGoogle,
+  wasLastServerAuthNetworkError,
 } from '../utils/googleAuthSession';
 import {
   fetchAdminAccessRequests,
@@ -61,6 +62,7 @@ import {
   ApproveAccessRequestsResult,
   AuthSession,
   CachedBootstrapData,
+  CloudBootOutcome,
   CloudSyncState,
   CloudWorkspaceStatus,
   ConnectWorkspaceFolderResult,
@@ -74,6 +76,7 @@ import {
   PendingGoogleProfile,
   PullLatestResult,
   RefreshAccessStatusResult,
+  RememberedAccountInfo,
   RemoteUpdateCheckResult,
   SyncFinancePermissionsResult,
   SyncWorkspacePermissionsResult,
@@ -1156,9 +1159,11 @@ export class GoogleDirectRepository implements DataRepository {
     return run;
   }
 
-  private async ensureActiveGoogleSession(): Promise<GoogleAuthSession | null> {
+  private async ensureActiveGoogleSession(options?: {
+    force?: boolean;
+  }): Promise<GoogleAuthSession | null> {
     // 여유가 충분한 로컬 세션 또는 BFF HttpOnly 쿠키 기반 무팝업 자동 갱신만 수행
-    return ensureFreshGoogleSession();
+    return ensureFreshGoogleSession(options);
   }
 
   private flushSaveQueue(): Promise<void> {
@@ -1455,9 +1460,10 @@ export class GoogleDirectRepository implements DataRepository {
    */
   private async evaluateAccessAndSync(
     googleSession: GoogleAuthSession,
-    options?: { forceServerCheck?: boolean }
+    options?: { forceServerCheck?: boolean; strictSync?: boolean }
   ): Promise<{ session: AuthSession | null; snapshot: AppSnapshot | null }> {
     const forceServerCheck = options?.forceServerCheck ?? false;
+    const strictSync = options?.strictSync ?? false;
 
     if (
       !forceServerCheck &&
@@ -1638,7 +1644,10 @@ export class GoogleDirectRepository implements DataRepository {
         snapshot = await this.syncWorkspaceFromDrive(googleSession, {
           allowFoundingAutoRegister: true,
         });
-      } catch {
+      } catch (err) {
+        if (strictSync) {
+          throw err;
+        }
         snapshot = snapshot || createCleanProductionSnapshot();
       }
     }
@@ -1646,6 +1655,153 @@ export class GoogleDirectRepository implements DataRepository {
     return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
       autoEnrollIfMissing: false,
     });
+  }
+
+  private getRememberedAccountInfo(
+    cachedBootstrap: CachedBootstrapData | null
+  ): RememberedAccountInfo | undefined {
+    if (cachedBootstrap?.session?.email) {
+      return {
+        name: cachedBootstrap.session.name,
+        email: cachedBootstrap.session.email,
+      };
+    }
+    const hint = getStoredGoogleLoginHint().trim();
+    if (hint) {
+      return {
+        name: hint.split('@')[0] || hint,
+        email: hint,
+      };
+    }
+    return undefined;
+  }
+
+  /**
+   * 앱 초기 진입 시 재연결(토큰 자동 갱신) 및 Drive 최신 스냅샷 동기화를 완료한 뒤
+   * 홈 진입 가능 여부를 반환한다. 구 캐시로 홈화면을 먼저 띄우지 않는다.
+   */
+  async bootstrapSessionAndSync(options?: {
+    forceRefresh?: boolean;
+  }): Promise<CloudBootOutcome> {
+    const cachedBootstrap = this.getCachedBootstrap();
+    const rememberedAccount = this.getRememberedAccountInfo(cachedBootstrap);
+    const buildPreHomeSnapshot = (): AppSnapshot => {
+      const clean = createCleanProductionSnapshot();
+      const cachedWsName = cachedBootstrap?.snapshot.workspace.name?.trim();
+      if (cachedWsName) {
+        clean.workspace.name = cachedWsName;
+      }
+      return clean;
+    };
+
+    const googleSession = await this.ensureActiveGoogleSession({
+      force: options?.forceRefresh,
+    });
+
+    if (!googleSession) {
+      const isOfflineOrNetworkFail =
+        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        wasLastServerAuthNetworkError();
+
+      if (isOfflineOrNetworkFail) {
+        const message =
+          '네트워크에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+        this.setSyncStatus('error', message);
+        return {
+          status: 'network_error',
+          error: message,
+          cachedBootstrap,
+          fallbackSnapshot: buildPreHomeSnapshot(),
+        };
+      }
+
+      this.pendingGoogleProfile = null;
+      this.pendingAccessState = null;
+      this.pendingAccessCount = 0;
+      this.evaluatedAccessToken = null;
+      this.hasHydratedFromDriveThisRun = false;
+      this.inMemorySnapshot = null;
+      this.setSyncStatus('needs_auth');
+      return {
+        status: 'needs_auth',
+        snapshot: buildPreHomeSnapshot(),
+        rememberedAccount,
+      };
+    }
+
+    try {
+      const { session, snapshot } = await this.evaluateAccessAndSync(
+        googleSession,
+        {
+          forceServerCheck: true,
+          strictSync: true,
+        }
+      );
+
+      if (this.pendingAccessState) {
+        this.inMemorySnapshot = null;
+        return {
+          status: 'pending_access',
+          snapshot: buildPreHomeSnapshot(),
+        };
+      }
+
+      if (this.pendingGoogleProfile) {
+        return {
+          status: 'pending_invite',
+          snapshot: snapshot || buildPreHomeSnapshot(),
+        };
+      }
+
+      if (session && snapshot) {
+        return {
+          status: 'ready',
+          session,
+          snapshot,
+        };
+      }
+
+      this.setSyncStatus('needs_auth');
+      return {
+        status: 'needs_auth',
+        snapshot: buildPreHomeSnapshot(),
+        rememberedAccount,
+      };
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : '최신 데이터를 불러오는 중 오류가 발생했습니다.';
+      const hasStoredSession = Boolean(loadStoredGoogleSession());
+      const looksLikeAuthError =
+        !hasStoredSession ||
+        message.includes('만료') ||
+        message.includes('401') ||
+        message.includes('로그인');
+
+      if (looksLikeAuthError) {
+        this.pendingGoogleProfile = null;
+        this.pendingAccessState = null;
+        this.pendingAccessCount = 0;
+        this.evaluatedAccessToken = null;
+        this.hasHydratedFromDriveThisRun = false;
+        this.inMemorySnapshot = null;
+        this.setSyncStatus('needs_auth', message);
+        return {
+          status: 'needs_auth',
+          snapshot: buildPreHomeSnapshot(),
+          rememberedAccount,
+        };
+      }
+
+      this.setSyncStatus('error', message);
+      return {
+        status: 'network_error',
+        error: message,
+        cachedBootstrap,
+        fallbackSnapshot: buildPreHomeSnapshot(),
+      };
+    }
   }
 
   async getCurrentSession(): Promise<AuthSession | null> {
@@ -1677,11 +1833,17 @@ export class GoogleDirectRepository implements DataRepository {
   }
 
   async signInWithGoogle(): Promise<void> {
+    const loginHint = getStoredGoogleLoginHint().trim() || undefined;
     const googleSession = await signInWithSharedGoogle({
       prompt: 'select_account',
+      loginHint,
     });
     this.evaluatedAccessToken = null;
-    await this.evaluateAccessAndSync(googleSession, { forceServerCheck: true });
+    this.hasHydratedFromDriveThisRun = false;
+    await this.evaluateAccessAndSync(googleSession, {
+      forceServerCheck: true,
+      strictSync: true,
+    });
   }
 
   async reconnectGoogle(): Promise<AuthSession | null> {

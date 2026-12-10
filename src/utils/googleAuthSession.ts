@@ -132,9 +132,14 @@ let inFlightConfigProbePromise: Promise<boolean> | null = null;
 let inFlightServerRefreshPromise: Promise<GoogleAuthSession | null> | null = null;
 let inFlightGsiLoadPromise: Promise<GoogleAccountsOAuth2> | null = null;
 let lastUnauthenticatedAt = 0;
+let lastServerSessionNetworkError = false;
 
 export function isServerAuthConfiguredCached(): boolean | null {
   return cachedServerAuthConfigured;
+}
+
+export function wasLastServerAuthNetworkError(): boolean {
+  return lastServerSessionNetworkError;
 }
 
 /**
@@ -411,6 +416,7 @@ export async function restoreServerGoogleSession(options?: {
   }
 
   inFlightServerRefreshPromise = (async () => {
+    lastServerSessionNetworkError = false;
     try {
       const res = await fetch(`${AUTH_BFF_ENDPOINT}?action=session`, {
         method: 'GET',
@@ -474,6 +480,7 @@ export async function restoreServerGoogleSession(options?: {
       }
       return null;
     } catch {
+      lastServerSessionNetworkError = true;
       return null;
     } finally {
       inFlightServerRefreshPromise = null;
@@ -488,13 +495,22 @@ export async function restoreServerGoogleSession(options?: {
  * 만료 여유(`PROACTIVE_REFRESH_MARGIN_MS = 5분`)가 충분하면 로컬 세션을 즉시 반환하고,
  * 만료 임박이거나 만료됐으면 BFF 서버 자동 갱신을 선제 시도한다.
  */
-export async function ensureFreshGoogleSession(): Promise<GoogleAuthSession | null> {
+export async function ensureFreshGoogleSession(options?: {
+  force?: boolean;
+}): Promise<GoogleAuthSession | null> {
+  lastServerSessionNetworkError = false;
   const current = loadStoredGoogleSession();
-  if (current && current.expiresAt - Date.now() > PROACTIVE_REFRESH_MARGIN_MS) {
+  if (
+    !options?.force &&
+    current &&
+    current.expiresAt - Date.now() > PROACTIVE_REFRESH_MARGIN_MS
+  ) {
     return current;
   }
 
-  const refreshed = await restoreServerGoogleSession();
+  const refreshed = await restoreServerGoogleSession({
+    force: options?.force,
+  });
   if (refreshed) {
     return refreshed;
   }

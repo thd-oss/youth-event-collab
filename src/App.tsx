@@ -80,12 +80,14 @@ import {
   AccessRequestItem,
   ApproveAccessRequestInput,
   AuthSession,
+  CachedBootstrapData,
   CloudWorkspaceStatus,
   DataRepository,
   DriveHierarchyFolderKey,
   getSupabaseEnvConfig,
   PendingAccessState,
   PendingGoogleProfile,
+  RememberedAccountInfo,
 } from './repositories/DataRepository';
 import {
   GOOGLE_DIRECT_SNAPSHOT_MERGED_EVENT,
@@ -371,32 +373,25 @@ function AppShell() {
   }
   const repo = repoRef.current;
 
-  const initialBootstrapRef = useRef<
-    { session: AuthSession; snapshot: AppSnapshot } | null | undefined
-  >(undefined);
-  if (initialBootstrapRef.current === undefined) {
-    initialBootstrapRef.current = repo.getCachedBootstrap?.() ?? null;
-  }
-  const initialBootstrap = initialBootstrapRef.current;
-  const hadCachedBootstrapRef = useRef<boolean>(Boolean(initialBootstrap));
-
   const fileHubRef = useRef<FileHubAdapter | null>(null);
   if (!fileHubRef.current) {
     fileHubRef.current = createFileHubAdapter();
   }
   const fileHub = fileHubRef.current;
 
-  const [loading, setLoading] = useState(() => !initialBootstrap);
+  const [loading, setLoading] = useState(true);
   const [launchSplashVisible, setLaunchSplashVisible] = useState<boolean>(() =>
     shouldShowLaunchSplash()
   );
   const prevWorkspaceReadyRef = useRef<boolean>(false);
-  const [session, setSession] = useState<AuthSession | null>(
-    () => initialBootstrap?.session ?? null
-  );
-  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(
-    () => initialBootstrap?.snapshot ?? null
-  );
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [rememberedAccount, setRememberedAccount] =
+    useState<RememberedAccountInfo | null>(null);
+  const [bootNetworkError, setBootNetworkError] = useState<{
+    message: string;
+    cachedBootstrap: CachedBootstrapData | null;
+  } | null>(null);
   const [cloudStatus, setCloudStatus] = useState<CloudWorkspaceStatus | null>(
     () => repo.getCloudStatus?.() ?? null
   );
@@ -414,20 +409,13 @@ function AppShell() {
   const [accessRequests, setAccessRequests] = useState<AccessRequestItem[]>([]);
   const [accessRequestsLoading, setAccessRequestsLoading] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
-  const snapshotRef = useRef<AppSnapshot | null>(
-    initialBootstrap?.snapshot ?? null
-  );
+  const snapshotRef = useRef<AppSnapshot | null>(null);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const cloudSaveTimerRef = useRef<number | null>(null);
   const pendingCloudSnapshotRef = useRef<AppSnapshot | null>(null);
   const lastSubmittedSnapshotRef = useRef<AppSnapshot | null>(null);
   const [driveQuota, setDriveQuota] = useState<DriveQuotaInfo | null>(null);
-  const [activeTermId, setActiveTermId] = useState<string>(() => {
-    const snap = initialBootstrap?.snapshot;
-    if (!snap) return '';
-    const defaultTerm = snap.terms.find((t) => t.isActive) || snap.terms[0];
-    return defaultTerm?.id || '';
-  });
+  const [activeTermId, setActiveTermId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<ActiveTab>('hub');
   const [appMode, setAppMode] = useState<'collab' | 'finance'>('collab');
   const [financeInitialView, setFinanceInitialView] =
@@ -506,61 +494,89 @@ function AppShell() {
     });
   }, [repo, enqueueRepoOperation, showToast]);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function init() {
+  const runBootSync = useCallback(
+    async (options?: {
+      forceRefresh?: boolean;
+      isCancelled?: () => boolean;
+    }): Promise<void> => {
+      const isCancelled = options?.isCancelled ?? (() => false);
       try {
-        captureWorkspaceFolderIdFromLocation();
-        const capturedCode = captureAiAccessCodeFromLocation();
-        if (capturedCode) {
-          showToast('부서 공용 AI 접근 코드가 자동 적용되었습니다.');
-        }
-        const currentSession = await repo.getCurrentSession();
-        if (cancelled) return;
+        if (repo.bootstrapSessionAndSync) {
+          const outcome = await repo.bootstrapSessionAndSync({
+            forceRefresh: options?.forceRefresh,
+          });
+          if (isCancelled()) return;
 
-        const nextPendingAccess = repo.getPendingAccessState?.() ?? null;
-        const nextPendingProfile = repo.getPendingGoogleProfile?.() ?? null;
-        const nextCloudStatus = repo.getCloudStatus?.() ?? null;
-        const nextPendingCount = repo.getPendingAccessCount?.() ?? 0;
+          const syncRepoStatus = () => {
+            setCloudStatus(repo.getCloudStatus?.() ?? null);
+            setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+            setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+            setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
+          };
 
-        // SWR 캐시로 즉시 부팅한 상태에서 백그라운드 세션이 null인 경우 분기
-        if (!currentSession && hadCachedBootstrapRef.current) {
-          setCloudStatus(nextCloudStatus);
-          setPendingGoogleProfile(nextPendingProfile);
-          setPendingAccessState(nextPendingAccess);
-          setPendingAccessCount(nextPendingCount);
-
-          // Case A(Zero-Trust 권한 회수·미승인) 또는 미가입 상태:
-          // 즉시 캐시 화면을 내리고 클린 스냅샷으로 OnboardingView 전환
-          if (nextPendingAccess || nextPendingProfile) {
-            hadCachedBootstrapRef.current = false;
-            try {
-              const cleanSnapshot = await repo.loadSnapshot();
-              if (!cancelled) {
-                applySnapshotState(cleanSnapshot);
-                const defaultTerm =
-                  cleanSnapshot.terms.find((t) => t.isActive) ||
-                  cleanSnapshot.terms[0];
-                if (defaultTerm) setActiveTermId(defaultTerm.id);
-              }
-            } catch {
-              if (!cancelled) {
-                snapshotRef.current = null;
-                setSnapshot(null);
-              }
-            } finally {
-              if (!cancelled) setSession(null);
+          const applyTermForSnapshot = (snap: AppSnapshot) => {
+            const defaultTerm =
+              snap.terms.find((t) => t.isActive) || snap.terms[0];
+            if (defaultTerm) {
+              setActiveTermId((prev) =>
+                prev && snap.terms.some((t) => t.id === prev)
+                  ? prev
+                  : defaultTerm.id
+              );
             }
+          };
+
+          if (outcome.status === 'ready') {
+            if (!pendingCloudSnapshotRef.current) {
+              applySnapshotState(outcome.snapshot);
+            }
+            applyTermForSnapshot(outcome.snapshot);
+            setSession(outcome.session);
+            setRememberedAccount(null);
+            setBootNetworkError(null);
+            syncRepoStatus();
             return;
           }
 
-          // 단순 토큰 만료 / BFF 쿠키 미발급 (권한 회수 아님):
-          // 캐시된 워크스페이스를 오프라인/읽기 상태로 유지하고 헤더 '재연결 필요' 칩 노출
+          if (outcome.status === 'needs_auth') {
+            applySnapshotState(outcome.snapshot);
+            applyTermForSnapshot(outcome.snapshot);
+            setSession(null);
+            setRememberedAccount(outcome.rememberedAccount ?? null);
+            setBootNetworkError(null);
+            syncRepoStatus();
+            return;
+          }
+
+          if (
+            outcome.status === 'pending_access' ||
+            outcome.status === 'pending_invite'
+          ) {
+            applySnapshotState(outcome.snapshot);
+            applyTermForSnapshot(outcome.snapshot);
+            setSession(null);
+            setRememberedAccount(null);
+            setBootNetworkError(null);
+            syncRepoStatus();
+            return;
+          }
+
+          // outcome.status === 'network_error'
+          applySnapshotState(outcome.fallbackSnapshot);
+          applyTermForSnapshot(outcome.fallbackSnapshot);
+          setSession(null);
+          setBootNetworkError({
+            message: outcome.error,
+            cachedBootstrap: outcome.cachedBootstrap,
+          });
+          syncRepoStatus();
           return;
         }
 
+        const currentSession = await repo.getCurrentSession();
+        if (isCancelled()) return;
         const loadedSnapshot = await repo.loadSnapshot();
-        if (cancelled) return;
+        if (isCancelled()) return;
         if (!pendingCloudSnapshotRef.current) {
           applySnapshotState(loadedSnapshot);
         }
@@ -574,25 +590,31 @@ function AppShell() {
           );
         }
         setSession(currentSession);
-        setCloudStatus(repo.getCloudStatus?.() ?? nextCloudStatus);
-        setPendingGoogleProfile(
-          repo.getPendingGoogleProfile?.() ?? nextPendingProfile
-        );
-        setPendingAccessState(
-          repo.getPendingAccessState?.() ?? nextPendingAccess
-        );
-        setPendingAccessCount(
-          repo.getPendingAccessCount?.() ?? nextPendingCount
-        );
+        setRememberedAccount(null);
+        setBootNetworkError(null);
+        setCloudStatus(repo.getCloudStatus?.() ?? null);
+        setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
+        setPendingAccessState(repo.getPendingAccessState?.() ?? null);
+        setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       }
+    },
+    [repo, applySnapshotState]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    captureWorkspaceFolderIdFromLocation();
+    const capturedCode = captureAiAccessCodeFromLocation();
+    if (capturedCode) {
+      showToast('부서 공용 AI 접근 코드가 자동 적용되었습니다.');
     }
-    void init();
+    void runBootSync({ isCancelled: () => cancelled });
     return () => {
       cancelled = true;
     };
-  }, [repo, applySnapshotState, showToast]);
+  }, [runBootSync, showToast]);
 
   // 온보딩(!session) 또는 재연결 필요 상태일 때 Google OAuth 클라이언트를 사전 예열해
   // 사용자 클릭 시 Safari 제스처 유실 없이 동기적으로 인증 팝업을 띄울 수 있도록 보장
@@ -1418,6 +1440,8 @@ function AppShell() {
         setActiveTermId(defaultTerm.id);
       }
       setSession(nextSession);
+      setRememberedAccount(null);
+      setBootNetworkError(null);
       setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
       setPendingAccessState(repo.getPendingAccessState?.() ?? null);
       setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
@@ -1474,16 +1498,34 @@ function AppShell() {
   };
 
   const handleSignOut = async () => {
-    hadCachedBootstrapRef.current = false;
     await flushPendingCloudSave();
     await repo.signOut();
     setSession(null);
+    setRememberedAccount(null);
+    setBootNetworkError(null);
     setPendingGoogleProfile(null);
     setPendingAccessState(null);
     setPendingAccessCount(0);
     setAccessRequests([]);
     setCloudStatus(repo.getCloudStatus?.() ?? null);
   };
+
+  const handleRetryBootSync = useCallback(async () => {
+    await runBootSync({ forceRefresh: true });
+  }, [runBootSync]);
+
+  const handleContinueOfflineCached = useCallback(() => {
+    const cached = bootNetworkError?.cachedBootstrap;
+    if (!cached) return;
+    applySnapshotState(cached.snapshot);
+    const defaultTerm =
+      cached.snapshot.terms.find((t) => t.isActive) || cached.snapshot.terms[0];
+    if (defaultTerm) {
+      setActiveTermId(defaultTerm.id);
+    }
+    setSession(cached.session);
+    setBootNetworkError(null);
+  }, [bootNetworkError, applySnapshotState]);
 
   const handleSyncCloudNow = useCallback(async () => {
     if (!repo.pullLatestFromCloud) return;
@@ -1529,6 +1571,8 @@ function AppShell() {
         setActiveTermId(defaultTerm.id);
       }
       setSession(nextSession);
+      setRememberedAccount(null);
+      setBootNetworkError(null);
       setPendingGoogleProfile(repo.getPendingGoogleProfile?.() ?? null);
       setPendingAccessState(repo.getPendingAccessState?.() ?? null);
       setPendingAccessCount(repo.getPendingAccessCount?.() ?? 0);
@@ -3974,7 +4018,17 @@ function AppShell() {
             activeTermId={activeTerm.id}
             pendingGoogleProfile={pendingGoogleProfile}
             pendingAccessState={pendingAccessState}
+            rememberedAccount={rememberedAccount}
+            bootNetworkError={bootNetworkError?.message ?? null}
             onGoogleLogin={handleGoogleLogin}
+            onRetryBootSync={
+              repo.bootstrapSessionAndSync ? handleRetryBootSync : undefined
+            }
+            onContinueOffline={
+              bootNetworkError?.cachedBootstrap
+                ? handleContinueOfflineCached
+                : undefined
+            }
             onJoinInvite={handleJoinInvite}
             onRefreshAccessStatus={
               repo.mode === 'google_direct'

@@ -5,6 +5,7 @@ import { shouldEnforceMobilePwaGate } from '../utils/pwaInstallGate';
 export const LAUNCH_SPLASH_SESSION_KEY = 'yh_launch_splash_shown_v1';
 
 const HOLD_AFTER_READY_MS = 1000;
+const MIN_EXIT_SETTLE_MS = 120;
 const FLIGHT_DURATION_MS = 640;
 const FADE_ONLY_DURATION_MS = 300;
 const FLUID_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -90,6 +91,7 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
 
   const completedRef = useRef(false);
   const startedRef = useRef(false);
+  const mountedAtRef = useRef<number>(Date.now());
   const holdTimerRef = useRef<number | null>(null);
   const finishTimerRef = useRef<number | null>(null);
   const animationsRef = useRef<Animation[]>([]);
@@ -250,7 +252,10 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
       window.clearTimeout(holdTimerRef.current);
     }
 
-    const delayMs = hasWorkspaceHeader ? HOLD_AFTER_READY_MS : 180;
+    const elapsed = Date.now() - mountedAtRef.current;
+    const delayMs = hasWorkspaceHeader
+      ? Math.max(MIN_EXIT_SETTLE_MS, HOLD_AFTER_READY_MS - elapsed)
+      : Math.max(MIN_EXIT_SETTLE_MS, 180 - elapsed);
     holdTimerRef.current = window.setTimeout(() => {
       window.requestAnimationFrame(() => {
         startExitTransition();

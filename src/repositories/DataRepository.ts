@@ -149,6 +149,37 @@ export interface CachedBootstrapData {
   snapshot: AppSnapshot;
 }
 
+export interface RememberedAccountInfo {
+  name: string;
+  email: string;
+}
+
+export type CloudBootOutcome =
+  | {
+      status: 'ready';
+      session: AuthSession;
+      snapshot: AppSnapshot;
+    }
+  | {
+      status: 'needs_auth';
+      snapshot: AppSnapshot;
+      rememberedAccount?: RememberedAccountInfo;
+    }
+  | {
+      status: 'pending_access';
+      snapshot: AppSnapshot;
+    }
+  | {
+      status: 'pending_invite';
+      snapshot: AppSnapshot;
+    }
+  | {
+      status: 'network_error';
+      error: string;
+      cachedBootstrap: CachedBootstrapData | null;
+      fallbackSnapshot: AppSnapshot;
+    };
+
 export interface DispatchReminderPayload {
   workspaceId: string;
   termId: string;
@@ -171,6 +202,9 @@ export interface DispatchReminderResult {
 export interface DataRepository {
   readonly mode: RepositoryMode;
   getCachedBootstrap?(): CachedBootstrapData | null;
+  bootstrapSessionAndSync?(options?: {
+    forceRefresh?: boolean;
+  }): Promise<CloudBootOutcome>;
   getCurrentSession(): Promise<AuthSession | null>;
   signInWithGoogle(): Promise<void>;
   signOut(): Promise<void>;

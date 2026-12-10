@@ -17,6 +17,7 @@ import { AppSnapshot } from '../types/domain';
 import {
   PendingAccessState,
   PendingGoogleProfile,
+  RememberedAccountInfo,
   RepositoryMode,
 } from '../repositories/DataRepository';
 import {
@@ -32,7 +33,11 @@ interface OnboardingViewProps {
   activeTermId: string;
   pendingGoogleProfile?: PendingGoogleProfile | null;
   pendingAccessState?: PendingAccessState | null;
+  rememberedAccount?: RememberedAccountInfo | null;
+  bootNetworkError?: string | null;
   onGoogleLogin: () => Promise<void>;
+  onRetryBootSync?: () => Promise<void>;
+  onContinueOffline?: () => void;
   onJoinInvite: (params: {
     inviteCode: string;
     name: string;
@@ -66,7 +71,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   activeTermId,
   pendingGoogleProfile = null,
   pendingAccessState = null,
+  rememberedAccount = null,
+  bootNetworkError = null,
   onGoogleLogin,
+  onRetryBootSync,
+  onContinueOffline,
   onJoinInvite,
   onRefreshAccessStatus,
   onSignOutGoogle,
@@ -91,6 +100,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [retryingBoot, setRetryingBoot] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -149,6 +159,21 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       );
     } finally {
       setGoogleBusy(false);
+    }
+  };
+
+  const handleRetryBootClick = async () => {
+    if (!onRetryBootSync) return;
+    setError(null);
+    setRetryingBoot(true);
+    try {
+      await onRetryBootSync();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : '다시 연결하지 못했습니다.'
+      );
+    } finally {
+      setRetryingBoot(false);
     }
   };
 
@@ -536,9 +561,71 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   )}
                 </div>
               </div>
+            ) : bootNetworkError && onRetryBootSync ? (
+              /* Case 2A: 부팅 동기화 중 네트워크/오프라인 오류 */
+              <div className="space-y-4">
+                <div className="flex items-start gap-2.5 rounded-2xl border border-[#FECDD3] bg-[#FFF8F8] px-3.5 py-3">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F04452]" />
+                  <p
+                    role="alert"
+                    className="text-ko-wrap text-[13px] font-semibold text-[#C81E2B]"
+                  >
+                    {error || bootNetworkError}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={retryingBoot}
+                  onClick={() => void handleRetryBootClick()}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#3182F6] px-4 py-3 text-[14.5px] font-semibold leading-snug text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 shrink-0 ${
+                      retryingBoot ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span className="text-ko-wrap">
+                    {retryingBoot
+                      ? '최신 데이터 불러오는 중...'
+                      : '다시 연결 시도'}
+                  </span>
+                </button>
+
+                {onContinueOffline && (
+                  <button
+                    type="button"
+                    disabled={retryingBoot}
+                    onClick={onContinueOffline}
+                    className="flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#F2F4F6] px-4 py-2.5 text-[13px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB] disabled:opacity-50"
+                  >
+                    오프라인 캐시로 보기
+                  </button>
+                )}
+
+                {renderFeatureChips()}
+              </div>
             ) : (
-              /* Case 2: Client ID 준비됨 + Google 미로그인 (단일 주 CTA) */
-              <div>
+              /* Case 2: Client ID 준비됨 + Google 미로그인 / 세션 만료 재연결 (단일 주 CTA) */
+              <div className="space-y-3.5">
+                {rememberedAccount && (
+                  <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3">
+                    <MemberAvatar
+                      name={rememberedAccount.name || rememberedAccount.email}
+                      colorToken="blue"
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px] font-bold text-[#191F28]">
+                        {rememberedAccount.name || 'Google 계정'}
+                      </div>
+                      <p className="truncate text-[12px] text-[#4E5968]">
+                        {rememberedAccount.email}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   disabled={googleBusy}
@@ -550,13 +637,19 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   ) : (
                     <ShieldCheck className="h-4 w-4 shrink-0" />
                   )}
-                  <span className="text-ko-wrap">Google 계정으로 로그인</span>
+                  <span className="text-ko-wrap">
+                    {googleBusy
+                      ? '최신 데이터 불러오는 중...'
+                      : rememberedAccount
+                      ? 'Google 계정으로 다시 연결'
+                      : 'Google 계정으로 로그인'}
+                  </span>
                 </button>
 
                 {error && (
                   <p
                     role="alert"
-                    className="text-ko-wrap mt-3 rounded-xl bg-[#FFF0F1] px-3 py-2 text-[12px] font-semibold text-[#C81E2B]"
+                    className="text-ko-wrap rounded-xl bg-[#FFF0F1] px-3 py-2 text-[12px] font-semibold text-[#C81E2B]"
                   >
                     {error}
                   </p>
