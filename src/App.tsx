@@ -4020,7 +4020,7 @@ function AppShell() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-full bg-[#191F28] px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg"
+            className="no-print fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-full bg-[#191F28] px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg"
           >
             {toast}
           </div>
@@ -4098,7 +4098,7 @@ function AppShell() {
 
   return (
     <>
-      <div className="min-h-dvh bg-[#F2F4F6]">
+      <div className="min-h-dvh bg-[#F2F4F6] print:min-h-0 print:bg-white">
       {/* 최상위 단일 영속 헤더 (모드 전환 시 언마운트 0회 · AppModeSwitch 위치 0px 고정) */}
       <header className="no-print sticky top-0 z-30 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md safe-area-top">
         <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-1.5 px-3 sm:gap-2.5 sm:px-5 lg:px-6">
@@ -4558,7 +4558,7 @@ function AppShell() {
           />
         </Suspense>
       ) : (
-        <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-[#F2F4F6] pb-20 lg:pb-8">
+        <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-[#F2F4F6] pb-20 lg:pb-8 print:min-h-0 print:bg-white print:pb-0">
 
       {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 */}
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5">
@@ -4898,7 +4898,7 @@ function AppShell() {
       {/* 모바일·태블릿(<1024px) 하단 네비게이션 (일반 4탭 / 임원 5탭 · 데스크톱 좌측과 1:1 대칭) */}
       <nav
         aria-label="하단 메뉴"
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
+        className="no-print fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
       >
         <div
           className={`mx-auto grid max-w-xl px-1 pt-1 ${
@@ -5407,7 +5407,7 @@ function AppShell() {
         <div
           role="status"
           aria-live="polite"
-          className="text-ko-wrap fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-[#191F28] px-4 py-2.5 text-center text-[13px] font-semibold leading-snug text-white shadow-lg lg:bottom-6"
+          className="no-print text-ko-wrap fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-[#191F28] px-4 py-2.5 text-center text-[13px] font-semibold leading-snug text-white shadow-lg lg:bottom-6"
         >
           {toast}
         </div>

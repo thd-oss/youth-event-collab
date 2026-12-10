@@ -826,6 +826,17 @@ details.tds-details:not([open])::details-content {
 }
 
 @media print {
+  html,
+  body,
+  #root {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   .no-print {
     display: none !important;
   }

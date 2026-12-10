@@ -3394,7 +3394,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         useUnifiedHeader
           ? 'min-h-[calc(100dvh-var(--app-sticky-top))]'
           : 'min-h-screen'
-      } bg-[#F2F4F6] text-[#191F28]`}
+      } bg-[#F2F4F6] text-[#191F28] print:min-h-0 print:bg-white`}
     >
       {useUnifiedHeader ? (
         <>
