@@ -505,10 +505,10 @@ export function buildPrintableAnnualPlanHtml(
   <title>${escapeHtml(snapshot.workspace.name)} ${escapeHtml(activeTerm.name)} 연간 행사 계획안</title>
   <style>
     :root {
-      --print-font-body: 11pt;
-      --print-font-subhead: 13pt;
-      --print-font-section: 14pt;
-      --print-font-title: 20pt;
+      --print-font-body: 9pt;
+      --print-font-subhead: 10pt;
+      --print-font-section: 11pt;
+      --print-font-title: 16pt;
     }
     @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
@@ -519,7 +519,7 @@ export function buildPrintableAnnualPlanHtml(
       color: #191F28;
       background: #F4F6F8;
       font-size: var(--print-font-body);
-      line-height: 1.38;
+      line-height: 1.28;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -612,13 +612,13 @@ export function buildPrintableAnnualPlanHtml(
       color: #191F28;
       font-size: var(--print-font-subhead);
       font-weight: 700;
-      padding: 7px 6px;
+      padding: 5px 5px;
       border: 1px solid #191F28;
       text-align: center;
       white-space: nowrap;
     }
     table.plan td {
-      padding: 7px 7px;
+      padding: 4.5px 6px;
       border: 1px solid #CBD2D9;
       vertical-align: top;
       word-break: keep-all;

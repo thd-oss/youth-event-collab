@@ -137,10 +137,10 @@ export function buildMeetingNoteDocumentHtml(
   <title>${escapeHtml(note.title)} — ${escapeHtml(snapshot.workspace.name)}</title>
   <style>
     :root {
-      --print-font-body: 11pt;
-      --print-font-subhead: 13pt;
-      --print-font-section: 14pt;
-      --print-font-title: 20pt;
+      --print-font-body: 9pt;
+      --print-font-subhead: 10pt;
+      --print-font-section: 11pt;
+      --print-font-title: 16pt;
     }
     @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; }
@@ -149,7 +149,7 @@ export function buildMeetingNoteDocumentHtml(
       font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, sans-serif;
       color: #191F28;
       background: #FFFFFF;
-      line-height: 1.45;
+      line-height: 1.38;
       font-size: var(--print-font-body);
     }
     .page { max-width: 780px; margin: 0 auto; padding: 12px; }
@@ -256,7 +256,7 @@ export function buildMeetingNoteDocumentHtml(
     .action-table tr { break-inside: avoid; page-break-inside: avoid; }
     .action-table th, .action-table td {
       border: 1px solid #191F28;
-      padding: 6px 8px;
+      padding: 4.5px 7px;
       word-break: keep-all;
       overflow-wrap: anywhere;
     }

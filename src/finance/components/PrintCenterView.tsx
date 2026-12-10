@@ -428,10 +428,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   const rowCount = processedTransactions.length;
   const tableRowPaddingClass =
     rowCount > 18
-      ? 'py-1 px-1.5 print-type-body'
+      ? 'py-[2px] px-1 print-type-body'
       : rowCount > 12
-        ? 'py-1.5 px-1.5 print-type-body'
-        : 'py-2 px-2 print-type-body';
+        ? 'py-1 px-1.5 print-type-body'
+        : 'py-1.5 px-1.5 print-type-body';
 
   const settlementTableCols = useMemo(() => {
     const categories = processedTransactions.map((tx) => tx.category);
@@ -1294,7 +1294,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           <A4ScalePreview zoomMode={a4ZoomMode}>
             <article className="a4-page a4-page-flow flex flex-col justify-between">
               <div>
-                <div className="flex items-start justify-between gap-4 pb-3 border-b-2 border-[#191F28] print-avoid-break">
+                <div className="flex items-start justify-between gap-4 pb-2.5 border-b-2 border-[#191F28] print-avoid-break">
                   <div className="pt-1 min-w-0 flex-1">
                     <div className="print-type-body font-semibold text-[#4E5968] tracking-tight">
                       [{settings.departmentName} 재정 결산 공문서 · 문서 1]
@@ -1344,7 +1344,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           {settings.approvalRoles.map((_, i) => (
                             <td
                               key={i}
-                              className="border border-[#191F28] h-12 print-type-body text-[#8B95A1] align-bottom pb-1"
+                              className="border border-[#191F28] h-10 print-type-body text-[#8B95A1] align-bottom pb-1"
                             >
                               (인)
                             </td>
@@ -1356,8 +1356,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 </div>
 
                 {/* 요약 테이블 */}
-                <div className="mt-4 print-avoid-break">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5 print-keep-with-next">
+                <div className="mt-3 print-avoid-break">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1 print-keep-with-next">
                     <span className="print-type-section text-[#191F28]">
                       1. 월간 수지 결산 요약
                     </span>
@@ -1377,32 +1377,32 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     </colgroup>
                     <thead>
                       <tr className="bg-[#F2F4F6] print-type-subhead text-[#191F28]">
-                        <th className="border border-[#191F28] py-1.5 px-2">
+                        <th className="border border-[#191F28] py-1 px-1.5">
                           전월 이월금 (A)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-2">
+                        <th className="border border-[#191F28] py-1 px-1.5">
                           금월 총수입 (B)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-2">
+                        <th className="border border-[#191F28] py-1 px-1.5">
                           금월 총지출 (C)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-2 bg-[#E8F3FF] text-[#1B64DA]">
+                        <th className="border border-[#191F28] py-1 px-1.5 bg-[#E8F3FF] text-[#1B64DA]">
                           금월 잔액 (A+B-C)
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr className="print-type-section">
-                        <td className="border border-[#191F28] py-2 px-2 text-[#4E5968] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1.5 text-[#4E5968] whitespace-nowrap">
                           {formatWon(carryoverAmount)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-2 text-[#3182F6] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1.5 text-[#3182F6] whitespace-nowrap">
                           +{formatWon(monthlyIncome)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-2 text-[#191F28] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1.5 text-[#191F28] whitespace-nowrap">
                           -{formatWon(monthlyExpense)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-2 bg-[#F9FAFB] text-[#191F28] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1.5 bg-[#F9FAFB] text-[#191F28] whitespace-nowrap">
                           {formatWon(currentBalance)}
                         </td>
                       </tr>
@@ -1411,8 +1411,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 </div>
 
                 {/* 본문 내역 테이블 */}
-                <div className="mt-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5 print-keep-with-next">
+                <div className="mt-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1 print-keep-with-next">
                     <span className="print-type-section text-[#191F28]">
                       2. 일자별 수입·지출 상세 명세 (증빙: 문서 2 참조)
                     </span>
@@ -1434,28 +1434,28 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     </colgroup>
                     <thead>
                       <tr className="bg-[#F2F4F6] print-type-subhead text-[#191F28] text-center">
-                        <th className="border border-[#191F28] py-1.5 px-1">
+                        <th className="border border-[#191F28] py-1 px-1">
                           일자
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1">
+                        <th className="border border-[#191F28] py-1 px-1">
                           구분
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5">
+                        <th className="border border-[#191F28] py-1 px-1">
                           분류
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-2 text-left">
+                        <th className="border border-[#191F28] py-1 px-1.5 text-left">
                           적요 (내역·산출근거)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5 text-right">
+                        <th className="border border-[#191F28] py-1 px-1 text-right">
                           수입
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5 text-right">
+                        <th className="border border-[#191F28] py-1 px-1 text-right">
                           지출
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5 text-right">
+                        <th className="border border-[#191F28] py-1 px-1 text-right">
                           잔액
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1">
+                        <th className="border border-[#191F28] py-1 px-1">
                           증빙
                         </th>
                       </tr>
@@ -1564,20 +1564,20 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                       <tr className="bg-[#F2F4F6] print-type-subhead border-t-2 border-[#191F28]">
                         <td
                           colSpan={4}
-                          className="border border-[#191F28] py-2 px-3 text-center text-[#191F28]"
+                          className="border border-[#191F28] py-1.5 px-2 text-center text-[#191F28]"
                         >
                           합 계 (이월금 포함 총수입 vs 총지출)
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1.5 text-right text-[#3182F6] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1 text-right text-[#3182F6] whitespace-nowrap">
                           {formatNumber(carryoverAmount + monthlyIncome)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1.5 text-right text-[#191F28] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1 text-right text-[#191F28] whitespace-nowrap">
                           {formatNumber(monthlyExpense)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1.5 text-right bg-[#E8F3FF] text-[#1B64DA] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1 text-right bg-[#E8F3FF] text-[#1B64DA] whitespace-nowrap">
                           {formatNumber(currentBalance)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1 text-center print-type-body font-semibold text-[#4E5968] whitespace-nowrap">
+                        <td className="border border-[#191F28] py-1.5 px-1 text-center print-type-body font-semibold text-[#4E5968] whitespace-nowrap">
                           {allExpenseEvidenceItems.length}건
                         </td>
                       </tr>

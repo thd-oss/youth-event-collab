@@ -790,18 +790,18 @@ details.tds-details:not([open])::details-content {
   );
   --a4-safe-print-height: 274mm;
 
-  /* 공문서 A4 인쇄 타이포 4단계 위계 (최소 본문 11pt 고정) */
-  --print-font-body: 11pt;
-  --print-font-subhead: 13pt;
-  --print-font-section: 14pt;
-  --print-font-title: 20pt;
-  --print-line-body: 1.38;
-  --print-line-tight: 1.28;
+  /* 공문서 A4 인쇄 타이포 4단계 위계 (1쪽 공문서 표준: 9 / 10 / 11 / 16pt) */
+  --print-font-body: 9pt;
+  --print-font-subhead: 10pt;
+  --print-font-section: 11pt;
+  --print-font-title: 16pt;
+  --print-line-body: 1.24;
+  --print-line-tight: 1.2;
 }
 
 .print-type-title {
   font-size: var(--print-font-title);
-  line-height: 1.24;
+  line-height: 1.2;
   font-weight: 800;
   letter-spacing: -0.02em;
 }

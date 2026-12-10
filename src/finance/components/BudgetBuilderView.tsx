@@ -3208,7 +3208,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           <article className="a4-page a4-page-flow flex flex-col justify-between">
             <div>
               {/* 상단 문서 타이틀 & 우측 4칸 결재란 */}
-              <div className="flex items-start justify-between gap-4 pb-3.5 border-b-2 border-[#191F28] print-avoid-break">
+              <div className="flex items-start justify-between gap-4 pb-2.5 border-b-2 border-[#191F28] print-avoid-break">
                 <div className="flex-1 min-w-0 pt-1">
                   <div className="print-type-body font-semibold text-[#4E5968] flex items-center gap-1.5">
                     <FileText className="w-4 h-4 text-[#3182F6] no-print shrink-0" />
@@ -3265,7 +3265,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         {settings.approvalRoles.map((_, i) => (
                           <td
                             key={i}
-                            className="border border-[#191F28] h-12 print-type-body text-[#8B95A1] align-bottom pb-1"
+                            className="border border-[#191F28] h-10 print-type-body text-[#8B95A1] align-bottom pb-1"
                           >
                             (인)
                           </td>
@@ -3277,7 +3277,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </div>
 
               {/* 한글 금액 강조 박스 (A4 인쇄 규격 고정: 모바일 뷰포트 분기 배제) */}
-              <div className="mt-4 bg-[#F9FAFB] border-2 border-[#191F28] rounded-xl p-3.5 flex flex-row items-center justify-between gap-2 print-avoid-break">
+              <div className="mt-3 bg-[#F9FAFB] border-2 border-[#191F28] rounded-xl px-3 py-2 flex flex-row items-center justify-between gap-2 print-avoid-break">
                 <div className="print-type-subhead text-[#4E5968]">
                   {activeTemplate === 'retreat_claim'
                     ? '■ 교회 재정 실청구 금액 (총 소요예산 - 자체 부담금)'
@@ -3289,8 +3289,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </div>
 
               {/* 1. 사역 및 청구 개요 */}
-              <div className="mt-4 print-avoid-break">
-                <div className="print-type-section text-[#191F28] mb-1.5 print-keep-with-next">
+              <div className="mt-3 print-avoid-break">
+                <div className="print-type-section text-[#191F28] mb-1 print-keep-with-next">
                   1. 사역 및 청구 개요
                 </div>
                 <table className="print-table print-type-body border border-[#191F28] tabular-nums">
@@ -3302,10 +3302,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </colgroup>
                   <tbody>
                     <tr>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1 px-2 text-left font-bold align-middle">
                         청구 부서
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.department}
                           readOnly={isLocked}
@@ -3317,10 +3317,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           }`}
                         />
                       </td>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1 px-2 text-left font-bold align-middle">
                         청구 일자
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <input
                           type="date"
                           value={doc.requestDate}
@@ -3338,10 +3338,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       </td>
                     </tr>
                     <tr>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1 px-2 text-left font-bold align-middle">
                         사역/행사명
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.eventName}
                           readOnly={isLocked}
@@ -3353,10 +3353,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           }`}
                         />
                       </td>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1 px-2 text-left font-bold align-middle">
                         일시 / 기간
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.eventPeriod}
                           readOnly={isLocked}
@@ -3370,10 +3370,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                       </td>
                     </tr>
                     <tr>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1 px-2 text-left font-bold align-middle">
                         장소
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.eventLocation}
                           readOnly={isLocked}
@@ -3385,10 +3385,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           }`}
                         />
                       </td>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-2.5 text-left font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1 px-2 text-left font-bold align-middle">
                         참석 대상/인원
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.participants}
                           readOnly={isLocked}
@@ -3406,8 +3406,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </div>
 
               {/* 2. 계층형(1차 구분별 그룹 + 소계) 산출 기초 테이블 */}
-              <div className="mt-4">
-                <div className="flex items-center justify-between mb-1.5 print-keep-with-next">
+              <div className="mt-3">
+                <div className="flex items-center justify-between mb-1 print-keep-with-next">
                   <span className="print-type-section text-[#191F28]">
                     2. 분류별 예산 산출 기초 명세 (단가 × 수량 × 횟수)
                   </span>
@@ -3433,19 +3433,19 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </colgroup>
                   <thead>
                     <tr className="bg-[#F2F4F6] print-type-subhead text-[#191F28] text-center">
-                      <th className="border border-[#191F28] py-1.5 px-2">
+                      <th className="border border-[#191F28] py-1 px-1.5">
                         1차 분류
                       </th>
-                      <th className="border border-[#191F28] py-1.5 px-2 text-left">
+                      <th className="border border-[#191F28] py-1 px-1.5 text-left">
                         2차 · 3차 세부 항목
                       </th>
-                      <th className="border border-[#191F28] py-1.5 px-2 text-left">
+                      <th className="border border-[#191F28] py-1 px-1.5 text-left">
                         산출식
                       </th>
-                      <th className="border border-[#191F28] py-1.5 px-2 text-right">
+                      <th className="border border-[#191F28] py-1 px-1.5 text-right">
                         금액
                       </th>
-                      <th className="border border-[#191F28] py-1.5 px-2">
+                      <th className="border border-[#191F28] py-1 px-1.5">
                         비고
                       </th>
                     </tr>
@@ -3456,17 +3456,17 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                         <tr className="bg-[#F2F4F6]/80 print-type-subhead text-[#191F28] print-keep-with-next">
                           <td
                             colSpan={3}
-                            className="border border-[#191F28] py-1.5 px-2.5 text-left"
+                            className="border border-[#191F28] py-1 px-2 text-left"
                           >
                             ■ {group.category}{' '}
                             <span className="print-type-body font-normal text-[#4E5968]">
                               ({group.items.length}건 · 비중 {group.sharePercent}%)
                             </span>
                           </td>
-                          <td className="border border-[#191F28] py-1.5 px-2 text-right font-bold text-[#191F28] whitespace-nowrap">
+                          <td className="border border-[#191F28] py-1 px-1.5 text-right font-bold text-[#191F28] whitespace-nowrap">
                             {formatWon(group.subtotal)}
                           </td>
-                          <td className="border border-[#191F28] py-1.5 px-2 text-center print-type-body font-normal text-[#6B7684]">
+                          <td className="border border-[#191F28] py-1 px-1.5 text-center print-type-body font-normal text-[#6B7684]">
                             1차 소계
                           </td>
                         </tr>
@@ -3517,7 +3517,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                   {showCategoryCell && (
                                     <td
                                       rowSpan={categoryRowSpan}
-                                      className="border border-[#E5E8EB] border-l-[#191F28] bg-[#F9FAFB]/50 p-1.5 text-center font-semibold text-[#4E5968] align-middle whitespace-pre-wrap break-words [word-break:keep-all]"
+                                      className="border border-[#E5E8EB] border-l-[#191F28] bg-[#F9FAFB]/50 p-1 text-center font-semibold text-[#4E5968] align-middle whitespace-pre-wrap break-words [word-break:keep-all]"
                                     >
                                       <div>{group.category}</div>
                                       {group.items.length === 1 && (
@@ -3527,7 +3527,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       )}
                                     </td>
                                   )}
-                                  <td className="border border-[#E5E8EB] p-1.5 align-top space-y-0.5">
+                                  <td className="border border-[#E5E8EB] p-1 align-top space-y-0.5">
                                     <AutoResizeTextarea
                                       value={item.subCategory || ''}
                                       readOnly={isLocked}
@@ -3588,7 +3588,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       />
                                     )}
                                   </td>
-                                  <td className="border border-[#E5E8EB] p-1.5 align-top">
+                                  <td className="border border-[#E5E8EB] p-1 align-top">
                                     <AutoResizeTextarea
                                       value={item.formula}
                                       readOnly={isLocked}
@@ -3604,7 +3604,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       }`}
                                     />
                                   </td>
-                                  <td className="border border-[#E5E8EB] p-1.5 align-top">
+                                  <td className="border border-[#E5E8EB] p-1 align-top">
                                     <input
                                       type="text"
                                       inputMode="numeric"
@@ -3621,7 +3621,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                                       }`}
                                     />
                                   </td>
-                                  <td className="border border-[#E5E8EB] border-r-[#191F28] p-1.5 align-top">
+                                  <td className="border border-[#E5E8EB] border-r-[#191F28] p-1 align-top">
                                     <div className="flex items-start gap-1">
                                       <AutoResizeTextarea
                                         value={item.note}
@@ -3774,25 +3774,25 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     <tr className="bg-[#F9FAFB] border-t-2 border-[#191F28] font-semibold">
                       <td
                         colSpan={3}
-                        className="border border-[#191F28] py-2 px-3 text-right print-type-subhead text-[#4E5968]"
+                        className="border border-[#191F28] py-1.5 px-2.5 text-right print-type-subhead text-[#4E5968]"
                       >
                         총 지출 소요 예산 합계 (A)
                       </td>
-                      <td className="border border-[#191F28] py-2 px-2 text-right print-type-subhead text-[#191F28] whitespace-nowrap">
+                      <td className="border border-[#191F28] py-1.5 px-1.5 text-right print-type-subhead text-[#191F28] whitespace-nowrap">
                         {formatWon(totalExpense)}
                       </td>
-                      <td className="border border-[#191F28] py-2 px-2 text-center print-type-body font-normal text-[#6B7684]">
+                      <td className="border border-[#191F28] py-1.5 px-1.5 text-center print-type-body font-normal text-[#6B7684]">
                         {expenseGroups.length}개 분류
                       </td>
                     </tr>
 
                     <tr className="bg-[#FFFFFF]">
-                      <td className="border border-[#191F28] py-2 px-2 text-center font-bold text-[#4E5968] align-middle">
+                      <td className="border border-[#191F28] py-1.5 px-1.5 text-center font-bold text-[#4E5968] align-middle">
                         자체 부담금 (B)
                       </td>
                       <td
                         colSpan={2}
-                        className="border border-[#191F28] py-1.5 px-2 align-middle"
+                        className="border border-[#191F28] py-1 px-1.5 align-middle"
                       >
                         <AutoResizeTextarea
                           value={doc.selfBurdenNote}
@@ -3806,7 +3806,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           }`}
                         />
                       </td>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <div className="flex items-center justify-end gap-0.5 w-full min-w-0 font-semibold text-[#4E5968] whitespace-nowrap">
                           <span className="shrink-0">-</span>
                           <input
@@ -3827,7 +3827,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           <span className="shrink-0">원</span>
                         </div>
                       </td>
-                      <td className="border border-[#191F28] py-1.5 px-2 text-center print-type-body font-normal text-[#6B7684] align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 text-center print-type-body font-normal text-[#6B7684] align-middle">
                         부서 자체 충당
                       </td>
                     </tr>
@@ -3835,14 +3835,14 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     <tr className="bg-[#E8F3FF] print-type-section">
                       <td
                         colSpan={3}
-                        className="border border-[#191F28] py-2.5 px-3 text-right text-[#1B64DA]"
+                        className="border border-[#191F28] py-1.5 px-2.5 text-right text-[#1B64DA]"
                       >
                         교회 재정 실청구액 / 본부 지원 요청액 (A - B)
                       </td>
-                      <td className="border border-[#191F28] py-2.5 px-2 text-right text-[#1B64DA] whitespace-nowrap">
+                      <td className="border border-[#191F28] py-1.5 px-1.5 text-right text-[#1B64DA] whitespace-nowrap">
                         {formatWon(netChurchClaimAmount)}
                       </td>
-                      <td className="border border-[#191F28] py-2.5 px-2 text-center print-type-body font-bold text-[#1B64DA]">
+                      <td className="border border-[#191F28] py-1.5 px-1.5 text-center print-type-body font-bold text-[#1B64DA]">
                         실지급 요청액
                       </td>
                     </tr>
@@ -3851,8 +3851,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </div>
 
               {/* 3. 입금 계좌 정보 */}
-              <div className="mt-4 print-avoid-break">
-                <div className="print-type-section text-[#191F28] mb-1.5">
+              <div className="mt-3 print-avoid-break">
+                <div className="print-type-section text-[#191F28] mb-1">
                   3. 예산 수령 지정 입금 계좌 정보
                 </div>
                 <table className="print-table print-type-body border border-[#191F28] tabular-nums">
@@ -3866,10 +3866,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </colgroup>
                   <tbody>
                     <tr>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-2 px-2 text-center font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-1.5 text-center font-bold align-middle">
                         입금 은행
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.bankName}
                           readOnly={isLocked}
@@ -3881,10 +3881,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           }`}
                         />
                       </td>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-2 px-2 text-center font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-1.5 text-center font-bold align-middle">
                         계좌 번호
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.accountNumber}
                           readOnly={isLocked}
@@ -3896,10 +3896,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                           }`}
                         />
                       </td>
-                      <th className="border border-[#191F28] bg-[#F2F4F6] py-2 px-2 text-center font-bold align-middle">
+                      <th className="border border-[#191F28] bg-[#F2F4F6] py-1.5 px-1.5 text-center font-bold align-middle">
                         예금주
                       </th>
-                      <td className="border border-[#191F28] py-1.5 px-2 align-middle">
+                      <td className="border border-[#191F28] py-1 px-1.5 align-middle">
                         <AutoResizeTextarea
                           value={doc.accountHolder}
                           readOnly={isLocked}

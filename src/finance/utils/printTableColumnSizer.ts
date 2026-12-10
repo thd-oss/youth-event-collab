@@ -12,16 +12,16 @@
 export const A4_PORTRAIT_PRINTABLE_PX = 714;
 export const A4_LANDSCAPE_PRINTABLE_PX = 1031;
 
-/** 11pt = 14.67px, 13pt = 17.33px (CSS 96dpi 기준) */
-export const PRINT_BODY_FONT_PX = (11 * 96) / 72;
-export const PRINT_SUBHEAD_FONT_PX = (13 * 96) / 72;
+/** 9pt = 12.00px, 10pt = 13.33px (CSS 96dpi 기준) */
+export const PRINT_BODY_FONT_PX = (9 * 96) / 72;
+export const PRINT_SUBHEAD_FONT_PX = (10 * 96) / 72;
 
 const CHAR_WIDTH_RATIO_WIDE = 0.96;
 const CHAR_WIDTH_RATIO_NUMERIC = 0.55;
 const CHAR_WIDTH_RATIO_LATIN = 0.54;
 const CHAR_WIDTH_RATIO_SPACE = 0.32;
 const BOLD_WIDTH_MULTIPLIER = 1.04;
-const DEFAULT_CELL_PADDING_PX = 14;
+const DEFAULT_CELL_PADDING_PX = 12;
 
 export interface PrintTextSample {
   text: string;
@@ -284,21 +284,36 @@ export function computeAnnualBudgetColumnLayout(params: {
     Math.max(
       ...catSamples.map((s) =>
         typeof s === 'string'
-          ? measurePrintTextPx(s, { paddingPx: 12 })
+          ? measurePrintTextPx(s, { paddingPx: 10 })
           : measurePrintTextPx(s.text, {
               fontPx: s.fontPx,
               bold: s.bold,
-              paddingPx: 12,
+              paddingPx: 10,
             })
       )
     ),
-    58,
-    92
+    50,
+    78
   );
   const rawSubPx = clamp(
     Math.max(
       ...subSamples.map((s) =>
         typeof s === 'string'
+          ? measurePrintTextPx(s, { paddingPx: 10 })
+          : measurePrintTextPx(s.text, {
+              fontPx: s.fontPx,
+              bold: s.bold,
+              paddingPx: 10,
+            })
+      )
+    ),
+    54,
+    84
+  );
+  const rawLeftMergedPx = clamp(
+    Math.max(
+      ...leftMergedSamples.map((s) =>
+        typeof s === 'string'
           ? measurePrintTextPx(s, { paddingPx: 12 })
           : measurePrintTextPx(s.text, {
               fontPx: s.fontPx,
@@ -307,23 +322,8 @@ export function computeAnnualBudgetColumnLayout(params: {
             })
       )
     ),
-    62,
-    96
-  );
-  const rawLeftMergedPx = clamp(
-    Math.max(
-      ...leftMergedSamples.map((s) =>
-        typeof s === 'string'
-          ? measurePrintTextPx(s, { paddingPx: 14 })
-          : measurePrintTextPx(s.text, {
-              fontPx: s.fontPx,
-              bold: s.bold,
-              paddingPx: 14,
-            })
-      )
-    ),
-    120,
-    188
+    104,
+    158
   );
 
   // 표 2의 구분+항목 합폭이 표 1·3의 좌측 열 최소 요구 폭 이상이 되도록 비례 보정
@@ -355,21 +355,21 @@ export function computeAnnualBudgetColumnLayout(params: {
         role: 'fit',
         samples: catSamples,
         minPx: Math.round(targetCatMin),
-        maxPx: 96,
-        paddingPx: 12,
+        maxPx: 82,
+        paddingPx: 10,
       },
       {
         id: 'sub',
         role: 'fit',
         samples: subSamples,
         minPx: Math.round(targetSubMin),
-        maxPx: 98,
-        paddingPx: 12,
+        maxPx: 86,
+        paddingPx: 10,
       },
       {
         id: 'ministry',
         role: 'flex',
-        minPx: 270,
+        minPx: 300,
         flexWeight: 1,
       },
       {
@@ -377,18 +377,18 @@ export function computeAnnualBudgetColumnLayout(params: {
         role: 'fit',
         syncGroup: 'money',
         samples: amountSamples,
-        minPx: 84,
-        maxPx: 124,
-        paddingPx: 14,
+        minPx: 72,
+        maxPx: 104,
+        paddingPx: 12,
       },
       {
         id: 'total',
         role: 'fit',
         syncGroup: 'money',
         samples: totalSamples,
-        minPx: 84,
-        maxPx: 124,
-        paddingPx: 14,
+        minPx: 72,
+        maxPx: 104,
+        paddingPx: 12,
       },
     ],
     A4_PORTRAIT_PRINTABLE_PX
@@ -426,20 +426,20 @@ export function computeClaimTableColumnLayout(params: {
           { text: '1차 분류', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...categories.map((text) => ({ text, bold: true })),
         ],
-        minPx: 76,
-        maxPx: 120,
-        paddingPx: 14,
+        minPx: 66,
+        maxPx: 104,
+        paddingPx: 12,
       },
       {
         id: 'detail',
         role: 'flex',
-        minPx: 145,
+        minPx: 155,
         flexWeight: 1.05,
       },
       {
         id: 'formula',
         role: 'flex',
-        minPx: 135,
+        minPx: 145,
         flexWeight: 1.0,
       },
       {
@@ -455,12 +455,12 @@ export function computeClaimTableColumnLayout(params: {
           {
             text: selfBurdenText,
             bold: true,
-            extraPx: 18,
+            extraPx: 16,
           },
         ],
-        minPx: 104,
-        maxPx: 152,
-        paddingPx: 16,
+        minPx: 92,
+        maxPx: 132,
+        paddingPx: 14,
       },
       {
         id: 'note',
@@ -473,12 +473,12 @@ export function computeClaimTableColumnLayout(params: {
           '실지급 요청액',
           ...noteTexts.map((text) => ({
             text,
-            extraPx: isEditable ? 18 : 0,
+            extraPx: isEditable ? 16 : 0,
           })),
         ],
-        minPx: 78,
-        maxPx: 122,
-        paddingPx: 14,
+        minPx: 68,
+        maxPx: 104,
+        paddingPx: 12,
       },
     ],
     A4_PORTRAIT_PRINTABLE_PX
@@ -515,9 +515,9 @@ export function computeSettlementTableColumnLayout(params: {
           { text: '일자', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           '12.31',
         ],
-        minPx: 50,
-        maxPx: 62,
-        paddingPx: 10,
+        minPx: 44,
+        maxPx: 54,
+        paddingPx: 8,
       },
       {
         id: 'type',
@@ -527,9 +527,9 @@ export function computeSettlementTableColumnLayout(params: {
           { text: '수입', bold: true },
           { text: '지출', bold: true },
         ],
-        minPx: 44,
-        maxPx: 54,
-        paddingPx: 10,
+        minPx: 38,
+        maxPx: 48,
+        paddingPx: 8,
       },
       {
         id: 'category',
@@ -538,14 +538,14 @@ export function computeSettlementTableColumnLayout(params: {
           { text: '분류', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...categories.map((text) => ({ text, bold: true })),
         ],
-        minPx: 72,
-        maxPx: 98,
-        paddingPx: 10,
+        minPx: 62,
+        maxPx: 86,
+        paddingPx: 8,
       },
       {
         id: 'summary',
         role: 'flex',
-        minPx: 190,
+        minPx: 220,
         flexWeight: 1,
       },
       {
@@ -556,9 +556,9 @@ export function computeSettlementTableColumnLayout(params: {
           { text: '수입', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...incomeTexts.map((text) => ({ text, bold: true })),
         ],
-        minPx: 68,
-        maxPx: 102,
-        paddingPx: 12,
+        minPx: 60,
+        maxPx: 88,
+        paddingPx: 10,
       },
       {
         id: 'expense',
@@ -568,9 +568,9 @@ export function computeSettlementTableColumnLayout(params: {
           { text: '지출', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...expenseTexts.map((text) => ({ text, bold: true })),
         ],
-        minPx: 68,
-        maxPx: 102,
-        paddingPx: 12,
+        minPx: 60,
+        maxPx: 88,
+        paddingPx: 10,
       },
       {
         id: 'balance',
@@ -580,9 +580,9 @@ export function computeSettlementTableColumnLayout(params: {
           { text: '잔액', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...balanceTexts.map((text) => ({ text, bold: true })),
         ],
-        minPx: 68,
-        maxPx: 102,
-        paddingPx: 12,
+        minPx: 60,
+        maxPx: 88,
+        paddingPx: 10,
       },
       {
         id: 'evidence',
@@ -591,9 +591,9 @@ export function computeSettlementTableColumnLayout(params: {
           { text: '증빙', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...evidenceTexts.map((text) => ({ text, bold: true, extraPx: 8 })),
         ],
-        minPx: 46,
-        maxPx: 68,
-        paddingPx: 10,
+        minPx: 40,
+        maxPx: 58,
+        paddingPx: 8,
       },
     ],
     A4_PORTRAIT_PRINTABLE_PX
@@ -640,9 +640,9 @@ export function computeAnnualPlanColumnLayout(params: {
           { text: 'No', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           String(Math.max(10, rowCount)),
         ],
-        minPx: 38,
-        maxPx: 50,
-        paddingPx: 12,
+        minPx: 32,
+        maxPx: 44,
+        paddingPx: 10,
       },
       {
         id: 'quarter',
@@ -651,9 +651,9 @@ export function computeAnnualPlanColumnLayout(params: {
           { text: '시기', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...quarterLabels.map((text) => ({ text, bold: true })),
         ],
-        minPx: 56,
-        maxPx: 78,
-        paddingPx: 12,
+        minPx: 48,
+        maxPx: 68,
+        paddingPx: 10,
       },
       {
         id: 'schedule',
@@ -662,14 +662,14 @@ export function computeAnnualPlanColumnLayout(params: {
           { text: '일정 · 장소', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...dateLocationTexts,
         ],
-        minPx: 128,
-        maxPx: 180,
-        paddingPx: 14,
+        minPx: 112,
+        maxPx: 158,
+        paddingPx: 12,
       },
       {
         id: 'content',
         role: 'flex',
-        minPx: 220,
+        minPx: 240,
         flexWeight: 1.45,
       },
       {
@@ -677,11 +677,11 @@ export function computeAnnualPlanColumnLayout(params: {
         role: 'fit',
         samples: [
           { text: '분류', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
-          ...categoryLabels.map((text) => ({ text, bold: true, extraPx: 12 })),
+          ...categoryLabels.map((text) => ({ text, bold: true, extraPx: 10 })),
         ],
-        minPx: 70,
-        maxPx: 108,
-        paddingPx: 14,
+        minPx: 60,
+        maxPx: 94,
+        paddingPx: 12,
       },
       {
         id: 'audience',
@@ -690,9 +690,9 @@ export function computeAnnualPlanColumnLayout(params: {
           { text: '대상 · 인원', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...audienceTexts,
         ],
-        minPx: 92,
-        maxPx: 136,
-        paddingPx: 14,
+        minPx: 80,
+        maxPx: 118,
+        paddingPx: 12,
       },
       {
         id: 'budget',
@@ -701,14 +701,14 @@ export function computeAnnualPlanColumnLayout(params: {
           { text: '예상 예산', fontPx: PRINT_SUBHEAD_FONT_PX, bold: true },
           ...budgetTexts.map((text) => ({ text, bold: true })),
         ],
-        minPx: 88,
-        maxPx: 132,
-        paddingPx: 14,
+        minPx: 76,
+        maxPx: 114,
+        paddingPx: 12,
       },
       {
         id: 'owners',
         role: 'flex',
-        minPx: 150,
+        minPx: 160,
         flexWeight: 1.0,
       },
     ],
