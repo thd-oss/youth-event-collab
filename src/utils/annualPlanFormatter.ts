@@ -441,8 +441,8 @@ export function buildPrintableAnnualPlanHtml(
   const termRotations = getTermRotationSchedules(snapshot, activeTerm);
   const rotationsHtml =
     termRotations.length > 0
-      ? `<section style="margin-top:16px;page-break-inside:avoid;">
-          <h2 style="margin:0 0 8px;font-size:13px;font-weight:800;color:#191F28;">정기 사역 순번표</h2>
+      ? `<section style="margin-top:16px;page-break-inside:avoid;break-inside:avoid;">
+          <h2 style="margin:0 0 8px;font-size:var(--print-font-section);font-weight:800;color:#191F28;">정기 사역 순번표</h2>
           ${termRotations
             .map((sched) => {
               const cells = sched.slots
@@ -453,7 +453,7 @@ export function buildPrintableAnnualPlanHtml(
                     r.viaLeaderRelay && r.notifyLeader
                       ? `<div class="muted">→ ${escapeHtml(r.notifyLeader.name)} 목자</div>`
                       : '';
-                  return `<div style="border:1px solid #E5E8EB;border-radius:6px;padding:4px 6px;background:#FAFBFD;">
+                  return `<div style="border:1px solid #E5E8EB;border-radius:6px;padding:6px 8px;background:#FAFBFD;">
                     <div class="muted num">${escapeHtml(slot.label)}</div>
                     <div class="bold">${escapeHtml(r.displayName)}</div>
                     ${relay}
@@ -461,11 +461,11 @@ export function buildPrintableAnnualPlanHtml(
                 })
                 .join('');
               if (!cells) return '';
-              return `<div style="margin-bottom:10px;">
-                <div style="font-size:11px;font-weight:700;color:#333D4B;margin-bottom:4px;">${escapeHtml(
+              return `<div style="margin-bottom:10px;page-break-inside:avoid;break-inside:avoid;">
+                <div style="font-size:var(--print-font-subhead);font-weight:700;color:#333D4B;margin-bottom:4px;">${escapeHtml(
                   sched.title
                 )} <span class="muted">(${escapeHtml(ROTATION_CADENCE_LABEL[sched.cadence])})</span></div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:4px;">${cells}</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;">${cells}</div>
               </div>`;
             })
             .join('')}
@@ -478,7 +478,13 @@ export function buildPrintableAnnualPlanHtml(
   <meta charset="UTF-8" />
   <title>${escapeHtml(snapshot.workspace.name)} ${escapeHtml(activeTerm.name)} 연간 행사 계획안</title>
   <style>
-    @page { size: A4 landscape; margin: 12mm; }
+    :root {
+      --print-font-body: 12pt;
+      --print-font-subhead: 13pt;
+      --print-font-section: 14pt;
+      --print-font-title: 20pt;
+    }
+    @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -486,8 +492,8 @@ export function buildPrintableAnnualPlanHtml(
       font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       color: #191F28;
       background: #F4F6F8;
-      font-size: 11px;
-      line-height: 1.45;
+      font-size: var(--print-font-body);
+      line-height: 1.38;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -502,6 +508,7 @@ export function buildPrintableAnnualPlanHtml(
       background: #191F28;
       color: #FFFFFF;
       border-radius: 12px;
+      font-size: 13px;
     }
     .toolbar button {
       border: none;
@@ -529,61 +536,74 @@ export function buildPrintableAnnualPlanHtml(
       border-bottom: 2px solid #191F28;
       padding-bottom: 14px;
       margin-bottom: 14px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
-    .doc-kicker { font-size: 11px; font-weight: 700; color: #3182F6; }
-    .doc-title { margin: 3px 0 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
-    .doc-theme { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: #333D4B; }
-    .doc-goal { margin: 2px 0 0; font-size: 11px; color: #6B7684; }
+    .doc-kicker { font-size: var(--print-font-body); font-weight: 700; color: #3182F6; }
+    .doc-title { margin: 4px 0 0; font-size: var(--print-font-title); font-weight: 800; letter-spacing: -0.02em; line-height: 1.24; }
+    .doc-theme { margin: 6px 0 0; font-size: var(--print-font-subhead); font-weight: 700; color: #333D4B; }
+    .doc-goal { margin: 2px 0 0; font-size: var(--print-font-body); color: #4E5968; }
     .approval {
       border-collapse: collapse;
       flex-shrink: 0;
-      font-size: 10.5px;
+      font-size: var(--print-font-body);
     }
     .approval th, .approval td {
-      border: 1px solid #CBD2D9;
+      border: 1px solid #191F28;
       text-align: center;
-      width: 62px;
+      width: 72px;
     }
-    .approval th { background: #F7F8FA; padding: 3px 6px; font-weight: 700; color: #4E5968; }
-    .approval td { height: 42px; }
+    .approval th { background: #F7F8FA; padding: 4px 6px; font-weight: 700; color: #191F28; }
+    .approval td { height: 46px; }
     .summary-bar {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
       margin-bottom: 14px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .summary-box {
-      border: 1px solid #E5E8EB;
+      border: 1px solid #D1D6DB;
       border-radius: 8px;
       padding: 8px 10px;
       background: #FAFBFD;
     }
-    .summary-box .k { font-size: 10px; color: #6B7684; font-weight: 600; }
-    .summary-box .v { font-size: 14px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .summary-box .k { font-size: var(--print-font-body); color: #4E5968; font-weight: 600; }
+    .summary-box .v { font-size: var(--print-font-section); font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
     table.plan {
       width: 100%;
+      max-width: 100%;
       border-collapse: collapse;
-      font-size: 10.5px;
+      table-layout: fixed;
+      font-size: var(--print-font-body);
     }
+    table.plan thead { display: table-header-group; }
+    table.plan tfoot { display: table-row-group; }
+    table.plan tr { break-inside: avoid; page-break-inside: avoid; }
     table.plan th {
       background: #F2F4F6;
-      color: #333D4B;
+      color: #191F28;
+      font-size: var(--print-font-subhead);
       font-weight: 700;
       padding: 7px 6px;
-      border: 1px solid #D1D6DB;
+      border: 1px solid #191F28;
       text-align: center;
       white-space: nowrap;
     }
     table.plan td {
       padding: 7px 7px;
-      border: 1px solid #E5E8EB;
+      border: 1px solid #CBD2D9;
       vertical-align: top;
       word-break: keep-all;
+      overflow-wrap: anywhere;
     }
     table.plan tfoot td {
       background: #FAFBFD;
+      font-size: var(--print-font-subhead);
       font-weight: 800;
       border-top: 1.5px solid #191F28;
+      border-color: #191F28;
     }
     .c { text-align: center; }
     .r { text-align: right; }
@@ -591,27 +611,27 @@ export function buildPrintableAnnualPlanHtml(
     .nowrap { white-space: nowrap; }
     .bold { font-weight: 700; }
     .q-label { font-weight: 700; color: #191F28; }
-    .evt-title { font-weight: 800; font-size: 11.5px; color: #191F28; }
-    .purpose { margin-top: 2px; color: #4E5968; }
-    .note { margin-top: 3px; font-size: 10px; color: #6B7684; }
-    .muted { color: #6B7684; font-size: 10px; }
+    .evt-title { font-weight: 800; font-size: var(--print-font-subhead); color: #191F28; }
+    .purpose { margin-top: 2px; color: #333D4B; }
+    .note { margin-top: 3px; font-size: var(--print-font-body); color: #4E5968; }
+    .muted { color: #4E5968; font-size: var(--print-font-body); }
     .badge {
       display: inline-block;
       padding: 2px 6px;
       border-radius: 4px;
       font-weight: 700;
-      font-size: 10px;
+      font-size: var(--print-font-body);
     }
     .badge-tf { background: #E8F3FF; color: #1B64DA; }
     .badge-exec { background: #F3E8FF; color: #6D28D9; }
-    .tag-wrap { display: flex; flex-wrap: wrap; gap: 3px; }
+    .tag-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
     .tag {
       display: inline-block;
-      padding: 1px 5px;
+      padding: 1px 6px;
       border-radius: 4px;
       background: #F2F4F6;
       color: #333D4B;
-      font-size: 9.5px;
+      font-size: var(--print-font-body);
       font-weight: 600;
       white-space: nowrap;
     }
@@ -621,13 +641,15 @@ export function buildPrintableAnnualPlanHtml(
       margin-top: 12px;
       display: flex;
       justify-content: space-between;
-      font-size: 10px;
-      color: #6B7684;
+      font-size: var(--print-font-body);
+      color: #4E5968;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     @media print {
-      body { background: #FFFFFF; padding: 0; }
+      html, body { background: #FFFFFF; padding: 0; overflow: visible !important; }
       .toolbar { display: none; }
-      .sheet { border: none; border-radius: 0; padding: 0; max-width: none; }
+      .sheet { border: none; border-radius: 0; padding: 2px; max-width: none; }
     }
   </style>
 </head>
@@ -672,21 +694,31 @@ export function buildPrintableAnnualPlanHtml(
       </div>
       <div class="summary-box">
         <div class="k">회기 기간</div>
-        <div class="v" style="font-size:12px;">${escapeHtml(activeTerm.startDate)} ~ ${escapeHtml(activeTerm.endDate)}</div>
+        <div class="v" style="font-size:var(--print-font-body);">${escapeHtml(activeTerm.startDate)} ~ ${escapeHtml(activeTerm.endDate)}</div>
       </div>
     </section>
 
     <table class="plan">
+      <colgroup>
+        <col style="width:4%;" />
+        <col style="width:6%;" />
+        <col style="width:15%;" />
+        <col style="width:27%;" />
+        <col style="width:8%;" />
+        <col style="width:11%;" />
+        <col style="width:11%;" />
+        <col style="width:18%;" />
+      </colgroup>
       <thead>
         <tr>
-          <th style="width:28px;">No</th>
-          <th style="width:52px;">시기</th>
-          <th style="width:130px;">일정 · 장소</th>
+          <th>No</th>
+          <th>시기</th>
+          <th>일정 · 장소</th>
           <th>행사명 · 목적 및 주요 내용</th>
-          <th style="width:74px;">분류</th>
-          <th style="width:92px;">대상 · 인원</th>
-          <th style="width:82px;">예상 예산</th>
-          <th style="width:190px;">담당 멤버 · 태그</th>
+          <th>분류</th>
+          <th>대상 · 인원</th>
+          <th>예상 예산</th>
+          <th>담당 멤버 · 태그</th>
         </tr>
       </thead>
       <tbody>

@@ -136,15 +136,21 @@ export function buildMeetingNoteDocumentHtml(
   <meta charset="UTF-8" />
   <title>${escapeHtml(note.title)} — ${escapeHtml(snapshot.workspace.name)}</title>
   <style>
-    @page { size: A4 portrait; margin: 16mm 15mm; }
+    :root {
+      --print-font-body: 12pt;
+      --print-font-subhead: 13pt;
+      --print-font-section: 14pt;
+      --print-font-title: 20pt;
+    }
+    @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, sans-serif;
       color: #191F28;
       background: #FFFFFF;
-      line-height: 1.55;
-      font-size: 10.5pt;
+      line-height: 1.45;
+      font-size: var(--print-font-body);
     }
     .page { max-width: 780px; margin: 0 auto; padding: 12px; }
     .doc-header {
@@ -155,47 +161,55 @@ export function buildMeetingNoteDocumentHtml(
       border-bottom: 2px solid #191F28;
       padding-bottom: 12px;
       margin-bottom: 14px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
-    .doc-sub { font-size: 9pt; font-weight: 700; color: #1B64DA; margin-bottom: 4px; }
-    h1 { margin: 0; font-size: 17pt; font-weight: 800; letter-spacing: -0.02em; }
+    .doc-sub { font-size: var(--print-font-body); font-weight: 700; color: #1B64DA; margin-bottom: 4px; }
+    h1 { margin: 0; font-size: var(--print-font-title); font-weight: 800; letter-spacing: -0.02em; line-height: 1.24; }
     .ai-badge {
       display: inline-block;
       margin-top: 6px;
       background: #F3E8FF;
       color: #6D28D9;
-      font-size: 8.5pt;
+      font-size: var(--print-font-body);
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 999px;
     }
     .approval-box {
       border-collapse: collapse;
-      font-size: 8.5pt;
+      font-size: var(--print-font-body);
       flex-shrink: 0;
     }
     .approval-box th, .approval-box td {
-      border: 1px solid #B0B8C1;
-      width: 56px;
+      border: 1px solid #191F28;
+      width: 68px;
       text-align: center;
-      padding: 3px 4px;
+      padding: 4px 4px;
     }
-    .approval-box th { background: #F9FAFB; font-weight: 700; color: #4E5968; }
-    .approval-box td { height: 34px; }
+    .approval-box th { background: #F9FAFB; font-weight: 700; color: #191F28; }
+    .approval-box td { height: 42px; }
     .meta-table {
       width: 100%;
+      max-width: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
       margin-bottom: 14px;
-      font-size: 9.5pt;
+      font-size: var(--print-font-body);
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .meta-table th, .meta-table td {
-      border: 1px solid #E5E8EB;
+      border: 1px solid #D1D6DB;
       padding: 6px 10px;
       text-align: left;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
     }
     .meta-table th {
-      width: 92px;
+      width: 112px;
       background: #F9FAFB;
-      color: #4E5968;
+      color: #333D4B;
       font-weight: 700;
     }
     .summary-box {
@@ -205,51 +219,64 @@ export function buildMeetingNoteDocumentHtml(
       border-radius: 8px;
       padding: 10px 14px;
       margin-bottom: 16px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .summary-label {
-      font-size: 9pt;
+      font-size: var(--print-font-subhead);
       font-weight: 800;
       color: #1B64DA;
       margin: 0 0 4px 0;
     }
-    .summary-box p { margin: 0; font-size: 10pt; color: #191F28; }
+    .summary-box p { margin: 0; font-size: var(--print-font-body); color: #191F28; }
     h2 {
-      font-size: 11.5pt;
+      font-size: var(--print-font-section);
       font-weight: 800;
       color: #191F28;
-      border-bottom: 1px solid #E5E8EB;
+      border-bottom: 1px solid #D1D6DB;
       padding-bottom: 4px;
       margin: 16px 0 8px 0;
+      break-after: avoid;
+      page-break-after: avoid;
     }
-    h3 { font-size: 10.5pt; margin: 10px 0 4px 0; color: #191F28; }
-    h4 { font-size: 10pt; margin: 8px 0 4px 0; color: #333D4B; }
-    ol.numbered, ul.decisions, .body-area ul { margin: 4px 0 8px 0; padding-left: 20px; }
+    h3 { font-size: var(--print-font-subhead); margin: 10px 0 4px 0; color: #191F28; break-after: avoid; page-break-after: avoid; }
+    h4 { font-size: var(--print-font-body); font-weight: 700; margin: 8px 0 4px 0; color: #333D4B; }
+    ol.numbered, ul.decisions, .body-area ul { margin: 4px 0 8px 0; padding-left: 22px; }
     li { margin-bottom: 4px; }
     .body-area p { margin: 4px 0 6px 0; }
     .action-table {
       width: 100%;
+      max-width: 100%;
       border-collapse: collapse;
-      font-size: 9.5pt;
+      table-layout: fixed;
+      font-size: var(--print-font-body);
       margin-top: 6px;
     }
+    .action-table thead { display: table-header-group; }
+    .action-table tr { break-inside: avoid; page-break-inside: avoid; }
     .action-table th, .action-table td {
-      border: 1px solid #D1D6DB;
+      border: 1px solid #191F28;
       padding: 6px 8px;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
     }
-    .action-table th { background: #F2F4F6; font-weight: 700; color: #333D4B; }
-    .muted { color: #8B95A1; font-size: 9.5pt; }
+    .action-table th { background: #F2F4F6; font-size: var(--print-font-subhead); font-weight: 700; color: #191F28; }
+    .muted { color: #4E5968; font-size: var(--print-font-body); }
     .doc-footer {
       margin-top: 20px;
       padding-top: 8px;
       border-top: 1px solid #E5E8EB;
-      font-size: 8.5pt;
-      color: #8B95A1;
+      font-size: var(--print-font-body);
+      color: #4E5968;
       display: flex;
       justify-content: space-between;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     @media print {
+      html, body { overflow: visible !important; }
       .no-print { display: none !important; }
-      .page { padding: 0; max-width: none; }
+      .page { padding: 2px; max-width: none; }
     }
   </style>
 </head>
@@ -411,7 +438,7 @@ export function buildMeetingNoteDocumentHtml(
     ${
       note.transcript && note.transcript.trim()
         ? `<h2>5. 원문 녹취록 (부록)</h2>
-    <div class="body-area" style="white-space: pre-line; font-size: 9.5pt; color: #4E5968;">
+    <div class="body-area" style="white-space: pre-line; font-size: var(--print-font-body); color: #333D4B;">
       ${escapeHtml(note.transcript.trim())}
     </div>`
         : ''

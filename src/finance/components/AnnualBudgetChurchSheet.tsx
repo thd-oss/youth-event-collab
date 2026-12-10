@@ -193,37 +193,37 @@ export const AnnualBudgetChurchSheet: React.FC<
       className="a4-page a4-page-flow bg-white text-[#111111] flex flex-col justify-start"
     >
       {/* 1. 우측 상단 2칸 결재란 + 문서 타이틀 */}
-      <div className="flex flex-col">
+      <div className="flex flex-col print-avoid-break">
         <div className="flex justify-end">
-          <table className="border-collapse border-[1.5px] border-[#111111] text-center table-fixed w-[144px]">
+          <table className="border-collapse border-[1.5px] border-[#111111] text-center table-fixed w-[176px]">
             <tbody>
               <tr>
-                <th className="border border-[#111111] py-[2px] px-2 text-[11px] font-bold text-[#111111] w-1/2">
+                <th className="border border-[#111111] py-[3px] px-2 print-type-subhead text-[#111111] w-1/2">
                   {supportSummary.approvalRoles[0]}
                 </th>
-                <th className="border border-[#111111] py-[2px] px-2 text-[11px] font-bold text-[#111111] w-1/2">
+                <th className="border border-[#111111] py-[3px] px-2 print-type-subhead text-[#111111] w-1/2">
                   {supportSummary.approvalRoles[1]}
                 </th>
               </tr>
               <tr>
-                <td className="border border-[#111111] h-[38px]" />
-                <td className="border border-[#111111] h-[38px]" />
+                <td className="border border-[#111111] h-[46px]" />
+                <td className="border border-[#111111] h-[46px]" />
               </tr>
             </tbody>
           </table>
         </div>
 
-        <div className="mt-0.5 mb-1 flex items-baseline justify-between gap-2">
-          <div className="flex items-baseline gap-1.5 min-w-0 flex-1 flex-wrap">
+        <div className="mt-1.5 mb-2 flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2 min-w-0 flex-1 flex-wrap">
             {readOnly ? (
-              <span className="text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight">
+              <span className="print-type-title text-[#111111]">
                 {doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
               </span>
             ) : (
               <span className="relative inline-grid items-center max-w-full">
                 <span
                   aria-hidden="true"
-                  className="col-start-1 row-start-1 invisible whitespace-pre text-[20px] font-extrabold tracking-tight leading-tight px-1"
+                  className="col-start-1 row-start-1 invisible whitespace-pre print-type-title px-1"
                 >
                   {doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
                 </span>
@@ -233,14 +233,14 @@ export const AnnualBudgetChurchSheet: React.FC<
                   aria-label="예산안 문서 제목"
                   value={doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
                   onChange={(e) => onChangeDocField('title', e.target.value)}
-                  className="col-start-1 row-start-1 w-full min-w-0 bg-transparent text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight focus:bg-[#F9FAFB] focus:outline-none rounded px-1 -ml-1 print:hidden"
+                  className="col-start-1 row-start-1 w-full min-w-0 bg-transparent print-type-title text-[#111111] focus:bg-[#F9FAFB] focus:outline-none rounded px-1 -ml-1 print:hidden"
                 />
-                <span className="hidden print:inline col-start-1 row-start-1 text-[20px] font-extrabold tracking-tight text-[#111111] leading-tight">
+                <span className="hidden print:inline col-start-1 row-start-1 print-type-title text-[#111111]">
                   {doc.title || `${fiscalYear} 청년부 회계 예산(안)`}
                 </span>
               </span>
             )}
-            <span className="text-[11px] font-bold text-[#111111] whitespace-nowrap shrink-0">
+            <span className="print-type-body font-bold text-[#111111] whitespace-nowrap shrink-0">
               (단위-원)
             </span>
           </div>
@@ -273,33 +273,33 @@ export const AnnualBudgetChurchSheet: React.FC<
       </div>
 
       {/* 2. 표 1 — 수입 예산 */}
-      <table className="w-full border-collapse border-[1.5px] border-[#111111] text-[10.5px] leading-[1.32] tabular-nums table-fixed">
+      <table className="print-table print-type-body print-avoid-break border-[1.5px] border-[#111111] tabular-nums">
         <colgroup>
-          <col style={{ width: '25%' }} />
-          <col style={{ width: '47%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '14%' }} />
+          <col style={{ width: '28%' }} />
+          <col style={{ width: '38%' }} />
+          <col style={{ width: '17%' }} />
+          <col style={{ width: '17%' }} />
         </colgroup>
         <thead>
           <tr className="bg-[#D9E1F2]">
             <th
               colSpan={4}
-              className="border border-[#111111] py-[3px] px-2 text-center text-[11.5px] font-extrabold text-[#111111]"
+              className="border border-[#111111] py-1.5 px-2 text-center print-type-section text-[#111111]"
             >
               수입 예산
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="print-table-group">
           {totalIncomeRowCount === 0 ? (
             <tr className="bg-[#EEF2FA]">
               <td
                 colSpan={3}
-                className="border border-[#111111] py-1.5 px-2 text-center text-[#6B7684]"
+                className="border border-[#111111] py-2 px-2 text-center text-[#6B7684]"
               >
                 등록된 수입 예산 항목이 없습니다
               </td>
-              <td className="border border-[#111111] py-1.5 px-2 text-right font-semibold text-[#111111]">
+              <td className="border border-[#111111] py-2 px-2 text-right print-type-subhead text-[#111111] whitespace-nowrap">
                 0
               </td>
             </tr>
@@ -329,21 +329,21 @@ export const AnnualBudgetChurchSheet: React.FC<
                       {isFirstOfGroup && (
                         <td
                           rowSpan={group.items.length}
-                          className="border border-[#111111] py-[2px] px-2 text-center font-medium text-[#111111] align-middle break-keep"
+                          className="border border-[#111111] py-1 px-2 text-center font-semibold text-[#111111] align-middle break-keep"
                         >
                           {group.category || item.subCategory || '수입'}
                         </td>
                       )}
-                      <td className="border border-[#111111] py-[2px] px-2 text-center text-[#111111] break-words [word-break:keep-all]">
+                      <td className="border border-[#111111] py-1 px-2 text-center text-[#111111] break-words [word-break:keep-all]">
                         {formatIncomeBasisText(item)}
                       </td>
-                      <td className="border border-[#111111] py-[2px] px-2 text-right text-[#111111]">
+                      <td className="border border-[#111111] py-1 px-2 text-right text-[#111111] whitespace-nowrap">
                         {item.isTbd ? '추후책정' : formatNumber(item.amount)}
                       </td>
                       {isFirstOfTable && (
                         <td
                           rowSpan={totalIncomeRowCount}
-                          className="border border-[#111111] py-[2px] px-2 text-right font-semibold text-[#111111] align-middle"
+                          className="border border-[#111111] py-1 px-2 text-right print-type-subhead text-[#111111] align-middle whitespace-nowrap"
                         >
                           {formatNumber(supportSummary.totalIncome)}
                         </td>
@@ -357,36 +357,36 @@ export const AnnualBudgetChurchSheet: React.FC<
         </tbody>
       </table>
 
-      {/* 3. 표 2 — 지출 예산 5열 세로병합표 */}
-      <table className="mt-1.5 w-full border-collapse border-[1.5px] border-[#111111] text-[10.5px] leading-[1.32] tabular-nums table-fixed">
+      {/* 3. 표 2 — 지출 예산 5열 세로병합표 (다중 페이지 시 thead 반복 + 1차 구분별 tbody 보호) */}
+      <table className="print-table print-type-body mt-2.5 border-[1.5px] border-[#111111] tabular-nums">
         <colgroup>
-          <col style={{ width: '11%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '47%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '14%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '15%' }} />
+          <col style={{ width: '38%' }} />
+          <col style={{ width: '17%' }} />
+          <col style={{ width: '17%' }} />
         </colgroup>
         <thead>
           <tr className="bg-[#D9D9D9]">
-            <th className="border border-[#111111] py-[3.5px] px-1.5 text-center font-extrabold text-[#111111] w-[11%]">
+            <th className="border border-[#111111] py-1.5 px-1.5 text-center print-type-subhead text-[#111111]">
               구분
             </th>
-            <th className="border border-[#111111] py-[3.5px] px-1.5 text-center font-extrabold text-[#111111] w-[14%]">
+            <th className="border border-[#111111] py-1.5 px-1.5 text-center print-type-subhead text-[#111111]">
               항목
             </th>
-            <th className="border border-[#111111] py-[3.5px] px-2 text-center font-extrabold text-[#111111] w-[47%]">
+            <th className="border border-[#111111] py-1.5 px-2 text-center print-type-subhead text-[#111111]">
               사역
             </th>
-            <th className="border border-[#111111] py-[3.5px] px-1.5 text-center font-extrabold text-[#111111] w-[14%]">
+            <th className="border border-[#111111] py-1.5 px-1.5 text-center print-type-subhead text-[#111111]">
               예산(안)
             </th>
-            <th className="border border-[#111111] py-[3.5px] px-1.5 text-center font-extrabold text-[#111111] w-[14%]">
+            <th className="border border-[#111111] py-1.5 px-1.5 text-center print-type-subhead text-[#111111]">
               예산총합
             </th>
           </tr>
         </thead>
-        <tbody>
-          {expenseGroups.length === 0 ? (
+        {expenseGroups.length === 0 ? (
+          <tbody>
             <tr>
               <td
                 colSpan={5}
@@ -395,104 +395,110 @@ export const AnnualBudgetChurchSheet: React.FC<
                 등록된 지출 예산 항목이 없습니다
               </td>
             </tr>
-          ) : (
-            expenseGroups.map((group, groupIdx) => {
-              const mergedSubBuckets = groupItemsByDisplayedSubCategory(
-                group.items
-              );
-              const groupRowCount = group.items.length;
-              const isAllTbd =
-                group.subtotal === 0 &&
-                group.items.every((it) => it.isTbd || it.amount === 0);
-              let renderedInGroup = 0;
+          </tbody>
+        ) : (
+          expenseGroups.map((group, groupIdx) => {
+            const mergedSubBuckets = groupItemsByDisplayedSubCategory(
+              group.items
+            );
+            const groupRowCount = group.items.length;
+            const isAllTbd =
+              group.subtotal === 0 &&
+              group.items.every((it) => it.isTbd || it.amount === 0);
+            let renderedInGroup = 0;
 
-              return mergedSubBuckets.map((subBucket) => {
-                const subRowCount = subBucket.items.length;
+            return (
+              <tbody key={group.key} className="print-table-group">
+                {mergedSubBuckets.map((subBucket) => {
+                  const subRowCount = subBucket.items.length;
 
-                return subBucket.items.map((item, itemIdxInSub) => {
-                  const isFirstOfGroup = renderedInGroup === 0;
-                  const isFirstOfSub = itemIdxInSub === 0;
-                  renderedInGroup += 1;
+                  return subBucket.items.map((item, itemIdxInSub) => {
+                    const isFirstOfGroup = renderedInGroup === 0;
+                    const isFirstOfSub = itemIdxInSub === 0;
+                    renderedInGroup += 1;
 
-                  const groupTopBorder =
-                    isFirstOfGroup && groupIdx > 0
-                      ? 'border-t-[1.5px] border-t-[#111111]'
-                      : '';
+                    const groupTopBorder =
+                      isFirstOfGroup && groupIdx > 0
+                        ? 'border-t-[1.5px] border-t-[#111111]'
+                        : '';
 
-                  return (
-                    <tr
-                      key={item.id}
-                      onClick={
-                        effectiveEditItem
-                          ? () => effectiveEditItem(item)
-                          : undefined
-                      }
-                      className={
-                        effectiveEditItem
-                          ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
-                          : ''
-                      }
-                    >
-                      {isFirstOfGroup && (
-                        <td
-                          rowSpan={groupRowCount}
-                          className={`border border-[#111111] ${groupTopBorder} py-[2px] px-1 text-center font-semibold text-[#111111] align-middle break-keep`}
-                        >
-                          {group.category}
-                        </td>
-                      )}
-
-                      {isFirstOfSub && (
-                        <td
-                          rowSpan={subRowCount}
-                          className={`border border-[#111111] ${groupTopBorder} py-[2px] px-1.5 text-center font-medium text-[#111111] align-middle break-keep`}
-                        >
-                          {subBucket.subLabel}
-                        </td>
-                      )}
-
-                      <td
-                        className={`border border-[#111111] ${groupTopBorder} py-[2px] px-2 text-left text-[#111111] break-words [word-break:keep-all]`}
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={
+                          effectiveEditItem
+                            ? () => effectiveEditItem(item)
+                            : undefined
+                        }
+                        className={
+                          effectiveEditItem
+                            ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
+                            : ''
+                        }
                       >
-                        {formatMinistryCellText(item)}
-                      </td>
+                        {isFirstOfGroup && (
+                          <td
+                            rowSpan={groupRowCount}
+                            className={`border border-[#111111] ${groupTopBorder} py-1 px-1.5 text-center font-bold text-[#111111] align-middle break-keep`}
+                          >
+                            {group.category}
+                          </td>
+                        )}
 
-                      <td
-                        className={`border border-[#111111] ${groupTopBorder} py-[2px] px-2 ${
-                          item.isTbd
-                            ? 'text-center text-[#111111]'
-                            : 'text-right text-[#111111]'
-                        }`}
-                      >
-                        {item.isTbd ? '추후책정' : formatNumber(item.amount)}
-                      </td>
+                        {isFirstOfSub && (
+                          <td
+                            rowSpan={subRowCount}
+                            className={`border border-[#111111] ${groupTopBorder} py-1 px-1.5 text-center font-semibold text-[#111111] align-middle break-keep`}
+                          >
+                            {subBucket.subLabel}
+                          </td>
+                        )}
 
-                      {isFirstOfGroup && (
                         <td
-                          rowSpan={groupRowCount}
-                          className={`border border-[#111111] ${groupTopBorder} py-[2px] px-2 text-right font-semibold text-[#111111] align-middle`}
+                          className={`border border-[#111111] ${groupTopBorder} py-1 px-2 text-left text-[#111111] break-words [word-break:keep-all]`}
                         >
-                          {isAllTbd ? '-' : formatNumber(group.subtotal)}
+                          {formatMinistryCellText(item)}
                         </td>
-                      )}
-                    </tr>
-                  );
-                });
-              });
-            })
-          )}
 
-          {/* 총예산 행 */}
+                        <td
+                          className={`border border-[#111111] ${groupTopBorder} py-1 px-2 whitespace-nowrap ${
+                            item.isTbd
+                              ? 'text-center text-[#111111]'
+                              : 'text-right text-[#111111]'
+                          }`}
+                        >
+                          {item.isTbd ? '추후책정' : formatNumber(item.amount)}
+                        </td>
+
+                        {isFirstOfGroup && (
+                          <td
+                            rowSpan={groupRowCount}
+                            className={`border border-[#111111] ${groupTopBorder} py-1 px-2 text-right print-type-subhead text-[#111111] align-middle whitespace-nowrap`}
+                          >
+                            {isAllTbd ? '-' : formatNumber(group.subtotal)}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  });
+                })}
+              </tbody>
+            );
+          })
+        )}
+
+        {/* 총예산 행 (표 맨 끝 1회만 출력) */}
+        <tbody className="print-table-group">
           <tr className="bg-[#D9D9D9] border-t-[1.5px] border-[#111111]">
             <td
               colSpan={2}
-              className="border border-[#111111] py-[4px] px-2 text-center text-[12px] font-extrabold text-[#111111]"
+              className="border border-[#111111] py-1.5 px-2 text-center print-type-section text-[#111111]"
             >
               총예산
             </td>
             <td
               colSpan={3}
-              className="border border-[#111111] py-[4px] px-2.5 text-right text-[12.5px] font-extrabold text-[#111111]"
+              className="border border-[#111111] py-1.5 px-2.5 text-right print-type-section text-[#111111] whitespace-nowrap"
             >
               {formatNumber(supportSummary.totalExpense)}
             </td>
@@ -500,25 +506,25 @@ export const AnnualBudgetChurchSheet: React.FC<
         </tbody>
       </table>
 
-      {/* 4. 표 3 — 교회 지원 요청 금액 */}
-      <table className="mt-2 w-full border-collapse border-[1.5px] border-[#111111] text-[10.5px] leading-[1.38] tabular-nums table-fixed print-avoid-break">
+      {/* 4. 표 3 — 교회 지원 요청 금액 (통째로 페이지 넘김 보호) */}
+      <table className="print-table print-type-body print-avoid-break mt-3 border-[1.5px] border-[#111111] tabular-nums">
         <colgroup>
-          <col style={{ width: '25%' }} />
-          <col style={{ width: '47%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '14%' }} />
+          <col style={{ width: '28%' }} />
+          <col style={{ width: '38%' }} />
+          <col style={{ width: '17%' }} />
+          <col style={{ width: '17%' }} />
         </colgroup>
         <thead>
           <tr className="bg-[#D9D9D9]">
             <th
               colSpan={4}
-              className="border border-[#111111] py-[3.5px] px-2 text-center text-[12px] font-extrabold text-[#111111]"
+              className="border border-[#111111] py-1.5 px-2 text-center print-type-section text-[#111111]"
             >
               교회 지원 요청 금액
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="print-table-group">
           <tr
             onClick={effectiveOpenSupportConfig}
             className={
@@ -527,18 +533,18 @@ export const AnnualBudgetChurchSheet: React.FC<
                 : ''
             }
           >
-            <td className="border border-[#111111] py-1.5 px-2 text-center font-semibold text-[#111111] align-middle">
+            <td className="border border-[#111111] py-1.5 px-2 text-center font-bold text-[#111111] align-middle">
               수련회 지원
             </td>
             <td className="border border-[#111111] py-1.5 px-2 text-center text-[#111111] whitespace-pre-line break-words [word-break:keep-all] align-middle">
               {retreatNoteText || '-'}
             </td>
-            <td className="border border-[#111111] py-1.5 px-2 text-right text-[#111111] align-middle">
+            <td className="border border-[#111111] py-1.5 px-2 text-right text-[#111111] align-middle whitespace-nowrap">
               {formatNumber(supportSummary.retreatSupport)}
             </td>
             <td
               rowSpan={2}
-              className="border border-[#111111] py-1.5 px-2 text-right font-semibold text-[#111111] align-middle"
+              className="border border-[#111111] py-1.5 px-2 text-right print-type-subhead text-[#111111] align-middle whitespace-nowrap"
             >
               {formatNumber(supportSummary.totalSupportRequest)}
             </td>
@@ -552,26 +558,26 @@ export const AnnualBudgetChurchSheet: React.FC<
                 : ''
             }
           >
-            <td className="border border-[#111111] py-1.5 px-2 text-center font-semibold text-[#111111] align-middle">
+            <td className="border border-[#111111] py-1.5 px-2 text-center font-bold text-[#111111] align-middle">
               월별 사역 지원
             </td>
             <td className="border border-[#111111] py-1.5 px-2 text-center text-[#111111] whitespace-pre-line break-words [word-break:keep-all] align-middle">
               {monthlyNoteText || '-'}
             </td>
-            <td className="border border-[#111111] py-1.5 px-2 text-right text-[#111111] align-middle">
+            <td className="border border-[#111111] py-1.5 px-2 text-right text-[#111111] align-middle whitespace-nowrap">
               {formatNumber(supportSummary.monthlySupport)}
             </td>
           </tr>
 
           <tr className="bg-[#D9D9D9] border-t-[1.5px] border-[#111111]">
-            <td className="border border-[#111111] py-1.5 px-2 text-center text-[11.5px] font-extrabold leading-snug text-[#111111]">
+            <td className="border border-[#111111] py-2 px-2 text-center print-type-subhead leading-snug text-[#111111]">
               총합
               <br />
               지원요청금액
             </td>
             <td
               colSpan={3}
-              className="border border-[#111111] py-1.5 px-2.5 text-right text-[13px] font-extrabold text-[#111111] align-middle"
+              className="border border-[#111111] py-2 px-2.5 text-right print-type-section text-[#111111] align-middle whitespace-nowrap"
             >
               {formatNumber(supportSummary.totalSupportRequest)}
             </td>
@@ -584,12 +590,12 @@ export const AnnualBudgetChurchSheet: React.FC<
             }`}
           >
             <td colSpan={4} className="border border-[#111111] py-2 px-3 text-center">
-              <div className="text-[11.5px] font-semibold text-[#111111]">
+              <div className="print-type-body font-semibold text-[#111111]">
                 총계 {formatNumber(supportSummary.totalSupportRequest)} - 수련회{' '}
                 {formatNumber(supportSummary.retreatSupport)} ={' '}
                 {formatNumber(supportSummary.monthlySupport)}원
               </div>
-              <div className="mt-1.5 text-[11.5px] font-bold text-[#111111]">
+              <div className="mt-1.5 print-type-subhead text-[#111111]">
                 월 지원금 입금계좌{' '}
                 {accountLine ? (
                   <span>{accountLine}</span>

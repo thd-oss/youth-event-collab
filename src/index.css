@@ -789,6 +789,61 @@ details.tds-details:not([open])::details-content {
     var(--a4-paper-height) - (var(--a4-system-margin) * 2)
   );
   --a4-safe-print-height: 274mm;
+
+  /* 공문서 A4 인쇄 타이포 4단계 위계 (최소 본문 12pt 고정) */
+  --print-font-body: 12pt;
+  --print-font-subhead: 13pt;
+  --print-font-section: 14pt;
+  --print-font-title: 20pt;
+  --print-line-body: 1.38;
+  --print-line-tight: 1.28;
+}
+
+.print-type-title {
+  font-size: var(--print-font-title);
+  line-height: 1.24;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.print-type-section {
+  font-size: var(--print-font-section);
+  line-height: var(--print-line-tight);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.print-type-subhead {
+  font-size: var(--print-font-subhead);
+  line-height: var(--print-line-tight);
+  font-weight: 700;
+}
+
+.print-type-body {
+  font-size: var(--print-font-body);
+  line-height: var(--print-line-body);
+}
+
+/* 공문서 인쇄 표 공통: 전체 폭 100% 고정 + 다중 페이지 헤더 반복 및 병합 그룹 보호 */
+.print-table {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.print-table thead {
+  display: table-header-group;
+}
+
+.print-table tfoot {
+  display: table-row-group;
+}
+
+.print-table tr,
+.print-table-group {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 /* 화면 미리보기용 A4 하얀 대지 (210×297mm 실용지 + 시스템 기본 인쇄 여백 10mm 시각화) */
@@ -945,9 +1000,24 @@ details.tds-details:not([open])::details-content {
   }
 
   .receipt-card,
-  .print-avoid-break {
+  .print-avoid-break,
+  .print-table tr,
+  .print-table-group {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+  }
+
+  .print-table {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .print-table thead {
+    display: table-header-group !important;
+  }
+
+  .print-table tfoot {
+    display: table-row-group !important;
   }
 
   .print-keep-with-next {

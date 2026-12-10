@@ -427,10 +427,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   const rowCount = processedTransactions.length;
   const tableRowPaddingClass =
     rowCount > 18
-      ? 'py-1 px-1.5 text-[10px]'
+      ? 'py-1 px-1.5 print-type-body'
       : rowCount > 12
-        ? 'py-1.5 px-2 text-[11px]'
-        : 'py-2 px-2.5 text-[11.5px]';
+        ? 'py-1.5 px-1.5 print-type-body'
+        : 'py-2 px-2 print-type-body';
 
   const commitDensityPages = (
     nextPages: ReceiptPageLayout[],
@@ -1253,15 +1253,15 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           <A4ScalePreview zoomMode={a4ZoomMode}>
             <article className="a4-page a4-page-flow flex flex-col justify-between">
               <div>
-                <div className="flex items-start justify-between gap-4 pb-3 border-b-2 border-[#191F28]">
+                <div className="flex items-start justify-between gap-4 pb-3 border-b-2 border-[#191F28] print-avoid-break">
                   <div className="pt-1 min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold text-[#4E5968] tracking-tight">
+                    <div className="print-type-body font-semibold text-[#4E5968] tracking-tight">
                       [{settings.departmentName} 재정 결산 공문서 · 문서 1]
                     </div>
-                    <h1 className="text-[22px] font-bold text-[#191F28] mt-0.5 leading-tight break-words [word-break:keep-all]">
+                    <h1 className="print-type-title text-[#191F28] mt-1 break-words [word-break:keep-all]">
                       {yearMonthTitle} 청년부 회계 결산 보고서
                     </h1>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11.5px] text-[#4E5968] tabular-nums">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 print-type-body text-[#4E5968] tabular-nums">
                       <span>
                         <strong>소속:</strong> {settings.departmentName}
                       </span>
@@ -1285,7 +1285,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                         <tr className="bg-[#F2F4F6]">
                           <td
                             rowSpan={2}
-                            className="border border-[#191F28] px-2 py-1 text-[11px] font-bold text-[#191F28] w-6 leading-tight"
+                            className="border border-[#191F28] px-2 py-1 print-type-body font-bold text-[#191F28] w-8 leading-tight"
                           >
                             결
                             <br />재
@@ -1293,7 +1293,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           {settings.approvalRoles.map((role, i) => (
                             <th
                               key={i}
-                              className="border border-[#191F28] px-2.5 py-1 text-[10.5px] font-bold text-[#191F28] min-w-[54px] break-words"
+                              className="border border-[#191F28] px-2.5 py-1 print-type-body font-bold text-[#191F28] min-w-[58px] break-words"
                             >
                               {role}
                             </th>
@@ -1303,7 +1303,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           {settings.approvalRoles.map((_, i) => (
                             <td
                               key={i}
-                              className="border border-[#191F28] h-12 text-[10px] text-[#8B95A1] align-bottom pb-1"
+                              className="border border-[#191F28] h-12 print-type-body text-[#8B95A1] align-bottom pb-1"
                             >
                               (인)
                             </td>
@@ -1315,45 +1315,53 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 </div>
 
                 {/* 요약 테이블 */}
-                <div className="mt-3.5">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11.5px] font-bold text-[#191F28]">
+                <div className="mt-4 print-avoid-break">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5 print-keep-with-next">
+                    <span className="print-type-section text-[#191F28]">
                       1. 월간 수지 결산 요약
                     </span>
-                    <span className="text-[10.5px] text-[#4E5968] tabular-nums">
-                      금월 잔액 한글표기:{' '}
-                      <strong>{numberToKoreanCurrency(currentBalance)}</strong>
+                    <span className="print-type-body text-[#4E5968] tabular-nums">
+                      금월 잔액:{' '}
+                      <strong className="text-[#191F28]">
+                        {numberToKoreanCurrency(currentBalance)}
+                      </strong>
                     </span>
                   </div>
-                  <table className="w-full border-collapse border border-[#191F28] text-center tabular-nums">
+                  <table className="print-table print-type-body border border-[#191F28] text-center tabular-nums">
+                    <colgroup>
+                      <col style={{ width: '25%' }} />
+                      <col style={{ width: '25%' }} />
+                      <col style={{ width: '25%' }} />
+                      <col style={{ width: '25%' }} />
+                    </colgroup>
                     <thead>
-                      <tr className="bg-[#F2F4F6] text-[11px] font-bold text-[#191F28]">
-                        <th className="border border-[#191F28] py-1.5 px-2 w-1/4">
+                      <tr className="bg-[#F2F4F6] print-type-subhead text-[#191F28]">
+                        <th className="border border-[#191F28] py-1.5 px-2">
                           전월 이월금 (A)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-2 w-1/4">
+                        <th className="border border-[#191F28] py-1.5 px-2">
                           금월 총수입 (B)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-2 w-1/4">
+                        <th className="border border-[#191F28] py-1.5 px-2">
                           금월 총지출 (C)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-2 w-1/4 bg-[#E8F3FF] text-[#1B64DA]">
-                          금월 잔액 · 차월 이월금 (A+B-C)
+                        <th className="border border-[#191F28] py-1.5 px-2 bg-[#E8F3FF] text-[#1B64DA]">
+                          금월 잔액 (A+B-C)
                         </th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="text-[13px] font-bold">
-                        <td className="border border-[#191F28] py-2 px-2 text-[#4E5968]">
+                      <tr className="print-type-section">
+                        <td className="border border-[#191F28] py-2 px-2 text-[#4E5968] whitespace-nowrap">
                           {formatWon(carryoverAmount)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-2 text-[#3182F6]">
+                        <td className="border border-[#191F28] py-2 px-2 text-[#3182F6] whitespace-nowrap">
                           +{formatWon(monthlyIncome)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-2 text-[#191F28]">
+                        <td className="border border-[#191F28] py-2 px-2 text-[#191F28] whitespace-nowrap">
                           -{formatWon(monthlyExpense)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-2 bg-[#F9FAFB] text-[#191F28] text-[14px]">
+                        <td className="border border-[#191F28] py-2 px-2 bg-[#F9FAFB] text-[#191F28] whitespace-nowrap">
                           {formatWon(currentBalance)}
                         </td>
                       </tr>
@@ -1362,42 +1370,52 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 </div>
 
                 {/* 본문 내역 테이블 */}
-                <div className="mt-3.5">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11.5px] font-bold text-[#191F28]">
-                      2. 일자별 수입·지출 상세 명세 (증빙번호: 별첨 문서 2 참조)
+                <div className="mt-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5 print-keep-with-next">
+                    <span className="print-type-section text-[#191F28]">
+                      2. 일자별 수입·지출 상세 명세 (증빙: 문서 2 참조)
                     </span>
-                    <span className="text-[10.5px] text-[#8B95A1] tabular-nums">
+                    <span className="print-type-body text-[#6B7684] tabular-nums">
                       단위: 원 (₩)
                     </span>
                   </div>
 
-                  <table className="w-full border-collapse border border-[#191F28] tabular-nums table-fixed">
+                  <table className="print-table print-type-body border border-[#191F28] tabular-nums">
+                    <colgroup>
+                      <col style={{ width: '8%' }} />
+                      <col style={{ width: '7%' }} />
+                      <col style={{ width: '15%' }} />
+                      <col style={{ width: '25%' }} />
+                      <col style={{ width: '12.5%' }} />
+                      <col style={{ width: '12.5%' }} />
+                      <col style={{ width: '13%' }} />
+                      <col style={{ width: '7%' }} />
+                    </colgroup>
                     <thead>
-                      <tr className="bg-[#F2F4F6] text-[10.5px] font-bold text-[#191F28] text-center">
-                        <th className="border border-[#191F28] py-1.5 px-1.5 w-[52px]">
+                      <tr className="bg-[#F2F4F6] print-type-subhead text-[#191F28] text-center">
+                        <th className="border border-[#191F28] py-1.5 px-1">
                           일자
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1 w-[36px]">
+                        <th className="border border-[#191F28] py-1.5 px-1">
                           구분
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5 w-[94px]">
-                          분류 (관·항·목)
+                        <th className="border border-[#191F28] py-1.5 px-1.5">
+                          분류
                         </th>
                         <th className="border border-[#191F28] py-1.5 px-2 text-left">
-                          적요 (내역 및 산출근거)
+                          적요 (내역·산출근거)
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5 w-[72px] text-right">
-                          수입금액
+                        <th className="border border-[#191F28] py-1.5 px-1.5 text-right">
+                          수입
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5 w-[72px] text-right">
-                          지출금액
+                        <th className="border border-[#191F28] py-1.5 px-1.5 text-right">
+                          지출
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1.5 w-[76px] text-right">
+                        <th className="border border-[#191F28] py-1.5 px-1.5 text-right">
                           잔액
                         </th>
-                        <th className="border border-[#191F28] py-1.5 px-1 w-[50px]">
-                          증빙번호
+                        <th className="border border-[#191F28] py-1.5 px-1">
+                          증빙
                         </th>
                       </tr>
                     </thead>
@@ -1409,12 +1427,12 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                         return (
                           <tr key={tx.id} className="text-[#191F28]">
                             <td
-                              className={`border border-[#E5E8EB] border-x-[#191F28] text-center text-[#4E5968] align-middle ${tableRowPaddingClass}`}
+                              className={`border border-[#E5E8EB] border-x-[#191F28] text-center text-[#4E5968] align-middle whitespace-nowrap ${tableRowPaddingClass}`}
                             >
                               {tx.date.slice(5).replace('-', '.')}
                             </td>
                             <td
-                              className={`border border-[#E5E8EB] text-center font-semibold align-middle ${tableRowPaddingClass} ${
+                              className={`border border-[#E5E8EB] text-center font-semibold align-middle whitespace-nowrap ${tableRowPaddingClass} ${
                                 tx.type === 'income'
                                   ? 'text-[#3182F6]'
                                   : 'text-[#191F28]'
@@ -1429,7 +1447,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                 {tx.category}
                               </div>
                               {(tx.subCategory || tx.detailCategory) && (
-                                <div className="text-[9.5px] text-[#4E5968] leading-tight mt-0.5">
+                                <div className="text-[#4E5968] leading-snug mt-0.5">
                                   (
                                   {[tx.subCategory, tx.detailCategory]
                                     .filter(Boolean)
@@ -1445,7 +1463,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                 {tx.title}
                               </div>
                               {(tx.memo || mj) && (
-                                <div className="text-[10px] text-[#4E5968] leading-snug mt-0.5">
+                                <div className="text-[#4E5968] leading-snug mt-0.5">
                                   └{' '}
                                   {mj
                                     ? `[${mj.name.split(' ')[0]} ${
@@ -1461,30 +1479,30 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                               )}
                             </td>
                             <td
-                              className={`border border-[#E5E8EB] text-right font-semibold text-[#3182F6] align-middle ${tableRowPaddingClass}`}
+                              className={`border border-[#E5E8EB] text-right font-semibold text-[#3182F6] align-middle whitespace-nowrap ${tableRowPaddingClass}`}
                             >
                               {tx.type === 'income'
                                 ? formatNumber(tx.amount)
                                 : '-'}
                             </td>
                             <td
-                              className={`border border-[#E5E8EB] text-right font-semibold text-[#191F28] align-middle ${tableRowPaddingClass}`}
+                              className={`border border-[#E5E8EB] text-right font-semibold text-[#191F28] align-middle whitespace-nowrap ${tableRowPaddingClass}`}
                             >
                               {tx.type === 'expense'
                                 ? formatNumber(tx.amount)
                                 : '-'}
                             </td>
                             <td
-                              className={`border border-[#E5E8EB] text-right text-[#4E5968] align-middle ${tableRowPaddingClass}`}
+                              className={`border border-[#E5E8EB] text-right text-[#4E5968] align-middle whitespace-nowrap ${tableRowPaddingClass}`}
                             >
                               {formatNumber(tx.runningBalance)}
                             </td>
                             <td
-                              className={`border border-[#E5E8EB] border-r-[#191F28] text-center font-bold align-middle ${tableRowPaddingClass}`}
+                              className={`border border-[#E5E8EB] border-r-[#191F28] text-center font-bold align-middle whitespace-nowrap ${tableRowPaddingClass}`}
                             >
                               {tx.evidenceNo ? (
                                 <span
-                                  className={`inline-block px-1.5 py-0.5 rounded text-[10px] ${
+                                  className={`inline-block px-1 py-0.5 rounded ${
                                     tx.receiptImage
                                       ? 'bg-[#E8F3FF] text-[#1B64DA]'
                                       : 'bg-[#FFEEF0] text-[#F04452]'
@@ -1499,25 +1517,27 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           </tr>
                         );
                       })}
+                    </tbody>
 
-                      <tr className="bg-[#F2F4F6] font-bold text-[11.5px] border-t-2 border-[#191F28]">
+                    <tbody className="print-table-group">
+                      <tr className="bg-[#F2F4F6] print-type-subhead border-t-2 border-[#191F28]">
                         <td
                           colSpan={4}
                           className="border border-[#191F28] py-2 px-3 text-center text-[#191F28]"
                         >
                           합 계 (이월금 포함 총수입 vs 총지출)
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1.5 text-right text-[#3182F6]">
+                        <td className="border border-[#191F28] py-2 px-1.5 text-right text-[#3182F6] whitespace-nowrap">
                           {formatNumber(carryoverAmount + monthlyIncome)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1.5 text-right text-[#191F28]">
+                        <td className="border border-[#191F28] py-2 px-1.5 text-right text-[#191F28] whitespace-nowrap">
                           {formatNumber(monthlyExpense)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1.5 text-right bg-[#E8F3FF] text-[#1B64DA]">
+                        <td className="border border-[#191F28] py-2 px-1.5 text-right bg-[#E8F3FF] text-[#1B64DA] whitespace-nowrap">
                           {formatNumber(currentBalance)}
                         </td>
-                        <td className="border border-[#191F28] py-2 px-1 text-center text-[10px] text-[#4E5968]">
-                          총 {allExpenseEvidenceItems.length}건
+                        <td className="border border-[#191F28] py-2 px-1 text-center print-type-body font-semibold text-[#4E5968] whitespace-nowrap">
+                          {allExpenseEvidenceItems.length}건
                         </td>
                       </tr>
                     </tbody>
@@ -1526,25 +1546,25 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
 
                 {/* 관/항별 지출 소계 요약 */}
                 {categoryBreakdown.length > 0 && (
-                  <div className="mt-3 print-avoid-break">
-                    <div className="text-[10.5px] font-bold text-[#4E5968] mb-1">
+                  <div className="mt-4 print-avoid-break">
+                    <div className="print-type-section text-[#191F28] mb-1.5">
                       3. 관/항별 지출 집행 내역 요약
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 tabular-nums">
+                    <div className="grid grid-cols-2 gap-2 tabular-nums">
                       {categoryBreakdown.map((item) => (
                         <div
                           key={item.category}
-                          className="border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 rounded flex items-start justify-between gap-2 text-[10.5px]"
+                          className="border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 rounded flex items-start justify-between gap-2 print-type-body"
                         >
-                          <span className="text-[#4E5968] font-medium whitespace-pre-wrap break-words [word-break:keep-all]">
+                          <span className="text-[#4E5968] font-semibold whitespace-pre-wrap break-words [word-break:keep-all]">
                             {item.category} ({item.count}건)
                           </span>
                           <div className="text-right shrink-0">
-                            <div className="font-bold text-[#191F28]">
+                            <div className="print-type-subhead text-[#191F28] whitespace-nowrap">
                               {formatWon(item.total)}
                             </div>
                             {item.monthlyBudget > 0 && (
-                              <div className="text-[9.5px] text-[#8B95A1]">
+                              <div className="print-type-body text-[#6B7684] whitespace-nowrap">
                                 월예산 대비 {item.rate}%
                               </div>
                             )}
@@ -1556,13 +1576,13 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 )}
               </div>
 
-              <div className="pt-3 mt-4 border-t border-[#E5E8EB] flex items-center justify-between text-[11px] text-[#4E5968] print-avoid-break">
+              <div className="pt-3 mt-4 border-t border-[#E5E8EB] flex flex-wrap items-center justify-between gap-2 print-type-body text-[#4E5968] print-avoid-break">
                 <div>
                   위와 같이 {yearMonthTitle} {settings.departmentName} 회계 결산
                   내역 및 별첨 영수증 증빙철을 보고합니다.
                 </div>
-                <div className="font-semibold text-[#191F28] tabular-nums">
-                  문서 1 / 회계 결산 장부 (A4 1매)
+                <div className="font-bold text-[#191F28] tabular-nums whitespace-nowrap">
+                  문서 1 / 회계 결산 장부
                 </div>
               </div>
             </article>
@@ -1580,18 +1600,18 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
               <A4ScalePreview key={page.pageId} zoomMode={a4ZoomMode}>
                 <article className="a4-page a4-page-receipt flex flex-col justify-between">
                   <div className="flex-1 min-h-0 flex flex-col">
-                    <div className="flex items-center justify-between pb-2.5 border-b-2 border-[#191F28] mb-3.5 shrink-0">
-                      <div>
-                        <div className="text-[10.5px] font-semibold text-[#4E5968]">
+                    <div className="flex items-center justify-between gap-3 pb-2 border-b-2 border-[#191F28] mb-3 shrink-0">
+                      <div className="min-w-0">
+                        <div className="print-type-body font-semibold text-[#4E5968]">
                           [{settings.departmentName} 지출 증빙 서류 · 문서 2]
                         </div>
-                        <h2 className="text-[18px] font-bold text-[#191F28] tabular-nums">
+                        <h2 className="print-type-section text-[#191F28] tabular-nums">
                           {yearMonthTitle} 청년부 지출 증빙 영수증 철 (Page{' '}
                           {pageIdx + 1} / {receiptPageCount})
                         </h2>
                       </div>
 
-                      <table className="border-collapse border border-[#191F28] text-center text-[10px] shrink-0 tabular-nums">
+                      <table className="border-collapse border border-[#191F28] text-center print-type-body shrink-0 tabular-nums">
                         <tbody>
                           <tr className="bg-[#F2F4F6] font-bold">
                             <td className="border border-[#191F28] px-2.5 py-0.5">
@@ -1602,10 +1622,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             </td>
                           </tr>
                           <tr>
-                            <td className="border border-[#191F28] px-2.5 py-2 text-[#4E5968]">
+                            <td className="border border-[#191F28] px-2.5 py-1.5 text-[#4E5968]">
                               {settings.authorName.trim() || '회계'} (인)
                             </td>
-                            <td className="border border-[#191F28] px-2.5 py-2 text-[#8B95A1]">
+                            <td className="border border-[#191F28] px-2.5 py-1.5 text-[#8B95A1]">
                               (서명/인)
                             </td>
                           </tr>
@@ -1616,7 +1636,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     {isEmptyBook ? (
                       <div className="flex-1 border border-dashed border-[#D1D6DB] rounded-2xl flex flex-col items-center justify-center text-center p-8">
                         <FileSpreadsheet className="w-8 h-8 text-[#8B95A1] mb-2" />
-                        <div className="text-[14px] font-semibold text-[#4E5968]">
+                        <div className="print-type-section text-[#4E5968]">
                           해당 월에 등록된 지출 증빙 내역이 없습니다
                         </div>
                       </div>
@@ -1634,7 +1654,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             return (
                               <div
                                 key={`${page.pageId}-empty-${slotIdx}`}
-                                className="receipt-slot-empty h-full min-h-0 border border-dashed border-[#D1D6DB] rounded-xl bg-[#F9FAFB]/60 flex items-center justify-center text-[11.5px] font-semibold text-[#8B95A1]"
+                                className="receipt-slot-empty h-full min-h-0 border border-dashed border-[#D1D6DB] rounded-xl bg-[#F9FAFB]/60 flex items-center justify-center print-type-body font-semibold text-[#8B95A1]"
                               >
                                 빈 칸
                               </div>
@@ -1673,12 +1693,12 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                 className="receipt-card h-full min-h-0 border border-[#191F28] rounded-xl overflow-hidden flex flex-col justify-between bg-[#FFFFFF]"
                               >
                                 {/* 박스 상단 헤더 바 */}
-                                <div className="bg-[#F2F4F6] border-b border-[#191F28] px-2.5 py-1.5 flex items-start justify-between gap-2 tabular-nums shrink-0">
-                                  <span className="px-1.5 py-0.5 rounded bg-[#191F28] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 mt-0.5">
+                                <div className="bg-[#F2F4F6] border-b border-[#191F28] px-2.5 py-1.5 flex items-start justify-between gap-2 print-type-body tabular-nums shrink-0">
+                                  <span className="px-1.5 py-0.5 rounded bg-[#191F28] text-[#FFFFFF] font-bold shrink-0">
                                     {evidenceBadgeText}
                                   </span>
 
-                                  <span className="text-[10.5px] font-semibold text-[#191F28] flex-1 text-center whitespace-pre-wrap break-words [word-break:keep-all] leading-snug">
+                                  <span className="font-semibold text-[#191F28] flex-1 text-center whitespace-pre-wrap break-words [word-break:keep-all] leading-tight">
                                     {formatShortDate(tx.date)} | {tx.category}
                                     {tx.subCategory
                                       ? ` › ${tx.subCategory}`
@@ -1690,9 +1710,9 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                   </span>
 
                                   <span
-                                    className={`text-[11.5px] font-bold shrink-0 mt-0.5 ${
+                                    className={`font-bold shrink-0 whitespace-nowrap ${
                                       isContinuationSlot
-                                        ? 'text-[#8B95A1] text-[10.5px]'
+                                        ? 'text-[#6B7684]'
                                         : 'text-[#191F28]'
                                     }`}
                                   >
@@ -1725,19 +1745,19 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                   ) : composite?.fallbackSvg && descriptor ? (
                                     renderFallbackSvgSlot(tx, descriptor)
                                   ) : (
-                                    <div className="text-[11px] text-[#8B95A1] font-medium">
+                                    <div className="print-type-body text-[#8B95A1] font-medium">
                                       영수증 조각 준비 중...
                                     </div>
                                   )}
                                 </div>
 
                                 {/* 박스 하단 산출근거 */}
-                                <div className="bg-[#F9FAFB] border-t border-[#E5E8EB] px-2.5 py-1.5 flex items-start justify-between gap-2 text-[10px] tabular-nums shrink-0">
-                                  <span className="text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all] leading-snug flex-1">
+                                <div className="bg-[#F9FAFB] border-t border-[#E5E8EB] px-2.5 py-1.5 flex items-start justify-between gap-2 print-type-body tabular-nums shrink-0">
+                                  <span className="text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all] leading-tight flex-1">
                                     <strong>산출근거:</strong>{' '}
                                     {tx.memo || tx.title}
                                   </span>
-                                  <span className="text-[#8B95A1] shrink-0">
+                                  <span className="text-[#6B7684] shrink-0 whitespace-nowrap">
                                     {tx.paymentMethod}
                                   </span>
                                 </div>
@@ -1756,12 +1776,12 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                               className="receipt-card h-full min-h-0 border border-[#191F28] rounded-xl overflow-hidden flex flex-col justify-between bg-[#FFFFFF]"
                             >
                               {/* 박스 상단 헤더 바 */}
-                              <div className="bg-[#F2F4F6] border-b border-[#191F28] px-2.5 py-1.5 flex items-start justify-between gap-2 tabular-nums shrink-0">
-                                <span className="px-1.5 py-0.5 rounded bg-[#191F28] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 mt-0.5">
+                              <div className="bg-[#F2F4F6] border-b border-[#191F28] px-2.5 py-1.5 flex items-start justify-between gap-2 print-type-body tabular-nums shrink-0">
+                                <span className="px-1.5 py-0.5 rounded bg-[#191F28] text-[#FFFFFF] font-bold shrink-0">
                                   [증빙 {tx.evidenceNo}]
                                 </span>
 
-                                <span className="text-[10.5px] font-semibold text-[#191F28] flex-1 text-center whitespace-pre-wrap break-words [word-break:keep-all] leading-snug">
+                                <span className="font-semibold text-[#191F28] flex-1 text-center whitespace-pre-wrap break-words [word-break:keep-all] leading-tight">
                                   {formatShortDate(tx.date)} | {tx.category}
                                   {tx.subCategory
                                     ? ` › ${tx.subCategory}`
@@ -1772,7 +1792,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                   | {tx.title}
                                 </span>
 
-                                <span className="text-[11.5px] font-bold text-[#191F28] shrink-0 mt-0.5">
+                                <span className="font-bold text-[#191F28] shrink-0 whitespace-nowrap">
                                   {formatWon(tx.amount)}
                                 </span>
                               </div>
@@ -1810,10 +1830,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                   </>
                                 ) : (
                                   <div className="w-full h-full border border-dashed border-[#D1D6DB] rounded-lg flex flex-col items-center justify-center text-center p-4 bg-[#F9FAFB]">
-                                    <div className="text-[12px] font-bold text-[#F04452] mb-1">
+                                    <div className="print-type-subhead text-[#F04452] mb-1">
                                       [증빙 {tx.evidenceNo}] 영수증 미첨부
                                     </div>
-                                    <div className="text-[11px] text-[#8B95A1] max-w-[200px] break-words [word-break:keep-all]">
+                                    <div className="print-type-body text-[#6B7684] max-w-[220px] break-words [word-break:keep-all]">
                                       실물 영수증 부착란
                                     </div>
                                     <button
@@ -1829,12 +1849,12 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                               </div>
 
                               {/* 박스 하단: 상세 메모/산출근거 표시 */}
-                              <div className="bg-[#F9FAFB] border-t border-[#E5E8EB] px-2.5 py-1.5 flex items-start justify-between gap-2 text-[10px] tabular-nums shrink-0">
-                                <span className="text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all] leading-snug flex-1">
+                              <div className="bg-[#F9FAFB] border-t border-[#E5E8EB] px-2.5 py-1.5 flex items-start justify-between gap-2 print-type-body tabular-nums shrink-0">
+                                <span className="text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all] leading-tight flex-1">
                                   <strong>산출근거:</strong>{' '}
                                   {tx.memo || tx.title}
                                 </span>
-                                <span className="text-[#8B95A1] shrink-0">
+                                <span className="text-[#6B7684] shrink-0 whitespace-nowrap">
                                   {tx.paymentMethod}
                                 </span>
                               </div>
@@ -1845,13 +1865,13 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     )}
                   </div>
 
-                  <div className="pt-2.5 mt-2 border-t border-[#E5E8EB] flex items-center justify-between text-[10.5px] text-[#8B95A1] tabular-nums shrink-0">
+                  <div className="pt-2 mt-2 border-t border-[#E5E8EB] flex items-center justify-between gap-2 print-type-body text-[#6B7684] tabular-nums shrink-0">
                     <span>
-                      ※ 본 증빙철의 [증빙 #번호]는 {yearMonthTitle} 회계 결산
-                      보고서(문서 1) 우측 끝 열의 번호와 일치합니다.
+                      ※ [증빙 #번호]는 {yearMonthTitle} 회계 결산 보고서(문서 1)
+                      증빙 열과 일치합니다.
                     </span>
-                    <span className="font-semibold text-[#4E5968]">
-                      Page {pageIdx + 1} of {receiptPageCount}
+                    <span className="font-semibold text-[#4E5968] whitespace-nowrap">
+                      Page {pageIdx + 1} / {receiptPageCount}
                     </span>
                   </div>
                 </article>
