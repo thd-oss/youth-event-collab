@@ -29,6 +29,7 @@ import {
   SlotSegmentPlacement,
   Transaction,
 } from '../types/finance';
+import { sanitizeCategoryBudgetPlansMap } from './categoryBudgetPeriod';
 import {
   DEFAULT_SETTINGS,
   INITIAL_ANNUAL_BUDGET,
@@ -724,6 +725,9 @@ export function normalizeBudgetsMap(
     approvalLock: annualBase.approvalLock?.locked
       ? annualBase.approvalLock
       : undefined,
+    categoryBudgetPlans: sanitizeCategoryBudgetPlansMap(
+      annualBase.categoryBudgetPlans
+    ),
     items: Array.isArray(annualBase.items) ? annualBase.items : [],
   };
 

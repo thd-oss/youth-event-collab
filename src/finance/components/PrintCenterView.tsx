@@ -27,6 +27,7 @@ import {
   ACCOUNT_LABELS,
   AccountType,
   AppSettings,
+  CategoryBudgetPeriodPlan,
   MOKJANG_SUBTYPE_LABELS,
   MokjangGroup,
   ProcessedTransaction,
@@ -40,6 +41,7 @@ import {
   SlotSegmentPlacement,
   Transaction,
 } from '../types/finance';
+import { computeCategoryExecutionStats } from '../utils/categoryBudgetPeriod';
 import { compressReceiptImage } from '../utils/imageCompressor';
 import { computeSettlementTableColumnLayout } from '../utils/printTableColumnSizer';
 import { resolveReceiptDisplayUrl } from '../utils/receiptImageLoader';
@@ -87,12 +89,14 @@ interface PrintCenterViewProps {
   accountFilter: AccountType;
   onAccountFilterChange: (acc: AccountType) => void;
   processedTransactions: ProcessedTransaction[];
+  fiscalYearTransactions: Transaction[];
   carryoverAmount: number;
   monthlyIncome: number;
   monthlyExpense: number;
   currentBalance: number;
   mokjangs: MokjangGroup[];
   categoryAllocations: Record<string, CategoryBudgetAllocation>;
+  categoryBudgetPlans?: Record<string, CategoryBudgetPeriodPlan>;
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
   onSelectTransaction: (tx: ProcessedTransaction) => void;
@@ -124,12 +128,14 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   accountFilter,
   onAccountFilterChange,
   processedTransactions,
+  fiscalYearTransactions,
   carryoverAmount,
   monthlyIncome,
   monthlyExpense,
   currentBalance,
   mokjangs,
   categoryAllocations,
+  categoryBudgetPlans = {},
   settings,
   onUpdateSettings,
   onSelectTransaction,
@@ -398,32 +404,25 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
     };
   }, []);
 
-  // 관/항(카테고리)별 지출 소계 + 연간 예산안 연동 월평균 예산 대비 집행률 집계
-  const categoryBreakdown = useMemo(() => {
-    const map = new Map<string, { count: number; total: number }>();
-    processedTransactions
-      .filter((tx) => tx.type === 'expense')
-      .forEach((tx) => {
-        const prev = map.get(tx.category) || { count: 0, total: 0 };
-        map.set(tx.category, {
-          count: prev.count + 1,
-          total: prev.total + tx.amount,
-        });
-      });
-
-    return Array.from(map.entries()).map(([cat, info]) => {
-      const monthlyBudget = categoryAllocations[cat]?.monthlyBudget || 0;
-      const rate =
-        monthlyBudget > 0 ? Math.round((info.total / monthlyBudget) * 100) : 0;
-      return {
-        category: cat,
-        count: info.count,
-        total: info.total,
-        monthlyBudget,
-        rate,
-      };
-    });
-  }, [processedTransactions, categoryAllocations]);
+  // 관/항(카테고리)별 지출 소계 + 사역별 설정 기간(연간/반기/분기/월간/기간 지정) 기준 집행률 집계
+  const categoryBreakdown = useMemo(
+    () =>
+      computeCategoryExecutionStats({
+        yearMonth,
+        accountFilter,
+        fiscalYearTransactions,
+        categoryAllocations,
+        categoryBudgetPlans,
+        onlyCategoriesSpentInMonth: true,
+      }),
+    [
+      yearMonth,
+      accountFilter,
+      fiscalYearTransactions,
+      categoryAllocations,
+      categoryBudgetPlans,
+    ]
+  );
 
   const rowCount = processedTransactions.length;
   const tableRowPaddingClass =
@@ -1598,15 +1597,21 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           className="border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 rounded flex items-start justify-between gap-2 print-type-body"
                         >
                           <span className="text-[#4E5968] font-semibold whitespace-pre-wrap break-words [word-break:keep-all]">
-                            {item.category} ({item.count}건)
+                            {item.category} ({item.monthCount}건)
                           </span>
                           <div className="text-right shrink-0">
                             <div className="print-type-subhead text-[#191F28] whitespace-nowrap">
-                              {formatWon(item.total)}
+                              {formatWon(item.monthSpent)}
                             </div>
-                            {item.monthlyBudget > 0 && (
+                            {item.window.showBudgetTarget && (
                               <div className="print-type-body text-[#6B7684] whitespace-nowrap">
-                                월예산 대비 {item.rate}%
+                                {item.targetBudget > 0
+                                  ? item.window.mode === 'monthly'
+                                    ? `월예산 대비 ${item.rate}%`
+                                    : `${item.window.printBudgetLabel} 누적 ${item.rate}%`
+                                  : item.isOverBudget
+                                    ? `${item.window.printBudgetLabel} 초과`
+                                    : `${item.window.printBudgetLabel} 0원`}
                               </div>
                             )}
                           </div>

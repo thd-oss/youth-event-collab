@@ -8,6 +8,7 @@ import {
   Plus,
   Rocket,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import {
@@ -20,12 +21,15 @@ import {
 import {
   ACCOUNT_LABELS,
   AccountType,
+  CategoryBudgetPeriodPlan,
   getCategoryIconMeta,
   MOKJANG_SUBTYPE_LABELS,
   MokjangGroup,
   ProcessedTransaction,
+  Transaction,
   TransactionType,
 } from '../types/finance';
+import { computeCategoryExecutionStats } from '../utils/categoryBudgetPeriod';
 import {
   formatDateHeader,
   formatSignedWon,
@@ -33,12 +37,14 @@ import {
   formatYearMonthKorean,
 } from '../utils/koreanCurrency';
 import { CategoryBudgetAllocation } from '../utils/syncManager';
+import { CategoryBudgetPeriodSheet } from './CategoryBudgetPeriodSheet';
 
 interface LedgerViewProps {
   yearMonth: string;
   accountFilter: AccountType;
   onAccountFilterChange: (acc: AccountType) => void;
   processedTransactions: ProcessedTransaction[];
+  fiscalYearTransactions: Transaction[];
   carryoverAmount: number;
   monthlyIncome: number;
   monthlyExpense: number;
@@ -46,6 +52,11 @@ interface LedgerViewProps {
   missingReceiptCount: number;
   mokjangs: MokjangGroup[];
   categoryAllocations: Record<string, CategoryBudgetAllocation>;
+  categoryBudgetPlans?: Record<string, CategoryBudgetPeriodPlan>;
+  onUpdateCategoryBudgetPlans?: (
+    nextPlans: Record<string, CategoryBudgetPeriodPlan>
+  ) => void;
+  onFlushSync?: () => void;
   isProductionMode: boolean;
   onOpenNewTransaction: (
     autoTriggerCamera?: boolean,
@@ -63,6 +74,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   accountFilter,
   onAccountFilterChange,
   processedTransactions,
+  fiscalYearTransactions,
   carryoverAmount,
   monthlyIncome,
   monthlyExpense,
@@ -70,6 +82,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   missingReceiptCount,
   mokjangs,
   categoryAllocations,
+  categoryBudgetPlans = {},
+  onUpdateCategoryBudgetPlans,
+  onFlushSync,
   isProductionMode,
   onOpenNewTransaction,
   onSelectTransaction,
@@ -78,6 +93,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 }) => {
   const [listFilter, setListFilter] = useState<ListFilterType>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isPeriodSheetOpen, setIsPeriodSheetOpen] = useState<boolean>(false);
+  const [focusedPeriodCategory, setFocusedPeriodCategory] = useState<
+    string | null
+  >(null);
 
   const mokjangMap = useMemo(
     () => new Map(mokjangs.map((m) => [m.id, m])),
@@ -141,29 +160,32 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
     return groups;
   }, [filteredTransactions]);
 
-  const budgetComparison = useMemo(() => {
-    const spentMap = new Map<string, number>();
-    processedTransactions
-      .filter((tx) => tx.type === 'expense')
-      .forEach((tx) => {
-        spentMap.set(tx.category, (spentMap.get(tx.category) || 0) + tx.amount);
-      });
+  const budgetComparison = useMemo(
+    () =>
+      computeCategoryExecutionStats({
+        yearMonth,
+        accountFilter,
+        fiscalYearTransactions,
+        categoryAllocations,
+        categoryBudgetPlans,
+      }),
+    [
+      yearMonth,
+      accountFilter,
+      fiscalYearTransactions,
+      categoryAllocations,
+      categoryBudgetPlans,
+    ]
+  );
 
-    const allCats = Array.from(
-      new Set([
-        ...Object.keys(categoryAllocations),
-        ...Array.from(spentMap.keys()),
-      ])
-    );
-
-    return allCats.map((cat) => {
-      const spent = spentMap.get(cat) || 0;
-      const monthlyBudget = categoryAllocations[cat]?.monthlyBudget || 0;
-      const rate =
-        monthlyBudget > 0 ? Math.round((spent / monthlyBudget) * 100) : 0;
-      return { category: cat, spent, monthlyBudget, rate };
-    });
-  }, [processedTransactions, categoryAllocations]);
+  const periodSheetCategories = useMemo(
+    () =>
+      budgetComparison.map((item) => ({
+        category: item.category,
+        annualBudget: item.annualBudget,
+      })),
+    [budgetComparison]
+  );
 
   const accounts: AccountType[] = ['all', 'general', 'retreat', 'mission'];
 
@@ -312,49 +334,130 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
         </div>
       )}
 
-      {/* 4. 사역별 월 예산 현황 */}
+      {/* 4. 사역별 예산 집행 현황 (사역별 개별 기간·배정액 기준) */}
       <ContentZone variant="action" className="space-y-3">
-        <SectionHeader title="사역별 월 예산" />
+        <SectionHeader
+          title="사역별 예산 집행"
+          action={
+            onUpdateCategoryBudgetPlans && budgetComparison.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusedPeriodCategory(null);
+                  setIsPeriodSheetOpen(true);
+                }}
+                className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F9FAFB] text-[#333D4B] text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>기간 설정</span>
+              </button>
+            ) : undefined
+          }
+        />
 
         {budgetComparison.length === 0 ? (
           <EmptyStateCard compact title="등록된 예산 항목이 없습니다" />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {budgetComparison.map((item) => (
-              <div
-                key={item.category}
-                className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3 space-y-1.5 tabular-nums min-w-0"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[13px] min-w-0">
-                  <span className="font-semibold text-[#191F28] break-words [word-break:keep-all] min-w-0">
-                    {item.category}
-                  </span>
-                  <span className="text-[#4E5968] shrink-0 whitespace-nowrap">
-                    <strong className="font-bold text-[#191F28]">
-                      {formatWon(item.spent)}
-                    </strong>
-                    {item.monthlyBudget > 0 && (
-                      <span className="type-meta">
-                        {' '}
-                        / 월 {formatWon(item.monthlyBudget)} ({item.rate}%)
+            {budgetComparison.map((item) => {
+              const interactive = Boolean(onUpdateCategoryBudgetPlans);
+              const handleOpenCategory = () => {
+                if (!interactive) return;
+                setFocusedPeriodCategory(item.category);
+                setIsPeriodSheetOpen(true);
+              };
+
+              return (
+                <div
+                  key={item.category}
+                  role={interactive ? 'button' : undefined}
+                  tabIndex={interactive ? 0 : undefined}
+                  onClick={interactive ? handleOpenCategory : undefined}
+                  onKeyDown={
+                    interactive
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleOpenCategory();
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3 space-y-1.5 tabular-nums min-w-0 transition ${
+                    interactive
+                      ? 'cursor-pointer hover:bg-[#F2F4F6]/80 active:scale-[0.99]'
+                      : ''
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[13px] min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-[#191F28] break-words [word-break:keep-all] min-w-0">
+                        {item.category}
                       </span>
-                    )}
-                  </span>
-                </div>
-                {item.monthlyBudget > 0 && (
-                  <div className="h-1.5 rounded-full bg-[#E5E8EB] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        item.rate > 100 ? 'bg-[#F04452]' : 'bg-[#3182F6]'
-                      }`}
-                      style={{
-                        width: `${Math.min(100, Math.max(0, item.rate))}%`,
-                      }}
-                    />
+                      <span
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold leading-none whitespace-nowrap ${
+                          item.window.isCustomConfigured
+                            ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                            : 'bg-[#ECEFF3] text-[#4E5968]'
+                        }`}
+                      >
+                        {item.window.badgeLabel}
+                      </span>
+                    </div>
+
+                    <span className="text-[#4E5968] shrink-0 whitespace-nowrap">
+                      <strong className="font-bold text-[#191F28]">
+                        {formatWon(item.periodSpent)}
+                      </strong>
+                      {item.window.showBudgetTarget &&
+                        (item.targetBudget > 0 ? (
+                          <span className="type-meta">
+                            {' '}
+                            / {item.window.budgetPrefix}{' '}
+                            {formatWon(item.targetBudget)} (
+                            <span
+                              className={
+                                item.isOverBudget
+                                  ? 'font-bold text-[#F04452]'
+                                  : ''
+                              }
+                            >
+                              {item.rate}%
+                            </span>
+                            )
+                          </span>
+                        ) : (
+                          <span className="type-meta">
+                            {' '}
+                            / {item.window.budgetPrefix} 0원
+                            {item.isOverBudget && (
+                              <span className="ml-1 font-bold text-[#F04452]">
+                                초과
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                    </span>
                   </div>
-                )}
-              </div>
-            ))}
+                  {item.window.showBudgetTarget && (
+                    <div className="h-1.5 rounded-full bg-[#E5E8EB] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          item.isOverBudget ? 'bg-[#F04452]' : 'bg-[#3182F6]'
+                        }`}
+                        style={{
+                          width: `${
+                            item.isOverBudget
+                              ? 100
+                              : Math.min(100, Math.max(0, item.rate))
+                          }%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </ContentZone>
@@ -544,6 +647,19 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           </div>
         )}
       </ContentZone>
+
+      {onUpdateCategoryBudgetPlans && (
+        <CategoryBudgetPeriodSheet
+          open={isPeriodSheetOpen}
+          onClose={() => setIsPeriodSheetOpen(false)}
+          yearMonth={yearMonth}
+          categories={periodSheetCategories}
+          plans={categoryBudgetPlans}
+          focusedCategory={focusedPeriodCategory}
+          onSave={onUpdateCategoryBudgetPlans}
+          onFlushSync={onFlushSync}
+        />
+      )}
     </div>
   );
 };

@@ -2,6 +2,7 @@ import {
   AppSettings,
   BudgetDocument,
   BudgetLineItem,
+  CategoryBudgetPeriodPlan,
   ChurchBudgetSupportPlan,
   DuesEntry,
   DuesLedgerState,
@@ -10,6 +11,10 @@ import {
   ReceiptBookLayoutsMap,
   Transaction,
 } from '../types/finance';
+import {
+  sanitizeCategoryBudgetPeriodPlan,
+  sanitizeCategoryBudgetPlansMap,
+} from './categoryBudgetPeriod';
 import { BudgetsMap, normalizeBudgetsMap } from './syncManager';
 
 export interface FinanceCloudSnapshot {
@@ -177,6 +182,8 @@ function normalizeBudgetDocForCompare(
     churchSupportPlan: normalizeChurchSupportPlanForCompare(
       doc.churchSupportPlan
     ),
+    categoryBudgetPlans:
+      sanitizeCategoryBudgetPlansMap(doc.categoryBudgetPlans) ?? null,
     items: (doc.items || []).map(normalizeBudgetLineItemForCompare),
   };
   for (const key of BUDGET_META_SCALAR_KEYS) {
@@ -667,6 +674,53 @@ function mergeBudgetDocumentThreeWay(
     }
     mergedDoc.churchSupportPlan =
       Object.keys(nextPlan).length > 0 ? nextPlan : undefined;
+  }
+
+  // categoryBudgetPlans도 사역(1차 분류) 키별로 독립 3-Way 병합
+  const baseCatPlans = sanitizeCategoryBudgetPlansMap(
+    baseDoc?.categoryBudgetPlans
+  );
+  const localCatPlans = sanitizeCategoryBudgetPlansMap(
+    localDoc.categoryBudgetPlans
+  );
+  const remoteCatPlans = sanitizeCategoryBudgetPlansMap(
+    remoteDoc.categoryBudgetPlans
+  );
+  if (baseCatPlans || localCatPlans || remoteCatPlans) {
+    const allPlanKeys = new Set<string>([
+      ...Object.keys(baseCatPlans || {}),
+      ...Object.keys(localCatPlans || {}),
+      ...Object.keys(remoteCatPlans || {}),
+    ]);
+    const nextCatPlans: Record<string, CategoryBudgetPeriodPlan> = {};
+    for (const catKey of allPlanKeys) {
+      const bPlan = baseDoc
+        ? sanitizeCategoryBudgetPeriodPlan(baseCatPlans?.[catKey])
+        : undefined;
+      const lPlan = sanitizeCategoryBudgetPeriodPlan(localCatPlans?.[catKey]);
+      const rPlan = sanitizeCategoryBudgetPeriodPlan(remoteCatPlans?.[catKey]);
+
+      // base 부재 시 한쪽만 비기본 설정('annual' 외)을 가졌다면 그 설정을 우선 보존
+      let preferRemoteForCat = preferRemoteMeta;
+      if (!baseDoc) {
+        if (lPlan.mode !== 'annual' && rPlan.mode === 'annual') {
+          preferRemoteForCat = false;
+        } else if (lPlan.mode === 'annual' && rPlan.mode !== 'annual') {
+          preferRemoteForCat = true;
+        }
+      }
+
+      const res = mergeScalarThreeWay(bPlan, lPlan, rPlan, preferRemoteForCat);
+      if (res.value && res.value.mode !== 'annual') {
+        nextCatPlans[catKey] = res.value;
+      }
+      if (res.mergedRemoteChanges) mergedRemoteChanges = true;
+      if (res.conflicted) conflictedEntities++;
+    }
+    mergedDoc.categoryBudgetPlans =
+      Object.keys(nextCatPlans).length > 0 ? nextCatPlans : undefined;
+  } else {
+    mergedDoc.categoryBudgetPlans = undefined;
   }
 
   mergedDoc.updatedAt =

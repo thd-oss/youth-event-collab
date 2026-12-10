@@ -820,8 +820,27 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       }
       return item;
     });
+    let nextCategoryBudgetPlans = doc.categoryBudgetPlans;
+    if (
+      activeTemplate === 'annual_budget' &&
+      entryType === 'expense' &&
+      doc.categoryBudgetPlans &&
+      doc.categoryBudgetPlans[oldCategory]
+    ) {
+      const migrated = { ...doc.categoryBudgetPlans };
+      const existingPlan = migrated[oldCategory];
+      delete migrated[oldCategory];
+      if (!migrated[nextCat]) {
+        migrated[nextCat] = existingPlan;
+      }
+      nextCategoryBudgetPlans =
+        Object.keys(migrated).length > 0 ? migrated : undefined;
+    }
     onUpdateBudget(activeTemplate, {
       ...doc,
+      ...(activeTemplate === 'annual_budget'
+        ? { categoryBudgetPlans: nextCategoryBudgetPlans }
+        : {}),
       items: nextItems,
     });
     setRenamingGroupKey(null);

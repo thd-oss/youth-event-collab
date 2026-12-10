@@ -27,6 +27,7 @@ import {
   ActiveViewMode,
   AppSettings,
   BudgetDocument,
+  CategoryBudgetPeriodPlan,
   DEFAULT_GEMINI_MODEL,
   DuesLedgerState,
   FiscalYearCloudRef,
@@ -58,6 +59,7 @@ import {
   warmGoogleAuthClient,
 } from './utils/googleDirectSync';
 import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
+import { sanitizeCategoryBudgetPlansMap } from './utils/categoryBudgetPeriod';
 import { formatYearMonthKorean } from './utils/koreanCurrency';
 import { notifyReceiptAuthChanged } from './utils/receiptImageLoader';
 import {
@@ -853,6 +855,20 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     budgetsRef.current = normalized;
     SyncManager.saveBudgets(normalized, fy);
     bumpDataRevision();
+  };
+
+  const handleUpdateCategoryBudgetPlans = (
+    nextPlans: Record<string, CategoryBudgetPeriodPlan>
+  ) => {
+    const currentBudgets = budgetsRef.current;
+    const cleanPlans = sanitizeCategoryBudgetPlansMap(nextPlans);
+    handleUpdateBudgets({
+      ...currentBudgets,
+      annual_budget: {
+        ...currentBudgets.annual_budget,
+        categoryBudgetPlans: cleanPlans,
+      },
+    });
   };
 
   const handleUpdateMokjangs = (nextMokjangs: MokjangGroup[]) => {
@@ -4147,6 +4163,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             accountFilter={accountFilter}
             onAccountFilterChange={setAccountFilter}
             processedTransactions={ledgerSummary.processedTransactions}
+            fiscalYearTransactions={transactions}
             carryoverAmount={ledgerSummary.carryoverAmount}
             monthlyIncome={ledgerSummary.monthlyIncome}
             monthlyExpense={ledgerSummary.monthlyExpense}
@@ -4154,6 +4171,11 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             missingReceiptCount={ledgerSummary.missingReceiptCount}
             mokjangs={mokjangs}
             categoryAllocations={fiscalSchema.categoryAllocations}
+            categoryBudgetPlans={
+              budgets.annual_budget.categoryBudgetPlans || {}
+            }
+            onUpdateCategoryBudgetPlans={handleUpdateCategoryBudgetPlans}
+            onFlushSync={flushPendingCloudSync}
             isProductionMode={settings.isProductionMode}
             onOpenNewTransaction={(
               triggerCam = false,
@@ -4226,12 +4248,16 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             accountFilter={accountFilter}
             onAccountFilterChange={setAccountFilter}
             processedTransactions={ledgerSummary.processedTransactions}
+            fiscalYearTransactions={transactions}
             carryoverAmount={ledgerSummary.carryoverAmount}
             monthlyIncome={ledgerSummary.monthlyIncome}
             monthlyExpense={ledgerSummary.monthlyExpense}
             currentBalance={ledgerSummary.currentBalance}
             mokjangs={mokjangs}
             categoryAllocations={fiscalSchema.categoryAllocations}
+            categoryBudgetPlans={
+              budgets.annual_budget.categoryBudgetPlans || {}
+            }
             settings={settings}
             onUpdateSettings={handleUpdateSettings}
             onSelectTransaction={(tx) => {

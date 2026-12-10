@@ -203,6 +203,33 @@ export interface BudgetApprovalLock {
   lockedByRole?: string;
 }
 
+/** 사역(1차 분류)별 출납 장부 예산 집행 추적 기간 모드 */
+export type CategoryBudgetPeriodMode =
+  | 'annual'
+  | 'half_year'
+  | 'quarter'
+  | 'monthly'
+  | 'custom';
+
+/** 사역(1차 분류)별 예산 집행 대상 기간 및 기간별 배정 예산 설정 */
+export interface CategoryBudgetPeriodPlan {
+  mode: CategoryBudgetPeriodMode;
+  /** mode === 'quarter' 시 [1분기, 2분기, 3분기, 4분기] 배정 예산(원). 미설정 시 연간예산 균등 분할 */
+  quarterBudgets?: [number, number, number, number];
+  /** mode === 'half_year' 시 [상반기, 하반기] 배정 예산(원). 미설정 시 연간예산 균등 분할 */
+  halfYearBudgets?: [number, number];
+  /** mode === 'monthly' 시 월 배정 예산 수동 지정(원). 미지정 시 연간예산 ÷ 12 */
+  monthlyBudgetOverride?: number | null;
+  /** mode === 'custom' 시 대상 기간 시작일 (YYYY-MM-DD) */
+  customStartDate?: string;
+  /** mode === 'custom' 시 대상 기간 종료일 (YYYY-MM-DD) */
+  customEndDate?: string;
+  /** mode === 'custom' 시 대상 기간 목표 예산(원). 미지정 시 연간예산 */
+  customTargetAmount?: number | null;
+  /** mode === 'custom' 시 기간 표시명 (예: '여름수련회', 선택) */
+  customLabel?: string;
+}
+
 export type BudgetTemplateType = 'retreat_claim' | 'annual_budget';
 
 export interface BudgetDocument {
@@ -226,6 +253,8 @@ export interface BudgetDocument {
   accountHolder: string;
   purposeNote: string;
   churchSupportPlan?: ChurchBudgetSupportPlan;
+  /** 사역(1차 분류)별 예산 집행 기간·배정액 계획 (미설정 시 '연간' 기본 적용) */
+  categoryBudgetPlans?: Record<string, CategoryBudgetPeriodPlan>;
   /** 결재 확정 시 수정 잠금 메타 (null/undefined이면 편집 가능) */
   approvalLock?: BudgetApprovalLock | null;
   items: BudgetLineItem[];

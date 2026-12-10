@@ -30,6 +30,7 @@ import {
   sanitizeReceiptMetadata,
 } from './syncManager';
 import { primeDriveImageCache } from './driveImageCache';
+import { sanitizeCategoryBudgetPlansMap } from './categoryBudgetPeriod';
 import {
   BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
   loadUnifiedApiConfig,
@@ -1047,6 +1048,12 @@ export async function pushAllToGoogleSheets(
     if (doc.approvalLock?.locked) {
       metaPayload.__approvalLock = doc.approvalLock;
     }
+    const cleanCategoryPlans = sanitizeCategoryBudgetPlansMap(
+      doc.categoryBudgetPlans
+    );
+    if (cleanCategoryPlans) {
+      metaPayload.__categoryBudgetPlans = cleanCategoryPlans;
+    }
     if (doc.updatedAt) {
       metaPayload.__updatedAt = doc.updatedAt;
     }
@@ -1472,12 +1479,20 @@ export async function pullAllFromGoogleSheets(
       try {
         const parsedExt = JSON.parse(String(r[18]));
         if (parsedExt && typeof parsedExt === 'object') {
-          const { __approvalLock, __updatedAt, ...restPlan } = parsedExt as Record<
-            string,
-            unknown
-          >;
+          const {
+            __approvalLock,
+            __updatedAt,
+            __categoryBudgetPlans,
+            ...restPlan
+          } = parsedExt as Record<string, unknown>;
           if (typeof __updatedAt === 'string' && __updatedAt.trim()) {
             target.updatedAt = __updatedAt.trim();
+          }
+          const parsedCategoryPlans = sanitizeCategoryBudgetPlansMap(
+            __categoryBudgetPlans
+          );
+          if (parsedCategoryPlans) {
+            target.categoryBudgetPlans = parsedCategoryPlans;
           }
           if (
             __approvalLock &&
