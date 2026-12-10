@@ -182,7 +182,11 @@ export interface ChurchBudgetSupportPlan {
   retreatSupportOverride?: number | null;
   /** 수련회 지원 산출 근거 수동 문구 (미지정 시 자동 생성) */
   retreatNoteOverride?: string;
-  /** 수련회 지원 청구 예정 메모 (예: '(겨울수련회 1,500,000 / 여름수련회 2,300,000 청구예정)') */
+  /** 겨울 수련회 분할 청구예정액 (원) — 지정 시 자동 문구 3번째 줄로 조합 */
+  winterRetreatClaimAmount?: number | null;
+  /** 여름 수련회 분할 청구예정액 (원) — 지정 시 자동 문구 3번째 줄로 조합 */
+  summerRetreatClaimAmount?: number | null;
+  /** 수련회 지원 청구 예정 메모 (구버전/자유 메모 호환: 겨울·여름 금액 미입력 시 fallback 표시) */
   retreatScheduleNote?: string;
   /** 월별 사역 지원 요청액 수동 지정 (미지정 시 총 지원요청액 - 수련회 지원 자동 계산) */
   monthlySupportOverride?: number | null;

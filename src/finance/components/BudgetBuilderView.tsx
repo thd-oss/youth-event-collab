@@ -653,6 +653,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       ...doc,
       churchSupportPlan: {
         approvalRoles: prev.approvalRoles,
+        winterRetreatClaimAmount: prev.winterRetreatClaimAmount,
+        summerRetreatClaimAmount: prev.summerRetreatClaimAmount,
         retreatScheduleNote: prev.retreatScheduleNote,
       },
     });
@@ -3019,37 +3021,15 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   </div>
                 </div>
 
-                {isLocked ? (
-                  <div className="col-span-2 sm:col-span-1 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
-                    <div className="type-meta font-semibold">
-                      수련회 · 월별 지원
-                    </div>
-                    <div className="text-[13px] font-bold text-[#333D4B] mt-1 truncate">
-                      {formatNumber(annualSupportSummary.retreatSupport)} ·{' '}
-                      {formatNumber(annualSupportSummary.monthlySupport)}
-                    </div>
+                <div className="col-span-2 sm:col-span-1 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 ring-1 ring-inset ring-[#E8ECEF]">
+                  <div className="type-meta font-semibold">
+                    수련회 · 월별 지원
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsDocMetaExpanded(true)}
-                    className="group col-span-2 sm:col-span-1 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-left ring-1 ring-inset ring-[#E8ECEF] transition hover:bg-[#EDF4FF]/60 hover:ring-[#3182F6]/30 active:scale-[0.99]"
-                  >
-                    <div className="min-w-0">
-                      <div className="type-meta font-semibold">
-                        수련회 · 월별 지원
-                      </div>
-                      <div className="text-[13px] font-bold text-[#333D4B] mt-1 truncate">
-                        {formatNumber(annualSupportSummary.retreatSupport)} ·{' '}
-                        {formatNumber(annualSupportSummary.monthlySupport)}
-                      </div>
-                    </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] transition group-hover:text-[#1B64DA] group-hover:ring-[#3182F6]/40">
-                      <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>설정</span>
-                    </span>
-                  </button>
-                )}
+                  <div className="text-[13px] font-bold text-[#333D4B] mt-1 truncate">
+                    {formatNumber(annualSupportSummary.retreatSupport)} ·{' '}
+                    {formatNumber(annualSupportSummary.monthlySupport)}
+                  </div>
+                </div>
               </div>
             ) : (
               /* 지출 / 자체부담(설정 시트 연결) / 별도 수입 요약 캡슐 */
@@ -3150,9 +3130,152 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
           {activeTemplate === 'annual_budget' ? (
             <>
-              {/* 연간 예산안: 교회 공식 PDF 순서대로 수입 예산 -> 지출 예산 */}
+              {/* 연간 예산안: 교회 공식 PDF 순서대로 수입 예산 -> 지출 예산 -> 교회 지원 요청 금액 */}
               {renderSection('income', incomeGroups, totalIncome)}
               {renderSection('expense', expenseGroups, totalExpense)}
+
+              {(() => {
+                const retreatDisplayNote =
+                  doc.churchSupportPlan?.retreatNoteOverride?.trim() ||
+                  annualSupportSummary.autoRetreatLines.join('\n');
+                const monthlyDisplayNote =
+                  doc.churchSupportPlan?.monthlyNoteOverride?.trim() ||
+                  annualSupportSummary.autoMonthlyNote;
+                const accountSummary = [
+                  doc.bankName?.trim(),
+                  doc.accountNumber?.trim(),
+                  doc.accountHolder?.trim()
+                    ? `<예금주:${doc.accountHolder.trim()}>`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+
+                return (
+                  <section className="space-y-3 md:space-y-3.5">
+                    <div className="px-4 pt-1 md:px-0">
+                      <SectionHeader
+                        title="교회 지원 요청 금액"
+                        tone="action"
+                        meta={
+                          <span className="text-[15.5px] font-extrabold tabular-nums whitespace-nowrap text-[#1B64DA]">
+                            {formatWon(
+                              annualSupportSummary.totalSupportRequest
+                            )}
+                          </span>
+                        }
+                        action={
+                          !isLocked ? (
+                            <button
+                              type="button"
+                              onClick={() => setIsDocMetaExpanded(true)}
+                              className="inline-flex h-8 items-center gap-1.5 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F6F8FB] text-[12px] font-bold text-[#333D4B] transition active:scale-[0.98]"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-[#1B64DA]" />
+                              <span>지원금·본문 편집</span>
+                            </button>
+                          ) : undefined
+                        }
+                      />
+                    </div>
+
+                    <ContentZone
+                      variant="action"
+                      padding="none"
+                      className="divide-y divide-[#F0F2F5] overflow-hidden"
+                    >
+                      <div
+                        role={!isLocked ? 'button' : undefined}
+                        tabIndex={!isLocked ? 0 : undefined}
+                        onClick={
+                          !isLocked
+                            ? () => setIsDocMetaExpanded(true)
+                            : undefined
+                        }
+                        onKeyDown={
+                          !isLocked
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setIsDocMetaExpanded(true);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={`px-4 py-3.5 flex items-start justify-between gap-3 ${
+                          !isLocked
+                            ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
+                            : ''
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[13.5px] font-bold text-[#191F28]">
+                            수련회 지원
+                          </div>
+                          <div className="text-[12.5px] leading-relaxed text-[#4E5968] whitespace-pre-line break-words [word-break:keep-all] tabular-nums">
+                            {retreatDisplayNote || '-'}
+                          </div>
+                        </div>
+                        <div className="text-[14.5px] font-bold text-[#191F28] tabular-nums whitespace-nowrap shrink-0">
+                          {formatWon(annualSupportSummary.retreatSupport)}
+                        </div>
+                      </div>
+
+                      <div
+                        role={!isLocked ? 'button' : undefined}
+                        tabIndex={!isLocked ? 0 : undefined}
+                        onClick={
+                          !isLocked
+                            ? () => setIsDocMetaExpanded(true)
+                            : undefined
+                        }
+                        onKeyDown={
+                          !isLocked
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setIsDocMetaExpanded(true);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={`px-4 py-3.5 flex items-start justify-between gap-3 ${
+                          !isLocked
+                            ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
+                            : ''
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[13.5px] font-bold text-[#191F28]">
+                            월별 사역 지원
+                          </div>
+                          <div className="text-[12.5px] leading-relaxed text-[#4E5968] whitespace-pre-line break-words [word-break:keep-all] tabular-nums">
+                            {monthlyDisplayNote || '-'}
+                          </div>
+                        </div>
+                        <div className="text-[14.5px] font-bold text-[#191F28] tabular-nums whitespace-nowrap shrink-0">
+                          {formatWon(annualSupportSummary.monthlySupport)}
+                        </div>
+                      </div>
+
+                      <div className="px-4 py-3 bg-[#F9FAFB] flex flex-wrap items-center justify-between gap-2 text-[12.5px] tabular-nums">
+                        <span className="font-semibold text-[#4E5968]">
+                          월 지원금 입금계좌
+                        </span>
+                        <span
+                          className={
+                            accountSummary
+                              ? 'font-bold text-[#191F28]'
+                              : 'text-[#8B95A1]'
+                          }
+                        >
+                          {accountSummary || '계좌 미입력'}
+                        </span>
+                      </div>
+                    </ContentZone>
+                  </section>
+                );
+              })()}
             </>
           ) : (
             <>
@@ -4124,30 +4247,249 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                  수련회 청구예정 메모
-                </label>
-                <input
-                  type="text"
-                  value={doc.churchSupportPlan?.retreatScheduleNote || ''}
-                  onChange={(e) =>
-                    handleUpdateSupportPlan({
-                      retreatScheduleNote: e.target.value,
-                    })
-                  }
-                  placeholder="(겨울수련회 1,500,000 / 여름수련회 2,300,000 청구예정)"
-                  className="w-full h-10 px-3 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[13px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
-                />
+              {/* 겨울 · 여름 수련회 분할 청구예정액 */}
+              <div className="space-y-2 pt-1 border-t border-[#E8ECEF]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11.5px] font-bold text-[#333D4B]">
+                    수련회 분할 청구예정액
+                  </span>
+                  {(annualSupportSummary.winterClaimAmount !== null ||
+                    annualSupportSummary.summerClaimAmount !== null) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateSupportPlan({
+                          winterRetreatClaimAmount: null,
+                          summerRetreatClaimAmount: null,
+                        })
+                      }
+                      className="text-[11px] font-semibold text-[#6B7684] hover:text-[#191F28]"
+                    >
+                      분할 금액 지우기
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="text-[11.5px] font-semibold text-[#4E5968]">
+                        겨울 수련회 청구예정 (원)
+                      </label>
+                      {annualSupportSummary.winterClaimAmount === null &&
+                        annualSupportSummary.summerClaimAmount !== null &&
+                        annualSupportSummary.retreatSupport >
+                          annualSupportSummary.summerClaimAmount && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateSupportPlan({
+                                winterRetreatClaimAmount:
+                                  annualSupportSummary.retreatSupport -
+                                  (annualSupportSummary.summerClaimAmount ?? 0),
+                                retreatScheduleNote: '',
+                              })
+                            }
+                            className="text-[11px] font-bold text-[#1B64DA] hover:underline tabular-nums"
+                          >
+                            나머지{' '}
+                            {formatNumber(
+                              annualSupportSummary.retreatSupport -
+                                annualSupportSummary.summerClaimAmount
+                            )}
+                            원
+                          </button>
+                        )}
+                    </div>
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="겨울 수련회 청구예정액"
+                        value={
+                          annualSupportSummary.winterClaimAmount !== null
+                            ? formatNumber(
+                                annualSupportSummary.winterClaimAmount
+                              )
+                            : ''
+                        }
+                        placeholder="예: 1,500,000"
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, '');
+                          handleUpdateSupportPlan({
+                            winterRetreatClaimAmount: raw ? Number(raw) : null,
+                            ...(raw ? { retreatScheduleNote: '' } : {}),
+                          });
+                        }}
+                        className="w-full h-10 pl-3 pr-8 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-right text-[16px] sm:text-[13.5px] font-bold text-[#191F28] tabular-nums placeholder:text-[#8B95A1] placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                      />
+                      <span className="absolute right-3 text-[12px] font-bold text-[#4E5968] pointer-events-none">
+                        원
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="text-[11.5px] font-semibold text-[#4E5968]">
+                        여름 수련회 청구예정 (원)
+                      </label>
+                      {annualSupportSummary.summerClaimAmount === null &&
+                        annualSupportSummary.winterClaimAmount !== null &&
+                        annualSupportSummary.retreatSupport >
+                          annualSupportSummary.winterClaimAmount && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateSupportPlan({
+                                summerRetreatClaimAmount:
+                                  annualSupportSummary.retreatSupport -
+                                  (annualSupportSummary.winterClaimAmount ?? 0),
+                                retreatScheduleNote: '',
+                              })
+                            }
+                            className="text-[11px] font-bold text-[#1B64DA] hover:underline tabular-nums"
+                          >
+                            나머지{' '}
+                            {formatNumber(
+                              annualSupportSummary.retreatSupport -
+                                annualSupportSummary.winterClaimAmount
+                            )}
+                            원
+                          </button>
+                        )}
+                    </div>
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="여름 수련회 청구예정액"
+                        value={
+                          annualSupportSummary.summerClaimAmount !== null
+                            ? formatNumber(
+                                annualSupportSummary.summerClaimAmount
+                              )
+                            : ''
+                        }
+                        placeholder="예: 2,400,000"
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, '');
+                          handleUpdateSupportPlan({
+                            summerRetreatClaimAmount: raw ? Number(raw) : null,
+                            ...(raw ? { retreatScheduleNote: '' } : {}),
+                          });
+                        }}
+                        className="w-full h-10 pl-3 pr-8 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-right text-[16px] sm:text-[13.5px] font-bold text-[#191F28] tabular-nums placeholder:text-[#8B95A1] placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                      />
+                      <span className="absolute right-3 text-[12px] font-bold text-[#4E5968] pointer-events-none">
+                        원
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {((annualSupportSummary.winterClaimAmount !== null &&
+                  annualSupportSummary.summerClaimAmount !== null) ||
+                  annualSupportSummary.retreatClaimSplitSum >
+                    annualSupportSummary.retreatSupport) &&
+                  annualSupportSummary.retreatClaimSplitDiff !== 0 && (
+                    <div className="rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309] ring-1 ring-inset ring-[#FDE68A] tabular-nums">
+                      겨울·여름 합계(
+                      {formatNumber(annualSupportSummary.retreatClaimSplitSum)}
+                      원)가 수련회 지원 금액(
+                      {formatNumber(annualSupportSummary.retreatSupport)}원)보다{' '}
+                      {formatNumber(
+                        Math.abs(annualSupportSummary.retreatClaimSplitDiff)
+                      )}
+                      원{' '}
+                      {annualSupportSummary.retreatClaimSplitDiff > 0
+                        ? '초과'
+                        : '부족'}
+                      합니다.
+                    </div>
+                  )}
+
+                {Boolean(doc.churchSupportPlan?.retreatNoteOverride?.trim()) &&
+                  (annualSupportSummary.winterClaimAmount !== null ||
+                    annualSupportSummary.summerClaimAmount !== null) && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309] ring-1 ring-inset ring-[#FDE68A]">
+                      <span>
+                        직접 편집 본문이 우선 적용 중이어서 위 분할 금액이 자동
+                        반영되지 않습니다.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSupportPlan({ retreatNoteOverride: '' })
+                        }
+                        className="shrink-0 font-bold text-[#92400E] underline"
+                      >
+                        자동 복원
+                      </button>
+                    </div>
+                  )}
+
+                {annualSupportSummary.winterClaimAmount === null &&
+                  annualSupportSummary.summerClaimAmount === null &&
+                  Boolean(doc.churchSupportPlan?.retreatScheduleNote?.trim()) && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[12px] text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB]">
+                      <span className="truncate">
+                        {doc.churchSupportPlan?.retreatScheduleNote}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSupportPlan({ retreatScheduleNote: '' })
+                        }
+                        className="shrink-0 text-[11px] font-semibold text-[#6B7684] hover:text-[#F04452]"
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* 수련회 · 월별 사역 본문 직접 편집 */}
+              <div className="space-y-3 pt-1 border-t border-[#E8ECEF]">
                 <div>
-                  <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                    수련회 지원 문구 직접 입력 (선택)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-[11.5px] font-semibold text-[#4E5968]">
+                      수련회 지원 본문
+                    </label>
+                    {doc.churchSupportPlan?.retreatNoteOverride?.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSupportPlan({ retreatNoteOverride: '' })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1B64DA] hover:underline"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        <span>자동 문구 복원</span>
+                      </button>
+                    ) : (
+                      annualSupportSummary.autoRetreatLines.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateSupportPlan({
+                              retreatNoteOverride:
+                                annualSupportSummary.autoRetreatLines.join(
+                                  '\n'
+                                ),
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1B64DA] hover:underline"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          <span>현재 문구 불러와 편집</span>
+                        </button>
+                      )
+                    )}
+                  </div>
                   <textarea
-                    rows={2}
+                    rows={3}
+                    aria-label="수련회 지원 본문"
                     value={doc.churchSupportPlan?.retreatNoteOverride || ''}
                     onChange={(e) =>
                       handleUpdateSupportPlan({
@@ -4156,17 +4498,49 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     }
                     placeholder={
                       annualSupportSummary.autoRetreatLines.join('\n') ||
-                      '비워두면 수련회 항목에서 자동 계산'
+                      '수련회 항목 기반 자동 생성'
                     }
-                    className="w-full p-2.5 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[12.5px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    className="w-full p-2.5 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[12.5px] leading-snug text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                   />
                 </div>
+
                 <div>
-                  <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-1">
-                    월별 사역 문구 직접 입력 (선택)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-[11.5px] font-semibold text-[#4E5968]">
+                      월별 사역 지원 본문
+                    </label>
+                    {doc.churchSupportPlan?.monthlyNoteOverride?.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSupportPlan({ monthlyNoteOverride: '' })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1B64DA] hover:underline"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        <span>자동 문구 복원</span>
+                      </button>
+                    ) : (
+                      annualSupportSummary.autoMonthlyNote && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateSupportPlan({
+                              monthlyNoteOverride:
+                                annualSupportSummary.autoMonthlyNote,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1B64DA] hover:underline"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          <span>현재 문구 불러와 편집</span>
+                        </button>
+                      )
+                    )}
+                  </div>
                   <textarea
                     rows={2}
+                    aria-label="월별 사역 지원 본문"
                     value={doc.churchSupportPlan?.monthlyNoteOverride || ''}
                     onChange={(e) =>
                       handleUpdateSupportPlan({
@@ -4175,9 +4549,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                     }
                     placeholder={
                       annualSupportSummary.autoMonthlyNote ||
-                      '비워두면 총예산에서 자동 계산'
+                      '총예산 기반 자동 생성'
                     }
-                    className="w-full p-2.5 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[12.5px] text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    className="w-full p-2.5 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] text-[16px] sm:text-[12.5px] leading-snug text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                   />
                 </div>
               </div>

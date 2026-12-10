@@ -552,9 +552,19 @@ export const AnnualBudgetChurchSheet: React.FC<
           <tr className="bg-[#D9D9D9]">
             <th
               colSpan={4}
-              className="border border-[#111111] py-[3px] px-1.5 text-center print-type-section text-[#111111]"
+              className="relative border border-[#111111] py-[3px] px-1.5 text-center print-type-section text-[#111111]"
             >
-              교회 지원 요청 금액
+              <span>교회 지원 요청 금액</span>
+              {effectiveOpenSupportConfig && (
+                <button
+                  type="button"
+                  onClick={effectiveOpenSupportConfig}
+                  className="no-print absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full bg-white/90 hover:bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA] ring-1 ring-inset ring-[#1B64DA]/25 transition-colors"
+                >
+                  <Pencil className="w-2.5 h-2.5" aria-hidden="true" />
+                  <span>편집</span>
+                </button>
+              )}
             </th>
           </tr>
         </thead>
@@ -563,15 +573,21 @@ export const AnnualBudgetChurchSheet: React.FC<
             onClick={effectiveOpenSupportConfig}
             className={
               effectiveOpenSupportConfig
-                ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
+                ? 'group cursor-pointer hover:bg-[#F7FAFF] transition-colors'
                 : ''
             }
           >
             <td className="border border-[#111111] py-[3px] px-1.5 text-center font-bold text-[#111111] align-middle">
               수련회 지원
             </td>
-            <td className="border border-[#111111] py-[3px] px-1.5 text-center text-[#111111] whitespace-pre-line break-words [word-break:keep-all] align-middle">
+            <td className="relative border border-[#111111] py-[3px] px-1.5 text-center text-[#111111] whitespace-pre-line break-words [word-break:keep-all] align-middle">
               {retreatNoteText || '-'}
+              {effectiveOpenSupportConfig && (
+                <Pencil
+                  aria-hidden="true"
+                  className="no-print pointer-events-none absolute right-1.5 top-1.5 w-3 h-3 text-[#8B95A1]/70 group-hover:text-[#1B64DA] transition-colors"
+                />
+              )}
             </td>
             <td className="border border-[#111111] py-[3px] px-1.5 text-right text-[#111111] align-middle whitespace-nowrap">
               {formatNumber(supportSummary.retreatSupport)}
@@ -588,15 +604,21 @@ export const AnnualBudgetChurchSheet: React.FC<
             onClick={effectiveOpenSupportConfig}
             className={
               effectiveOpenSupportConfig
-                ? 'cursor-pointer hover:bg-[#F7FAFF] transition-colors'
+                ? 'group cursor-pointer hover:bg-[#F7FAFF] transition-colors'
                 : ''
             }
           >
             <td className="border border-[#111111] py-[3px] px-1.5 text-center font-bold text-[#111111] align-middle">
               월별 사역 지원
             </td>
-            <td className="border border-[#111111] py-[3px] px-1.5 text-center text-[#111111] whitespace-pre-line break-words [word-break:keep-all] align-middle">
+            <td className="relative border border-[#111111] py-[3px] px-1.5 text-center text-[#111111] whitespace-pre-line break-words [word-break:keep-all] align-middle">
               {monthlyNoteText || '-'}
+              {effectiveOpenSupportConfig && (
+                <Pencil
+                  aria-hidden="true"
+                  className="no-print pointer-events-none absolute right-1.5 top-1.5 w-3 h-3 text-[#8B95A1]/70 group-hover:text-[#1B64DA] transition-colors"
+                />
+              )}
             </td>
             <td className="border border-[#111111] py-[3px] px-1.5 text-right text-[#111111] align-middle whitespace-nowrap">
               {formatNumber(supportSummary.monthlySupport)}

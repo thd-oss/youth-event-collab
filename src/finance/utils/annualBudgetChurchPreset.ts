@@ -16,6 +16,11 @@ export interface AnnualChurchSupportSummary {
   retreatSupport: number;
   monthlySupport: number;
   totalSupportRequest: number;
+  winterClaimAmount: number | null;
+  summerClaimAmount: number | null;
+  retreatScheduleAutoLine: string;
+  retreatClaimSplitSum: number;
+  retreatClaimSplitDiff: number;
   autoRetreatLines: string[];
   autoMonthlyNote: string;
   approvalRoles: [string, string];
@@ -98,6 +103,33 @@ export function computeAnnualChurchSupportSummary(
 
   const totalSupportRequest = retreatSupport + monthlySupport;
 
+  const winterClaimAmount =
+    typeof plan.winterRetreatClaimAmount === 'number' &&
+    Number.isFinite(plan.winterRetreatClaimAmount)
+      ? Math.max(0, Math.round(plan.winterRetreatClaimAmount))
+      : null;
+  const summerClaimAmount =
+    typeof plan.summerRetreatClaimAmount === 'number' &&
+    Number.isFinite(plan.summerRetreatClaimAmount)
+      ? Math.max(0, Math.round(plan.summerRetreatClaimAmount))
+      : null;
+
+  const scheduleParts: string[] = [];
+  if (winterClaimAmount !== null) {
+    scheduleParts.push(`겨울수련회 ${formatNumber(winterClaimAmount)}`);
+  }
+  if (summerClaimAmount !== null) {
+    scheduleParts.push(`여름수련회 ${formatNumber(summerClaimAmount)}`);
+  }
+  const retreatScheduleAutoLine =
+    scheduleParts.length > 0 ? `(${scheduleParts.join(' / ')} 청구예정)` : '';
+  const retreatClaimSplitSum =
+    (winterClaimAmount ?? 0) + (summerClaimAmount ?? 0);
+  const retreatClaimSplitDiff =
+    winterClaimAmount !== null || summerClaimAmount !== null
+      ? retreatClaimSplitSum - retreatSupport
+      : 0;
+
   // 수련회 지원 산출 근거 자동 문구 구성
   const autoRetreatLines: string[] = [];
   if (retreatItems.length > 0) {
@@ -118,7 +150,9 @@ export function computeAnnualChurchSupportSummary(
       `${formatNumber(retreatExpense)} - ${formatNumber(retreatIncome)} 예상수입(찬조금+회비) = ${formatNumber(retreatSupport)}`
     );
   }
-  if (plan.retreatScheduleNote?.trim()) {
+  if (retreatScheduleAutoLine) {
+    autoRetreatLines.push(retreatScheduleAutoLine);
+  } else if (plan.retreatScheduleNote?.trim()) {
     autoRetreatLines.push(plan.retreatScheduleNote.trim());
   }
 
@@ -147,6 +181,11 @@ export function computeAnnualChurchSupportSummary(
     retreatSupport,
     monthlySupport,
     totalSupportRequest,
+    winterClaimAmount,
+    summerClaimAmount,
+    retreatScheduleAutoLine,
+    retreatClaimSplitSum,
+    retreatClaimSplitDiff,
     autoRetreatLines,
     autoMonthlyNote,
     approvalRoles,
