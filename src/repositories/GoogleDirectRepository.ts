@@ -109,8 +109,12 @@ export interface GoogleDirectMergedEventDetail {
 interface CloudWorkspaceMeta {
   rootFolderId?: string;
   rootFolderUrl?: string;
+  rootFolderOwnerEmail?: string;
+  rootFolderOwnedByMe?: boolean;
   financeRootFolderId?: string;
   financeRootFolderUrl?: string;
+  financeRootFolderOwnerEmail?: string;
+  financeRootFolderOwnedByMe?: boolean;
   hasFinanceDriveAccess?: boolean;
   snapshotFileId?: string;
   lastSyncedAt?: string;
@@ -968,12 +972,43 @@ export class GoogleDirectRepository implements DataRepository {
         (resolvedFinanceRootId ? buildDriveFolderUrl(resolvedFinanceRootId) : undefined);
 
       let hasFinanceDriveAccess = false;
+      let financeRootFolderOwnerEmail =
+        prevMeta.financeRootFolderId === resolvedFinanceRootId
+          ? prevMeta.financeRootFolderOwnerEmail
+          : undefined;
+      let financeRootFolderOwnedByMe =
+        prevMeta.financeRootFolderId === resolvedFinanceRootId
+          ? prevMeta.financeRootFolderOwnedByMe
+          : undefined;
+
+      let rootFolderOwnerEmail = isSameRootFolder
+        ? prevMeta.rootFolderOwnerEmail
+        : undefined;
+      let rootFolderOwnedByMe = isSameRootFolder
+        ? prevMeta.rootFolderOwnedByMe
+        : undefined;
+      if (!rootFolderOwnerEmail || typeof rootFolderOwnedByMe !== 'boolean') {
+        const verifiedRoot = await verifyDriveFolderDetailed(
+          googleSession.accessToken,
+          folder.id
+        ).catch(() => null);
+        if (verifiedRoot) {
+          rootFolderOwnerEmail = verifiedRoot.ownerEmail || rootFolderOwnerEmail;
+          rootFolderOwnedByMe = verifiedRoot.ownedByMe;
+        }
+      }
+
       if (resolvedFinanceRootId) {
         setStoredFinanceVaultFolderId(resolvedFinanceRootId);
         if (canManageFinance) {
+          const needFinanceOwnerProbe =
+            !financeRootFolderOwnerEmail ||
+            typeof financeRootFolderOwnedByMe !== 'boolean';
           if (
             options?.serverHasFinanceDriveAccess === true &&
-            options?.serverFinanceRootFolderId?.trim() === resolvedFinanceRootId
+            options?.serverFinanceRootFolderId?.trim() ===
+              resolvedFinanceRootId &&
+            !needFinanceOwnerProbe
           ) {
             hasFinanceDriveAccess = true;
           } else {
@@ -986,6 +1021,9 @@ export class GoogleDirectRepository implements DataRepository {
                 verifiedVault.canEdit || verifiedVault.canAddChildren
               );
               resolvedFinanceRootUrl = verifiedVault.url;
+              financeRootFolderOwnerEmail =
+                verifiedVault.ownerEmail || financeRootFolderOwnerEmail;
+              financeRootFolderOwnedByMe = verifiedVault.ownedByMe;
             }
           }
         }
@@ -1011,8 +1049,12 @@ export class GoogleDirectRepository implements DataRepository {
       this.writeMeta({
         rootFolderId: folder.id,
         rootFolderUrl: folder.webViewLink,
+        rootFolderOwnerEmail,
+        rootFolderOwnedByMe,
         financeRootFolderId: resolvedFinanceRootId,
         financeRootFolderUrl: resolvedFinanceRootUrl,
+        financeRootFolderOwnerEmail,
+        financeRootFolderOwnedByMe,
         hasFinanceDriveAccess,
         snapshotFileId: fileRef.id,
         remoteModifiedTime: fileRef.modifiedTime,
@@ -1310,10 +1352,14 @@ export class GoogleDirectRepository implements DataRepository {
       connectedName: googleSession?.name || undefined,
       rootFolderId: meta.rootFolderId || getStoredWorkspaceFolderId() || undefined,
       rootFolderUrl: meta.rootFolderUrl,
+      rootFolderOwnerEmail: meta.rootFolderOwnerEmail,
+      rootFolderOwnedByMe: meta.rootFolderOwnedByMe,
       financeRootFolderId,
       financeRootFolderUrl:
         meta.financeRootFolderUrl ||
         (financeRootFolderId ? buildDriveFolderUrl(financeRootFolderId) : undefined),
+      financeRootFolderOwnerEmail: meta.financeRootFolderOwnerEmail,
+      financeRootFolderOwnedByMe: meta.financeRootFolderOwnedByMe,
       hasFinanceDriveAccess: meta.hasFinanceDriveAccess,
       snapshotFileId: meta.snapshotFileId,
       lastSyncedAt: meta.lastSyncedAt,
@@ -1526,8 +1572,12 @@ export class GoogleDirectRepository implements DataRepository {
       this.writeMeta({
         rootFolderId: undefined,
         rootFolderUrl: undefined,
+        rootFolderOwnerEmail: undefined,
+        rootFolderOwnedByMe: undefined,
         financeRootFolderId: undefined,
         financeRootFolderUrl: undefined,
+        financeRootFolderOwnerEmail: undefined,
+        financeRootFolderOwnedByMe: undefined,
         hasFinanceDriveAccess: undefined,
         snapshotFileId: undefined,
         remoteModifiedTime: undefined,
@@ -1866,8 +1916,12 @@ export class GoogleDirectRepository implements DataRepository {
     this.clearCachedSnapshot();
     setStoredFinanceVaultFolderId(null);
     this.writeMeta({
+      rootFolderOwnerEmail: undefined,
+      rootFolderOwnedByMe: undefined,
       financeRootFolderId: undefined,
       financeRootFolderUrl: undefined,
+      financeRootFolderOwnerEmail: undefined,
+      financeRootFolderOwnedByMe: undefined,
       hasFinanceDriveAccess: undefined,
     });
     this.pendingGoogleProfile = null;
@@ -2383,6 +2437,16 @@ export class GoogleDirectRepository implements DataRepository {
     const collabRootFolder = await this.resolveOrCreateRootFolder(
       googleSession.accessToken
     );
+    const verifiedCollabRoot = await verifyDriveFolderDetailed(
+      googleSession.accessToken,
+      collabRootFolder.id
+    ).catch(() => null);
+    const collabOwnerEmail =
+      verifiedCollabRoot?.ownerEmail || meta.rootFolderOwnerEmail;
+    const collabOwnedByMe =
+      typeof verifiedCollabRoot?.ownedByMe === 'boolean'
+        ? verifiedCollabRoot.ownedByMe
+        : meta.rootFolderOwnedByMe;
 
     let snapshot = this.readCachedSnapshot();
     if (!snapshot) {
@@ -2405,6 +2469,8 @@ export class GoogleDirectRepository implements DataRepository {
     let vaultId = '';
     let vaultName = DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
     let vaultUrl = '';
+    let vaultOwnerEmail: string | undefined;
+    let vaultOwnedByMe: boolean | undefined;
 
     // 1) 사용자가 명시적으로 재정 폴더 URL/ID를 지정한 경우 검증 후 연결
     if (params?.folderIdOrUrl?.trim()) {
@@ -2436,6 +2502,8 @@ export class GoogleDirectRepository implements DataRepository {
       vaultId = verified.id;
       vaultName = verified.name || DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
       vaultUrl = verified.url;
+      vaultOwnerEmail = verified.ownerEmail;
+      vaultOwnedByMe = verified.ownedByMe;
     }
 
     // 2) 스냅샷·로컬 메타에 이미 등록된 재정 전용 폴더가 유효하면 재사용
@@ -2458,12 +2526,26 @@ export class GoogleDirectRepository implements DataRepository {
           vaultId = verified.id;
           vaultName = verified.name || DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
           vaultUrl = verified.url;
+          vaultOwnerEmail = verified.ownerEmail;
+          vaultOwnedByMe = verified.ownedByMe;
         }
       }
     }
 
-    // 3) 기존 재정 볼트가 없으면 관리자 드라이브 최상위에 독립 보안 폴더 생성
+    // 3) 기존 재정 볼트가 없으면 공용 협업 폴더 소유자(등주교회 계정)일 때만 최상위에 독립 보안 폴더 생성
+    //    (공유받은 임원·교역자 계정에서 개인 드라이브로 몰래 생성되는 사고를 원천 차단)
     if (!vaultId) {
+      const isNonOwnerOfCollabRoot =
+        collabOwnedByMe === false ||
+        (Boolean(collabOwnerEmail) &&
+          collabOwnerEmail !== googleSession.email.trim().toLowerCase());
+      if (isNonOwnerOfCollabRoot) {
+        const ownerHint = collabOwnerEmail || '등주교회 공용 계정';
+        throw new Error(
+          `재정 폴더는 공용 폴더 소유자(${ownerHint}) 드라이브에 생성해야 합니다. 소유자 계정으로 1회 생성하거나 소유자 드라이브 폴더 URL을 연결해 주세요.`
+        );
+      }
+
       const preferredFinanceName =
         snapshot.workspace.financeDriveRootFolderName?.trim() ||
         DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME;
@@ -2504,18 +2586,27 @@ export class GoogleDirectRepository implements DataRepository {
         vaultName = String(isolated.name || preferredFinanceName);
         vaultUrl =
           String(isolated.webViewLink || '') || buildDriveFolderUrl(vaultId);
+        vaultOwnerEmail = googleSession.email.trim().toLowerCase();
+        vaultOwnedByMe = true;
       } else {
         vaultId = created.id;
         vaultName = created.name || preferredFinanceName;
         vaultUrl = created.url;
+        vaultOwnerEmail =
+          verified?.ownerEmail || googleSession.email.trim().toLowerCase();
+        vaultOwnedByMe = verified?.ownedByMe ?? true;
       }
     }
 
     // 4) 스냅샷·로컬 캐시·서버 메타 동기화
     setStoredFinanceVaultFolderId(vaultId);
     this.writeMeta({
+      rootFolderOwnerEmail: collabOwnerEmail,
+      rootFolderOwnedByMe: collabOwnedByMe,
       financeRootFolderId: vaultId,
       financeRootFolderUrl: vaultUrl,
+      financeRootFolderOwnerEmail: vaultOwnerEmail,
+      financeRootFolderOwnedByMe: vaultOwnedByMe,
       hasFinanceDriveAccess: true,
     });
 
@@ -2636,10 +2727,20 @@ export class GoogleDirectRepository implements DataRepository {
       );
     }
 
+    this.writeMeta({
+      financeRootFolderOwnerEmail: verified.ownerEmail,
+      financeRootFolderOwnedByMe: verified.ownedByMe,
+    });
+
+    const preserveList = [googleSession.email];
+    if (verified.ownerEmail) {
+      preserveList.push(verified.ownerEmail);
+    }
+
     const aclRes = await syncFolderAclPermissions(googleSession.accessToken, {
       folderId: verified.id,
       allowedEmails: financeMemberEmails,
-      preserveEmails: [googleSession.email],
+      preserveEmails: preserveList,
       revokeUnlisted: options?.revokeUnlisted ?? true,
     });
 
@@ -2647,6 +2748,7 @@ export class GoogleDirectRepository implements DataRepository {
       ...aclRes,
       financeRootFolderId: verified.id,
       financeRootFolderUrl: verified.url,
+      financeRootFolderOwnerEmail: verified.ownerEmail,
     };
   }
 
@@ -2676,9 +2778,15 @@ export class GoogleDirectRepository implements DataRepository {
     }
 
     setStoredWorkspaceFolderId(verified.id);
+    const verifiedDetailed = await verifyDriveFolderDetailed(
+      googleSession.accessToken,
+      verified.id
+    ).catch(() => null);
     this.writeMeta({
       rootFolderId: verified.id,
       rootFolderUrl: verified.webViewLink,
+      rootFolderOwnerEmail: verifiedDetailed?.ownerEmail,
+      rootFolderOwnedByMe: verifiedDetailed?.ownedByMe,
       snapshotFileId: undefined,
       remoteModifiedTime: undefined,
       hierarchyTermName: undefined,

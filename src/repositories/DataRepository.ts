@@ -33,8 +33,12 @@ export interface CloudWorkspaceStatus {
   connectedName?: string;
   rootFolderId?: string;
   rootFolderUrl?: string;
+  rootFolderOwnerEmail?: string;
+  rootFolderOwnedByMe?: boolean;
   financeRootFolderId?: string;
   financeRootFolderUrl?: string;
+  financeRootFolderOwnerEmail?: string;
+  financeRootFolderOwnedByMe?: boolean;
   hasFinanceDriveAccess?: boolean;
   snapshotFileId?: string;
   lastSyncedAt?: string;
@@ -73,9 +77,11 @@ export interface SyncFinancePermissionsResult {
   grantedEmails: string[];
   alreadyAllowedEmails: string[];
   revokedEmails: string[];
+  failedRevokeEmails?: string[];
   skippedEmails: string[];
   financeRootFolderId: string;
   financeRootFolderUrl: string;
+  financeRootFolderOwnerEmail?: string;
 }
 
 export interface EnsureFinanceVaultResult {

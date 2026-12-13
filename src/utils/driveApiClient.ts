@@ -26,6 +26,9 @@ export interface VerifiedDriveFolderRef extends DriveItemRef {
   canEdit: boolean;
   canShare: boolean;
   canAddChildren: boolean;
+  ownedByMe?: boolean;
+  ownerEmail?: string;
+  ownerName?: string;
   parents?: string[];
   driveId?: string;
 }
@@ -52,6 +55,7 @@ export interface SyncFolderAclPermissionsResult {
   grantedEmails: string[];
   alreadyAllowedEmails: string[];
   revokedEmails: string[];
+  failedRevokeEmails: string[];
   skippedEmails: string[];
 }
 
@@ -94,7 +98,7 @@ export async function verifyDriveFolder(
   const res = await googleAuthorizedFetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
       cleanId
-    )}?fields=id,name,mimeType,trashed,webViewLink,modifiedTime,parents,driveId,capabilities(canEdit,canShare,canAddChildren)&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
+    )}?fields=id,name,mimeType,trashed,webViewLink,modifiedTime,parents,driveId,ownedByMe,owners(emailAddress,displayName),capabilities(canEdit,canShare,canAddChildren)&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
     accessToken
   );
   if (!res.ok) return null;
@@ -108,6 +112,11 @@ export async function verifyDriveFolder(
     modifiedTime?: string;
     parents?: string[];
     driveId?: string;
+    ownedByMe?: boolean;
+    owners?: Array<{
+      emailAddress?: string;
+      displayName?: string;
+    }>;
     capabilities?: {
       canEdit?: boolean;
       canShare?: boolean;
@@ -118,6 +127,21 @@ export async function verifyDriveFolder(
   if (!data?.id || data.trashed || data.mimeType !== DRIVE_FOLDER_MIME) {
     return null;
   }
+
+  const primaryOwner =
+    Array.isArray(data.owners) && data.owners.length > 0
+      ? data.owners[0]
+      : undefined;
+  const ownerEmail =
+    typeof primaryOwner?.emailAddress === 'string' &&
+    primaryOwner.emailAddress.trim()
+      ? primaryOwner.emailAddress.trim().toLowerCase()
+      : undefined;
+  const ownerName =
+    typeof primaryOwner?.displayName === 'string' &&
+    primaryOwner.displayName.trim()
+      ? primaryOwner.displayName.trim()
+      : undefined;
 
   const id = String(data.id);
   return {
@@ -131,6 +155,9 @@ export async function verifyDriveFolder(
     canEdit: Boolean(data.capabilities?.canEdit),
     canShare: Boolean(data.capabilities?.canShare),
     canAddChildren: Boolean(data.capabilities?.canAddChildren),
+    ownedByMe: typeof data.ownedByMe === 'boolean' ? data.ownedByMe : undefined,
+    ownerEmail,
+    ownerName,
     parents: Array.isArray(data.parents) ? data.parents : undefined,
     driveId: typeof data.driveId === 'string' ? data.driveId : undefined,
   };
@@ -716,11 +743,13 @@ export async function syncFolderAclPermissions(
   }
 
   const revokedEmails: string[] = [];
+  const failedRevokeEmails: string[] = [];
   if (params.revokeUnlisted) {
     for (const [email, permList] of existingByEmail.entries()) {
       if (allowedSet.has(email) || preserveSet.has(email)) continue;
 
       let revokedThisEmail = false;
+      let failedThisEmail = false;
       for (const perm of permList) {
         if (!perm.id || perm.role === 'owner') continue;
         const delRes = await googleAuthorizedFetch(
@@ -734,10 +763,14 @@ export async function syncFolderAclPermissions(
         );
         if (delRes.ok || delRes.status === 404) {
           revokedThisEmail = true;
+        } else {
+          failedThisEmail = true;
         }
       }
-      if (revokedThisEmail) {
+      if (revokedThisEmail && !failedThisEmail) {
         revokedEmails.push(email);
+      } else if (failedThisEmail) {
+        failedRevokeEmails.push(email);
       }
     }
   }
@@ -746,6 +779,7 @@ export async function syncFolderAclPermissions(
     grantedEmails,
     alreadyAllowedEmails,
     revokedEmails,
+    failedRevokeEmails,
     skippedEmails,
   };
 }

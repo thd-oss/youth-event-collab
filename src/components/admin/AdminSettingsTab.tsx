@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -101,6 +101,21 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const [connectFolderBusy, setConnectFolderBusy] = useState(false);
   const [connectFinanceFolderInput, setConnectFinanceFolderInput] = useState('');
   const [connectFinanceFolderBusy, setConnectFinanceFolderBusy] = useState(false);
+  const advancedDetailsRef = useRef<HTMLDetailsElement | null>(null);
+  const financeConnectInputRef = useRef<HTMLInputElement | null>(null);
+
+  const openFinanceFolderLinkInput = () => {
+    if (advancedDetailsRef.current) {
+      advancedDetailsRef.current.open = true;
+    }
+    window.setTimeout(() => {
+      financeConnectInputRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+      financeConnectInputRef.current?.focus();
+    }, 60);
+  };
 
   const validShareEmailCount = useMemo(() => {
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -155,6 +170,15 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const financeVaultUrl =
     cloudStatus?.financeRootFolderUrl ||
     snapshot.workspace.financeDriveRootFolderUrl;
+  const rootFolderOwnerEmail = cloudStatus?.rootFolderOwnerEmail;
+  const financeFolderOwnerEmail = cloudStatus?.financeRootFolderOwnerEmail;
+  const isSharedNonOwnerOfRoot = cloudStatus?.rootFolderOwnedByMe === false;
+  const hasFinanceOwnerMismatch = Boolean(
+    financeVaultId &&
+      rootFolderOwnerEmail &&
+      financeFolderOwnerEmail &&
+      rootFolderOwnerEmail !== financeFolderOwnerEmail
+  );
 
   const rootFolderLabel =
     snapshot.workspace.driveRootFolderName || '등주교회 청년부 행사 허브';
@@ -396,15 +420,22 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               <p className="truncate text-[13px] font-bold text-[#191F28]">
                 {cloudStatus?.connectedEmail || 'Google 계정 연결됨'}
               </p>
-              {cloudStatus?.lastSyncedAt && (
-                <p className="type-meta mt-0.5 text-[11px]">
-                  최근 동기화{' '}
-                  {new Date(cloudStatus.lastSyncedAt).toLocaleTimeString(
-                    'ko-KR',
-                    { hour: '2-digit', minute: '2-digit' }
-                  )}
-                </p>
-              )}
+              <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                {rootFolderOwnerEmail && (
+                  <span className="truncate">
+                    폴더 소유 {rootFolderOwnerEmail}
+                  </span>
+                )}
+                {cloudStatus?.lastSyncedAt && (
+                  <span className="whitespace-nowrap">
+                    최근 동기화{' '}
+                    {new Date(cloudStatus.lastSyncedAt).toLocaleTimeString(
+                      'ko-KR',
+                      { hour: '2-digit', minute: '2-digit' }
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
 
             {onShareWorkspaceDriveFolder && (
@@ -437,76 +468,112 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           {(onEnsureFinanceVault ||
             onSyncFinanceFolderPermissions ||
             canManageFinance) && (
-            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DCEBFF] bg-[#F8FBFF] px-3.5 py-3">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#1B64DA]" />
-                  <span className="text-[13px] font-bold text-[#191F28]">
-                    재정 전용 보안 폴더
-                  </span>
-                  <RolePill
-                    label={financeVaultId ? '연결됨' : '미개설'}
-                    colorToken={financeVaultId ? 'emerald' : 'amber'}
-                    prefixDot
-                  />
+            <div className="space-y-2.5 rounded-2xl border border-[#DCEBFF] bg-[#F8FBFF] px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#1B64DA]" />
+                    <span className="text-[13px] font-bold text-[#191F28]">
+                      재정 전용 보안 폴더
+                    </span>
+                    <RolePill
+                      label={financeVaultId ? '연결됨' : '미개설'}
+                      colorToken={financeVaultId ? 'emerald' : 'amber'}
+                      prefixDot
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-[11.5px] font-semibold text-[#1B64DA] tabular-nums">
+                      권한자 {validFinanceEmailCount}명
+                    </span>
+                    {financeFolderOwnerEmail && (
+                      <span className="type-meta truncate text-[11px]">
+                        소유 {financeFolderOwnerEmail}
+                      </span>
+                    )}
+                    <ExpandableMemberChips
+                      names={financeAuthorizedMembers.map((m) => m.name)}
+                      emptyText="없음"
+                      size="xs"
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11.5px] font-semibold text-[#1B64DA] tabular-nums">
-                    권한자 {validFinanceEmailCount}명
-                  </span>
-                  <ExpandableMemberChips
-                    names={financeAuthorizedMembers.map((m) => m.name)}
-                    emptyText="없음"
-                    size="xs"
-                  />
-                </div>
+
+                {!financeVaultId && onEnsureFinanceVault ? (
+                  isSharedNonOwnerOfRoot ? (
+                    <button
+                      type="button"
+                      onClick={openFinanceFolderLinkInput}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B]"
+                    >
+                      <Link2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>재정 폴더 연결</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={financeVaultBusy}
+                      onClick={async () => {
+                        setFinanceVaultBusy(true);
+                        try {
+                          await onEnsureFinanceVault();
+                        } finally {
+                          setFinanceVaultBusy(false);
+                        }
+                      }}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+                    >
+                      {financeVaultBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>재정 폴더 생성</span>
+                    </button>
+                  )
+                ) : (
+                  financeVaultId &&
+                  onSyncFinanceFolderPermissions && (
+                    <button
+                      type="button"
+                      disabled={financeSyncBusy}
+                      onClick={async () => {
+                        setFinanceSyncBusy(true);
+                        try {
+                          await onSyncFinanceFolderPermissions(true);
+                        } finally {
+                          setFinanceSyncBusy(false);
+                        }
+                      }}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+                    >
+                      {financeSyncBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                      ) : (
+                        <Share2 className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>재정 권한 동기화</span>
+                    </button>
+                  )
+                )}
               </div>
 
-              {!financeVaultId && onEnsureFinanceVault ? (
-                <button
-                  type="button"
-                  disabled={financeVaultBusy}
-                  onClick={async () => {
-                    setFinanceVaultBusy(true);
-                    try {
-                      await onEnsureFinanceVault();
-                    } finally {
-                      setFinanceVaultBusy(false);
-                    }
-                  }}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
-                >
-                  {financeVaultBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                  ) : (
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              {hasFinanceOwnerMismatch && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FFF8EB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309]">
+                  <span className="text-ko-wrap min-w-0 flex-1">
+                    공용 폴더 소유자({rootFolderOwnerEmail})와 다른 드라이브에
+                    연결돼 있습니다.
+                  </span>
+                  {onEnsureFinanceVault && (
+                    <button
+                      type="button"
+                      onClick={openFinanceFolderLinkInput}
+                      className="shrink-0 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#B45309] ring-1 ring-[#FDE68A] transition hover:bg-[#FEF3C7]"
+                    >
+                      소유자 폴더 연결
+                    </button>
                   )}
-                  <span>재정 폴더 생성</span>
-                </button>
-              ) : (
-                financeVaultId &&
-                onSyncFinanceFolderPermissions && (
-                  <button
-                    type="button"
-                    disabled={financeSyncBusy}
-                    onClick={async () => {
-                      setFinanceSyncBusy(true);
-                      try {
-                        await onSyncFinanceFolderPermissions(true);
-                      } finally {
-                        setFinanceSyncBusy(false);
-                      }
-                    }}
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
-                  >
-                    {financeSyncBusy ? (
-                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                    ) : (
-                      <Share2 className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <span>재정 권한 동기화</span>
-                  </button>
-                )
+                </div>
               )}
             </div>
           )}
@@ -568,7 +635,10 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
       </ContentZone>
 
       {/* 4. 고급 · 초기 세팅 (기본 접힘: OAuth · 개인 API 키 · 폴더 직접 연결 · Drive 위계 · 8탭 상세) */}
-      <details className="tds-details bg-white md:rounded-3xl">
+      <details
+        ref={advancedDetailsRef}
+        className="tds-details bg-white md:rounded-3xl"
+      >
         <summary className="px-4 py-3.5 md:px-5">
           <span className="inline-flex min-w-0 flex-1 items-center gap-2">
             <Settings2 className="h-4 w-4 shrink-0 text-[#6B7684]" />
@@ -696,6 +766,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 className="flex flex-col gap-2 sm:flex-row"
               >
                 <input
+                  ref={financeConnectInputRef}
                   type="text"
                   aria-label="기존 재정 Drive 폴더 URL 또는 ID"
                   value={connectFinanceFolderInput}

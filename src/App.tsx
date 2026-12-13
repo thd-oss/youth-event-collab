@@ -1726,9 +1726,18 @@ function AppShell() {
         if (res.skippedEmails.length > 0) {
           parts.push(`제외 ${res.skippedEmails.length}건`);
         }
-        showToast(
-          `${DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME} 권한 동기화 완료 (${parts.join(' · ')})`
-        );
+        const failedRevokeCount = res.failedRevokeEmails?.length ?? 0;
+        if (failedRevokeCount > 0) {
+          const ownerLabel =
+            res.financeRootFolderOwnerEmail || '폴더 소유자(등주교회 계정)';
+          showToast(
+            `${DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME} 권한 부여 완료 · ${failedRevokeCount}명 회수는 소유자(${ownerLabel})에서 실행해 주세요.`
+          );
+        } else {
+          showToast(
+            `${DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME} 권한 동기화 완료 (${parts.join(' · ')})`
+          );
+        }
       } catch (err) {
         showToast(
           err instanceof Error
@@ -1983,8 +1992,8 @@ function AppShell() {
     snapshot?.workspace.financeDriveRootFolderId ||
     '';
 
-  // 관리자(회장 등 canManageTerm && canManageFinance)가 정식 Google Direct 모드에 입장했을 때
-  // 재정 전용 Drive 폴더가 아직 미개설이면 자동으로 1회 프로비저닝하고 재정 권한자에게 공유
+  // 공용 협업 루트 폴더의 실제 소유자(등주교회 계정 등 rootFolderOwnedByMe === true)가 입장했을 때만
+  // 미개설 재정 전용 Drive 폴더를 자동 프로비저닝한다. (임원·교역자 등 공유 계정의 개인 드라이브 자동 생성 차단)
   useEffect(() => {
     if (
       repo.mode !== 'google_direct' ||
@@ -1992,6 +2001,7 @@ function AppShell() {
       !canManageTermForQueue ||
       !canManageFinanceForDrive ||
       !cloudStatus?.rootFolderId ||
+      cloudStatus?.rootFolderOwnedByMe !== true ||
       effectiveFinanceRootFolderId ||
       !repo.ensureFinanceVault
     ) {
@@ -2036,6 +2046,7 @@ function AppShell() {
     activeTerm?.name,
     snapshot,
     cloudStatus?.rootFolderId,
+    cloudStatus?.rootFolderOwnedByMe,
     effectiveFinanceRootFolderId,
     enqueueRepoOperation,
     applySnapshotState,
