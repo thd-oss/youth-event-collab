@@ -667,6 +667,8 @@ export interface OrgFunctionalTeam {
   leadMemberId?: string;
   subLeadMemberId?: string;
   memberIds?: string[];
+  /** 조직도 카드에 표시할 일반 팀원 이름 목록 (리더십 멤버 목록과 분리) */
+  memberNames?: string[];
   colorToken: ColorToken;
 }
 
@@ -677,6 +679,8 @@ export interface OrgMokjangUnit {
   name: string;
   leaderMemberId?: string;
   assistantMemberIds?: string[];
+  /** 조직도 카드에 표시할 일반 목원 이름 목록 (리더십 멤버 목록과 분리) */
+  memberNames?: string[];
   memberCount?: number;
   note?: string;
 }

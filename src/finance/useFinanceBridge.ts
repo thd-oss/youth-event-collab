@@ -408,6 +408,9 @@ export function buildOrgChartFromFinanceMokjangs(
       leaderMemberId: resolvedLeaderMemberId,
       assistantMemberIds:
         mj.assistantMemberIds ?? existing?.assistantMemberIds ?? [],
+      ...(existing?.memberNames && existing.memberNames.length > 0
+        ? { memberNames: existing.memberNames }
+        : {}),
       memberCount: Math.max(1, Number(mj.memberCount) || 1),
       note: mj.note?.trim() ? mj.note.trim() : undefined,
     };

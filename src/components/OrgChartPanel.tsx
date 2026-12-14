@@ -67,6 +67,22 @@ const TEAM_COLORS: ColorToken[] = [
   'rose',
 ];
 
+function parseMemberNamesText(raw: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  raw
+    .split(/[,\n·/]+/)
+    .map((token) => token.trim())
+    .filter(Boolean)
+    .forEach((name) => {
+      if (!seen.has(name)) {
+        seen.add(name);
+        result.push(name);
+      }
+    });
+  return result;
+}
+
 function buildFallbackOrgChart(termId: string): OrgChartConfig {
   return {
     termId,
@@ -220,9 +236,15 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
   // Tab 3: 기능팀
   const [dTeams, setDTeams] = useState<OrgFunctionalTeam[]>([]);
+  const [dTeamMemberTextById, setDTeamMemberTextById] = useState<
+    Record<string, string>
+  >({});
 
   // Tab 4: 목양팀(목장)
   const [dMokjangs, setDMokjangs] = useState<OrgMokjangUnit[]>([]);
+  const [dMokjangMemberTextById, setDMokjangMemberTextById] = useState<
+    Record<string, string>
+  >({});
 
   const allEditableMembers = useMemo(
     () => [...snapshot.members, ...dAddedMembers],
@@ -257,12 +279,34 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         .filter((msr) => msr.termId === activeTerm.id)
         .map((msr) => ({ ...msr }))
     );
-    setDTeams(orgChart.functionalTeams.map((t) => ({ ...t })));
+    setDTeams(
+      orgChart.functionalTeams.map((t) => ({
+        ...t,
+        memberNames: t.memberNames ? [...t.memberNames] : undefined,
+      }))
+    );
+    setDTeamMemberTextById(
+      Object.fromEntries(
+        orgChart.functionalTeams.map((t) => [
+          t.id,
+          (t.memberNames || []).join(', '),
+        ])
+      )
+    );
     setDMokjangs(
       orgChart.mokjangUnits.map((m) => ({
         ...m,
         assistantMemberIds: m.assistantMemberIds ? [...m.assistantMemberIds] : [],
+        memberNames: m.memberNames ? [...m.memberNames] : undefined,
       }))
+    );
+    setDMokjangMemberTextById(
+      Object.fromEntries(
+        orgChart.mokjangUnits.map((m) => [
+          m.id,
+          (m.memberNames || []).join(', '),
+        ])
+      )
     );
     setEditOpen(true);
   };
@@ -400,13 +444,29 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
           roleTitle: dDeaconRole.trim() || '부장집사',
           note: dDeaconNote.trim() || undefined,
         },
-        functionalTeams: dTeams.filter((t) => t.name.trim()),
+        functionalTeams: dTeams
+          .filter((t) => t.name.trim())
+          .map((t) => {
+            const parsedMembers = parseMemberNamesText(
+              dTeamMemberTextById[t.id] ?? (t.memberNames || []).join(', ')
+            );
+            return {
+              ...t,
+              memberNames: parsedMembers.length > 0 ? parsedMembers : undefined,
+            };
+          }),
         mokjangUnits: dMokjangs
           .filter((m) => m.name.trim())
-          .map((m) => ({
-            ...m,
-            mokjangId: (m.mokjangId || m.id).trim(),
-          })),
+          .map((m) => {
+            const parsedMembers = parseMemberNamesText(
+              dMokjangMemberTextById[m.id] ?? (m.memberNames || []).join(', ')
+            );
+            return {
+              ...m,
+              mokjangId: (m.mokjangId || m.id).trim(),
+              memberNames: parsedMembers.length > 0 ? parsedMembers : undefined,
+            };
+          }),
         ...(typeof orgChart.isLocked === 'boolean'
           ? { isLocked: orgChart.isLocked }
           : {}),
@@ -817,6 +877,27 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                               </div>
                             )}
                           </div>
+                          {team.memberNames && team.memberNames.length > 0 && (
+                            <div className="mt-2 border-t border-[#EFF2F5] pt-1.5">
+                              <span className="mb-1 block text-[10px] font-semibold text-[#8B95A1] tabular-nums">
+                                팀원 {team.memberNames.length}
+                              </span>
+                              <div className="flex flex-wrap gap-1">
+                                {team.memberNames.map((memberName) => (
+                                  <span
+                                    key={memberName}
+                                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                                      memberName === currentMember.name
+                                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                        : 'bg-[#F6F8FA] text-[#4E5968]'
+                                    }`}
+                                  >
+                                    {memberName}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -983,6 +1064,28 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                             </div>
                           )}
                         </div>
+
+                        {unit.memberNames && unit.memberNames.length > 0 && (
+                          <div className="mt-2 border-t border-[#EBF3EF] pt-1.5">
+                            <span className="mb-1 block text-[10px] font-semibold text-[#6B7684] tabular-nums">
+                              목원 {unit.memberNames.length}
+                            </span>
+                            <div className="flex flex-wrap gap-1">
+                              {unit.memberNames.map((memberName) => (
+                                <span
+                                  key={memberName}
+                                  className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                                    memberName === currentMember.name
+                                      ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                      : 'bg-[#F4F7F6] text-[#4E5968]'
+                                  }`}
+                                >
+                                  {memberName}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1467,6 +1570,20 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       placeholder="역할 메모 (선택)"
                       className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
                     />
+                    <input
+                      type="text"
+                      aria-label="팀원 명단"
+                      value={dTeamMemberTextById[team.id] ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setDTeamMemberTextById((prev) => ({
+                          ...prev,
+                          [team.id]: raw,
+                        }));
+                      }}
+                      placeholder="팀원 명단 (쉼표로 구분 · 예: 김주원, 정하율, 박진우)"
+                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                    />
                   </div>
                 ))}
               </div>
@@ -1504,102 +1621,159 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </button>
               </div>
 
-              <div className="scrollable-panel max-h-72 space-y-1.5 overflow-y-auto pr-1">
+              <div className="scrollable-panel max-h-72 space-y-2 overflow-y-auto pr-1">
                 {dMokjangs.map((unit, idx) => (
                   <div
                     key={unit.id}
-                    className="grid grid-cols-1 gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5 @min-[440px]:grid-cols-2 @min-[620px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem_auto]"
+                    className="space-y-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5"
                   >
-                    <input
-                      type="text"
-                      aria-label="목장명"
-                      value={unit.name}
-                      onChange={(e) =>
-                        setDMokjangs((prev) =>
-                          prev.map((m, i) =>
-                            i === idx ? { ...m, name: e.target.value } : m
-                          )
-                        )
-                      }
-                      placeholder="목장명"
-                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12.5px] font-bold @min-[440px]:col-span-2 @min-[620px]:col-span-1"
-                    />
-                    <select
-                      value={unit.leaderMemberId || ''}
-                      onChange={(e) =>
-                        setDMokjangs((prev) =>
-                          prev.map((m, i) =>
-                            i === idx
-                              ? { ...m, leaderMemberId: e.target.value || undefined }
-                              : m
-                          )
-                        )
-                      }
-                      aria-label="리더(목자)"
-                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px] font-semibold"
-                    >
-                      <option value="">리더 미지정</option>
-                      {allEditableMembers.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          리더 {m.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={unit.assistantMemberIds?.[0] || ''}
-                      onChange={(e) =>
-                        setDMokjangs((prev) =>
-                          prev.map((m, i) =>
-                            i === idx
-                              ? {
-                                  ...m,
-                                  assistantMemberIds: e.target.value
-                                    ? [e.target.value]
-                                    : [],
-                                }
-                              : m
-                          )
-                        )
-                      }
-                      aria-label="부리더"
-                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px]"
-                    >
-                      <option value="">부리더 없음</option>
-                      {allEditableMembers.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          부리더 {m.name}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex items-center gap-1.5 @min-[440px]:col-span-2 @min-[620px]:contents">
+                    <div className="grid grid-cols-1 gap-1.5 @min-[440px]:grid-cols-2 @min-[620px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem_auto]">
                       <input
-                        type="number"
-                        aria-label="목장 인원"
-                        min={0}
-                        value={unit.memberCount ?? ''}
+                        type="text"
+                        aria-label="목장명"
+                        value={unit.name}
                         onChange={(e) =>
                           setDMokjangs((prev) =>
                             prev.map((m, i) =>
-                              i === idx
-                                ? { ...m, memberCount: Number(e.target.value) || 0 }
-                                : m
+                              i === idx ? { ...m, name: e.target.value } : m
                             )
                           )
                         }
-                        placeholder="인원"
-                        className="w-full min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-center text-[12px] tabular-nums @min-[620px]:flex-none"
+                        placeholder="목장명"
+                        className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12.5px] font-bold @min-[440px]:col-span-2 @min-[620px]:col-span-1"
                       />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDMokjangs((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        aria-label="목장 삭제"
-                        className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                      <select
+                        value={unit.leaderMemberId || ''}
+                        onChange={(e) => {
+                          const nextLeaderId = e.target.value || undefined;
+                          const parsedMembers = parseMemberNamesText(
+                            dMokjangMemberTextById[unit.id] ?? ''
+                          );
+                          setDMokjangs((prev) =>
+                            prev.map((m, i) =>
+                              i === idx
+                                ? {
+                                    ...m,
+                                    leaderMemberId: nextLeaderId,
+                                    ...(parsedMembers.length > 0
+                                      ? {
+                                          memberCount:
+                                            (nextLeaderId ? 1 : 0) +
+                                            (m.assistantMemberIds?.length || 0) +
+                                            parsedMembers.length,
+                                        }
+                                      : {}),
+                                  }
+                                : m
+                            )
+                          );
+                        }}
+                        aria-label="리더(목자)"
+                        className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px] font-semibold"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        <option value="">리더 미지정</option>
+                        {allEditableMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            리더 {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={unit.assistantMemberIds?.[0] || ''}
+                        onChange={(e) => {
+                          const nextAssistants = e.target.value
+                            ? [e.target.value]
+                            : [];
+                          const parsedMembers = parseMemberNamesText(
+                            dMokjangMemberTextById[unit.id] ?? ''
+                          );
+                          setDMokjangs((prev) =>
+                            prev.map((m, i) =>
+                              i === idx
+                                ? {
+                                    ...m,
+                                    assistantMemberIds: nextAssistants,
+                                    ...(parsedMembers.length > 0
+                                      ? {
+                                          memberCount:
+                                            (m.leaderMemberId ? 1 : 0) +
+                                            nextAssistants.length +
+                                            parsedMembers.length,
+                                        }
+                                      : {}),
+                                  }
+                                : m
+                            )
+                          );
+                        }}
+                        aria-label="부리더"
+                        className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px]"
+                      >
+                        <option value="">부리더 없음</option>
+                        {allEditableMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            부리더 {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-1.5 @min-[440px]:col-span-2 @min-[620px]:contents">
+                        <input
+                          type="number"
+                          aria-label="목장 인원"
+                          min={0}
+                          value={unit.memberCount ?? ''}
+                          onChange={(e) =>
+                            setDMokjangs((prev) =>
+                              prev.map((m, i) =>
+                                i === idx
+                                  ? { ...m, memberCount: Number(e.target.value) || 0 }
+                                  : m
+                              )
+                            )
+                          }
+                          placeholder="인원"
+                          className="w-full min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-center text-[12px] tabular-nums @min-[620px]:flex-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDMokjangs((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label="목장 삭제"
+                          className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
+                    <input
+                      type="text"
+                      aria-label="목원 명단"
+                      value={dMokjangMemberTextById[unit.id] ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const parsed = parseMemberNamesText(raw);
+                        setDMokjangMemberTextById((prev) => ({
+                          ...prev,
+                          [unit.id]: raw,
+                        }));
+                        setDMokjangs((prev) =>
+                          prev.map((m, i) =>
+                            i === idx && parsed.length > 0
+                              ? {
+                                  ...m,
+                                  memberCount:
+                                    (m.leaderMemberId ? 1 : 0) +
+                                    (m.assistantMemberIds?.length || 0) +
+                                    parsed.length,
+                                }
+                              : m
+                          )
+                        );
+                      }}
+                      placeholder="목원 명단 (쉼표로 구분 · 예: 김하은, 송찬영)"
+                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                    />
                   </div>
                 ))}
               </div>
