@@ -49,6 +49,7 @@ import {
   isAssignmentTfLead,
   isOrgChartLocked,
 } from '../utils/permissions';
+import { ORG_VISIBILITY_TERMS } from '../constants/terminology';
 import { isTaskDateLinkedToEvent } from '../utils/scheduleEngine';
 import {
   addDaysIso,
@@ -603,7 +604,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         },
         {
           id: 'org' as const,
-          label: isOrgChartLocked(snapshot) ? '조직도 · 비공개' : '조직도',
+          label: isOrgChartLocked(snapshot)
+            ? ORG_VISIBILITY_TERMS.tabHiddenLabel
+            : '조직도',
         },
       ] as const,
     [

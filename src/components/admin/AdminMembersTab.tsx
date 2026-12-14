@@ -24,7 +24,7 @@ import {
   ApproveAccessRequestInput,
   RepositoryMode,
 } from '../../repositories/DataRepository';
-import { ROLE_TERMS } from '../../constants/terminology';
+import { ORG_VISIBILITY_TERMS, ROLE_TERMS } from '../../constants/terminology';
 import {
   canManageOrgChartLock,
   cleanupDeletedStandingRoleRefs,
@@ -540,7 +540,9 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                       <PermissionTag>회계·사역비</PermissionTag>
                     )}
                     {role.capabilities.canAccessLockedOrgChart && (
-                      <PermissionTag>조직도 잠금관리</PermissionTag>
+                      <PermissionTag>
+                        {ORG_VISIBILITY_TERMS.rolePermissionTag}
+                      </PermissionTag>
                     )}
                   </div>
 
@@ -630,9 +632,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
               prevProtected.size !== nextProtected.size ||
               Array.from(prevProtected).some((id) => !nextProtected.has(id));
             if (protectedChanged) {
-              onToast(
-                '조직도 잠금 권한 직책(회장·부회장·교역자) 배정은 해당 권한 보유자만 변경할 수 있습니다.'
-              );
+              onToast(ORG_VISIBILITY_TERMS.roleAssignForbidden);
               return;
             }
           }
@@ -706,9 +706,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         onToast={onToast}
         onSave={(savedRole, assignedMemberIds) => {
           if (!canManageOrgLock && orgLockedRoleIdSet.has(savedRole.id)) {
-            onToast(
-              '조직도 잠금 권한 직책은 회장·부회장·교역자만 수정할 수 있습니다.'
-            );
+            onToast(ORG_VISIBILITY_TERMS.roleEditForbidden);
             return;
           }
           onUpdateSnapshot((prev) => {
@@ -768,9 +766,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
           if (!pendingDeleteSr) return;
           const target = pendingDeleteSr;
           if (!canManageOrgLock && orgLockedRoleIdSet.has(target.id)) {
-            onToast(
-              '조직도 잠금 권한 직책은 회장·부회장·교역자만 삭제할 수 있습니다.'
-            );
+            onToast(ORG_VISIBILITY_TERMS.roleDeleteForbidden);
             setPendingDeleteSr(null);
             return;
           }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarCheck2, Lock, Network, Wallet } from 'lucide-react';
+import { CalendarCheck2, EyeOff, Network, Wallet } from 'lucide-react';
 import {
   AppSnapshot,
   DepartmentSubTab,
@@ -97,7 +97,7 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
                   id: 'org',
                   label: '조직도',
                   icon: orgLocked ? (
-                    <Lock className="h-3.5 w-3.5" />
+                    <EyeOff className="h-3.5 w-3.5" />
                   ) : (
                     <Network className="h-3.5 w-3.5" />
                   ),

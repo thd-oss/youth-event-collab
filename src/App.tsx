@@ -107,6 +107,7 @@ import {
 import {
   DRIVE_ACCESS_ROLE_LABELS,
   NAV_LABELS,
+  ORG_VISIBILITY_TERMS,
 } from './constants/terminology';
 import { getEventColorToken } from './utils/planTagEngine';
 import { buildRotationNotificationContent } from './utils/rotationEngine';
@@ -2895,7 +2896,7 @@ function AppShell() {
       currentMember &&
       !canEditOrgChart(latest, guardTermId, currentMember.id)
     ) {
-      showToast('비공개 조직도는 회장·부회장·교역자만 편집할 수 있습니다.');
+      showToast(ORG_VISIBILITY_TERMS.toastEditForbidden);
       return;
     }
     const mergedMembers = [
@@ -2960,7 +2961,7 @@ function AppShell() {
     const latest = snapshotRef.current || snapshot;
     if (!latest || !activeTerm || !currentMember) return;
     if (!canManageOrgChartLock(latest, activeTerm.id, currentMember.id)) {
-      showToast('조직도 잠금은 회장·부회장·교역자만 변경할 수 있습니다.');
+      showToast(ORG_VISIBILITY_TERMS.toastToggleForbidden);
       return;
     }
     const nowIso = new Date().toISOString();
@@ -2995,8 +2996,8 @@ function AppShell() {
     });
     showToast(
       nextLocked
-        ? '조직도를 비공개로 잠갔습니다. 회장·부회장·교역자만 볼 수 있습니다.'
-        : '조직도 잠금을 해제해 전체 공개했습니다.'
+        ? ORG_VISIBILITY_TERMS.toastHidden
+        : ORG_VISIBILITY_TERMS.toastUnhidden
     );
   };
 

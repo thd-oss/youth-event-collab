@@ -2,11 +2,11 @@ import React, { useId, useMemo, useState } from 'react';
 import {
   Building2,
   Edit3,
+  Eye,
+  EyeOff,
   HeartHandshake,
-  Lock,
   Plus,
   Trash2,
-  Unlock,
   UserPlus,
   Users,
   Wallet,
@@ -32,6 +32,7 @@ import {
   isOrgChartLocked,
   wouldLeaveZeroTermAdmins,
 } from '../utils/permissions';
+import { ORG_VISIBILITY_TERMS } from '../constants/terminology';
 import { createId } from '../utils/scheduleEngine';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import { ResponsiveTabStrip } from './UiPrimitives';
@@ -446,13 +447,13 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
     return (
       <section className="flex flex-col items-center justify-center bg-white px-6 py-14 text-center md:rounded-3xl md:border md:border-[#E5E8EB] md:py-20 md:shadow-xs">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F2F4F6] text-[#4E5968]">
-          <Lock className="h-5 w-5" aria-hidden="true" />
+          <EyeOff className="h-5 w-5" aria-hidden="true" />
         </div>
         <h3 className="mt-4 text-[16px] font-extrabold tracking-tight text-[#191F28]">
-          조직도가 비공개 상태입니다
+          {ORG_VISIBILITY_TERMS.blockedTitle}
         </h3>
         <p className="mt-1.5 text-[13px] font-medium text-[#6B7684]">
-          조직도 확정 후 전체 공개됩니다.
+          {ORG_VISIBILITY_TERMS.blockedBody}
         </p>
       </section>
     );
@@ -475,8 +476,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             </h3>
             {isLocked && (
               <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#FFF7E6] px-2 py-0.5 text-[11px] font-bold text-[#92400E] ring-1 ring-inset ring-[#F3D9A4]">
-                <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>비공개</span>
+                <EyeOff className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{ORG_VISIBILITY_TERMS.badgeHidden}</span>
               </span>
             )}
           </div>
@@ -488,8 +489,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 onClick={() => setLockConfirmMode('lock')}
                 className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#F9FAFB]"
               >
-                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>비공개 잠금</span>
+                <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{ORG_VISIBILITY_TERMS.actionHide}</span>
               </button>
             )}
 
@@ -506,16 +507,16 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
           </div>
         </div>
 
-        {/* 비공개 잠금 상태 안내 바 (권한 보유자 전용 — 원클릭 공개 전환) */}
+        {/* 조직도 숨김 상태 안내 바 (숨김 중 열람 권한 보유자 전용 — 원클릭 공개 전환) */}
         {isLocked && hasLockControl && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F3D9A4] bg-[#FFF7E6] px-3.5 py-2.5">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              <Lock
+              <EyeOff
                 className="h-3.5 w-3.5 shrink-0 text-[#B45309]"
                 aria-hidden="true"
               />
               <span className="text-[12.5px] font-bold text-[#78350F]">
-                비공개 잠금 중 · 회장·부회장·교역자만 열람
+                {ORG_VISIBILITY_TERMS.bannerHiddenTitle}
               </span>
               {(lockedAtDateLabel || orgChart.lockedByName) && (
                 <span className="text-[11.5px] font-semibold text-[#92400E]/85 tabular-nums">
@@ -531,8 +532,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 onClick={() => setLockConfirmMode('unlock')}
                 className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E9C488] bg-white px-3 text-[12px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7] active:scale-[0.97]"
               >
-                <Unlock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>잠금 해제</span>
+                <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{ORG_VISIBILITY_TERMS.actionUnhide}</span>
               </button>
             )}
           </div>
@@ -1607,12 +1608,14 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         </form>
       </TdsModal>
 
-      {/* 조직도 비공개 잠금 / 전체 공개 확인 모달 */}
+      {/* 조직도 숨김 / 전체 공개 확인 모달 */}
       <TdsModal
         open={lockConfirmMode !== null}
         onClose={() => setLockConfirmMode(null)}
         title={
-          lockConfirmMode === 'lock' ? '조직도 비공개 잠금' : '조직도 잠금 해제'
+          lockConfirmMode === 'lock'
+            ? ORG_VISIBILITY_TERMS.modalHideTitle
+            : ORG_VISIBILITY_TERMS.modalUnhideTitle
         }
         footer={
           <ModalActionBar
@@ -1631,7 +1634,9 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 onClick={handleConfirmLockToggle}
                 className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-[#3182F6] px-4 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] active:scale-[0.98]"
               >
-                {lockConfirmMode === 'lock' ? '비공개로 잠그기' : '전체 공개하기'}
+                {lockConfirmMode === 'lock'
+                  ? ORG_VISIBILITY_TERMS.modalHideConfirm
+                  : ORG_VISIBILITY_TERMS.modalUnhideConfirm}
               </button>
             }
           />
@@ -1639,8 +1644,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
       >
         <p className="text-[14px] leading-relaxed text-[#4E5968]">
           {lockConfirmMode === 'lock'
-            ? '잠그면 회장·부회장·교역자만 조직도를 보고 편집할 수 있습니다.'
-            : '잠금을 해제하면 청년부 전체 구성원이 확정된 조직도를 볼 수 있습니다.'}
+            ? ORG_VISIBILITY_TERMS.modalHideBody
+            : ORG_VISIBILITY_TERMS.modalUnhideBody}
         </p>
       </TdsModal>
     </div>

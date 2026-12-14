@@ -5,7 +5,7 @@ import {
   MemberStandingRole,
   StandingRoleDef,
 } from '../../types/domain';
-import { ROLE_TERMS } from '../../constants/terminology';
+import { ORG_VISIBILITY_TERMS, ROLE_TERMS } from '../../constants/terminology';
 import { wouldLeaveZeroTermAdmins } from '../../utils/permissions';
 import { createId } from '../../utils/scheduleEngine';
 import { MemberMultiSelectPicker } from '../MemberMultiSelectPicker';
@@ -272,7 +272,7 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
                       },
                     })
                   }
-                  label="비공개 조직도 열람 · 잠금"
+                  label={ORG_VISIBILITY_TERMS.rolePermissionSwitch}
                 />
               )}
             </div>

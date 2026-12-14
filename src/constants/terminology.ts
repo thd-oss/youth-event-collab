@@ -71,3 +71,40 @@ export const DRIVE_ACCESS_ROLE_LABELS: Record<DriveFolderAccessRole, string> = {
   reader: '보기',
   writer: '편집',
 };
+
+/**
+ * 조직도 숨김(비공개)·전체 공개 제어 UI 용어 SSOT.
+ * 회계 예산안의 '수정 잠금'과 의미가 혼동되지 않도록 '숨김 / 공개' 체계로 통일한다.
+ */
+export const ORG_VISIBILITY_TERMS = {
+  badgeHidden: '숨김',
+  tabHiddenLabel: '조직도 · 숨김',
+  actionHide: '조직도 숨기기',
+  actionUnhide: '숨김 해제',
+  bannerHiddenTitle: '조직도 숨김 중 · 회장·부회장·교역자만 열람',
+  blockedTitle: '조직도가 숨김 상태입니다',
+  blockedBody: '조직도 확정 후 공개됩니다.',
+  modalHideTitle: '조직도 숨기기',
+  modalUnhideTitle: '조직도 숨김 해제',
+  modalHideConfirm: '숨기기',
+  modalUnhideConfirm: '전체 공개하기',
+  modalHideBody:
+    '숨김으로 전환하면 회장·부회장·교역자만 조직도를 보고 편집할 수 있습니다.',
+  modalUnhideBody:
+    '숨김을 해제하면 청년부 전체 구성원이 확정된 조직도를 볼 수 있습니다.',
+  toastHidden:
+    '조직도를 숨김으로 전환했습니다. 회장·부회장·교역자만 볼 수 있습니다.',
+  toastUnhidden: '조직도 숨김을 해제해 전체 공개했습니다.',
+  toastToggleForbidden:
+    '조직도 숨김·공개 전환은 회장·부회장·교역자만 변경할 수 있습니다.',
+  toastEditForbidden:
+    '숨김 상태의 조직도는 회장·부회장·교역자만 편집할 수 있습니다.',
+  rolePermissionSwitch: '숨김 조직도 열람 · 공개 전환',
+  rolePermissionTag: '조직도 숨김관리',
+  roleAssignForbidden:
+    '조직도 숨김 관리 권한 직책(회장·부회장·교역자) 배정은 해당 권한 보유자만 변경할 수 있습니다.',
+  roleEditForbidden:
+    '조직도 숨김 관리 권한 직책은 회장·부회장·교역자만 수정할 수 있습니다.',
+  roleDeleteForbidden:
+    '조직도 숨김 관리 권한 직책은 회장·부회장·교역자만 삭제할 수 있습니다.',
+} as const;
