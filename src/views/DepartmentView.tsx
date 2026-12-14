@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarCheck2, Network, Wallet } from 'lucide-react';
+import { CalendarCheck2, Lock, Network, Wallet } from 'lucide-react';
 import {
   AppSnapshot,
   DepartmentSubTab,
@@ -11,7 +11,10 @@ import {
 } from '../types/domain';
 import {
   canEditMonthlyMeetings,
+  canEditOrgChart,
+  canManageOrgChartLock,
   getMemberEffectiveCapabilities,
+  isOrgChartLocked,
 } from '../utils/permissions';
 import { OrgChartPanel, OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
@@ -34,6 +37,7 @@ interface DepartmentViewProps {
   onApplyRotationSheetRows?: (rows: string[][]) => void;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
+  onToggleOrgChartLock?: (nextLocked: boolean) => void;
   onOpenFinanceMode?: () => void;
   onToast: (message: string) => void;
 }
@@ -55,6 +59,7 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
   onApplyRotationSheetRows,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
+  onToggleOrgChartLock,
   onOpenFinanceMode,
   onToast,
 }) => {
@@ -67,6 +72,13 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
   const canEditRotations =
     canEditDept ||
     canEditMonthlyMeetings(snapshot, activeTerm.id, currentMember.id);
+  const orgLocked = isOrgChartLocked(snapshot);
+  const canEditOrg = canEditOrgChart(snapshot, activeTerm.id, currentMember.id);
+  const canManageOrgLock = canManageOrgChartLock(
+    snapshot,
+    activeTerm.id,
+    currentMember.id
+  );
 
   return (
     <div className="space-y-2.5 md:space-y-4">
@@ -84,7 +96,11 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
                 {
                   id: 'org',
                   label: '조직도',
-                  icon: <Network className="h-3.5 w-3.5" />,
+                  icon: orgLocked ? (
+                    <Lock className="h-3.5 w-3.5" />
+                  ) : (
+                    <Network className="h-3.5 w-3.5" />
+                  ),
                 },
                 {
                   id: 'rotations',
@@ -107,8 +123,10 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
           snapshot={snapshot}
           activeTerm={activeTerm}
           currentMember={currentMember}
-          canEdit={canEditDept || caps.canManageFinance}
+          canEdit={canEditOrg}
+          canManageLock={canManageOrgLock}
           onSaveOrgChartBundle={onSaveOrgChartBundle}
+          onToggleOrgChartLock={onToggleOrgChartLock}
           onOpenBudgetStatusTab={() => onChangeSubTab('budget')}
         />
       )}

@@ -123,6 +123,7 @@ interface EventsHubViewProps {
   ) => void;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
+  onToggleOrgChartLock?: (nextLocked: boolean) => void;
   onOpenFinanceMode?: () => void;
   onCreateTask: (task: TaskItem) => void;
   onDeleteTask: (taskId: string) => void;
@@ -220,6 +221,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onSendMeetingActionToWorkspace,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
+  onToggleOrgChartLock,
   onOpenFinanceMode,
   onCreateTask,
   onDeleteTask,
@@ -452,6 +454,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
           onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
           onSaveBudgetPolicy={onSaveBudgetPolicy}
           onSaveOrgChartBundle={onSaveOrgChartBundle}
+          onToggleOrgChartLock={onToggleOrgChartLock}
           onOpenFinanceMode={onOpenFinanceMode}
           onToast={onToast}
         />

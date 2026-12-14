@@ -425,6 +425,18 @@ export function buildOrgChartFromFinanceMokjangs(
     },
     functionalTeams: existingOrgChart?.functionalTeams || [],
     mokjangUnits: nextUnits,
+    ...(typeof existingOrgChart?.isLocked === 'boolean'
+      ? { isLocked: existingOrgChart.isLocked }
+      : {}),
+    ...(existingOrgChart?.lockedAt
+      ? { lockedAt: existingOrgChart.lockedAt }
+      : {}),
+    ...(existingOrgChart?.lockedByMemberId
+      ? { lockedByMemberId: existingOrgChart.lockedByMemberId }
+      : {}),
+    ...(existingOrgChart?.lockedByName
+      ? { lockedByName: existingOrgChart.lockedByName }
+      : {}),
     updatedAt: new Date().toISOString(),
   };
 }

@@ -47,6 +47,7 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: true,
+        canAccessLockedOrgChart: true,
         isPrimaryTfContact: true,
       },
     },
@@ -63,6 +64,7 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: true,
+        canAccessLockedOrgChart: true,
         isPrimaryTfContact: false,
       },
     },
@@ -79,6 +81,7 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: true,
+        canAccessLockedOrgChart: false,
       },
     },
     {
@@ -94,6 +97,7 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: false,
+        canAccessLockedOrgChart: false,
       },
     },
     {
@@ -109,6 +113,7 @@ export function buildDefaultTermPreset(termId: string): TermBlueprintBundle {
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: true,
+        canAccessLockedOrgChart: false,
       },
     },
   ];

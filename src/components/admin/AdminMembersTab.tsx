@@ -26,6 +26,7 @@ import {
 } from '../../repositories/DataRepository';
 import { ROLE_TERMS } from '../../constants/terminology';
 import {
+  canManageOrgChartLock,
   cleanupDeletedStandingRoleRefs,
   wouldLeaveZeroTermAdmins,
 } from '../../utils/permissions';
@@ -124,6 +125,21 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
     [standingRoles]
   );
 
+  const canManageOrgLock = useMemo(
+    () => canManageOrgChartLock(snapshot, activeTerm.id, currentMemberId),
+    [snapshot, activeTerm.id, currentMemberId]
+  );
+
+  const orgLockedRoleIdSet = useMemo(
+    () =>
+      new Set(
+        standingRoles
+          .filter((r) => r.capabilities.canAccessLockedOrgChart)
+          .map((r) => r.id)
+      ),
+    [standingRoles]
+  );
+
   const memberById = useMemo(
     () => new Map(snapshot.members.map((m) => [m.id, m])),
     [snapshot.members]
@@ -181,6 +197,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: false,
+        canAccessLockedOrgChart: false,
       },
     });
     setSrModalOpen(true);
@@ -522,6 +539,9 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                     {role.capabilities.canManageFinance && (
                       <PermissionTag>회계·사역비</PermissionTag>
                     )}
+                    {role.capabilities.canAccessLockedOrgChart && (
+                      <PermissionTag>조직도 잠금관리</PermissionTag>
+                    )}
                   </div>
 
                   <div className="border-t border-[#F2F4F6] pt-2">
@@ -542,11 +562,21 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
       <AddMemberModal
         open={addMemberOpen}
         activeTerm={activeTerm}
-        standingRoles={standingRoles}
+        standingRoles={
+          canManageOrgLock
+            ? standingRoles
+            : standingRoles.filter((r) => !orgLockedRoleIdSet.has(r.id))
+        }
         onClose={() => setAddMemberOpen(false)}
         onAddMember={({ name, email, roleIds }) => {
           const validRoleIds = Array.from(
-            new Set(roleIds.filter((id) => standingRoleById.has(id)))
+            new Set(
+              roleIds.filter(
+                (id) =>
+                  standingRoleById.has(id) &&
+                  (canManageOrgLock || !orgLockedRoleIdSet.has(id))
+              )
+            )
           );
           onUpdateSnapshot((prev) => {
             const newMem = createNewMemberRecord(
@@ -582,6 +612,30 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         onClose={() => setEditingMember(null)}
         onToast={onToast}
         onSave={(updatedMember, nextRoleIds) => {
+          if (!canManageOrgLock) {
+            const prevProtected = new Set(
+              snapshot.memberStandingRoles
+                .filter(
+                  (msr) =>
+                    msr.termId === activeTerm.id &&
+                    msr.memberId === updatedMember.id &&
+                    orgLockedRoleIdSet.has(msr.standingRoleId)
+                )
+                .map((msr) => msr.standingRoleId)
+            );
+            const nextProtected = new Set(
+              nextRoleIds.filter((rid) => orgLockedRoleIdSet.has(rid))
+            );
+            const protectedChanged =
+              prevProtected.size !== nextProtected.size ||
+              Array.from(prevProtected).some((id) => !nextProtected.has(id));
+            if (protectedChanged) {
+              onToast(
+                '조직도 잠금 권한 직책(회장·부회장·교역자) 배정은 해당 권한 보유자만 변경할 수 있습니다.'
+              );
+              return;
+            }
+          }
           onUpdateSnapshot((prev) => {
             const preserved = prev.memberStandingRoles.filter(
               (msr) =>
@@ -647,9 +701,16 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         snapshot={snapshot}
         activeTerm={activeTerm}
         initialRole={editingSr}
+        canManageOrgLock={canManageOrgLock}
         onClose={() => setSrModalOpen(false)}
         onToast={onToast}
         onSave={(savedRole, assignedMemberIds) => {
+          if (!canManageOrgLock && orgLockedRoleIdSet.has(savedRole.id)) {
+            onToast(
+              '조직도 잠금 권한 직책은 회장·부회장·교역자만 수정할 수 있습니다.'
+            );
+            return;
+          }
           onUpdateSnapshot((prev) => {
             const exists = prev.standingRoles.some(
               (r) => r.id === savedRole.id
@@ -706,6 +767,13 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         onConfirm={() => {
           if (!pendingDeleteSr) return;
           const target = pendingDeleteSr;
+          if (!canManageOrgLock && orgLockedRoleIdSet.has(target.id)) {
+            onToast(
+              '조직도 잠금 권한 직책은 회장·부회장·교역자만 삭제할 수 있습니다.'
+            );
+            setPendingDeleteSr(null);
+            return;
+          }
           const nextRoles = snapshot.standingRoles.filter(
             (r) => r.id !== target.id
           );

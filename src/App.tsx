@@ -115,7 +115,10 @@ import {
   cloneTermStructure,
 } from './presets/defaultTermPreset';
 import {
+  canEditOrgChart,
   canManageEventDriveAccess,
+  canManageOrgChartLock,
+  canViewOrgChart,
   cleanupDeletedStandingRoleRefs,
   getMemberEffectiveCapabilities,
   getMemberStandingRoles,
@@ -429,6 +432,7 @@ function AppShell() {
     useState<WorkspaceReturnOrigin>('events');
   const [departmentSubTab, setDepartmentSubTab] =
     useState<DepartmentSubTab>('org');
+  const manuallySelectedDeptTabMemberRef = useRef<string | null>(null);
   const [adminSubTab, setAdminSubTab] =
     useState<AdminOperationsSubTab>('notify');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -858,6 +862,24 @@ function AppShell() {
       setAppMode('collab');
     }
   }, [appMode, capabilities]);
+
+  const handleSelectDepartmentSubTab = useCallback(
+    (tab: DepartmentSubTab) => {
+      manuallySelectedDeptTabMemberRef.current = currentMember?.id || '__manual__';
+      setDepartmentSubTab(tab);
+    },
+    [currentMember?.id]
+  );
+
+  // 비공개 조직도 열람 권한이 없는 멤버는 청년부 탭 최초 진입 시 잠금 화면 대신 순번표로 바로 진입
+  useEffect(() => {
+    if (!snapshot || !activeTerm || !currentMember) return;
+    if (manuallySelectedDeptTabMemberRef.current === currentMember.id) return;
+    const canViewOrg = canViewOrgChart(snapshot, activeTerm.id, currentMember.id);
+    if (!canViewOrg && departmentSubTab === 'org') {
+      setDepartmentSubTab('rotations');
+    }
+  }, [snapshot, activeTerm, currentMember, departmentSubTab]);
 
   const unreadCount = useMemo(() => {
     if (!snapshot || !currentMember) return 0;
@@ -2867,6 +2889,15 @@ function AppShell() {
 
   const handleSaveOrgChartBundle = (bundle: OrgChartSaveBundle) => {
     const latest = snapshotRef.current || snapshot;
+    const guardTermId = activeTerm?.id || bundle.orgChart.termId;
+    if (
+      latest &&
+      currentMember &&
+      !canEditOrgChart(latest, guardTermId, currentMember.id)
+    ) {
+      showToast('비공개 조직도는 회장·부회장·교역자만 편집할 수 있습니다.');
+      return;
+    }
     const mergedMembers = [
       ...(latest?.members || []),
       ...bundle.addedMembers.filter(
@@ -2923,6 +2954,50 @@ function AppShell() {
     });
 
     showToast('청년부 조직도·임원·목장 배정을 저장했습니다.');
+  };
+
+  const handleToggleOrgChartLock = (nextLocked: boolean) => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return;
+    if (!canManageOrgChartLock(latest, activeTerm.id, currentMember.id)) {
+      showToast('조직도 잠금은 회장·부회장·교역자만 변경할 수 있습니다.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    commitSnapshot((prev) => {
+      const baseOrg = prev.orgChart || {
+        termId: activeTerm.id,
+        pastor: {
+          name: '담당 목사님',
+          roleTitle: '담당 교역자',
+          note: '행정·목양 양측 총괄',
+        },
+        directorDeacon: {
+          name: '부장 집사님',
+          roleTitle: '부장집사',
+          note: '행정팀 총괄',
+        },
+        functionalTeams: [],
+        mokjangUnits: [],
+        updatedAt: nowIso,
+      };
+      return {
+        ...prev,
+        orgChart: {
+          ...baseOrg,
+          isLocked: nextLocked,
+          lockedAt: nextLocked ? nowIso : undefined,
+          lockedByMemberId: nextLocked ? currentMember.id : undefined,
+          lockedByName: nextLocked ? currentMember.name : undefined,
+          updatedAt: nowIso,
+        },
+      };
+    });
+    showToast(
+      nextLocked
+        ? '조직도를 비공개로 잠갔습니다. 회장·부회장·교역자만 볼 수 있습니다.'
+        : '조직도 잠금을 해제해 전체 공개했습니다.'
+    );
   };
 
   const handleOpenBudgetStatusTab = useCallback(() => {
@@ -4771,6 +4846,7 @@ function AppShell() {
               onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
               onSaveOrgChartBundle={handleSaveOrgChartBundle}
+              onToggleOrgChartLock={handleToggleOrgChartLock}
               onOpenFinanceMode={
                 capabilities.canManageFinance
                   ? () => handleOpenFinanceMode('mokjang_share')
@@ -4830,7 +4906,7 @@ function AppShell() {
               activeTerm={activeTerm}
               currentMember={currentMember}
               subTab={departmentSubTab}
-              onChangeSubTab={setDepartmentSubTab}
+              onChangeSubTab={handleSelectDepartmentSubTab}
               onUpdateSnapshot={commitSnapshot}
               onSendRotationReminders={handleSendRotationReminders}
               onOpenRotationSheet={handleOpenRotationSheet}
@@ -4838,6 +4914,7 @@ function AppShell() {
               onApplyRotationSheetRows={handleApplyDemoRotationSheetRows}
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
               onSaveOrgChartBundle={handleSaveOrgChartBundle}
+              onToggleOrgChartLock={handleToggleOrgChartLock}
               onOpenFinanceMode={
                 capabilities.canManageFinance
                   ? () => handleOpenFinanceMode('mokjang_share')

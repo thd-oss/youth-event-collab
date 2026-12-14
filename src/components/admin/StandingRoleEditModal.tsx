@@ -17,6 +17,7 @@ interface StandingRoleEditModalProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   initialRole: StandingRoleDef | null;
+  canManageOrgLock?: boolean;
   onSave: (
     nextRole: StandingRoleDef,
     assignedMemberIds: string[]
@@ -34,6 +35,7 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
   snapshot,
   activeTerm,
   initialRole,
+  canManageOrgLock = false,
   onSave,
   onToast,
   onClose,
@@ -72,6 +74,12 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
       id: draft.id || createId('sr'),
       name: draft.name.trim(),
       description: draft.description.trim(),
+      capabilities: {
+        ...draft.capabilities,
+        canAccessLockedOrgChart: canManageOrgLock
+          ? Boolean(draft.capabilities.canAccessLockedOrgChart)
+          : Boolean(initialRole?.capabilities.canAccessLockedOrgChart),
+      },
     };
 
     const nextRoles = draft.id
@@ -252,6 +260,21 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
                 }
                 label="회계 · 결산 및 전체 사역비"
               />
+              {canManageOrgLock && (
+                <TdsSwitch
+                  checked={Boolean(draft.capabilities.canAccessLockedOrgChart)}
+                  onChange={(checked) =>
+                    setDraft({
+                      ...draft,
+                      capabilities: {
+                        ...draft.capabilities,
+                        canAccessLockedOrgChart: checked,
+                      },
+                    })
+                  }
+                  label="비공개 조직도 열람 · 잠금"
+                />
+              )}
             </div>
           </div>
 

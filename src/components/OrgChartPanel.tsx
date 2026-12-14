@@ -3,8 +3,10 @@ import {
   Building2,
   Edit3,
   HeartHandshake,
+  Lock,
   Plus,
   Trash2,
+  Unlock,
   UserPlus,
   Users,
   Wallet,
@@ -24,6 +26,10 @@ import {
 } from '../types/domain';
 import {
   buildPlaceholderMemberEmail,
+  canEditOrgChart,
+  canManageOrgChartLock,
+  canViewOrgChart,
+  isOrgChartLocked,
   wouldLeaveZeroTermAdmins,
 } from '../utils/permissions';
 import { createId } from '../utils/scheduleEngine';
@@ -42,7 +48,9 @@ interface OrgChartPanelProps {
   activeTerm: FiscalTerm;
   currentMember: Member;
   canEdit: boolean;
+  canManageLock?: boolean;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
+  onToggleOrgChartLock?: (nextLocked: boolean) => void;
   onOpenBudgetStatusTab?: () => void;
 }
 
@@ -123,7 +131,9 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   activeTerm,
   currentMember,
   canEdit,
+  canManageLock,
   onSaveOrgChartBundle,
+  onToggleOrgChartLock,
   onOpenBudgetStatusTab,
 }) => {
   const idPrefix = useId();
@@ -131,6 +141,18 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   const [mobileTrack, setMobileTrack] = useState<'all' | 'admin' | 'shepherding'>(
     'all'
   );
+  const [lockConfirmMode, setLockConfirmMode] = useState<'lock' | 'unlock' | null>(
+    null
+  );
+
+  const isLocked = isOrgChartLocked(snapshot);
+  const hasLockControl =
+    typeof canManageLock === 'boolean'
+      ? canManageLock
+      : canManageOrgChartLock(snapshot, activeTerm.id, currentMember.id);
+  const canView = canViewOrgChart(snapshot, activeTerm.id, currentMember.id);
+  const effectiveCanEdit =
+    canEdit && canEditOrgChart(snapshot, activeTerm.id, currentMember.id);
 
   const orgChart = useMemo(
     () => snapshot.orgChart || buildFallbackOrgChart(activeTerm.id),
@@ -303,6 +325,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         canReceiveHandoff: true,
         canSendReminders: true,
         canManageFinance: false,
+        canAccessLockedOrgChart: false,
       },
     };
     setDStandingRoles((prev) => [...prev, created]);
@@ -383,6 +406,14 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             ...m,
             mokjangId: (m.mokjangId || m.id).trim(),
           })),
+        ...(typeof orgChart.isLocked === 'boolean'
+          ? { isLocked: orgChart.isLocked }
+          : {}),
+        ...(orgChart.lockedAt ? { lockedAt: orgChart.lockedAt } : {}),
+        ...(orgChart.lockedByMemberId
+          ? { lockedByMemberId: orgChart.lockedByMemberId }
+          : {}),
+        ...(orgChart.lockedByName ? { lockedByName: orgChart.lockedByName } : {}),
         updatedAt: new Date().toISOString(),
       },
       standingRoles: nextStandingRoles,
@@ -391,6 +422,41 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
     });
     setEditOpen(false);
   };
+
+  const lockedAtDateLabel = useMemo(() => {
+    if (!orgChart.lockedAt) return '';
+    const d = new Date(orgChart.lockedAt);
+    if (Number.isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}.${m}.${day}`;
+  }, [orgChart.lockedAt]);
+
+  const handleConfirmLockToggle = () => {
+    if (!lockConfirmMode || !hasLockControl || !onToggleOrgChartLock) {
+      setLockConfirmMode(null);
+      return;
+    }
+    onToggleOrgChartLock(lockConfirmMode === 'lock');
+    setLockConfirmMode(null);
+  };
+
+  if (!canView) {
+    return (
+      <section className="flex flex-col items-center justify-center bg-white px-6 py-14 text-center md:rounded-3xl md:border md:border-[#E5E8EB] md:py-20 md:shadow-xs">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F2F4F6] text-[#4E5968]">
+          <Lock className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <h3 className="mt-4 text-[16px] font-extrabold tracking-tight text-[#191F28]">
+          조직도가 비공개 상태입니다
+        </h3>
+        <p className="mt-1.5 text-[13px] font-medium text-[#6B7684]">
+          조직도 확정 후 전체 공개됩니다.
+        </p>
+      </section>
+    );
+  }
 
   const showAdmin = mobileTrack === 'all' || mobileTrack === 'admin';
   const showShepherding = mobileTrack === 'all' || mobileTrack === 'shepherding';
@@ -403,21 +469,74 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
       <section className="space-y-3 bg-white px-3.5 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5 md:shadow-xs">
         {/* 상단 헤더 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-ko-wrap min-w-0 text-[15.5px] font-extrabold tracking-tight text-[#191F28] md:text-[17px]">
-            조직도
-          </h3>
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="text-ko-wrap min-w-0 text-[15.5px] font-extrabold tracking-tight text-[#191F28] md:text-[17px]">
+              조직도
+            </h3>
+            {isLocked && (
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#FFF7E6] px-2 py-0.5 text-[11px] font-bold text-[#92400E] ring-1 ring-inset ring-[#F3D9A4]">
+                <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>비공개</span>
+              </span>
+            )}
+          </div>
 
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => openEditModal('leadership')}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
-            >
-              <Edit3 className="h-3.5 w-3.5 shrink-0" />
-              <span>편집</span>
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {hasLockControl && onToggleOrgChartLock && !isLocked && (
+              <button
+                type="button"
+                onClick={() => setLockConfirmMode('lock')}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+              >
+                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>비공개 잠금</span>
+              </button>
+            )}
+
+            {effectiveCanEdit && (
+              <button
+                type="button"
+                onClick={() => openEditModal('leadership')}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              >
+                <Edit3 className="h-3.5 w-3.5 shrink-0" />
+                <span>편집</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* 비공개 잠금 상태 안내 바 (권한 보유자 전용 — 원클릭 공개 전환) */}
+        {isLocked && hasLockControl && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F3D9A4] bg-[#FFF7E6] px-3.5 py-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <Lock
+                className="h-3.5 w-3.5 shrink-0 text-[#B45309]"
+                aria-hidden="true"
+              />
+              <span className="text-[12.5px] font-bold text-[#78350F]">
+                비공개 잠금 중 · 회장·부회장·교역자만 열람
+              </span>
+              {(lockedAtDateLabel || orgChart.lockedByName) && (
+                <span className="text-[11.5px] font-semibold text-[#92400E]/85 tabular-nums">
+                  {[lockedAtDateLabel, orgChart.lockedByName]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
+            </div>
+            {onToggleOrgChartLock && (
+              <button
+                type="button"
+                onClick={() => setLockConfirmMode('unlock')}
+                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E9C488] bg-white px-3 text-[12px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7] active:scale-[0.97]"
+              >
+                <Unlock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>잠금 해제</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* 좁은 메인 컨테이너 전용 축 선택 3탭 */}
         <div className="@3xl/main:hidden">
@@ -575,7 +694,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       행정팀
                     </h4>
                   </div>
-                  {canEdit && (
+                  {effectiveCanEdit && (
                     <button
                       type="button"
                       onClick={() => openEditModal('executives')}
@@ -641,7 +760,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     <span className="text-[11.5px] font-extrabold text-[#333D4B] tabular-nums">
                       기능팀 ({orgChart.functionalTeams.length})
                     </span>
-                    {canEdit && (
+                    {effectiveCanEdit && (
                       <button
                         type="button"
                         onClick={() => openEditModal('teams')}
@@ -701,7 +820,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       );
                     })}
                     {orgChart.functionalTeams.length === 0 &&
-                      (canEdit ? (
+                      (effectiveCanEdit ? (
                         <button
                           type="button"
                           onClick={() => openEditModal('teams')}
@@ -763,7 +882,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#007A52] ring-1 ring-[#C6EBD8] tabular-nums">
                       {orgChart.mokjangUnits.length}개 목장
                     </span>
-                    {canEdit && (
+                    {effectiveCanEdit && (
                       <button
                         type="button"
                         onClick={() => openEditModal('mokjangs')}
@@ -867,7 +986,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     );
                   })}
                   {orgChart.mokjangUnits.length === 0 &&
-                    (canEdit ? (
+                    (effectiveCanEdit ? (
                       <button
                         type="button"
                         onClick={() => openEditModal('mokjangs')}
@@ -1486,6 +1605,43 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             </div>
           )}
         </form>
+      </TdsModal>
+
+      {/* 조직도 비공개 잠금 / 전체 공개 확인 모달 */}
+      <TdsModal
+        open={lockConfirmMode !== null}
+        onClose={() => setLockConfirmMode(null)}
+        title={
+          lockConfirmMode === 'lock' ? '조직도 비공개 잠금' : '조직도 잠금 해제'
+        }
+        footer={
+          <ModalActionBar
+            secondary={
+              <button
+                type="button"
+                onClick={() => setLockConfirmMode(null)}
+                className="inline-flex h-11 items-center justify-center rounded-xl bg-[#F2F4F6] px-4 text-[14px] font-bold text-[#4E5968] transition hover:bg-[#E5E8EB]"
+              >
+                취소
+              </button>
+            }
+            primary={
+              <button
+                type="button"
+                onClick={handleConfirmLockToggle}
+                className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-[#3182F6] px-4 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] active:scale-[0.98]"
+              >
+                {lockConfirmMode === 'lock' ? '비공개로 잠그기' : '전체 공개하기'}
+              </button>
+            }
+          />
+        }
+      >
+        <p className="text-[14px] leading-relaxed text-[#4E5968]">
+          {lockConfirmMode === 'lock'
+            ? '잠그면 회장·부회장·교역자만 조직도를 보고 편집할 수 있습니다.'
+            : '잠금을 해제하면 청년부 전체 구성원이 확정된 조직도를 볼 수 있습니다.'}
+        </p>
       </TdsModal>
     </div>
   );

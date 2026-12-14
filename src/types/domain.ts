@@ -80,6 +80,8 @@ export interface StandingRoleCapabilities {
   canSendReminders: boolean;
   /** 회계·결산 모드(장부·영수증·이중결재 인쇄·예산안) 접근 및 전체 목장 사역비 관리 권한 */
   canManageFinance?: boolean;
+  /** 비공개 잠금 상태의 조직도 열람·편집 및 잠금 전환 권한 (기본: 회장·부회장·교역자) */
+  canAccessLockedOrgChart?: boolean;
   /** TF–임원 소통 대표 창구(회장 단일 접수·내부 임원 배분) 여부 */
   isPrimaryTfContact?: boolean;
 }
@@ -690,6 +692,14 @@ export interface OrgChartConfig {
   functionalTeams: OrgFunctionalTeam[];
   /** 목양팀 산하 목장별 리더(목자)·(일부) 부리더 */
   mokjangUnits: OrgMokjangUnit[];
+  /** true이면 조직도 비공개 잠금 상태 (회장·부회장·교역자 등 잠금 권한 보유자만 열람·편집 가능) */
+  isLocked?: boolean;
+  /** 마지막 비공개 잠금 시각 (ISO) */
+  lockedAt?: string;
+  /** 마지막 비공개 잠금을 설정한 멤버 ID */
+  lockedByMemberId?: string;
+  /** 마지막 비공개 잠금을 설정한 멤버 표시명 */
+  lockedByName?: string;
   updatedAt: string;
 }
 

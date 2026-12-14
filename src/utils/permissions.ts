@@ -14,6 +14,7 @@ import type { MokjangGroup } from '../finance/types/finance';
 export interface MemberPermissionSummary extends StandingRoleCapabilities {
   standingRoles: StandingRoleDef[];
   canManageFinance: boolean;
+  canAccessLockedOrgChart: boolean;
   isPrimaryTfContact: boolean;
 }
 
@@ -83,6 +84,21 @@ export function getMemberEffectiveCapabilities(
 ): MemberPermissionSummary {
   const roles = getMemberStandingRoles(snapshot, termId, memberId);
   const primaryContactRole = getPrimaryTfContactStandingRole(snapshot, termId);
+  const termRoles = snapshot.standingRoles.filter((r) => r.termId === termId);
+  const hasExplicitOrgLockConfig = termRoles.some(
+    (r) => typeof r.capabilities.canAccessLockedOrgChart === 'boolean'
+  );
+  const isOrgChartPastor = snapshot.orgChart?.pastor?.memberId === memberId;
+  const canAccessLockedOrgChart =
+    isOrgChartPastor ||
+    roles.some((r) =>
+      typeof r.capabilities.canAccessLockedOrgChart === 'boolean'
+        ? r.capabilities.canAccessLockedOrgChart
+        : !hasExplicitOrgLockConfig &&
+          r.capabilities.canManageTerm &&
+          r.sortOrder <= 2
+    );
+
   return {
     standingRoles: roles,
     canManageTerm: roles.some((r) => r.capabilities.canManageTerm),
@@ -94,10 +110,66 @@ export function getMemberEffectiveCapabilities(
         ? r.capabilities.canManageFinance
         : r.capabilities.canManageTerm
     ),
+    canAccessLockedOrgChart,
     isPrimaryTfContact: Boolean(
       primaryContactRole && roles.some((r) => r.id === primaryContactRole.id)
     ),
   };
+}
+
+/** 현재 조직도가 비공개 잠금 상태인지 반환 */
+export function isOrgChartLocked(snapshot: AppSnapshot): boolean {
+  return Boolean(snapshot.orgChart?.isLocked);
+}
+
+/**
+ * 조직도 비공개 잠금 설정·해제 및 잠금 상태 열람·편집 권한 정본 규칙.
+ * - 직책의 canAccessLockedOrgChart 권한 보유자 (회장·부회장·교역자)
+ * - 조직도 담당 교역자(orgChart.pastor.memberId)
+ */
+export function canManageOrgChartLock(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string
+): boolean {
+  return getMemberEffectiveCapabilities(snapshot, termId, memberId)
+    .canAccessLockedOrgChart;
+}
+
+/**
+ * 현재 시점에 해당 멤버가 조직도 본문을 열람할 수 있는지 판별한다.
+ * - 공개 상태: 전 멤버 열람 가능
+ * - 비공개 잠금 상태: 잠금 권한 보유자(회장·부회장·교역자)만 열람 가능
+ */
+export function canViewOrgChart(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string
+): boolean {
+  if (!isOrgChartLocked(snapshot)) return true;
+  return canManageOrgChartLock(snapshot, termId, memberId);
+}
+
+/**
+ * 현재 시점에 해당 멤버가 조직도를 편집할 수 있는지 판별한다.
+ * - 비공개 잠금 상태: 잠금 권한 보유자(회장·부회장·교역자)만 편집 가능
+ * - 공개 상태: 임원 관리/재정 권한자 또는 잠금 권한 보유자 편집 가능
+ */
+export function canEditOrgChart(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string
+): boolean {
+  const caps = getMemberEffectiveCapabilities(snapshot, termId, memberId);
+  if (isOrgChartLocked(snapshot)) {
+    return caps.canAccessLockedOrgChart;
+  }
+  return Boolean(
+    caps.canAccessLockedOrgChart ||
+      caps.canManageAllEvents ||
+      caps.canManageTerm ||
+      caps.canManageFinance
+  );
 }
 
 /**

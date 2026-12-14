@@ -43,8 +43,11 @@ import {
   summarizeEventChanges,
 } from '../utils/audienceResolver';
 import {
+  canEditOrgChart,
+  canManageOrgChartLock,
   getMemberEffectiveCapabilities,
   isAssignmentTfLead,
+  isOrgChartLocked,
 } from '../utils/permissions';
 import { isTaskDateLinkedToEvent } from '../utils/scheduleEngine';
 import {
@@ -155,6 +158,7 @@ interface AnnualPlanViewProps {
   ) => Promise<CreateMeetingDocumentResult | null>;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
+  onToggleOrgChartLock?: (nextLocked: boolean) => void;
   onOpenFinanceMode?: () => void;
   onToast: (message: string) => void;
 }
@@ -273,6 +277,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onCreateMeetingDocOnDrive,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
+  onToggleOrgChartLock,
   onOpenFinanceMode,
   onToast,
 }) => {
@@ -598,10 +603,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         },
         {
           id: 'org' as const,
-          label: '조직도',
+          label: isOrgChartLocked(snapshot) ? '조직도 · 비공개' : '조직도',
         },
       ] as const,
-    [termEvents.length, termRotations.length, termMonthlyNotesCount]
+    [
+      termEvents.length,
+      termRotations.length,
+      termMonthlyNotesCount,
+      snapshot.orgChart?.isLocked,
+    ]
   );
 
   const filteredStats = useMemo(
@@ -1178,8 +1188,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           snapshot={snapshot}
           activeTerm={activeTerm}
           currentMember={currentMember}
-          canEdit={canEditPlan || caps.canManageFinance}
+          canEdit={canEditOrgChart(snapshot, activeTerm.id, currentMember.id)}
+          canManageLock={canManageOrgChartLock(
+            snapshot,
+            activeTerm.id,
+            currentMember.id
+          )}
           onSaveOrgChartBundle={onSaveOrgChartBundle}
+          onToggleOrgChartLock={onToggleOrgChartLock}
           onOpenBudgetStatusTab={() => setPlanSection('budget')}
         />
       ) : (
