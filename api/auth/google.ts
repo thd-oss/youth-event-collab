@@ -21,6 +21,16 @@ const MAX_CODE_LENGTH = 2048;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
+export type AuthSessionFailureReason =
+  | 'unconfigured'
+  | 'no_cookie'
+  | 'invalid_cookie'
+  | 'revoked'
+  | 'upstream_error'
+  | 'server_error';
+
+export type RefreshTokenSource = 'google' | 'cookie' | 'none';
+
 interface ServerEnvConfig {
   clientId: string;
   clientSecret: string;
@@ -238,10 +248,7 @@ function fromBase64Url(encoded: string): Uint8Array | null {
   }
 }
 
-async function deriveAes256GcmKey(env: ServerEnvConfig): Promise<CryptoKey> {
-  const seed = env.cookieSecretRaw
-    ? env.cookieSecretRaw
-    : `${COOKIE_KEY_DERIVATION_PREFIX}${env.clientSecret}`;
+async function deriveAes256GcmKeyFromSeed(seed: string): Promise<CryptoKey> {
   const keyBytes = await crypto.subtle.digest(
     'SHA-256',
     textEncoder.encode(seed)
@@ -252,11 +259,27 @@ async function deriveAes256GcmKey(env: ServerEnvConfig): Promise<CryptoKey> {
   ]);
 }
 
+function getCookieKeySeeds(env: ServerEnvConfig): string[] {
+  const legacySeed = env.clientSecret
+    ? `${COOKIE_KEY_DERIVATION_PREFIX}${env.clientSecret}`
+    : '';
+  if (env.cookieSecretRaw) {
+    return legacySeed && legacySeed !== env.cookieSecretRaw
+      ? [env.cookieSecretRaw, legacySeed]
+      : [env.cookieSecretRaw];
+  }
+  return legacySeed ? [legacySeed] : [];
+}
+
 async function encryptCookiePayload(
   env: ServerEnvConfig,
   payload: EncryptedCookiePayload
 ): Promise<string> {
-  const key = await deriveAes256GcmKey(env);
+  const [primarySeed] = getCookieKeySeeds(env);
+  if (!primarySeed) {
+    throw new Error('Cookie encryption seed is not configured.');
+  }
+  const key = await deriveAes256GcmKeyFromSeed(primarySeed);
   const iv = crypto.getRandomValues(new Uint8Array(AES_GCM_IV_BYTES));
   const plaintext = textEncoder.encode(JSON.stringify(payload));
   const aad = textEncoder.encode(COOKIE_AAD);
@@ -277,28 +300,13 @@ async function encryptCookiePayload(
   )}`;
 }
 
-async function decryptCookiePayload(
-  env: ServerEnvConfig,
-  rawCookieValue: string
+async function decryptCookiePayloadWithSeed(
+  seed: string,
+  iv: Uint8Array,
+  ciphertext: Uint8Array
 ): Promise<EncryptedCookiePayload | null> {
-  const parts = rawCookieValue.split('.');
-  if (parts.length !== 3 || parts[0] !== `v${COOKIE_PAYLOAD_VERSION}`) {
-    return null;
-  }
-
-  const iv = fromBase64Url(parts[1]);
-  const ciphertext = fromBase64Url(parts[2]);
-  if (
-    !iv ||
-    !ciphertext ||
-    iv.byteLength !== AES_GCM_IV_BYTES ||
-    ciphertext.byteLength <= AES_GCM_TAG_BYTES
-  ) {
-    return null;
-  }
-
   try {
-    const key = await deriveAes256GcmKey(env);
+    const key = await deriveAes256GcmKeyFromSeed(seed);
     const aad = textEncoder.encode(COOKIE_AAD);
     const ivCopy = new Uint8Array(iv);
     const ctCopy = new Uint8Array(ciphertext);
@@ -338,6 +346,36 @@ async function decryptCookiePayload(
   } catch {
     return null;
   }
+}
+
+async function decryptCookiePayload(
+  env: ServerEnvConfig,
+  rawCookieValue: string
+): Promise<EncryptedCookiePayload | null> {
+  const parts = rawCookieValue.split('.');
+  if (parts.length !== 3 || parts[0] !== `v${COOKIE_PAYLOAD_VERSION}`) {
+    return null;
+  }
+
+  const iv = fromBase64Url(parts[1]);
+  const ciphertext = fromBase64Url(parts[2]);
+  if (
+    !iv ||
+    !ciphertext ||
+    iv.byteLength !== AES_GCM_IV_BYTES ||
+    ciphertext.byteLength <= AES_GCM_TAG_BYTES
+  ) {
+    return null;
+  }
+
+  const seeds = getCookieKeySeeds(env);
+  for (const seed of seeds) {
+    const decrypted = await decryptCookiePayloadWithSeed(seed, iv, ciphertext);
+    if (decrypted) {
+      return decrypted;
+    }
+  }
+  return null;
 }
 
 async function fetchGoogleUserInfo(
@@ -391,6 +429,7 @@ export async function GET(request: Request): Promise<Response> {
     return jsonResponse(200, {
       configured: env.configured,
       mode: env.configured ? 'bff_refresh' : 'implicit_fallback',
+      hasDedicatedCookieSecret: Boolean(env.cookieSecretRaw),
     });
   }
 
@@ -401,6 +440,7 @@ export async function GET(request: Request): Promise<Response> {
       return jsonResponse(200, {
         authenticated: false,
         configured: false,
+        reason: 'unconfigured' satisfies AuthSessionFailureReason,
       });
     }
 
@@ -410,6 +450,7 @@ export async function GET(request: Request): Promise<Response> {
       return jsonResponse(200, {
         authenticated: false,
         configured: true,
+        reason: 'no_cookie' satisfies AuthSessionFailureReason,
       });
     }
 
@@ -421,6 +462,7 @@ export async function GET(request: Request): Promise<Response> {
         {
           authenticated: false,
           configured: true,
+          reason: 'invalid_cookie' satisfies AuthSessionFailureReason,
         },
         buildClearCookieHeader(request)
       );
@@ -451,6 +493,7 @@ export async function GET(request: Request): Promise<Response> {
             authenticated: false,
             revoked: true,
             configured: true,
+            reason: 'revoked' satisfies AuthSessionFailureReason,
           },
           buildClearCookieHeader(request)
         );
@@ -463,6 +506,8 @@ export async function GET(request: Request): Promise<Response> {
       return jsonResponse(502, {
         authenticated: false,
         configured: true,
+        retryable: true,
+        reason: 'upstream_error' satisfies AuthSessionFailureReason,
         error: 'Google 인증 토큰을 갱신하는 중 일시적인 오류가 발생했습니다.',
       });
     }
@@ -539,6 +584,8 @@ export async function GET(request: Request): Promise<Response> {
     return jsonResponse(500, {
       authenticated: false,
       configured: env.configured,
+      retryable: true,
+      reason: 'server_error' satisfies AuthSessionFailureReason,
       error: '로그인 세션을 확인하는 중 서버 오류가 발생했습니다.',
     });
   }
@@ -625,6 +672,7 @@ export async function POST(request: Request): Promise<Response> {
       tokenJson.refresh_token.trim()
         ? tokenJson.refresh_token.trim()
         : '';
+    let rtSource: RefreshTokenSource = effectiveRt ? 'google' : 'none';
 
     // Google이 재승인 시 refresh_token을 생략한 경우 동일 계정·클라이언트의 기존 유효 쿠키 rt를 유지
     if (!effectiveRt && resolvedEmail) {
@@ -644,6 +692,7 @@ export async function POST(request: Request): Promise<Response> {
           existingPayload.rt
         ) {
           effectiveRt = existingPayload.rt;
+          rtSource = 'cookie';
         }
       }
     }
@@ -684,6 +733,7 @@ export async function POST(request: Request): Promise<Response> {
       {
         authenticated: true,
         persistent,
+        rtSource,
         session,
       },
       setCookieHeader

@@ -32,7 +32,7 @@ import {
   googleAuthorizedFetch,
   loadStoredGoogleSession,
   signInWithSharedGoogle,
-  wasLastServerAuthNetworkError,
+  wasLastServerAuthTransientError,
 } from '../utils/googleAuthSession';
 import {
   fetchAdminAccessRequests,
@@ -1533,7 +1533,24 @@ export class GoogleDirectRepository implements DataRepository {
     }
 
     const accessStatus = await fetchMyAccessStatus(googleSession.accessToken);
-    this.evaluatedAccessToken = googleSession.accessToken;
+    // fetchMyAccessStatus 내부에서 401 자동 갱신이 일어났으면 최신 토큰으로 교체해 후속 Drive 호출에 반영
+    const activeGoogleSession = loadStoredGoogleSession() || googleSession;
+
+    if (accessStatus.available && accessStatus.transientError) {
+      throw new Error(
+        accessStatus.error ||
+          '서버와 일시적으로 통신할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+      );
+    }
+
+    if (accessStatus.available && accessStatus.authExpired) {
+      throw new Error(
+        accessStatus.error ||
+          '구글 로그인 세션이 만료되었습니다. [구글 다시 로그인] 버튼을 눌러 재연결해 주세요.'
+      );
+    }
+
+    this.evaluatedAccessToken = activeGoogleSession.accessToken;
 
     // Case A: 공식 워크스페이스가 존재하나 본인에게 Drive 접근 권한이 없음 -> 절대 개인 폴더 생성 금지 + Zero-Trust 캐시 즉시 삭제!
     if (
@@ -1542,9 +1559,12 @@ export class GoogleDirectRepository implements DataRepository {
       !accessStatus.hasDriveAccess
     ) {
       this.clearCachedSnapshot();
-      const submitRes = await submitMyAccessRequest(googleSession.accessToken, {
-        displayName: googleSession.name,
-      });
+      const submitRes = await submitMyAccessRequest(
+        activeGoogleSession.accessToken,
+        {
+          displayName: activeGoogleSession.name,
+        }
+      );
 
       // 요청 제출 직전 관리자가 승인 완료한 레이스 컨디션 처리
       if (submitRes.alreadyApproved && submitRes.rootFolderId) {
@@ -1560,13 +1580,20 @@ export class GoogleDirectRepository implements DataRepository {
             buildDriveFolderUrl(submitRes.rootFolderId),
         };
 
-        const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
-          allowFoundingAutoRegister: true,
-          forceFolder,
-        });
-        return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
-          autoEnrollIfMissing: true,
-        });
+        const snapshot = await this.syncWorkspaceFromDrive(
+          activeGoogleSession,
+          {
+            allowFoundingAutoRegister: true,
+            forceFolder,
+          }
+        );
+        return this.ensureApprovedMemberAndSession(
+          activeGoogleSession,
+          snapshot,
+          {
+            autoEnrollIfMissing: true,
+          }
+        );
       }
 
       setStoredFinanceVaultFolderId(null);
@@ -1591,9 +1618,9 @@ export class GoogleDirectRepository implements DataRepository {
 
       const nowIso = new Date().toISOString();
       this.pendingAccessState = {
-        email: googleSession.email,
-        name: submitRes.request?.name || googleSession.name,
-        picture: submitRes.request?.picture || googleSession.picture,
+        email: activeGoogleSession.email,
+        name: submitRes.request?.name || activeGoogleSession.name,
+        picture: submitRes.request?.picture || activeGoogleSession.picture,
         status:
           submitRes.request?.status ||
           accessStatus.myRequest?.status ||
@@ -1639,7 +1666,7 @@ export class GoogleDirectRepository implements DataRepository {
         };
       }
 
-      const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
+      const snapshot = await this.syncWorkspaceFromDrive(activeGoogleSession, {
         allowFoundingAutoRegister: true,
         forceFolder,
         serverFinanceRootFolderId: accessStatus.financeRootFolderId,
@@ -1647,7 +1674,7 @@ export class GoogleDirectRepository implements DataRepository {
         serverHasFinanceDriveAccess: accessStatus.hasFinanceDriveAccess,
       });
       this.notifyStatusChanged();
-      return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+      return this.ensureApprovedMemberAndSession(activeGoogleSession, snapshot, {
         autoEnrollIfMissing: true,
       });
     }
@@ -1657,12 +1684,12 @@ export class GoogleDirectRepository implements DataRepository {
       this.pendingAccessState = null;
       this.pendingAccessCount = 0;
 
-      const snapshot = await this.syncWorkspaceFromDrive(googleSession, {
+      const snapshot = await this.syncWorkspaceFromDrive(activeGoogleSession, {
         allowFoundingAutoRegister: true,
       });
       const meta = this.readMeta();
       if (meta.rootFolderId) {
-        await registerWorkspaceMeta(googleSession.accessToken, {
+        await registerWorkspaceMeta(activeGoogleSession.accessToken, {
           rootFolderId: meta.rootFolderId,
           rootFolderName:
             snapshot.workspace.driveRootFolderName ||
@@ -1680,7 +1707,7 @@ export class GoogleDirectRepository implements DataRepository {
         }).catch(() => null);
       }
       this.notifyStatusChanged();
-      return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+      return this.ensureApprovedMemberAndSession(activeGoogleSession, snapshot, {
         autoEnrollIfMissing: false,
       });
     }
@@ -1692,7 +1719,7 @@ export class GoogleDirectRepository implements DataRepository {
     let snapshot = this.readCachedSnapshot();
     if (!snapshot || !this.hasHydratedFromDriveThisRun || forceServerCheck) {
       try {
-        snapshot = await this.syncWorkspaceFromDrive(googleSession, {
+        snapshot = await this.syncWorkspaceFromDrive(activeGoogleSession, {
           allowFoundingAutoRegister: true,
         });
       } catch (err) {
@@ -1703,7 +1730,7 @@ export class GoogleDirectRepository implements DataRepository {
       }
     }
 
-    return this.ensureApprovedMemberAndSession(googleSession, snapshot, {
+    return this.ensureApprovedMemberAndSession(activeGoogleSession, snapshot, {
       autoEnrollIfMissing: false,
     });
   }
@@ -1750,13 +1777,15 @@ export class GoogleDirectRepository implements DataRepository {
     });
 
     if (!googleSession) {
-      const isOfflineOrNetworkFail =
+      const isOfflineOrTransientFail =
         (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-        wasLastServerAuthNetworkError();
+        wasLastServerAuthTransientError();
 
-      if (isOfflineOrNetworkFail) {
+      if (isOfflineOrTransientFail) {
         const message =
-          '네트워크에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+          typeof navigator !== 'undefined' && navigator.onLine === false
+            ? '네트워크에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.'
+            : '인증 서버 응답이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요.';
         this.setSyncStatus('error', message);
         return {
           status: 'network_error',
@@ -1824,11 +1853,13 @@ export class GoogleDirectRepository implements DataRepository {
           ? err.message
           : '최신 데이터를 불러오는 중 오류가 발생했습니다.';
       const hasStoredSession = Boolean(loadStoredGoogleSession());
+      const isTransientAuthFailure = wasLastServerAuthTransientError();
       const looksLikeAuthError =
-        !hasStoredSession ||
-        message.includes('만료') ||
-        message.includes('401') ||
-        message.includes('로그인');
+        !isTransientAuthFailure &&
+        (!hasStoredSession ||
+          message.includes('만료') ||
+          message.includes('401') ||
+          message.includes('로그인'));
 
       if (looksLikeAuthError) {
         this.pendingGoogleProfile = null;

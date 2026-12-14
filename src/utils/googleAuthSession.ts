@@ -14,6 +14,13 @@ export const GOOGLE_AUTH_SESSION_CHANGED_EVENT =
 const AUTH_BFF_ENDPOINT = '/api/auth/google';
 const PROACTIVE_REFRESH_MARGIN_MS = 5 * 60 * 1000; // 만료 5분 전 선제 갱신
 const UNAUTHENTICATED_COOLDOWN_MS = 15 * 1000; // 미로그인 시 15초 재조회 쿨다운
+const SERVER_SESSION_RETRY_DELAY_MS = 700; // 배포 직후 콜드스타트·일시 5xx 흡수용 재시도 간격
+const SERVER_SESSION_MAX_TRANSIENT_RETRIES = 1;
+const HTTP_STATUS_UNAUTHORIZED = 401;
+const HTTP_STATUS_NOT_FOUND = 404;
+const HTTP_STATUS_METHOD_NOT_ALLOWED = 405;
+const HTTP_STATUS_TOO_MANY_REQUESTS = 429;
+const HTTP_STATUS_SERVER_ERROR_MIN = 500;
 const TOKEN_EXPIRY_SAFETY_BUFFER_SECONDS = 90;
 const MIN_TOKEN_TTL_SECONDS = 60;
 const DEFAULT_TOKEN_EXPIRES_IN_SECONDS = 3500;
@@ -118,11 +125,30 @@ export interface ClearGoogleSessionOptions {
   clearLoginHint?: boolean;
 }
 
+export type ServerSessionRestoreOutcome =
+  | 'idle'
+  | 'ok'
+  | 'unauthenticated'
+  | 'revoked'
+  | 'transient_error'
+  | 'unconfigured';
+
+export type BffSessionFailureReason =
+  | 'unconfigured'
+  | 'no_cookie'
+  | 'invalid_cookie'
+  | 'revoked'
+  | 'upstream_error'
+  | 'server_error';
+
 interface BffSessionResponse {
   authenticated?: boolean;
   configured?: boolean;
   persistent?: boolean;
   revoked?: boolean;
+  retryable?: boolean;
+  reason?: BffSessionFailureReason;
+  rtSource?: 'google' | 'cookie' | 'none';
   session?: Partial<GoogleAuthSession>;
   error?: string;
 }
@@ -132,14 +158,35 @@ let inFlightConfigProbePromise: Promise<boolean> | null = null;
 let inFlightServerRefreshPromise: Promise<GoogleAuthSession | null> | null = null;
 let inFlightGsiLoadPromise: Promise<GoogleAccountsOAuth2> | null = null;
 let lastUnauthenticatedAt = 0;
-let lastServerSessionNetworkError = false;
+let lastServerSessionOutcome: ServerSessionRestoreOutcome = 'idle';
 
 export function isServerAuthConfiguredCached(): boolean | null {
   return cachedServerAuthConfigured;
 }
 
+export function getLastServerSessionOutcome(): ServerSessionRestoreOutcome {
+  return lastServerSessionOutcome;
+}
+
+export function wasLastServerAuthTransientError(): boolean {
+  return lastServerSessionOutcome === 'transient_error';
+}
+
 export function wasLastServerAuthNetworkError(): boolean {
-  return lastServerSessionNetworkError;
+  return wasLastServerAuthTransientError();
+}
+
+function isRetryableHttpStatus(status: number): boolean {
+  return (
+    status >= HTTP_STATUS_SERVER_ERROR_MIN ||
+    status === HTTP_STATUS_TOO_MANY_REQUESTS
+  );
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 /**
@@ -357,24 +404,57 @@ export async function probeServerAuthConfigured(): Promise<boolean> {
 
   inFlightConfigProbePromise = (async () => {
     try {
-      const res = await fetch(`${AUTH_BFF_ENDPOINT}?action=config`, {
-        method: 'GET',
-        credentials: 'same-origin',
-        cache: 'no-store',
-      });
-      const contentType = (res.headers.get('content-type') || '').toLowerCase();
-      if (!res.ok || !contentType.includes('application/json')) {
-        cachedServerAuthConfigured = false;
-        return false;
+      for (
+        let attempt = 0;
+        attempt <= SERVER_SESSION_MAX_TRANSIENT_RETRIES;
+        attempt += 1
+      ) {
+        try {
+          const res = await fetch(`${AUTH_BFF_ENDPOINT}?action=config`, {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+          });
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+          // 비-Vercel 환경(GitHub Pages/로컬 Vite)의 404/405 또는 200 HTML SPA 폴백만 확정 미구성으로 캐싱
+          if (
+            res.status === HTTP_STATUS_NOT_FOUND ||
+            res.status === HTTP_STATUS_METHOD_NOT_ALLOWED ||
+            (res.ok && !contentType.includes('application/json'))
+          ) {
+            cachedServerAuthConfigured = false;
+            return false;
+          }
+
+          if (res.ok && contentType.includes('application/json')) {
+            const data = (await res.json().catch(() => null)) as {
+              configured?: boolean;
+            } | null;
+            if (data && typeof data.configured === 'boolean') {
+              cachedServerAuthConfigured = data.configured;
+              return data.configured;
+            }
+          }
+
+          // 배포 직후 콜드스타트·5xx·429 일시 오류는 false로 영구 고정하지 않고 재시도
+          if (
+            isRetryableHttpStatus(res.status) &&
+            attempt < SERVER_SESSION_MAX_TRANSIENT_RETRIES
+          ) {
+            await waitMs(SERVER_SESSION_RETRY_DELAY_MS * (attempt + 1));
+            continue;
+          }
+          return false;
+        } catch {
+          if (attempt < SERVER_SESSION_MAX_TRANSIENT_RETRIES) {
+            await waitMs(SERVER_SESSION_RETRY_DELAY_MS * (attempt + 1));
+            continue;
+          }
+          // 일시 네트워크 장애 시 false 영구 고정 금지
+          return false;
+        }
       }
-      const data = (await res.json().catch(() => null)) as {
-        configured?: boolean;
-      } | null;
-      const configured = Boolean(data?.configured);
-      cachedServerAuthConfigured = configured;
-      return configured;
-    } catch {
-      cachedServerAuthConfigured = false;
       return false;
     } finally {
       inFlightConfigProbePromise = null;
@@ -384,22 +464,121 @@ export async function probeServerAuthConfigured(): Promise<boolean> {
   return inFlightConfigProbePromise;
 }
 
+async function attemptServerSessionRestoreOnce(): Promise<{
+  outcome: ServerSessionRestoreOutcome;
+  session: GoogleAuthSession | null;
+}> {
+  try {
+    const res = await fetch(`${AUTH_BFF_ENDPOINT}?action=session`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+    if (!contentType.includes('application/json')) {
+      if (isRetryableHttpStatus(res.status)) {
+        return { outcome: 'transient_error', session: null };
+      }
+      cachedServerAuthConfigured = false;
+      return { outcome: 'unconfigured', session: null };
+    }
+
+    const data = (await res
+      .json()
+      .catch(() => null)) as BffSessionResponse | null;
+
+    if (typeof data?.configured === 'boolean') {
+      cachedServerAuthConfigured = data.configured;
+    } else if (
+      res.status === HTTP_STATUS_NOT_FOUND ||
+      res.status === HTTP_STATUS_METHOD_NOT_ALLOWED
+    ) {
+      cachedServerAuthConfigured = false;
+      return { outcome: 'unconfigured', session: null };
+    }
+
+    if (
+      res.ok &&
+      data?.authenticated &&
+      data.session &&
+      typeof data.session.accessToken === 'string' &&
+      data.session.accessToken &&
+      typeof data.session.expiresAt === 'number'
+    ) {
+      cachedServerAuthConfigured = true;
+      const restored: GoogleAuthSession = {
+        accessToken: data.session.accessToken,
+        expiresAt: data.session.expiresAt,
+        email: String(data.session.email || ''),
+        name: String(
+          data.session.name || data.session.email || '구글 사용자'
+        ),
+        picture:
+          typeof data.session.picture === 'string'
+            ? data.session.picture
+            : undefined,
+        scope:
+          typeof data.session.scope === 'string'
+            ? data.session.scope
+            : undefined,
+        persistent: true,
+      };
+      saveStoredGoogleSession(restored);
+      return { outcome: 'ok', session: restored };
+    }
+
+    // 배포 직후 콜드스타트·5xx·429·업스트림 일시 오류는 절대 미인증(needs_auth)으로 취급하지 않음
+    if (
+      isRetryableHttpStatus(res.status) ||
+      data?.retryable === true ||
+      data?.reason === 'upstream_error' ||
+      data?.reason === 'server_error'
+    ) {
+      return { outcome: 'transient_error', session: null };
+    }
+
+    if (data?.configured === false || data?.reason === 'unconfigured') {
+      cachedServerAuthConfigured = false;
+      return { outcome: 'unconfigured', session: null };
+    }
+
+    if (data?.authenticated === false) {
+      lastUnauthenticatedAt = Date.now();
+      if (data.revoked || data.reason === 'revoked') {
+        clearSharedGoogleSession({
+          revokeToken: false,
+          clearLoginHint: false,
+        });
+        return { outcome: 'revoked', session: null };
+      }
+      return { outcome: 'unauthenticated', session: null };
+    }
+
+    return { outcome: 'transient_error', session: null };
+  } catch {
+    return { outcome: 'transient_error', session: null };
+  }
+}
+
 /**
  * HttpOnly 암호화 Refresh Token 쿠키를 통해 서버에서 새 Access Token을 발급받는다.
  * 단일 `GET /api/auth/google?action=session` 요청으로 BFF 설정 여부(`configured`)와
  * 세션 복구를 동시에 처리해 2-RTT 직렬 병목을 1-RTT로 단축한다.
- * 동시 호출은 단일 요청(`inFlightServerRefreshPromise`)으로 병합하며,
- * 미로그인 상태에서는 짧은 쿨다운을 적용해 불필요한 반복 호출을 방지한다.
+ * 배포 직후 콜드스타트·5xx 일시 오류는 자동 재시도 후 `transient_error`로 분리해
+ * 정상 쿠키 보유자를 재로그인 화면(`needs_auth`)으로 강등하지 않는다.
  */
 export async function restoreServerGoogleSession(options?: {
   force?: boolean;
 }): Promise<GoogleAuthSession | null> {
   if (typeof window === 'undefined' || !IS_PRODUCTION_EDITION) {
     cachedServerAuthConfigured = false;
+    lastServerSessionOutcome = 'unconfigured';
     return null;
   }
 
   if (cachedServerAuthConfigured === false) {
+    lastServerSessionOutcome = 'unconfigured';
     return null;
   }
 
@@ -416,72 +595,21 @@ export async function restoreServerGoogleSession(options?: {
   }
 
   inFlightServerRefreshPromise = (async () => {
-    lastServerSessionNetworkError = false;
     try {
-      const res = await fetch(`${AUTH_BFF_ENDPOINT}?action=session`, {
-        method: 'GET',
-        credentials: 'same-origin',
-        cache: 'no-store',
-      });
-      const contentType = (res.headers.get('content-type') || '').toLowerCase();
-      if (!contentType.includes('application/json')) {
-        cachedServerAuthConfigured = false;
-        return null;
-      }
-
-      const data = (await res
-        .json()
-        .catch(() => null)) as BffSessionResponse | null;
-
-      if (typeof data?.configured === 'boolean') {
-        cachedServerAuthConfigured = data.configured;
-      } else if (!res.ok && res.status === 404) {
-        cachedServerAuthConfigured = false;
-      }
-
-      if (
-        res.ok &&
-        data?.authenticated &&
-        data.session &&
-        typeof data.session.accessToken === 'string' &&
-        data.session.accessToken &&
-        typeof data.session.expiresAt === 'number'
-      ) {
-        cachedServerAuthConfigured = true;
-        const restored: GoogleAuthSession = {
-          accessToken: data.session.accessToken,
-          expiresAt: data.session.expiresAt,
-          email: String(data.session.email || ''),
-          name: String(
-            data.session.name || data.session.email || '구글 사용자'
-          ),
-          picture:
-            typeof data.session.picture === 'string'
-              ? data.session.picture
-              : undefined,
-          scope:
-            typeof data.session.scope === 'string'
-              ? data.session.scope
-              : undefined,
-          persistent: true,
-        };
-        saveStoredGoogleSession(restored);
-        return restored;
-      }
-
-      if (data?.authenticated === false) {
-        lastUnauthenticatedAt = Date.now();
-        if (data.revoked) {
-          clearSharedGoogleSession({
-            revokeToken: false,
-            clearLoginHint: false,
-          });
+      let attempt = 0;
+      while (true) {
+        const result = await attemptServerSessionRestoreOnce();
+        if (
+          result.outcome === 'transient_error' &&
+          attempt < SERVER_SESSION_MAX_TRANSIENT_RETRIES
+        ) {
+          attempt += 1;
+          await waitMs(SERVER_SESSION_RETRY_DELAY_MS * attempt);
+          continue;
         }
+        lastServerSessionOutcome = result.outcome;
+        return result.session;
       }
-      return null;
-    } catch {
-      lastServerSessionNetworkError = true;
-      return null;
     } finally {
       inFlightServerRefreshPromise = null;
     }
@@ -498,13 +626,14 @@ export async function restoreServerGoogleSession(options?: {
 export async function ensureFreshGoogleSession(options?: {
   force?: boolean;
 }): Promise<GoogleAuthSession | null> {
-  lastServerSessionNetworkError = false;
+  lastServerSessionOutcome = 'idle';
   const current = loadStoredGoogleSession();
   if (
     !options?.force &&
     current &&
     current.expiresAt - Date.now() > PROACTIVE_REFRESH_MARGIN_MS
   ) {
+    lastServerSessionOutcome = 'ok';
     return current;
   }
 
@@ -513,6 +642,10 @@ export async function ensureFreshGoogleSession(options?: {
   });
   if (refreshed) {
     return refreshed;
+  }
+
+  if (getLastServerSessionOutcome() === 'revoked') {
+    return null;
   }
 
   return current;
@@ -909,13 +1042,19 @@ export async function googleAuthorizedFetch(
 
   const res = await sendWithToken(accessToken);
 
-  if (res.status === 401) {
+  if (res.status === HTTP_STATUS_UNAUTHORIZED) {
     const refreshed = await restoreServerGoogleSession({ force: true });
     if (refreshed?.accessToken && refreshed.accessToken !== accessToken) {
       const retryRes = await sendWithToken(refreshed.accessToken);
-      if (retryRes.status !== 401) {
+      if (retryRes.status !== HTTP_STATUS_UNAUTHORIZED) {
         return retryRes;
       }
+    }
+
+    if (wasLastServerAuthTransientError()) {
+      throw new Error(
+        'Google 인증 서버와 일시적으로 통신할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+      );
     }
 
     clearSharedGoogleSession({ revokeToken: false, clearLoginHint: false });

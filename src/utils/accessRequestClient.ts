@@ -1,4 +1,15 @@
+import {
+  clearSharedGoogleSession,
+  restoreServerGoogleSession,
+  wasLastServerAuthTransientError,
+} from './googleAuthSession';
+
 const ACCESS_REQUESTS_API_PATH = '/api/access-requests';
+const HTTP_STATUS_UNAUTHORIZED = 401;
+const HTTP_STATUS_NOT_FOUND = 404;
+const HTTP_STATUS_METHOD_NOT_ALLOWED = 405;
+const HTTP_STATUS_TOO_MANY_REQUESTS = 429;
+const HTTP_STATUS_SERVER_ERROR_MIN = 500;
 
 export type AccessRequestStatus = 'pending' | 'approved' | 'rejected';
 
@@ -39,6 +50,8 @@ export interface MyAccessStatusResponse {
   financeRootFolderId?: string;
   financeRootFolderName?: string;
   financeRootFolderUrl?: string;
+  authExpired?: boolean;
+  transientError?: boolean;
   error?: string;
 }
 
@@ -81,12 +94,15 @@ interface ParsedApiResult<T> {
   ok: boolean;
   status: number;
   data: T | null;
+  authExpired?: boolean;
+  transientError?: boolean;
   error?: string;
 }
 
 /**
  * 비-Vercel 환경(로컬 Vite dev/preview, GitHub Pages 등)에서 404 또는 HTML 응답이
  * 반환될 때 예외를 던지지 않고 `{ available: false }`로 우아하게 폴백하는 공통 fetch 헬퍼.
+ * HTTP 401 응답 시 BFF 서버 자동 갱신을 1회 시도해 투명하게 재요청한다.
  */
 async function callAccessRequestsApi<T>(
   path: string,
@@ -104,20 +120,74 @@ async function callAccessRequestsApi<T>(
     };
   }
 
-  try {
-    const res = await fetch(path, {
+  const sendWithToken = (token: string) =>
+    fetch(path, {
       ...init,
       cache: 'no-store',
       headers: {
-        Authorization: `Bearer ${cleanToken}`,
+        Authorization: `Bearer ${token}`,
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers || {}),
       },
     });
 
+  try {
+    let res = await sendWithToken(cleanToken);
+
+    if (res.status === HTTP_STATUS_UNAUTHORIZED) {
+      const refreshed = await restoreServerGoogleSession({ force: true });
+      if (refreshed?.accessToken && refreshed.accessToken !== cleanToken) {
+        res = await sendWithToken(refreshed.accessToken);
+      }
+
+      if (res.status === HTTP_STATUS_UNAUTHORIZED) {
+        if (wasLastServerAuthTransientError()) {
+          return {
+            available: true,
+            ok: false,
+            status: HTTP_STATUS_UNAUTHORIZED,
+            data: null,
+            transientError: true,
+            error:
+              'Google 인증 서버와 일시적으로 통신할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+          };
+        }
+        clearSharedGoogleSession({ revokeToken: false, clearLoginHint: false });
+        return {
+          available: true,
+          ok: false,
+          status: HTTP_STATUS_UNAUTHORIZED,
+          data: null,
+          authExpired: true,
+          error:
+            '구글 로그인 세션이 만료되었습니다. [구글 다시 로그인] 버튼을 눌러 재연결해 주세요.',
+        };
+      }
+    }
+
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    // 5xx/429 일시 장애는 비-Vercel 폴백이나 미초기화 워크스페이스로 오판하지 않음
+    if (
+      res.status >= HTTP_STATUS_SERVER_ERROR_MIN ||
+      res.status === HTTP_STATUS_TOO_MANY_REQUESTS
+    ) {
+      return {
+        available: true,
+        ok: false,
+        status: res.status,
+        data: null,
+        transientError: true,
+        error:
+          '서버 응답이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요.',
+      };
+    }
+
     // Vite dev/preview SPA fallback 또는 GitHub Pages 404 HTML 응답 감지
-    if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
+    if (
+      res.status === HTTP_STATUS_NOT_FOUND ||
+      res.status === HTTP_STATUS_METHOD_NOT_ALLOWED ||
+      !contentType.includes('application/json')
+    ) {
       return {
         available: false,
         ok: false,
@@ -184,6 +254,8 @@ export async function fetchMyAccessStatus(
       isAdmin: false,
       myRequest: null,
       pendingCount: 0,
+      authExpired: res.authExpired,
+      transientError: res.transientError,
       error: res.error,
     };
   }
