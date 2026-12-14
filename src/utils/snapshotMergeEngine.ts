@@ -1,5 +1,7 @@
 import {
   AppSnapshot,
+  DepartmentBylaws,
+  DepartmentBylawsRevision,
   MeetingNote,
   TaskAttachmentLink,
   TaskChecklistItem,
@@ -487,6 +489,33 @@ export function mergeSnapshotsThreeWay(
     mergeSingletonThreeWay(base?.orgChart, local.orgChart, remote.orgChart)
   ).value;
 
+  const bylawsMergedSingleton = track(
+    mergeSingletonThreeWay(base?.bylaws, local.bylaws, remote.bylaws)
+  ).value;
+  const bylaws: DepartmentBylaws | undefined = (() => {
+    if (!bylawsMergedSingleton) return undefined;
+    const revMap = new Map<string, DepartmentBylawsRevision>();
+    for (const src of [base?.bylaws, remote.bylaws, local.bylaws]) {
+      for (const rev of src?.revisions || []) {
+        if (rev?.id) revMap.set(rev.id, rev);
+      }
+    }
+    const mergedRevisions = Array.from(revMap.values()).sort((a, b) => {
+      const timeDiff = (b.revisedAt || '').localeCompare(a.revisedAt || '');
+      if (timeDiff !== 0) return timeDiff;
+      return b.version - a.version;
+    });
+    const maxRevVersion = mergedRevisions.reduce(
+      (max, rev) => Math.max(max, Number(rev.version) || 0),
+      0
+    );
+    return {
+      ...bylawsMergedSingleton,
+      version: Math.max(Number(bylawsMergedSingleton.version) || 1, maxRevVersion),
+      revisions: mergedRevisions,
+    };
+  })();
+
   const mokjangFinanceByYear = track(
     mergeRecordByUpdatedAtThreeWay(
       base?.mokjangFinanceByYear,
@@ -627,6 +656,7 @@ export function mergeSnapshotsThreeWay(
       meetingNotes,
       ministryBudgetPolicy,
       orgChart,
+      ...(bylaws ? { bylaws } : {}),
       ...(mokjangFinanceByYear ? { mokjangFinanceByYear } : {}),
     },
     mergedRemoteChanges,

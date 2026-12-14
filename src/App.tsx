@@ -116,6 +116,7 @@ import {
   cloneTermStructure,
 } from './presets/defaultTermPreset';
 import {
+  canEditDepartmentBylaws,
   canEditOrgChart,
   canManageEventDriveAccess,
   canManageOrgChartLock,
@@ -125,6 +126,9 @@ import {
   getMemberStandingRoles,
   getPrimaryTfContactStandingRole,
 } from './utils/permissions';
+import { buildDefaultDepartmentBylaws } from './constants/defaultBylaws';
+import { detectChangedBylawsArticles } from './utils/bylawsParser';
+import type { BylawsSavePayload } from './components/BylawsModals';
 import {
   applyTaskChecklistUpdate,
   cascadeRecalculateTaskDates,
@@ -3002,6 +3006,54 @@ function AppShell() {
     );
   };
 
+  const handleSaveBylaws = (payload: BylawsSavePayload) => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return;
+    if (!canEditDepartmentBylaws(latest, activeTerm.id, currentMember.id)) {
+      showToast('청년부 회칙은 임원·교역자만 수정할 수 있습니다.');
+      return;
+    }
+    const cleanTitle = payload.title.trim();
+    const cleanContent = payload.content.trim();
+    const cleanSummary = payload.summary.trim();
+    if (!cleanTitle || !cleanContent || !cleanSummary) return;
+
+    const nowIso = new Date().toISOString();
+    commitSnapshot((prev) => {
+      const baseBylaws = prev.bylaws || buildDefaultDepartmentBylaws(nowIso);
+      const nextVersion = (Number(baseBylaws.version) || 1) + 1;
+      const changedArticles = detectChangedBylawsArticles(
+        baseBylaws.content,
+        cleanContent
+      );
+      const newRevision = {
+        id: createId('bylaw_rev'),
+        version: nextVersion,
+        revisedAt: nowIso,
+        revisedByMemberId: currentMember.id,
+        revisedByName: currentMember.name,
+        summary: cleanSummary,
+        previousContent: baseBylaws.content,
+        nextContent: cleanContent,
+        changedArticles:
+          changedArticles.length > 0 ? changedArticles : ['제목·서식 수정'],
+      };
+      return {
+        ...prev,
+        bylaws: {
+          title: cleanTitle,
+          content: cleanContent,
+          version: nextVersion,
+          updatedAt: nowIso,
+          updatedByName: currentMember.name,
+          lastRevisionSummary: cleanSummary,
+          revisions: [newRevision, ...(baseBylaws.revisions || [])],
+        },
+      };
+    });
+    showToast('청년부 회칙을 개정하고 변경 이력을 기록했습니다.');
+  };
+
   const handleOpenBudgetStatusTab = useCallback(() => {
     setDepartmentSubTab('budget');
     setActiveTab('department');
@@ -4923,6 +4975,7 @@ function AppShell() {
               onSaveBudgetPolicy={handleSaveBudgetPolicy}
               onSaveOrgChartBundle={handleSaveOrgChartBundle}
               onToggleOrgChartLock={handleToggleOrgChartLock}
+              onSaveBylaws={handleSaveBylaws}
               onOpenFinanceMode={
                 capabilities.canManageFinance
                   ? () => handleOpenFinanceMode('mokjang_share')

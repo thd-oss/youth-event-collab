@@ -716,7 +716,44 @@ export type ActiveTab =
   | 'notifications';
 
 export type EventsHubSubTab = 'list' | 'calendar' | 'tf_apply';
-export type DepartmentSubTab = 'org' | 'rotations' | 'budget';
+export interface DepartmentBylawsRevision {
+  id: string;
+  /** 누적 개정 버전 번호 (1, 2, 3...) */
+  version: number;
+  /** 개정 시각 (ISO) */
+  revisedAt: string;
+  /** 수정자 멤버 ID */
+  revisedByMemberId?: string;
+  /** 수정자 표시명 */
+  revisedByName: string;
+  /** 개정 사유 / 총회 의결 요약 */
+  summary: string;
+  /** 변경 직전 회칙 원문 (이전 버전 비교·복원용) */
+  previousContent: string;
+  /** 변경 직후 회칙 원문 */
+  nextContent: string;
+  /** 변경된 조항 자동 요약 (예: ['제19조(회비)']) */
+  changedArticles?: string[];
+}
+
+/** 청년부 회칙 본문 및 감사 추적용 누적 변경 이력 (AppSnapshot 공용 SSOT) */
+export interface DepartmentBylaws {
+  title: string;
+  /** 표준 법령 마크다운 형식의 회칙 전문 */
+  content: string;
+  /** 최신 개정 버전 번호 */
+  version: number;
+  /** 마지막 수정 시각 (ISO) */
+  updatedAt: string;
+  /** 마지막 수정자 이름 */
+  updatedByName?: string;
+  /** 최신 개정 사유 요약 */
+  lastRevisionSummary?: string;
+  /** 누적 변경 이력 (최신순 · 삭제 불가) */
+  revisions: DepartmentBylawsRevision[];
+}
+
+export type DepartmentSubTab = 'org' | 'rotations' | 'budget' | 'bylaws';
 export type AdminOperationsSubTab = 'notify' | 'members' | 'templates' | 'settings';
 export type WorkspaceReturnOrigin =
   | 'hub'
@@ -749,6 +786,8 @@ export interface AppSnapshot {
   meetingNotes: MeetingNote[];
   ministryBudgetPolicy?: MinistryBudgetPolicy;
   orgChart?: OrgChartConfig;
+  /** 청년부 회칙 및 누적 개정 이력 (전 가입자 공용 열람 · 임원 편집) */
+  bylaws?: DepartmentBylaws;
   /** 회계연도별 목장 사역비 비민감 미러 (홈·청년부 사역비·일반 목자 폰 공용 SSOT) */
   mokjangFinanceByYear?: Record<string, MokjangFinanceYearMirror>;
 }

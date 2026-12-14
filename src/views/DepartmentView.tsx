@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarCheck2, EyeOff, Network, Wallet } from 'lucide-react';
+import { BookOpenText, CalendarCheck2, EyeOff, Network, Wallet } from 'lucide-react';
 import {
   AppSnapshot,
   DepartmentSubTab,
@@ -10,6 +10,7 @@ import {
   RotationSlot,
 } from '../types/domain';
 import {
+  canEditDepartmentBylaws,
   canEditMonthlyMeetings,
   canEditOrgChart,
   canManageOrgChartLock,
@@ -19,6 +20,8 @@ import {
 import { OrgChartPanel, OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
 import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
+import { BylawsPanel } from '../components/BylawsPanel';
+import type { BylawsSavePayload } from '../components/BylawsModals';
 import { PageHeaderChrome, ResponsiveTabStrip } from '../components/UiPrimitives';
 
 interface DepartmentViewProps {
@@ -38,6 +41,7 @@ interface DepartmentViewProps {
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onToggleOrgChartLock?: (nextLocked: boolean) => void;
+  onSaveBylaws: (payload: BylawsSavePayload) => void;
   onOpenFinanceMode?: () => void;
   onToast: (message: string) => void;
 }
@@ -60,6 +64,7 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
   onToggleOrgChartLock,
+  onSaveBylaws,
   onOpenFinanceMode,
   onToast,
 }) => {
@@ -79,13 +84,18 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
     activeTerm.id,
     currentMember.id
   );
+  const canEditBylaws = canEditDepartmentBylaws(
+    snapshot,
+    activeTerm.id,
+    currentMember.id
+  );
 
   return (
     <div className="space-y-2.5 md:space-y-4">
       <PageHeaderChrome
         title="청년부"
         tabs={
-          <div className="w-full sm:w-auto sm:min-w-[360px]">
+          <div className="w-full sm:w-auto sm:min-w-[420px]">
             <ResponsiveTabStrip
               variant="segment"
               equalWidth
@@ -111,6 +121,11 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
                   id: 'budget',
                   label: '사역비',
                   icon: <Wallet className="h-3.5 w-3.5" />,
+                },
+                {
+                  id: 'bylaws',
+                  label: '회칙',
+                  icon: <BookOpenText className="h-3.5 w-3.5" />,
                 },
               ]}
             />
@@ -153,6 +168,14 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
           onSavePolicy={onSaveBudgetPolicy}
           onOpenFinanceMode={onOpenFinanceMode}
           onToast={onToast}
+        />
+      )}
+
+      {subTab === 'bylaws' && (
+        <BylawsPanel
+          bylaws={snapshot.bylaws}
+          canEdit={canEditBylaws}
+          onSaveBylaws={onSaveBylaws}
         />
       )}
     </div>

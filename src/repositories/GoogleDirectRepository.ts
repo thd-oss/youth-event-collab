@@ -292,6 +292,7 @@ function hydrateSnapshot(
     meetingNotes: Array.isArray(raw.meetingNotes) ? raw.meetingNotes : [],
     ministryBudgetPolicy: raw.ministryBudgetPolicy,
     orgChart: raw.orgChart,
+    ...(raw.bylaws ? { bylaws: raw.bylaws } : {}),
   });
 }
 

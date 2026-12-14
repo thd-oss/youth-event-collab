@@ -195,6 +195,26 @@ export function canEditMonthlyMeetings(
   return false;
 }
 
+/**
+ * 청년부 회칙 편집 권한 정본 규칙 (전 가입자 열람·이력 조회 가능, 편집은 임원·교역자만 허용).
+ */
+export function canEditDepartmentBylaws(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string
+): boolean {
+  const caps = getMemberEffectiveCapabilities(snapshot, termId, memberId);
+  if (
+    caps.standingRoles.length > 0 ||
+    caps.canManageAllEvents ||
+    caps.canManageTerm
+  ) {
+    return true;
+  }
+  if (snapshot.orgChart?.pastor?.memberId === memberId) return true;
+  return false;
+}
+
 export interface MemberMokjangAccess {
   /** 회계·임원 등 전체 목장 사역비 조회 권한 여부 */
   canViewAll: boolean;
