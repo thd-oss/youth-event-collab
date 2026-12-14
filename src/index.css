@@ -30,12 +30,13 @@
     --app-sticky-top: calc(var(--app-header-h) + env(safe-area-inset-top, 0px));
     --sub-sticky-h: 3rem;
     --target-size: 24px;
-    --text-2xs: 0.6875rem;
-    --text-xs: 0.75rem;
-    --text-sm: 0.8125rem;
-    --text-base: 0.9375rem;
-    --text-lg: 1.0625rem;
-    --text-xl: 1.25rem;
+    --app-font-scale: 1;
+    --text-2xs: calc(0.6875rem * var(--app-font-scale, 1));
+    --text-xs: calc(0.75rem * var(--app-font-scale, 1));
+    --text-sm: calc(0.8125rem * var(--app-font-scale, 1));
+    --text-base: calc(0.9375rem * var(--app-font-scale, 1));
+    --text-lg: calc(1.0625rem * var(--app-font-scale, 1));
+    --text-xl: calc(1.25rem * var(--app-font-scale, 1));
     font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     font-synthesis-weight: none;
     color: var(--ink-primary);
@@ -78,7 +79,7 @@
     input:not([type="checkbox"]):not([type="radio"]),
     select,
     textarea {
-      font-size: 16px;
+      font-size: max(16px, calc(16px * var(--app-font-scale, 1)));
     }
   }
 
@@ -154,35 +155,35 @@
 
   /* Optical Korean Typography Scale (Pure Size & Luminance Contrast) */
   .type-page-title {
-    font-size: clamp(1.25rem, 1.15rem + 0.35vw, 1.375rem);
+    font-size: calc(clamp(1.25rem, 1.15rem + 0.35vw, 1.375rem) * var(--app-font-scale, 1));
     font-weight: 800;
     line-height: 1.25;
     letter-spacing: -0.03em;
     color: var(--ink-primary);
   }
   .type-zone-title {
-    font-size: 1.125rem;
+    font-size: calc(1.125rem * var(--app-font-scale, 1));
     font-weight: 800;
     line-height: 1.28;
     letter-spacing: -0.03em;
     color: var(--ink-primary);
   }
   .type-zone-title-ref {
-    font-size: 0.84375rem;
+    font-size: calc(0.84375rem * var(--app-font-scale, 1));
     font-weight: 700;
     line-height: 1.32;
     letter-spacing: -0.015em;
     color: #4E5968;
   }
   .type-item-title {
-    font-size: 0.90625rem;
+    font-size: calc(0.90625rem * var(--app-font-scale, 1));
     font-weight: 600;
     line-height: 1.4;
     letter-spacing: -0.015em;
     color: var(--ink-primary);
   }
   .type-prose {
-    font-size: 0.84375rem;
+    font-size: calc(0.84375rem * var(--app-font-scale, 1));
     font-weight: 400;
     line-height: 1.65;
     letter-spacing: -0.005em;
@@ -190,7 +191,7 @@
     max-inline-size: 66ch;
   }
   .type-meta {
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--app-font-scale, 1));
     font-weight: 500;
     line-height: 1.35;
     letter-spacing: 0;
@@ -198,7 +199,7 @@
     font-variant-numeric: tabular-nums;
   }
   .type-kpi-value {
-    font-size: clamp(1.4375rem, 1.25rem + 0.5vw, 1.6875rem);
+    font-size: calc(clamp(1.4375rem, 1.25rem + 0.5vw, 1.6875rem) * var(--app-font-scale, 1));
     font-weight: 800;
     line-height: 1.12;
     letter-spacing: -0.03em;
@@ -848,6 +849,7 @@ details.tds-details:not([open])::details-content {
 
 /* 화면 미리보기용 A4 하얀 대지 (210×297mm 실용지 + 시스템 기본 인쇄 여백 10mm 시각화) */
 .a4-paper-stage {
+  --app-font-scale: 1;
   width: var(--a4-paper-width);
   min-height: var(--a4-paper-height);
   padding: var(--a4-system-margin);
@@ -862,6 +864,7 @@ details.tds-details:not([open])::details-content {
 
 /* 시스템 기본 인쇄 여백(상하좌우 10mm)을 제외한 실인쇄 서류 본체 (190×277mm) */
 .a4-page {
+  --app-font-scale: 1;
   width: var(--a4-printable-width);
   min-height: var(--a4-printable-height);
   padding: var(--a4-border-safe-inset);
@@ -884,9 +887,11 @@ details.tds-details:not([open])::details-content {
 }
 
 @media print {
+  :root,
   html,
   body,
   #root {
+    --app-font-scale: 1 !important;
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     min-height: 0 !important;

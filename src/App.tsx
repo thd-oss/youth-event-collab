@@ -164,6 +164,7 @@ import { shouldEnforceMobilePwaGate } from './utils/pwaInstallGate';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
+import { FontScaleControl } from './components/FontScaleControl';
 import type { WorkspaceSubTab } from './components/WorkspaceCompactHeader';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
@@ -5119,6 +5120,12 @@ function AppShell() {
         }
       >
         <div className="space-y-5">
+          {/* 앱 전역 글자 크기 (3단계 · 기기별 적용) */}
+          <div className="space-y-2">
+            <p className="text-[12px] font-semibold text-[#8B95A1]">글자 크기</p>
+            <FontScaleControl />
+          </div>
+
           {/* 개인 기기 푸시 및 개인 캘린더(.ics) 설정 정본 */}
           <div className="space-y-2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">

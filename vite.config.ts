@@ -102,9 +102,52 @@ function pwaIconCacheBustPlugin(): Plugin {
   };
 }
 
+/**
+ * Tailwind v4 및 컴포넌트 스타일에서 생성된 정적 UI 글자 크기(px/rem)를
+ * 단일 전역 스케일 변수(--app-font-scale)에 연결하는 CSS 후처리 플러그인.
+ * - pt(A4 공문서 인쇄), em/%(상대 단위), 이미 calc/max/var로 감싼 선언은 건드리지 않아 멱등성을 보장한다.
+ * - dev(transform)와 production build(generateBundle) 모두에서 동일하게 동작한다.
+ */
+function transformStaticFontSizesToScale(css: string): string {
+  return css.replace(
+    /(font-size\s*:\s*)((?:\d+\.?\d*|\.\d+)(?:px|rem))(\s*(?:!important)?\s*[;}])/g,
+    '$1calc($2 * var(--app-font-scale, 1))$3'
+  );
+}
+
+function appFontScaleCssPlugin(): Plugin {
+  return {
+    name: 'app-font-scale-css',
+    enforce: 'post',
+    transform(code, id) {
+      const cleanId = id.split('?')[0];
+      if (!cleanId.endsWith('.css')) return null;
+      const next = transformStaticFontSizesToScale(code);
+      if (next === code) return null;
+      return { code: next, map: null };
+    },
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (
+          item.type === 'asset' &&
+          item.fileName.endsWith('.css') &&
+          typeof item.source === 'string'
+        ) {
+          item.source = transformStaticFontSizesToScale(item.source);
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || (process.env.VERCEL ? '/' : './'),
-  plugins: [react(), tailwindcss(), pwaIconCacheBustPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    appFontScaleCssPlugin(),
+    pwaIconCacheBustPlugin(),
+  ],
   build: {
     rollupOptions: {
       output: {

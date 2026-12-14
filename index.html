@@ -20,6 +20,16 @@
     <script>
       (function () {
         try {
+          // 0) 전역 글자 크기 스케일 즉시 복원 (첫 페인트 이전 적용으로 FOUC 0ms)
+          var savedFontScale = window.localStorage.getItem('youth_hub_font_scale_v1');
+          var fontScaleMap = { normal: '1', large: '1.1', xlarge: '1.2' };
+          var resolvedFontLevel = fontScaleMap[savedFontScale] ? savedFontScale : 'normal';
+          document.documentElement.style.setProperty(
+            '--app-font-scale',
+            fontScaleMap[resolvedFontLevel]
+          );
+          document.documentElement.dataset.fontScale = resolvedFontLevel;
+
           // 1) beforeinstallprompt / appinstalled 조기 캡처 (React 마운트 이전 이벤트 유실 방지)
           window.__yhDeferredInstallPrompt = null;
           window.__yhPwaInstalled = false;

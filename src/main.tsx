@@ -3,8 +3,14 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { ensureTemporalReady } from './utils/temporalBridge';
+import {
+  applyFontScaleLevel,
+  loadFontScaleLevel,
+} from './utils/fontScalePreference';
 
 async function bootstrap() {
+  applyFontScaleLevel(loadFontScaleLevel());
+
   // Conditional Temporal polyfill (loaded only when native Temporal is missing)
   await ensureTemporalReady();
 
