@@ -4240,6 +4240,8 @@ function AppShell() {
   const isCloudNeedsAuth =
     cloudStatus?.syncState === 'needs_auth' || cloudStatus?.syncState === 'error';
   const isCloudConflict = cloudStatus?.syncState === 'conflict';
+  const isWideOrgChartView =
+    !isFinanceMode && activeTab === 'department' && departmentSubTab === 'org';
 
   return (
     <>
@@ -4706,8 +4708,12 @@ function AppShell() {
       ) : (
         <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-[#F2F4F6] pb-20 lg:pb-8 print:min-h-0 print:bg-white print:pb-0">
 
-      {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 */}
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5">
+      {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 (조직도 전용 1600px 와이드 확장) */}
+      <div
+        className={`mx-auto grid grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5 ${
+          isWideOrgChartView ? 'max-w-[1600px]' : 'max-w-7xl'
+        }`}
+      >
         {/* PC(>=1024px) 좌측 단일 네비게이션 (일반 4탭 / 임원 5탭 · 모바일 하단과 1:1 대칭) */}
         <aside className="hidden lg:block">
           <div className="sticky top-[var(--app-sticky-top)] space-y-3 pt-1">
