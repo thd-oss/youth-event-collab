@@ -20,15 +20,23 @@
     <script>
       (function () {
         try {
-          // 0) 전역 글자 크기 스케일 즉시 복원 (첫 페인트 이전 적용으로 FOUC 0ms)
-          var savedFontScale = window.localStorage.getItem('youth_hub_font_scale_v1');
-          var fontScaleMap = { normal: '1', large: '1.1', xlarge: '1.2' };
-          var resolvedFontLevel = fontScaleMap[savedFontScale] ? savedFontScale : 'normal';
-          document.documentElement.style.setProperty(
-            '--app-font-scale',
-            fontScaleMap[resolvedFontLevel]
-          );
-          document.documentElement.dataset.fontScale = resolvedFontLevel;
+          // 0) 전역 글자 크기 스케일 즉시 복원 (100%~200% · 구 3단계 키 자동 호환 · FOUC 0ms)
+          var savedFontRaw = window.localStorage.getItem('youth_hub_font_scale_v1');
+          var legacyFontMap = { normal: 100, large: 110, xlarge: 120 };
+          var resolvedFontPct = 100;
+          if (savedFontRaw && legacyFontMap[savedFontRaw]) {
+            resolvedFontPct = legacyFontMap[savedFontRaw];
+          } else if (savedFontRaw) {
+            var parsedPct = Number(savedFontRaw);
+            if (isFinite(parsedPct)) {
+              var clampedPct = Math.min(200, Math.max(100, parsedPct));
+              resolvedFontPct = Math.round((clampedPct - 100) / 10) * 10 + 100;
+            }
+          }
+          var resolvedFontMult = String(Number((resolvedFontPct / 100).toFixed(2)));
+          document.documentElement.style.setProperty('--app-font-scale-raw', resolvedFontMult);
+          document.documentElement.style.setProperty('--app-font-scale', resolvedFontMult);
+          document.documentElement.dataset.fontScalePercent = String(resolvedFontPct);
 
           // 1) beforeinstallprompt / appinstalled 조기 캡처 (React 마운트 이전 이벤트 유실 방지)
           window.__yhDeferredInstallPrompt = null;

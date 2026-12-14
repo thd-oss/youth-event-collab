@@ -164,7 +164,7 @@ import { shouldEnforceMobilePwaGate } from './utils/pwaInstallGate';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
-import { FontScaleControl } from './components/FontScaleControl';
+import { FloatingFontScaleBar } from './components/FloatingFontScaleBar';
 import type { WorkspaceSubTab } from './components/WorkspaceCompactHeader';
 import { EmptyStateCard, MemberAvatar, RolePill } from './components/UiPrimitives';
 
@@ -4248,7 +4248,7 @@ function AppShell() {
     <>
       <div className="min-h-dvh bg-[#F2F4F6] print:min-h-0 print:bg-white">
       {/* 최상위 단일 영속 헤더 (모드 전환 시 언마운트 0회 · AppModeSwitch 위치 0px 고정) */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md safe-area-top">
+      <header className="no-print chrome-font-cap sticky top-0 z-30 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md safe-area-top">
         <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-1.5 px-3 sm:gap-2.5 sm:px-5 lg:px-6">
           {/* 좌측 앵커 영역 */}
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
@@ -5054,7 +5054,7 @@ function AppShell() {
       {/* 모바일·태블릿(<1024px) 하단 네비게이션 (일반 4탭 / 임원 5탭 · 데스크톱 좌측과 1:1 대칭) */}
       <nav
         aria-label="하단 메뉴"
-        className="no-print fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
+        className="no-print chrome-font-cap fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
       >
         <div
           className={`mx-auto grid max-w-xl px-1 pt-1 ${
@@ -5120,12 +5120,6 @@ function AppShell() {
         }
       >
         <div className="space-y-5">
-          {/* 앱 전역 글자 크기 (3단계 · 기기별 적용) */}
-          <div className="space-y-2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">글자 크기</p>
-            <FontScaleControl />
-          </div>
-
           {/* 개인 기기 푸시 및 개인 캘린더(.ics) 설정 정본 */}
           <div className="space-y-2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">
@@ -5584,6 +5578,9 @@ function AppShell() {
         pushDevice={pushDevice}
         onToast={showToast}
       />
+
+      {/* 전역 상시 플로팅 글자 크기 조절 바 (협업/회계 모든 탭 공용 · 100%~200% 10단계) */}
+      <FloatingFontScaleBar />
 
       {/* 전역 미니 회의 녹음 바 (협업/회계 모드·타 탭 이동·모달 닫기 중에도 녹음 유지) */}
       <MeetingRecorderBar

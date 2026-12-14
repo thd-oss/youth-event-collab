@@ -4,12 +4,12 @@ import App from './App';
 import './index.css';
 import { ensureTemporalReady } from './utils/temporalBridge';
 import {
-  applyFontScaleLevel,
-  loadFontScaleLevel,
+  applyFontScalePercent,
+  loadFontScalePercent,
 } from './utils/fontScalePreference';
 
 async function bootstrap() {
-  applyFontScaleLevel(loadFontScaleLevel());
+  applyFontScalePercent(loadFontScalePercent());
 
   // Conditional Temporal polyfill (loaded only when native Temporal is missing)
   await ensureTemporalReady();

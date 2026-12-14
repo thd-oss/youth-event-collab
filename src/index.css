@@ -30,6 +30,7 @@
     --app-sticky-top: calc(var(--app-header-h) + env(safe-area-inset-top, 0px));
     --sub-sticky-h: 3rem;
     --target-size: 24px;
+    --app-font-scale-raw: 1;
     --app-font-scale: 1;
     --text-2xs: calc(0.6875rem * var(--app-font-scale, 1));
     --text-xs: calc(0.75rem * var(--app-font-scale, 1));
@@ -151,6 +152,14 @@
   .scrollable-panel {
     scrollbar-gutter: stable;
     overscroll-behavior: contain;
+  }
+  /* 플로팅 컨트롤 등 시스템 배율과 무관하게 항상 100% 크기를 유지해야 하는 격리 영역 */
+  .font-scale-isolated {
+    --app-font-scale: 1;
+  }
+  /* 고정 높이 상단 헤더·모바일 하단 네비게이션은 200% 고배율 시 깨짐 방지를 위해 125%로 상한 보호 */
+  .chrome-font-cap {
+    --app-font-scale: min(var(--app-font-scale-raw, 1), 1.25);
   }
 
   /* Optical Korean Typography Scale (Pure Size & Luminance Contrast) */
@@ -891,6 +900,7 @@ details.tds-details:not([open])::details-content {
   html,
   body,
   #root {
+    --app-font-scale-raw: 1 !important;
     --app-font-scale: 1 !important;
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
