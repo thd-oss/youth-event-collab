@@ -26,10 +26,12 @@ import {
 } from '../utils/driveApiClient';
 import {
   clearSharedGoogleSession,
+  ensureChurchProxyStateKnown,
   ensureFreshGoogleSession,
   getStoredGoogleLoginHint,
   GoogleAuthSession,
   googleAuthorizedFetch,
+  isChurchDriveProxyReady,
   loadStoredGoogleSession,
   signInWithSharedGoogle,
   wasLastServerAuthTransientError,
@@ -87,6 +89,8 @@ const SYNCED_BASE_STORAGE_KEY = 'youth_event_collab_google_direct_base_v1';
 const CLOUD_META_STORAGE_KEY = 'youth_event_collab_google_direct_meta_v1';
 const SNAPSHOT_FILE_NAME = 'collab_snapshot.json';
 const SNAPSHOT_MIME = 'application/json';
+const WORKSPACE_SNAPSHOT_API_ENDPOINT = '/api/workspace/snapshot';
+const CHURCH_MASTER_OWNER_EMAIL = 'deungjugyohoe@gmail.com';
 const MAX_CANDIDATE_FOLDERS_TO_INSPECT = 5;
 const MAX_NOTIFICATION_LOGS = 200;
 const REQUIRED_COLLAB_HIERARCHY_KEYS: readonly DriveHierarchyFolderKey[] = [
@@ -859,6 +863,14 @@ export class GoogleDirectRepository implements DataRepository {
     this.setSyncStatus('syncing');
 
     try {
+      await ensureChurchProxyStateKnown();
+      if (isChurchDriveProxyReady()) {
+        return await this.syncWorkspaceViaServerSnapshot(
+          googleSession,
+          options
+        );
+      }
+
       const prevMeta = this.readMeta();
       const folder =
         options?.forceFolder ||
@@ -1087,6 +1099,112 @@ export class GoogleDirectRepository implements DataRepository {
     }
   }
 
+  /**
+   * Zero-Share Drive BFF 전용 스냅샷 동기화 경로.
+   * 클라이언트가 collab_snapshot.json을 Drive에서 직접 읽지 않고
+   * 서버(`/api/workspace/snapshot`)에서 권한별 필터링된 스냅샷을 수신한다.
+   */
+  private async syncWorkspaceViaServerSnapshot(
+    googleSession: GoogleAuthSession,
+    options?: {
+      allowFoundingAutoRegister?: boolean;
+      forceFolder?: DriveFolderRef;
+      serverFinanceRootFolderId?: string;
+      serverFinanceRootFolderUrl?: string;
+      serverHasFinanceDriveAccess?: boolean;
+    }
+  ): Promise<AppSnapshot> {
+    const res = await googleAuthorizedFetch(
+      `${WORKSPACE_SNAPSHOT_API_ENDPOINT}?fresh=1`,
+      googleSession.accessToken,
+      { method: 'GET', credentials: 'same-origin', cache: 'no-store' }
+    );
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(
+        errBody?.error || `워크스페이스 데이터 불러오기 실패 (HTTP ${res.status})`
+      );
+    }
+
+    const payload = (await res.json()) as {
+      snapshot: Partial<AppSnapshot>;
+      fileId: string;
+      modifiedTime?: string | null;
+      rootFolderId: string;
+      rootFolderUrl?: string;
+    };
+
+    const rootFolderId = payload.rootFolderId;
+    const rootFolderUrl =
+      payload.rootFolderUrl || buildDriveFolderUrl(rootFolderId);
+    const snapshot = hydrateSnapshot(payload.snapshot, rootFolderUrl);
+    const activeTerm =
+      snapshot.terms.find((t) => t.isActive) || snapshot.terms[0];
+    const cleanEmail = googleSession.email.trim().toLowerCase();
+    const matchedMember = snapshot.members.find(
+      (m) => m.email.trim().toLowerCase() === cleanEmail
+    );
+    const canManageFinance = Boolean(
+      matchedMember &&
+        activeTerm &&
+        getMemberEffectiveCapabilities(snapshot, activeTerm.id, matchedMember.id)
+          .canManageFinance
+    );
+
+    const resolvedFinanceRootId = canManageFinance
+      ? snapshot.workspace.financeDriveRootFolderId?.trim() ||
+        options?.serverFinanceRootFolderId?.trim() ||
+        undefined
+      : undefined;
+    const resolvedFinanceRootUrl = resolvedFinanceRootId
+      ? snapshot.workspace.financeDriveRootFolderUrl?.trim() ||
+        options?.serverFinanceRootFolderUrl?.trim() ||
+        buildDriveFolderUrl(resolvedFinanceRootId)
+      : undefined;
+
+    setStoredWorkspaceFolderId(rootFolderId);
+    setStoredFinanceVaultFolderId(resolvedFinanceRootId || null);
+
+    const serialized = this.writeCachedSnapshot(snapshot);
+    this.updateSyncedBase(snapshot, serialized);
+    this.writeMeta({
+      rootFolderId,
+      rootFolderUrl,
+      rootFolderOwnerEmail: CHURCH_MASTER_OWNER_EMAIL,
+      rootFolderOwnedByMe: cleanEmail === CHURCH_MASTER_OWNER_EMAIL,
+      financeRootFolderId: resolvedFinanceRootId,
+      financeRootFolderUrl: resolvedFinanceRootUrl,
+      financeRootFolderOwnerEmail: resolvedFinanceRootId
+        ? CHURCH_MASTER_OWNER_EMAIL
+        : undefined,
+      financeRootFolderOwnedByMe: resolvedFinanceRootId
+        ? cleanEmail === CHURCH_MASTER_OWNER_EMAIL
+        : undefined,
+      hasFinanceDriveAccess: Boolean(canManageFinance && resolvedFinanceRootId),
+      snapshotFileId: payload.fileId,
+      remoteModifiedTime: payload.modifiedTime || undefined,
+      lastSyncedAt: new Date().toISOString(),
+    });
+
+    if (activeTerm?.name) {
+      void this.provisionHierarchySafe(
+        googleSession.accessToken,
+        rootFolderId,
+        activeTerm.name,
+        {
+          financeRootFolderId: resolvedFinanceRootId,
+          canManageFinance: Boolean(canManageFinance && resolvedFinanceRootId),
+        }
+      );
+    }
+
+    this.hasHydratedFromDriveThisRun = true;
+    this.setSyncStatus('synced');
+    return snapshot;
+  }
+
   private hasCompleteCachedHierarchy(
     meta: CloudWorkspaceMeta,
     rootFolderId: string,
@@ -1235,6 +1353,67 @@ export class GoogleDirectRepository implements DataRepository {
 
         this.setSyncStatus('syncing');
         try {
+          await ensureChurchProxyStateKnown();
+          if (isChurchDriveProxyReady()) {
+            const meta = this.readMeta();
+            const hydratedTarget = hydrateSnapshot(target, meta.rootFolderUrl);
+            const saveRes = await googleAuthorizedFetch(
+              WORKSPACE_SNAPSHOT_API_ENDPOINT,
+              googleSession.accessToken,
+              {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Requested-With': 'fetch',
+                },
+                body: JSON.stringify({
+                  snapshot: hydratedTarget,
+                  baseSnapshot: this.getSyncedBaseSnapshot(),
+                }),
+              }
+            );
+            if (!saveRes.ok) {
+              const errBody = (await saveRes.json().catch(() => null)) as {
+                error?: string;
+              } | null;
+              throw new Error(
+                errBody?.error ||
+                  `워크스페이스 저장 실패 (HTTP ${saveRes.status})`
+              );
+            }
+            const savedPayload = (await saveRes.json()) as {
+              snapshot: Partial<AppSnapshot>;
+              fileId: string;
+              modifiedTime?: string | null;
+              mergedRemoteChanges?: boolean;
+              conflictedEntities?: number;
+            };
+            const mergedAuthoritative = hydrateSnapshot(
+              savedPayload.snapshot,
+              meta.rootFolderUrl
+            );
+            const serialized = this.writeCachedSnapshot(mergedAuthoritative);
+            this.updateSyncedBase(mergedAuthoritative, serialized);
+            this.writeMeta({
+              snapshotFileId: savedPayload.fileId,
+              remoteModifiedTime: savedPayload.modifiedTime || undefined,
+              lastSyncedAt: new Date().toISOString(),
+            });
+            this.setSyncStatus('synced');
+
+            if (
+              savedPayload.mergedRemoteChanges ||
+              (savedPayload.conflictedEntities || 0) > 0
+            ) {
+              this.notifySnapshotMerged({
+                snapshot: mergedAuthoritative,
+                conflictedEntities: savedPayload.conflictedEntities || 0,
+              });
+            }
+            continue;
+          }
+
           const meta = this.readMeta();
           let rootFolderId = meta.rootFolderId;
           let rootFolderUrl = meta.rootFolderUrl;
@@ -2036,16 +2215,22 @@ export class GoogleDirectRepository implements DataRepository {
       throw new Error('승인할 유효한 Google 이메일을 1개 이상 선택해 주세요.');
     }
 
-    // Step 1: 공용 Google Drive 폴더에 편집 권한(writer) 부여
-    const permResult = await this.syncWorkspaceFolderPermissions(
-      normalizedItems.map((i) => i.email)
-    );
-    const skippedSet = new Set(
-      permResult.skippedEmails.map((e) => e.trim().toLowerCase())
-    );
-    const approvedItems = normalizedItems.filter(
-      (item) => !skippedSet.has(item.email)
-    );
+    // Step 1: Zero-Share BFF 활성 시 루트 Drive 폴더는 절대 공유하지 않음 (비공유 잠금 유지)
+    await ensureChurchProxyStateKnown();
+    let approvedItems = normalizedItems;
+    let skippedEmails: string[] = [];
+    if (!isChurchDriveProxyReady()) {
+      const permResult = await this.syncWorkspaceFolderPermissions(
+        normalizedItems.map((i) => i.email)
+      );
+      const skippedSet = new Set(
+        permResult.skippedEmails.map((e) => e.trim().toLowerCase())
+      );
+      skippedEmails = permResult.skippedEmails;
+      approvedItems = normalizedItems.filter(
+        (item) => !skippedSet.has(item.email)
+      );
+    }
     const approvedEmails = approvedItems.map((i) => i.email);
 
     // Step 2: 스냅샷 최신화 후 미등록 멤버 추가 + 요청 직책(standingRoleIds) 배정
@@ -2200,7 +2385,7 @@ export class GoogleDirectRepository implements DataRepository {
 
     return {
       approvedEmails,
-      skippedEmails: permResult.skippedEmails,
+      skippedEmails,
       requests: updatedRequests,
       snapshot: finalSnapshot,
     };
@@ -2398,6 +2583,29 @@ export class GoogleDirectRepository implements DataRepository {
     }
 
     try {
+      await ensureChurchProxyStateKnown();
+      if (isChurchDriveProxyReady()) {
+        const res = await googleAuthorizedFetch(
+          `${WORKSPACE_SNAPSHOT_API_ENDPOINT}?metaOnly=1`,
+          googleSession.accessToken,
+          { method: 'GET', credentials: 'same-origin', cache: 'no-store' }
+        );
+        if (!res.ok) {
+          return { hasRemoteUpdate: false, remoteModifiedTime: null, trashed: false };
+        }
+        const info = (await res.json()) as { modifiedTime?: string | null };
+        const remoteModifiedTime =
+          typeof info.modifiedTime === 'string' && info.modifiedTime
+            ? info.modifiedTime
+            : null;
+        const hasRemoteUpdate = Boolean(
+          remoteModifiedTime &&
+            meta.remoteModifiedTime &&
+            remoteModifiedTime !== meta.remoteModifiedTime
+        );
+        return { hasRemoteUpdate, remoteModifiedTime, trashed: false };
+      }
+
       const res = await googleAuthorizedFetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
           meta.snapshotFileId
@@ -2430,6 +2638,17 @@ export class GoogleDirectRepository implements DataRepository {
     const googleSession = await this.ensureActiveGoogleSession();
     if (!googleSession) {
       throw new Error('Google 계정에 로그인한 뒤 폴더 권한을 공유할 수 있습니다.');
+    }
+
+    await ensureChurchProxyStateKnown();
+    if (isChurchDriveProxyReady()) {
+      const meta = this.readMeta();
+      return {
+        sharedCount: 0,
+        alreadySharedCount: memberEmails.length,
+        skippedEmails: [],
+        rootFolderUrl: meta.rootFolderUrl || '',
+      };
     }
 
     const folder = await this.resolveOrCreateRootFolder(googleSession.accessToken);

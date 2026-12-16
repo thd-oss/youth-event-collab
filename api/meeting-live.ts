@@ -1,4 +1,6 @@
 import { BlobNotFoundError, del, get, put } from '@vercel/blob';
+import { isChurchDriveMasterConfigured } from './_lib/churchDriveAuth.js';
+import { resolveCallerWorkspaceContext } from './_lib/workspaceAuthz.js';
 
 const LIVE_SESSION_PREFIX = 'meeting-live/';
 const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -98,13 +100,24 @@ async function verifyGoogleToken(
 }
 
 /**
- * Zero-Trust: 호출자의 Google Access Token으로 실제 공용 Google Drive 폴더 접근(읽기/편집) 권한을 검증한다.
+ * Zero-Trust: 호출자의 접근 권한을 검증한다.
+ * - Church Drive BFF 활성 시: 스냅샷 승인 멤버 목록으로 검증 (루트 폴더 비공유 호환)
+ * - 비활성 시: 호출자의 Google Access Token으로 Drive 폴더 접근 권한 직접 검증
  */
 async function verifyWorkspaceFolderAccess(
+  request: Request,
   accessToken: string,
   folderId: string,
   requireEdit: boolean
 ): Promise<boolean> {
+  const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+    () => false
+  );
+  if (churchProxyReady) {
+    const ctx = await resolveCallerWorkspaceContext(request);
+    return Boolean(ctx?.isApprovedMember);
+  }
+
   if (!DRIVE_FOLDER_ID_PATTERN.test(folderId)) return false;
   try {
     const url =
@@ -273,6 +286,7 @@ export async function GET(request: Request): Promise<Response> {
     });
   }
   const hasFolderAccess = await verifyWorkspaceFolderAccess(
+    request,
     token,
     folderId,
     false
@@ -370,7 +384,12 @@ export async function POST(request: Request): Promise<Response> {
       message: '필수 회의록 데이터가 누락되었습니다.',
     });
   }
-  const hasEditAccess = await verifyWorkspaceFolderAccess(token, folderId, true);
+  const hasEditAccess = await verifyWorkspaceFolderAccess(
+    request,
+    token,
+    folderId,
+    true
+  );
   if (!hasEditAccess) {
     return jsonRes(request, 403, {
       ok: false,
@@ -463,7 +482,12 @@ export async function DELETE(request: Request): Promise<Response> {
       message: '유효하지 않은 회의록 식별자입니다.',
     });
   }
-  const hasEditAccess = await verifyWorkspaceFolderAccess(token, folderId, true);
+  const hasEditAccess = await verifyWorkspaceFolderAccess(
+    request,
+    token,
+    folderId,
+    true
+  );
   if (!hasEditAccess) {
     return jsonRes(request, 403, {
       ok: false,

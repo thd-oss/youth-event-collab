@@ -1,5 +1,7 @@
 import { BlobNotFoundError, get, put } from '@vercel/blob';
 import { metric } from '@vercel/functions';
+import { isChurchDriveMasterConfigured } from './_lib/churchDriveAuth.js';
+import { resolveCallerWorkspaceContext } from './_lib/workspaceAuthz.js';
 
 const WORKSPACE_META_BLOB_PATH = 'queue/workspace-meta.json';
 const PUSH_SUBSCRIPTIONS_BLOB_PATH = 'push/subscriptions.json';
@@ -283,6 +285,21 @@ async function writePrivateJsonBlob(
 async function verifyWorkspaceMember(
   accessToken: string
 ): Promise<{ user: VerifiedGoogleUser; authorized: boolean } | null> {
+  const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+    () => false
+  );
+  if (churchProxyReady) {
+    const syntheticReq = new Request('https://internal/api/push', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const ctx = await resolveCallerWorkspaceContext(syntheticReq);
+    if (!ctx) return null;
+    return {
+      user: { email: ctx.caller.email, name: ctx.caller.name },
+      authorized: ctx.isApprovedMember,
+    };
+  }
+
   const user = await verifyGoogleUser(accessToken);
   if (!user) return null;
 

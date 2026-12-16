@@ -56,6 +56,7 @@ import {
   OPINION_KIND_META,
   resolveDefaultMonthlyMeetingYearMonth,
 } from './MeetingEventOpinionsEditor';
+import { resolveWorkspaceFileHref } from '../utils/googleAuthSession';
 import { MeetingNoteEditorWorkspace } from './MeetingNoteEditorWorkspace';
 import {
   ActionOverflowMenu,
@@ -1075,9 +1076,15 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         할 일 {doneChecklistAndActions}/{totalChecklistAndActions}
                       </span>
                     )}
-                    {note.documentFileUrl ? (
+                    {(() => {
+                      const docHref = resolveWorkspaceFileHref(
+                        note.documentDriveFileId,
+                        note.documentFileUrl,
+                        note.scope === 'EVENT_TF'
+                      );
+                      return docHref ? (
                       <a
-                        href={note.documentFileUrl}
+                        href={docHref}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] ring-1 ring-[#A7F3D0] transition hover:bg-[#D1FAE5]"
@@ -1093,7 +1100,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                           <span>AI 보충</span>
                         </span>
                       )
-                    )}
+                    );
+                    })()}
                   </div>
 
                   <h4>
@@ -1164,11 +1172,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         if (attachments.length === 0) return null;
                         return (
                           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[11.5px]">
-                            {attachments.map((att, idx) =>
-                              att.fileUrl ? (
+                            {attachments.map((att, idx) => {
+                              const audioHref = resolveWorkspaceFileHref(
+                                att.driveFileId,
+                                att.fileUrl,
+                                note.scope === 'EVENT_TF'
+                              );
+                              return audioHref ? (
                                 <a
                                   key={`${att.fileName}-${idx}`}
-                                  href={att.fileUrl}
+                                  href={audioHref}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
@@ -1191,8 +1204,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                     className="max-w-[12rem]"
                                   />
                                 </span>
-                              )
-                            )}
+                              );
+                            })}
                           </div>
                         );
                       })()}

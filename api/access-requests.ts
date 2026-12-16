@@ -1,5 +1,11 @@
 import { BlobNotFoundError, get, put } from '@vercel/blob';
 import { metric } from '@vercel/functions';
+import {
+  churchDriveFetch,
+  getChurchDriveFolderIds,
+  isChurchDriveMasterConfigured,
+} from './_lib/churchDriveAuth.js';
+import { resolveCallerWorkspaceContext } from './_lib/workspaceAuthz.js';
 
 const WORKSPACE_META_BLOB_PATH = 'queue/workspace-meta.json';
 const REQUESTS_BLOB_PATH = 'queue/requests.json';
@@ -311,6 +317,94 @@ export async function GET(request: Request): Promise<Response> {
     const meta = await readPrivateJsonBlob<WorkspaceMetaRecord>(
       WORKSPACE_META_BLOB_PATH
     );
+    const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+      () => false
+    );
+
+    if (churchProxyReady) {
+      const ctx = await resolveCallerWorkspaceContext(request);
+      if (!ctx) {
+        recordOpMetrics(action, 'unauthorized', startedAt);
+        return jsonResponse(request, 401, {
+          error: '유효하지 않거나 만료된 로그인 세션입니다.',
+        });
+      }
+      const folderIds = await getChurchDriveFolderIds();
+      const effectiveMeta: WorkspaceMetaRecord = {
+        rootFolderId: meta?.rootFolderId || folderIds.workspaceRootFolderId,
+        rootFolderName: meta?.rootFolderName || DEFAULT_ROOT_FOLDER_NAME,
+        rootFolderUrl:
+          meta?.rootFolderUrl ||
+          `https://drive.google.com/drive/folders/${folderIds.workspaceRootFolderId}`,
+        ...(folderIds.financeRootFolderId
+          ? {
+              financeRootFolderId:
+                meta?.financeRootFolderId || folderIds.financeRootFolderId,
+              financeRootFolderName:
+                meta?.financeRootFolderName || DEFAULT_FINANCE_ROOT_FOLDER_NAME,
+              financeRootFolderUrl:
+                meta?.financeRootFolderUrl ||
+                `https://drive.google.com/drive/folders/${folderIds.financeRootFolderId}`,
+            }
+          : {}),
+        ownerEmail: meta?.ownerEmail || 'deungjugyohoe@gmail.com',
+        updatedAt: meta?.updatedAt || new Date().toISOString(),
+      };
+      const isAdmin = Boolean(
+        ctx.caps.canManageTerm ||
+          ctx.caps.canManageAllEvents ||
+          ctx.isChurchOwner
+      );
+
+      if (scope === 'admin') {
+        if (!isAdmin) {
+          recordOpMetrics(action, 'forbidden', startedAt);
+          return jsonResponse(request, 403, {
+            error: '워크스페이스 관리자 권한이 필요합니다.',
+          });
+        }
+        const store = await readRequestsStore();
+        recordOpMetrics(action, 'ok', startedAt);
+        return jsonResponse(request, 200, {
+          workspace: effectiveMeta,
+          requests: sortRequestsForAdmin(store.requests),
+        });
+      }
+
+      const store = await readRequestsStore();
+      const myRequest =
+        store.requests.find((r) => normalizeEmail(r.email) === user.email) ||
+        null;
+      const hasDriveAccess = ctx.isApprovedMember;
+      const hasFinanceDriveAccess = Boolean(ctx.caps.canManageFinance);
+      const pendingCount = isAdmin
+        ? store.requests.filter((r) => r.status === 'pending').length
+        : 0;
+
+      recordOpMetrics(action, 'ok', startedAt);
+      return jsonResponse(request, 200, {
+        initialized: true,
+        hasDriveAccess,
+        hasFinanceDriveAccess,
+        isAdmin,
+        myRequest,
+        pendingCount,
+        ...(hasDriveAccess
+          ? {
+              rootFolderId: effectiveMeta.rootFolderId,
+              rootFolderName: effectiveMeta.rootFolderName,
+              rootFolderUrl: effectiveMeta.rootFolderUrl,
+            }
+          : {}),
+        ...(hasFinanceDriveAccess && effectiveMeta.financeRootFolderId
+          ? {
+              financeRootFolderId: effectiveMeta.financeRootFolderId,
+              financeRootFolderName: effectiveMeta.financeRootFolderName,
+              financeRootFolderUrl: effectiveMeta.financeRootFolderUrl,
+            }
+          : {}),
+      });
+    }
 
     if (scope === 'admin') {
       if (!meta?.rootFolderId) {
@@ -450,31 +544,72 @@ export async function PUT(request: Request): Promise<Response> {
       });
     }
 
-    const newCap = await checkDriveFolderCapability(token, rootFolderId);
-    if (!newCap.canEdit && !newCap.canShare) {
-      recordOpMetrics(action, 'forbidden', startedAt);
-      return jsonResponse(request, 403, {
-        error: '선택한 Google Drive 폴더에 편집 또는 공유 권한이 없습니다.',
-      });
-    }
-
+    const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+      () => false
+    );
     const existingMeta = await readPrivateJsonBlob<WorkspaceMetaRecord>(
       WORKSPACE_META_BLOB_PATH
     );
 
-    // 기존 워크스페이스가 이미 등록되어 있고 다른 폴더로 변경하려는 경우, 기존 워크스페이스 관리자만 허용
-    if (existingMeta?.rootFolderId && existingMeta.rootFolderId !== rootFolderId) {
-      const isOwner = normalizeEmail(existingMeta.ownerEmail) === user.email;
-      const existingCap = isOwner
-        ? { canEdit: true, canShare: true }
-        : await checkDriveFolderCapability(token, existingMeta.rootFolderId);
-
-      if (!isOwner && !existingCap.canShare && !existingCap.canEdit) {
+    let newCap: DriveFolderCapability;
+    if (churchProxyReady) {
+      const ctx = await resolveCallerWorkspaceContext(request);
+      if (!ctx || (!ctx.caps.canManageTerm && !ctx.isChurchOwner)) {
         recordOpMetrics(action, 'forbidden', startedAt);
         return jsonResponse(request, 403, {
-          error:
-            '이미 등록된 워크스페이스 폴더는 기존 관리자만 변경할 수 있습니다.',
+          error: '워크스페이스 관리자 권한이 필요합니다.',
         });
+      }
+      const res = await churchDriveFetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          rootFolderId
+        )}?fields=id,name,mimeType,trashed,webViewLink&supportsAllDrives=true&includeItemsFromAllDrives=true`
+      );
+      const data = res.ok
+        ? ((await res.json()) as {
+            id?: string;
+            name?: string;
+            mimeType?: string;
+            trashed?: boolean;
+            webViewLink?: string;
+          })
+        : null;
+      if (!data?.id || data.trashed || data.mimeType !== DRIVE_FOLDER_MIME) {
+        recordOpMetrics(action, 'forbidden', startedAt);
+        return jsonResponse(request, 403, {
+          error: '등주교회 드라이브에서 해당 워크스페이스 폴더를 확인할 수 없습니다.',
+        });
+      }
+      newCap = {
+        canRead: true,
+        canEdit: true,
+        canShare: true,
+        name: data.name,
+        webViewLink: data.webViewLink,
+      };
+    } else {
+      newCap = await checkDriveFolderCapability(token, rootFolderId);
+      if (!newCap.canEdit && !newCap.canShare) {
+        recordOpMetrics(action, 'forbidden', startedAt);
+        return jsonResponse(request, 403, {
+          error: '선택한 Google Drive 폴더에 편집 또는 공유 권한이 없습니다.',
+        });
+      }
+
+      // 기존 워크스페이스가 이미 등록되어 있고 다른 폴더로 변경하려는 경우, 기존 워크스페이스 관리자만 허용
+      if (existingMeta?.rootFolderId && existingMeta.rootFolderId !== rootFolderId) {
+        const isOwner = normalizeEmail(existingMeta.ownerEmail) === user.email;
+        const existingCap = isOwner
+          ? { canEdit: true, canShare: true }
+          : await checkDriveFolderCapability(token, existingMeta.rootFolderId);
+
+        if (!isOwner && !existingCap.canShare && !existingCap.canEdit) {
+          recordOpMetrics(action, 'forbidden', startedAt);
+          return jsonResponse(request, 403, {
+            error:
+              '이미 등록된 워크스페이스 폴더는 기존 관리자만 변경할 수 있습니다.',
+          });
+        }
       }
     }
 
@@ -497,7 +632,35 @@ export async function PUT(request: Request): Promise<Response> {
             '재정 전용 폴더는 공용 협업 루트 폴더와 분리된 독립 폴더여야 합니다.',
         });
       }
-      const finCap = await checkDriveFolderCapability(token, candidateFinanceId);
+      let finCap: DriveFolderCapability;
+      if (churchProxyReady) {
+        const res = await churchDriveFetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            candidateFinanceId
+          )}?fields=id,name,mimeType,trashed,webViewLink&supportsAllDrives=true&includeItemsFromAllDrives=true`
+        );
+        const data = res.ok
+          ? ((await res.json()) as {
+              id?: string;
+              name?: string;
+              mimeType?: string;
+              trashed?: boolean;
+              webViewLink?: string;
+            })
+          : null;
+        finCap =
+          data?.id && !data.trashed && data.mimeType === DRIVE_FOLDER_MIME
+            ? {
+                canRead: true,
+                canEdit: true,
+                canShare: true,
+                name: data.name,
+                webViewLink: data.webViewLink,
+              }
+            : { canRead: false, canEdit: false, canShare: false };
+      } else {
+        finCap = await checkDriveFolderCapability(token, candidateFinanceId);
+      }
       if (!finCap.canEdit && !finCap.canShare) {
         recordOpMetrics(action, 'forbidden', startedAt);
         return jsonResponse(request, 403, {
@@ -605,16 +768,36 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
 
-    const cap = await checkDriveFolderCapability(token, meta.rootFolderId);
-    if (cap.canRead) {
-      recordOpMetrics(action, 'already_approved', startedAt);
-      return jsonResponse(request, 200, {
-        ok: true,
-        alreadyApproved: true,
-        rootFolderId: meta.rootFolderId,
-        rootFolderName: meta.rootFolderName,
-        rootFolderUrl: meta.rootFolderUrl,
-      });
+    const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+      () => false
+    );
+    if (churchProxyReady) {
+      const ctx = await resolveCallerWorkspaceContext(request);
+      if (ctx?.isApprovedMember) {
+        const folderIds = await getChurchDriveFolderIds();
+        recordOpMetrics(action, 'already_approved', startedAt);
+        return jsonResponse(request, 200, {
+          ok: true,
+          alreadyApproved: true,
+          rootFolderId: meta.rootFolderId || folderIds.workspaceRootFolderId,
+          rootFolderName: meta.rootFolderName || DEFAULT_ROOT_FOLDER_NAME,
+          rootFolderUrl:
+            meta.rootFolderUrl ||
+            `https://drive.google.com/drive/folders/${folderIds.workspaceRootFolderId}`,
+        });
+      }
+    } else {
+      const cap = await checkDriveFolderCapability(token, meta.rootFolderId);
+      if (cap.canRead) {
+        recordOpMetrics(action, 'already_approved', startedAt);
+        return jsonResponse(request, 200, {
+          ok: true,
+          alreadyApproved: true,
+          rootFolderId: meta.rootFolderId,
+          rootFolderName: meta.rootFolderName,
+          rootFolderUrl: meta.rootFolderUrl,
+        });
+      }
     }
 
     const store = await readRequestsStore();
@@ -728,19 +911,38 @@ export async function PATCH(request: Request): Promise<Response> {
     const meta = await readPrivateJsonBlob<WorkspaceMetaRecord>(
       WORKSPACE_META_BLOB_PATH
     );
-    if (!meta?.rootFolderId) {
-      recordOpMetrics(action, 'forbidden', startedAt);
-      return jsonResponse(request, 403, {
-        error: '등록된 워크스페이스 폴더가 없습니다.',
-      });
-    }
+    const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+      () => false
+    );
+    if (churchProxyReady) {
+      const ctx = await resolveCallerWorkspaceContext(request);
+      const isAdmin = Boolean(
+        ctx &&
+          (ctx.caps.canManageTerm ||
+            ctx.caps.canManageAllEvents ||
+            ctx.isChurchOwner)
+      );
+      if (!isAdmin) {
+        recordOpMetrics(action, 'forbidden', startedAt);
+        return jsonResponse(request, 403, {
+          error: '워크스페이스 관리자 권한이 필요합니다.',
+        });
+      }
+    } else {
+      if (!meta?.rootFolderId) {
+        recordOpMetrics(action, 'forbidden', startedAt);
+        return jsonResponse(request, 403, {
+          error: '등록된 워크스페이스 폴더가 없습니다.',
+        });
+      }
 
-    const cap = await checkDriveFolderCapability(token, meta.rootFolderId);
-    if (!cap.canShare && !cap.canEdit) {
-      recordOpMetrics(action, 'forbidden', startedAt);
-      return jsonResponse(request, 403, {
-        error: '워크스페이스 관리자 권한이 필요합니다.',
-      });
+      const cap = await checkDriveFolderCapability(token, meta.rootFolderId);
+      if (!cap.canShare && !cap.canEdit) {
+        recordOpMetrics(action, 'forbidden', startedAt);
+        return jsonResponse(request, 403, {
+          error: '워크스페이스 관리자 권한이 필요합니다.',
+        });
+      }
     }
 
     const store = await readRequestsStore();

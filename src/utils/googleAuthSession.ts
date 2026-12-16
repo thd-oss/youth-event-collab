@@ -12,6 +12,9 @@ export const GOOGLE_AUTH_SESSION_CHANGED_EVENT =
   'deungju-google-auth-session-changed';
 
 const AUTH_BFF_ENDPOINT = '/api/auth/google';
+const GOOGLE_PROXY_ENDPOINT = '/api/google-proxy';
+const WORKSPACE_FILE_ENDPOINT = '/api/workspace/file';
+const CHURCH_MASTER_EMAIL = 'deungjugyohoe@gmail.com';
 const PROACTIVE_REFRESH_MARGIN_MS = 5 * 60 * 1000; // 만료 5분 전 선제 갱신
 const UNAUTHENTICATED_COOLDOWN_MS = 15 * 1000; // 미로그인 시 15초 재조회 쿨다운
 const SERVER_SESSION_RETRY_DELAY_MS = 700; // 배포 직후 콜드스타트·일시 5xx 흡수용 재시도 간격
@@ -28,7 +31,14 @@ const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const GSI_LOAD_POLL_INTERVAL_MS = 100;
 const GSI_LOAD_MAX_POLL_ATTEMPTS = 50;
 
-/** 실사용(Option B): 공용 공유 Drive 폴더 읽기/쓰기 + Sheets 동기화 + 개인 프로필 식별 */
+/** Zero-Share Drive BFF 활성 시 일반 리더십 로그인용 비민감 기본 스코프 (Google 미검증 경고·100명 한도 완전 해소) */
+export const IDENTITY_ONLY_GOOGLE_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+].join(' ');
+
+/** 등주교회 마스터 서버 연동 및 BFF 미활성 전환기용 전체 Drive/Sheets 스코프 */
 export const PRODUCTION_GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/drive',
   'https://www.googleapis.com/auth/spreadsheets',
@@ -144,6 +154,7 @@ export type BffSessionFailureReason =
 interface BffSessionResponse {
   authenticated?: boolean;
   configured?: boolean;
+  churchProxyReady?: boolean;
   persistent?: boolean;
   revoked?: boolean;
   retryable?: boolean;
@@ -154,6 +165,7 @@ interface BffSessionResponse {
 }
 
 let cachedServerAuthConfigured: boolean | null = null;
+let cachedChurchProxyReady: boolean | null = null;
 let inFlightConfigProbePromise: Promise<boolean> | null = null;
 let inFlightServerRefreshPromise: Promise<GoogleAuthSession | null> | null = null;
 let inFlightGsiLoadPromise: Promise<GoogleAccountsOAuth2> | null = null;
@@ -162,6 +174,47 @@ let lastServerSessionOutcome: ServerSessionRestoreOutcome = 'idle';
 
 export function isServerAuthConfiguredCached(): boolean | null {
   return cachedServerAuthConfigured;
+}
+
+export function isChurchDriveProxyReady(): boolean {
+  return IS_PRODUCTION_EDITION && cachedChurchProxyReady === true;
+}
+
+export function getChurchDriveProxyReadyCached(): boolean | null {
+  return IS_PRODUCTION_EDITION ? cachedChurchProxyReady : false;
+}
+
+/**
+ * 프로덕션 환경에서 최초 1회 서버 BFF의 `churchProxyReady` 상태를 확정한다.
+ * 이미 `probeServerAuthConfigured()` 또는 `restoreServerGoogleSession()`으로 확인됐으면 0ms로 즉시 반환한다.
+ */
+export async function ensureChurchProxyStateKnown(): Promise<boolean> {
+  if (!IS_PRODUCTION_EDITION || typeof window === 'undefined') {
+    cachedChurchProxyReady = false;
+    return false;
+  }
+  if (cachedChurchProxyReady !== null) {
+    return cachedChurchProxyReady;
+  }
+  await probeServerAuthConfigured();
+  return cachedChurchProxyReady === true;
+}
+
+/**
+ * 비공유 폴더(01_월례회_자료, 02_공통_연간자료) 파일은 서버 프록시 URL(`/api/workspace/file`)로,
+ * 선택 공유 TF 폴더(03_행사별_TF) 파일은 Google Drive 공동편집 링크로 해석한다.
+ */
+export function resolveWorkspaceFileHref(
+  driveFileId?: string,
+  webViewLink?: string,
+  isSharedTfFolder = false
+): string | undefined {
+  const cleanId = (driveFileId || '').trim();
+  if (isChurchDriveProxyReady() && cleanId && !isSharedTfFolder) {
+    return `${WORKSPACE_FILE_ENDPOINT}?fileId=${encodeURIComponent(cleanId)}`;
+  }
+  const cleanLink = (webViewLink || '').trim();
+  return cleanLink || undefined;
 }
 
 export function getLastServerSessionOutcome(): ServerSessionRestoreOutcome {
@@ -219,7 +272,10 @@ function notifyGoogleSessionChanged(): void {
 }
 
 export function getGoogleOAuthScopes(): string {
-  return IS_PRODUCTION_EDITION ? PRODUCTION_GOOGLE_SCOPES : DEMO_GOOGLE_SCOPES;
+  if (!IS_PRODUCTION_EDITION) return DEMO_GOOGLE_SCOPES;
+  return cachedChurchProxyReady === true
+    ? IDENTITY_ONLY_GOOGLE_SCOPES
+    : PRODUCTION_GOOGLE_SCOPES;
 }
 
 export function getStoredGoogleLoginHint(): string {
@@ -430,9 +486,13 @@ export async function probeServerAuthConfigured(): Promise<boolean> {
           if (res.ok && contentType.includes('application/json')) {
             const data = (await res.json().catch(() => null)) as {
               configured?: boolean;
+              churchProxyReady?: boolean;
             } | null;
             if (data && typeof data.configured === 'boolean') {
               cachedServerAuthConfigured = data.configured;
+              if (typeof data.churchProxyReady === 'boolean') {
+                cachedChurchProxyReady = data.churchProxyReady;
+              }
               return data.configured;
             }
           }
@@ -496,6 +556,9 @@ async function attemptServerSessionRestoreOnce(): Promise<{
     ) {
       cachedServerAuthConfigured = false;
       return { outcome: 'unconfigured', session: null };
+    }
+    if (typeof data?.churchProxyReady === 'boolean') {
+      cachedChurchProxyReady = data.churchProxyReady;
     }
 
     if (
@@ -900,6 +963,10 @@ async function signInWithBffCodeFlow(params: {
     );
   }
 
+  if (typeof data.churchProxyReady === 'boolean') {
+    cachedChurchProxyReady = data.churchProxyReady;
+  }
+
   const session: GoogleAuthSession = {
     accessToken: data.session.accessToken,
     expiresAt: data.session.expiresAt,
@@ -1022,23 +1089,118 @@ export async function trySilentGoogleReconnect(
 }
 
 /**
+ * 등주교회 공용 계정(`deungjugyohoe@gmail.com`)을 서버 마스터 드라이브 프록시로 1회 연동한다.
+ * 서버가 이메일 일치 여부를 Zero-Trust 검증한 뒤 Refresh Token을 AES-256-GCM 암호화 저장한다.
+ */
+export async function linkChurchMasterDriveAccount(): Promise<{
+  masterEmail: string;
+  churchProxyReady: boolean;
+}> {
+  const cleanId = getEffectiveUnifiedGoogleClientId();
+  if (!cleanId) {
+    throw new Error('Google OAuth 클라이언트 ID가 설정되지 않았습니다.');
+  }
+  const oauth2 = await ensureGsiLoaded();
+  if (typeof oauth2.initCodeClient !== 'function') {
+    throw new Error('이 브라우저에서는 Google 서버 연동(Code Flow)을 지원하지 않습니다.');
+  }
+
+  const codeResp = await new Promise<GoogleCodeResponse>((resolve, reject) => {
+    const client = oauth2.initCodeClient!({
+      client_id: cleanId,
+      scope: PRODUCTION_GOOGLE_SCOPES,
+      ux_mode: 'popup',
+      select_account: true,
+      login_hint: CHURCH_MASTER_EMAIL,
+      callback: (resp) => {
+        if (resp.error || !resp.code) {
+          reject(
+            new Error(
+              resp.error_description ||
+                resp.error ||
+                '등주교회 계정 연동이 취소되었습니다.'
+            )
+          );
+        } else {
+          resolve(resp);
+        }
+      },
+      error_callback: (err) => {
+        reject(new Error(formatGsiPopupError(err)));
+      },
+    });
+    client.requestCode();
+  });
+
+  const res = await fetch(`${AUTH_BFF_ENDPOINT}?mode=church_master`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'fetch',
+    },
+    body: JSON.stringify({ code: codeResp.code }),
+  });
+
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    churchProxyReady?: boolean;
+    masterEmail?: string;
+    error?: string;
+  } | null;
+
+  if (!res.ok || !data?.ok) {
+    throw new Error(
+      data?.error || '등주교회 드라이브 서버 연동에 실패했습니다.'
+    );
+  }
+
+  cachedChurchProxyReady = Boolean(data.churchProxyReady);
+  notifyGoogleSessionChanged();
+  return {
+    masterEmail: data.masterEmail || CHURCH_MASTER_EMAIL,
+    churchProxyReady: Boolean(data.churchProxyReady),
+  };
+}
+
+function shouldRouteViaChurchGoogleProxy(url: string): boolean {
+  if (!isChurchDriveProxyReady()) return false;
+  return (
+    url.startsWith('https://www.googleapis.com/drive/v3/') ||
+    url.startsWith('https://www.googleapis.com/upload/drive/v3/') ||
+    url.startsWith('https://sheets.googleapis.com/v4/')
+  );
+}
+
+/**
  * Google API 공통 인증 fetch 래퍼.
- * HTTP 401 응답 시 즉시 로그아웃하지 않고 BFF 서버 토큰 갱신을 1회 시도해
- * 원래 요청을 투명하게 재시도한다. 갱신 실패 시에만 세션을 정리하고 재로그인을 안내한다.
+ * - Zero-Share Drive BFF 활성 시 Drive/Sheets 호출을 자동으로 `/api/google-proxy`로 라우팅한다.
+ * - HTTP 401 응답 시 즉시 로그아웃하지 않고 BFF 서버 토큰 갱신을 1회 시도해
+ *   원래 요청을 투명하게 재시도한다.
  */
 export async function googleAuthorizedFetch(
   url: string,
   accessToken: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  const sendWithToken = (token: string) =>
-    fetch(url, {
+  const useChurchProxy = shouldRouteViaChurchGoogleProxy(url);
+  const sendWithToken = (token: string) => {
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${token}`);
+    if (useChurchProxy) {
+      headers.set('X-Target-Url', url);
+      headers.set('X-Requested-With', 'fetch');
+      return fetch(GOOGLE_PROXY_ENDPOINT, {
+        ...init,
+        credentials: 'same-origin',
+        headers,
+      });
+    }
+    return fetch(url, {
       ...init,
-      headers: {
-        ...(init.headers || {}),
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
     });
+  };
 
   const res = await sendWithToken(accessToken);
 

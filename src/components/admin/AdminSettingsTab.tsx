@@ -29,6 +29,10 @@ import {
   RepositoryMode,
 } from '../../repositories/DataRepository';
 import { buildWorkspaceShareUrl } from '../../utils/appEdition';
+import {
+  isChurchDriveProxyReady,
+  linkChurchMasterDriveAccount,
+} from '../../utils/googleAuthSession';
 import { formatFileSize } from '../../utils/fileFormatters';
 import { getMemberEffectiveCapabilities } from '../../utils/permissions';
 import {
@@ -101,6 +105,10 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const [connectFolderBusy, setConnectFolderBusy] = useState(false);
   const [connectFinanceFolderInput, setConnectFinanceFolderInput] = useState('');
   const [connectFinanceFolderBusy, setConnectFinanceFolderBusy] = useState(false);
+  const [churchMasterBusy, setChurchMasterBusy] = useState(false);
+  const [churchProxyReady, setChurchProxyReady] = useState(() =>
+    isChurchDriveProxyReady()
+  );
   const advancedDetailsRef = useRef<HTMLDetailsElement | null>(null);
   const financeConnectInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -652,11 +660,68 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           {/* 개인 API 키 + Google OAuth Client ID */}
           <UnifiedApiSettingsCard section="advanced" onToast={onToast} />
 
-          {/* Google Drive 루트 폴더명 · 용량 · 폴더 URL 직접 연결 */}
+          {/* Google Drive 허브 설정 */}
           <div className="space-y-3 border-t border-[#EFF2F5] pt-4">
             <h4 className="text-[13px] font-bold text-[#191F28]">
               Google Drive 허브 설정
             </h4>
+
+            {repositoryMode === 'google_direct' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F7F9FC] p-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <ShieldCheck
+                    className={`h-4 w-4 shrink-0 ${
+                      churchProxyReady ? 'text-[#00A870]' : 'text-[#8B95A1]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="text-[12.5px] font-bold text-[#191F28]">
+                    등주교회 드라이브 서버 연동
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      churchProxyReady
+                        ? 'bg-[#E6F9F1] text-[#007A52]'
+                        : 'bg-[#F2F4F6] text-[#6B7684]'
+                    }`}
+                  >
+                    {churchProxyReady ? '활성' : '미연동'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={churchMasterBusy}
+                  onClick={async () => {
+                    setChurchMasterBusy(true);
+                    try {
+                      const res = await linkChurchMasterDriveAccount();
+                      setChurchProxyReady(res.churchProxyReady);
+                      onToast(
+                        `${res.masterEmail} 서버 드라이브 연동이 완료되었습니다.`
+                      );
+                    } catch (err) {
+                      onToast(
+                        err instanceof Error
+                          ? err.message
+                          : '등주교회 드라이브 서버 연동에 실패했습니다.'
+                      );
+                    } finally {
+                      setChurchMasterBusy(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+                >
+                  {churchMasterBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {churchProxyReady ? '교회 계정 재연동' : '교회 계정 연동'}
+                  </span>
+                </button>
+              </div>
+            )}
 
             <div>
               <label

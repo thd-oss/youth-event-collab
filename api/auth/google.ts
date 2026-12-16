@@ -1,4 +1,13 @@
 import { metric } from '@vercel/functions';
+import {
+  buildAppSessionSetCookieHeader,
+  buildClearAppSessionCookieHeader,
+} from '../_lib/callerAuth.js';
+import {
+  CHURCH_MASTER_EMAIL,
+  isChurchDriveMasterConfigured,
+  saveChurchDriveMasterRefreshToken,
+} from '../_lib/churchDriveAuth.js';
 
 const COOKIE_MAX_AGE_SECONDS = 180 * 24 * 60 * 60; // 180일 슬라이딩
 const TOKEN_EXPIRY_SAFETY_BUFFER_SECONDS = 90;
@@ -159,14 +168,21 @@ function buildClearCookieHeader(request: Request): string {
 function jsonResponse(
   status: number,
   body: Record<string, unknown>,
-  setCookie?: string
+  setCookies?: string | Array<string | undefined>
 ): Response {
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store, private',
   });
-  if (setCookie) {
-    headers.append('Set-Cookie', setCookie);
+  const cookieList = Array.isArray(setCookies)
+    ? setCookies
+    : setCookies
+      ? [setCookies]
+      : [];
+  for (const cookie of cookieList) {
+    if (cookie) {
+      headers.append('Set-Cookie', cookie);
+    }
   }
   return new Response(JSON.stringify(body), { status, headers });
 }
@@ -425,11 +441,15 @@ export async function GET(request: Request): Promise<Response> {
   const env = getServerEnvConfig();
 
   if (actionParam === 'config') {
+    const churchProxyReady = env.configured
+      ? await isChurchDriveMasterConfigured().catch(() => false)
+      : false;
     recordAuthMetrics('config', env.configured ? 'configured' : 'fallback', startedAt);
     return jsonResponse(200, {
       configured: env.configured,
       mode: env.configured ? 'bff_refresh' : 'implicit_fallback',
       hasDedicatedCookieSecret: Boolean(env.cookieSecretRaw),
+      churchProxyReady,
     });
   }
 
@@ -464,7 +484,7 @@ export async function GET(request: Request): Promise<Response> {
           configured: true,
           reason: 'invalid_cookie' satisfies AuthSessionFailureReason,
         },
-        buildClearCookieHeader(request)
+        [buildClearCookieHeader(request), buildClearAppSessionCookieHeader(request)]
       );
     }
 
@@ -495,7 +515,7 @@ export async function GET(request: Request): Promise<Response> {
             configured: true,
             reason: 'revoked' satisfies AuthSessionFailureReason,
           },
-          buildClearCookieHeader(request)
+          [buildClearCookieHeader(request), buildClearAppSessionCookieHeader(request)]
         );
       }
 
@@ -567,6 +587,15 @@ export async function GET(request: Request): Promise<Response> {
       persistent: true,
     };
 
+    const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+      () => false
+    );
+    const appSessionCookie = await buildAppSessionSetCookieHeader(request, {
+      email: resolvedEmail,
+      name: resolvedName,
+      picture: resolvedPicture,
+    });
+
     recordAuthMetrics(action, 'ok', startedAt);
     return jsonResponse(
       200,
@@ -574,9 +603,13 @@ export async function GET(request: Request): Promise<Response> {
         authenticated: true,
         configured: true,
         persistent: true,
+        churchProxyReady,
         session,
       },
-      buildSetCookieHeader(request, nextCookieValue, COOKIE_MAX_AGE_SECONDS)
+      [
+        buildSetCookieHeader(request, nextCookieValue, COOKIE_MAX_AGE_SECONDS),
+        appSessionCookie,
+      ]
     );
   } catch (err) {
     console.error('[auth/google] session restore failed:', err instanceof Error ? err.message : 'unknown');
@@ -697,6 +730,37 @@ export async function POST(request: Request): Promise<Response> {
       }
     }
 
+    const url = new URL(request.url);
+    const modeParam = url.searchParams.get('mode') || '';
+
+    // 등주교회 공용 계정(deungjugyohoe@gmail.com) 마스터 드라이브 서버 연동 모드
+    if (modeParam === 'church_master') {
+      if (resolvedEmail !== CHURCH_MASTER_EMAIL) {
+        recordAuthMetrics('church_master', 'wrong_account', startedAt);
+        return jsonResponse(403, {
+          error: `교회 드라이브 서버 연동은 등주교회 공식 계정(${CHURCH_MASTER_EMAIL})으로 로그인해야 합니다. (현재 계정: ${resolvedEmail || '알 수 없음'})`,
+        });
+      }
+      if (!effectiveRt) {
+        recordAuthMetrics('church_master', 'missing_rt', startedAt);
+        return jsonResponse(400, {
+          error:
+            '등주교회 계정의 영속 Refresh Token이 발급되지 않았습니다. 권한 동의 화면에서 모든 드라이브 권한을 허용해 다시 시도해 주세요.',
+        });
+      }
+      await saveChurchDriveMasterRefreshToken({
+        refreshToken: effectiveRt,
+        email: resolvedEmail,
+        scope: resolvedScope,
+      });
+      recordAuthMetrics('church_master', 'ok', startedAt);
+      return jsonResponse(200, {
+        ok: true,
+        churchProxyReady: true,
+        masterEmail: resolvedEmail,
+      });
+    }
+
     const persistent = Boolean(effectiveRt);
     let setCookieHeader: string | undefined;
 
@@ -717,6 +781,15 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    const appSessionCookie = await buildAppSessionSetCookieHeader(request, {
+      email: resolvedEmail,
+      name: resolvedName,
+      picture: resolvedPicture,
+    });
+    const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+      () => false
+    );
+
     const session: SerializedGoogleSession = {
       accessToken: tokenJson.access_token,
       expiresAt: computeExpiresAt(tokenJson.expires_in),
@@ -734,9 +807,10 @@ export async function POST(request: Request): Promise<Response> {
         authenticated: true,
         persistent,
         rtSource,
+        churchProxyReady,
         session,
       },
-      setCookieHeader
+      [setCookieHeader, appSessionCookie]
     );
   } catch (err) {
     console.error('[auth/google] code exchange failed:', err instanceof Error ? err.message : 'unknown');
@@ -775,10 +849,16 @@ export async function DELETE(request: Request): Promise<Response> {
     }
 
     recordAuthMetrics(action, 'ok', startedAt);
-    return jsonResponse(200, { ok: true }, buildClearCookieHeader(request));
+    return jsonResponse(200, { ok: true }, [
+      buildClearCookieHeader(request),
+      buildClearAppSessionCookieHeader(request),
+    ]);
   } catch (err) {
     console.error('[auth/google] logout failed:', err instanceof Error ? err.message : 'unknown');
     recordAuthMetrics(action, 'error', startedAt);
-    return jsonResponse(200, { ok: true }, buildClearCookieHeader(request));
+    return jsonResponse(200, { ok: true }, [
+      buildClearCookieHeader(request),
+      buildClearAppSessionCookieHeader(request),
+    ]);
   }
 }

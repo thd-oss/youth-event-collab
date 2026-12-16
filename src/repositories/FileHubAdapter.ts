@@ -1084,7 +1084,9 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
     }
 
     const uploadUrl =
-      initRes.headers.get('Location') || initRes.headers.get('location');
+      initRes.headers.get('X-Proxy-Location') ||
+      initRes.headers.get('Location') ||
+      initRes.headers.get('location');
     if (!uploadUrl) {
       throw new Error('Google Drive 업로드 세션 URL을 받지 못했습니다.');
     }
