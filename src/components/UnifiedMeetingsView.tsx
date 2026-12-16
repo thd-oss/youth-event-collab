@@ -26,7 +26,11 @@ import {
   todayPlainDateIso,
 } from '../utils/temporalBridge';
 import { MeetingDraftPrefill, MeetingNotesPanel } from './MeetingNotesPanel';
-import { buildDefaultMonthlyEventOpinions } from './MeetingEventOpinionsEditor';
+import {
+  buildDefaultMonthlyEventOpinions,
+  formatYearMonthKey,
+  resolveDefaultMonthlyMeetingYearMonth,
+} from './MeetingEventOpinionsEditor';
 import { MonthlyMeetingBriefingCard } from './MonthlyMeetingBriefingCard';
 import type { WorkspaceSubTab } from './WorkspaceCompactHeader';
 import { TdsModal } from './TdsModal';
@@ -194,16 +198,17 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   }, [tfFilter, myTfNotes, allTfNotes, tfQuery, eventMap]);
 
   const handleQuickCreateMonthly = () => {
-    const monthNum = Number(today.slice(5, 7)) || 1;
-    const yearNum = Number(today.slice(0, 4)) || new Date().getFullYear();
+    const defaultYm = resolveDefaultMonthlyMeetingYearMonth(activeTerm, today);
+    const monthKey = formatYearMonthKey(defaultYm.year, defaultYm.month);
     setMonthlyDraft({
       nonce: Date.now(),
-      title: `${yearNum}년 ${monthNum}월 정기 월례회 회의록`,
+      title: `${defaultYm.year}년 ${defaultYm.month}월 정기 월례회 회의록`,
+      monthKey,
       meetingDate: today,
       eventOpinions: buildDefaultMonthlyEventOpinions(
         snapshot,
         activeTerm,
-        today.slice(0, 7)
+        monthKey
       ),
       etcNotes: '',
       body: '',

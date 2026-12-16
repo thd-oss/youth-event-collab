@@ -167,7 +167,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
         eventOpinions: buildDefaultMonthlyEventOpinions(
           snapshot,
           activeTerm,
-          (initialNote.meetingDate || today).slice(0, 7)
+          (initialNote.monthKey || initialNote.meetingDate || today).slice(0, 7)
         ),
       };
     }

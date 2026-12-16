@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -21,7 +21,9 @@ import {
 import { MeetingDraftPrefill } from './MeetingNotesPanel';
 import {
   buildDefaultMonthlyEventOpinions,
+  formatYearMonthKey,
   partitionMonthlyMeetingEvents,
+  resolveDefaultMonthlyMeetingYearMonth,
 } from './MeetingEventOpinionsEditor';
 import { ContentZone, SubGroupHeader } from './UiPrimitives';
 
@@ -60,13 +62,20 @@ export const MonthlyMeetingBriefingCard: React.FC<
 }) => {
   const today = todayPlainDateIso();
   const todayYm = getYearMonthOf(today);
-  const termYear = Number(activeTerm.startDate?.slice(0, 4)) || todayYm.year;
+  const defaultYm = useMemo(
+    () => resolveDefaultMonthlyMeetingYearMonth(activeTerm, today),
+    [activeTerm.startDate, activeTerm.endDate, today]
+  );
 
-  const [cursor, setCursor] = useState<{ year: number; month: number }>(() => ({
-    year: todayYm.year === termYear ? todayYm.year : termYear,
-    month: todayYm.year === termYear ? todayYm.month : 11,
-  }));
+  const [cursor, setCursor] = useState<{ year: number; month: number }>(
+    defaultYm
+  );
   const [mobileExpanded, setMobileExpanded] = useState(false);
+
+  // 회기가 바뀌면 해당 회기 기간에 맞는 기본 연·월로 브리핑 커서를 자동 재동기화
+  useEffect(() => {
+    setCursor(defaultYm);
+  }, [activeTerm.id, defaultYm.year, defaultYm.month]);
 
   const {
     prevYm,
@@ -93,7 +102,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
   }, [snapshot.tfAssignments]);
 
   const handleCreateDraft = () => {
-    const baseYm = `${cursor.year}-${String(cursor.month).padStart(2, '0')}`;
+    const baseYm = formatYearMonthKey(cursor.year, cursor.month);
     const eventOpinions = buildDefaultMonthlyEventOpinions(
       snapshot,
       activeTerm,
@@ -108,6 +117,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
 
     onDraftMonthlyNote({
       title: `${cursor.year}년 ${cursor.month}월 정기 월례회 회의록`,
+      monthKey: baseYm,
       meetingDate: today,
       summary: `${prevYm.month}월 행사 ${prevMonthEvents.length}건 피드백 및 ${cursor.month}~${nextYm.month}월 행사 ${upcomingTwoMonthsEvents.length}건 브리핑`,
       agendaItems: [...feedbackAgendas, ...briefingAgendas],
@@ -178,7 +188,9 @@ export const MonthlyMeetingBriefingCard: React.FC<
             <ChevronLeft className="h-4 w-4" />
           </button>
           <h3 className="type-zone-title-ref px-1.5 tabular-nums">
-            {cursor.month}월 브리핑
+            {cursor.year !== todayYm.year
+              ? `${cursor.year}년 ${cursor.month}월 브리핑`
+              : `${cursor.month}월 브리핑`}
           </h3>
           <button
             type="button"

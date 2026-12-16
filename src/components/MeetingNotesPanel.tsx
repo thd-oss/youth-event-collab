@@ -52,7 +52,9 @@ import { buildDefaultTfRoleNotes } from '../utils/meetingMergeUtils';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   buildDefaultMonthlyEventOpinions,
+  formatYearMonthKey,
   OPINION_KIND_META,
+  resolveDefaultMonthlyMeetingYearMonth,
 } from './MeetingEventOpinionsEditor';
 import { MeetingNoteEditorWorkspace } from './MeetingNoteEditorWorkspace';
 import {
@@ -73,6 +75,7 @@ import {
 export interface MeetingDraftPrefill {
   nonce: number;
   title: string;
+  monthKey?: string;
   meetingDate?: string;
   summary?: string;
   agendaItems?: string[];
@@ -584,7 +587,20 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   ): MeetingNote => {
     const nowIso = new Date().toISOString();
     const meetingDate = prefill?.meetingDate || today;
-    const monthNum = Number(meetingDate.split('-')[1]) || 1;
+    const defaultMonthlyYm = resolveDefaultMonthlyMeetingYearMonth(
+      activeTerm,
+      today
+    );
+    const resolvedMonthKey =
+      scope === 'MONTHLY'
+        ? prefill?.monthKey ||
+          (prefill?.meetingDate
+            ? prefill.meetingDate.slice(0, 7)
+            : formatYearMonthKey(defaultMonthlyYm.year, defaultMonthlyYm.month))
+        : undefined;
+    const monthNum = resolvedMonthKey
+      ? Number(resolvedMonthKey.slice(5, 7)) || defaultMonthlyYm.month
+      : Number(meetingDate.split('-')[1]) || 1;
     const defaultAttendees =
       scope === 'EVENT_TF' && defaultTfMemberIds.length > 0
         ? defaultTfMemberIds
@@ -598,7 +614,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       termId: activeTerm.id,
       scope,
       eventId: scope === 'EVENT_TF' ? event?.id : undefined,
-      monthKey: scope === 'MONTHLY' ? meetingDate.slice(0, 7) : undefined,
+      monthKey: resolvedMonthKey,
       title:
         prefill?.title ||
         (scope === 'EVENT_TF' && event
@@ -616,7 +632,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             buildDefaultMonthlyEventOpinions(
               snapshot,
               activeTerm,
-              meetingDate.slice(0, 7)
+              resolvedMonthKey
             )
           : undefined,
       etcNotes: scope === 'MONTHLY' ? prefill?.etcNotes || '' : undefined,

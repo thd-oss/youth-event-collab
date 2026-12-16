@@ -8,7 +8,12 @@ import {
   MeetingEventOpinionKind,
 } from '../types/domain';
 import { createId } from '../utils/scheduleEngine';
-import { compareIsoDates, getYearMonthOf, todayPlainDateIso } from '../utils/temporalBridge';
+import {
+  compareIsoDates,
+  getYearMonthOf,
+  isValidIsoDate,
+  todayPlainDateIso,
+} from '../utils/temporalBridge';
 
 export const OPINION_KIND_META: Record<
   MeetingEventOpinionKind,
@@ -78,6 +83,50 @@ export function partitionMonthlyMeetingEvents(
   return { prevYm, nextYm, feedbackEvents, briefingEvents };
 }
 
+export function formatYearMonthKey(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+function toMonthIndex(ym: { year: number; month: number }): number {
+  return ym.year * 12 + (ym.month - 1);
+}
+
+/**
+ * 회기 기간(startDate ~ endDate) 기준으로 월례회 브리핑·초안의 기본 연·월을 결정한다.
+ * - 오늘이 회기 기간 안이면 오늘 연·월
+ * - 아직 시작 전인 차기 회기면 회기 시작 월
+ * - 이미 종료된 지난 회기면 회기 종료 월
+ */
+export function resolveDefaultMonthlyMeetingYearMonth(
+  activeTerm: Pick<FiscalTerm, 'startDate' | 'endDate'>,
+  referenceDateIso: string = todayPlainDateIso()
+): { year: number; month: number } {
+  const todayYm = getYearMonthOf(referenceDateIso);
+  const startYm =
+    activeTerm.startDate && isValidIsoDate(activeTerm.startDate)
+      ? getYearMonthOf(activeTerm.startDate)
+      : null;
+  const endYm =
+    activeTerm.endDate && isValidIsoDate(activeTerm.endDate)
+      ? getYearMonthOf(activeTerm.endDate)
+      : null;
+
+  const todayIdx = toMonthIndex(todayYm);
+
+  if (startYm && endYm && toMonthIndex(startYm) <= toMonthIndex(endYm)) {
+    if (todayIdx < toMonthIndex(startYm)) return startYm;
+    if (todayIdx > toMonthIndex(endYm)) return endYm;
+    return todayYm;
+  }
+  if (startYm && todayIdx < toMonthIndex(startYm)) {
+    return startYm;
+  }
+  if (endYm && todayIdx > toMonthIndex(endYm)) {
+    return endYm;
+  }
+  return todayYm;
+}
+
 /**
  * 기준 월(YYYY-MM) 월례회에 맞춰 직전 달(피드백) + 향후 2달(브리핑) 행사별 의견 슬롯을 자동 생성한다.
  */
@@ -86,18 +135,13 @@ export function buildDefaultMonthlyEventOpinions(
   activeTerm: FiscalTerm,
   baseYearMonth?: string
 ): MeetingEventOpinion[] {
-  const todayYm = getYearMonthOf(todayPlainDateIso());
-  const termYear = Number(activeTerm.startDate?.slice(0, 4)) || todayYm.year;
+  const fallbackYm = resolveDefaultMonthlyMeetingYearMonth(activeTerm);
   const parsedYear = baseYearMonth
-    ? Number(baseYearMonth.slice(0, 4)) || termYear
-    : todayYm.year === termYear
-    ? todayYm.year
-    : termYear;
+    ? Number(baseYearMonth.slice(0, 4)) || fallbackYm.year
+    : fallbackYm.year;
   const parsedMonth = baseYearMonth
-    ? Number(baseYearMonth.slice(5, 7)) || todayYm.month
-    : todayYm.year === termYear
-    ? todayYm.month
-    : 11;
+    ? Number(baseYearMonth.slice(5, 7)) || fallbackYm.month
+    : fallbackYm.month;
 
   const { feedbackEvents, briefingEvents } = partitionMonthlyMeetingEvents(
     snapshot.events,
