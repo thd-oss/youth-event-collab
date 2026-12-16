@@ -254,11 +254,15 @@ export function warmGoogleAuthClient(): void {
       void ensureGsiLoaded().catch(() => null);
     }
     if (IS_PRODUCTION_EDITION) {
-      if (cachedServerAuthConfigured === null) {
+      if (
+        cachedServerAuthConfigured === null ||
+        cachedChurchProxyReady === null
+      ) {
         void probeServerAuthConfigured().catch(() => false);
       }
     } else {
       cachedServerAuthConfigured = false;
+      cachedChurchProxyReady = false;
     }
   } catch {
     // 백그라운드 예열 실패 무시
@@ -443,13 +447,13 @@ export async function probeServerAuthConfigured(): Promise<boolean> {
     return false;
   }
 
-  if (cachedServerAuthConfigured !== null) {
+  if (cachedServerAuthConfigured !== null && cachedChurchProxyReady !== null) {
     return cachedServerAuthConfigured;
   }
 
   if (inFlightServerRefreshPromise) {
     await inFlightServerRefreshPromise.catch(() => null);
-    if (cachedServerAuthConfigured !== null) {
+    if (cachedServerAuthConfigured !== null && cachedChurchProxyReady !== null) {
       return cachedServerAuthConfigured;
     }
   }
@@ -1003,7 +1007,7 @@ export async function signInWithSharedGoogle(
 
   const prompt = options.prompt ?? 'select_account';
   const cleanHint = (options.loginHint || '').trim() || undefined;
-  const scopes = (options.scopes || '').trim() || getGoogleOAuthScopes();
+  const explicitScopes = (options.scopes || '').trim();
 
   const isUsingBuiltinClient =
     Boolean(BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) &&
@@ -1015,10 +1019,13 @@ export async function signInWithSharedGoogle(
   const effectiveServerConfigured = IS_PRODUCTION_EDITION
     ? cachedServerAuthConfigured
     : false;
+  const proxyStateKnown =
+    !IS_PRODUCTION_EDITION || cachedChurchProxyReady !== null;
 
   // 예열 완료 패스트패스: 어떠한 await도 거치지 않고 클릭 제스처 콜스택 안에서
   // 동기적으로 initCodeClient/initTokenClient를 호출해 Safari/iOS WebKit 팝업 차단을 방지한다.
-  if (readyOauth2) {
+  if (readyOauth2 && proxyStateKnown) {
+    const scopes = explicitScopes || getGoogleOAuthScopes();
     if (prompt === '' || !isUsingBuiltinClient) {
       return signInWithImplicitTokenClient({
         oauth2: readyOauth2,
@@ -1048,15 +1055,16 @@ export async function signInWithSharedGoogle(
     }
   }
 
-  // 콜드 경로: GIS 로드와 BFF 설정 프로브를 병렬 실행해 지연 최소화
+  // 콜드 경로: GIS 로드와 BFF 설정(및 churchProxyReady) 프로브를 병렬 실행
   const [oauth2, serverConfigured] = await Promise.all([
     readyOauth2 ? Promise.resolve(readyOauth2) : ensureGsiLoaded(),
     prompt !== '' && isUsingBuiltinClient
-      ? effectiveServerConfigured !== null
+      ? effectiveServerConfigured !== null && proxyStateKnown
         ? Promise.resolve(effectiveServerConfigured)
         : probeServerAuthConfigured()
       : Promise.resolve(false),
   ]);
+  const scopes = explicitScopes || getGoogleOAuthScopes();
 
   if (prompt !== '' && isUsingBuiltinClient && serverConfigured) {
     return signInWithBffCodeFlow({

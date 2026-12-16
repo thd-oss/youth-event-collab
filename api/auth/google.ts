@@ -466,22 +466,30 @@ export async function GET(request: Request): Promise<Response> {
 
     const rawCookie = parseCookieValue(request, getCookieName(request));
     if (!rawCookie) {
+      const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+        () => false
+      );
       recordAuthMetrics(action, 'no_cookie', startedAt);
       return jsonResponse(200, {
         authenticated: false,
         configured: true,
+        churchProxyReady,
         reason: 'no_cookie' satisfies AuthSessionFailureReason,
       });
     }
 
     const payload = await decryptCookiePayload(env, rawCookie);
     if (!payload || payload.cid !== env.clientId) {
+      const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+        () => false
+      );
       recordAuthMetrics(action, 'invalid_cookie', startedAt);
       return jsonResponse(
         200,
         {
           authenticated: false,
           configured: true,
+          churchProxyReady,
           reason: 'invalid_cookie' satisfies AuthSessionFailureReason,
         },
         [buildClearCookieHeader(request), buildClearAppSessionCookieHeader(request)]
@@ -506,6 +514,9 @@ export async function GET(request: Request): Promise<Response> {
 
     if (!tokenRes.ok || !tokenJson.access_token) {
       if (tokenJson.error === 'invalid_grant') {
+        const churchProxyReady = await isChurchDriveMasterConfigured().catch(
+          () => false
+        );
         recordAuthMetrics(action, 'revoked', startedAt);
         return jsonResponse(
           200,
@@ -513,6 +524,7 @@ export async function GET(request: Request): Promise<Response> {
             authenticated: false,
             revoked: true,
             configured: true,
+            churchProxyReady,
             reason: 'revoked' satisfies AuthSessionFailureReason,
           },
           [buildClearCookieHeader(request), buildClearAppSessionCookieHeader(request)]
