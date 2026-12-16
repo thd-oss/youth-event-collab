@@ -80,6 +80,7 @@ interface EventsHubViewProps {
     planMeta?: EventPlanMeta;
     templateId?: string;
     stayOnCurrentTab?: boolean;
+    initialAssigneeMemberIds?: string[];
   }) => void;
   onUpdateEvent: (
     updated: EventItem,
@@ -456,6 +457,8 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
           onSaveOrgChartBundle={onSaveOrgChartBundle}
           onToggleOrgChartLock={onToggleOrgChartLock}
           onOpenFinanceMode={onOpenFinanceMode}
+          onAssignTf={onAssignTf}
+          onRemoveTf={onRemoveTf}
           onToast={onToast}
         />
       )}

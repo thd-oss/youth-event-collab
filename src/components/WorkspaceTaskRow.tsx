@@ -122,6 +122,19 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
     return map;
   }, [allMembers, candidateMembers, members]);
 
+  const effectiveCandidateMembers = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Member[] = [];
+    const push = (m: Member) => {
+      if (seen.has(m.id)) return;
+      seen.add(m.id);
+      list.push(m);
+    };
+    candidateMembers.forEach(push);
+    members.forEach(push);
+    return list;
+  }, [candidateMembers, members]);
+
   useEffect(() => {
     if (!isExpanded && openAssigneeItemId !== null) {
       setOpenAssigneeItemId(null);
@@ -159,26 +172,14 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
       return;
     }
     const raf = window.requestAnimationFrame(() => {
-      checkInputRef.current?.focus();
+      checkFormRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+      checkInputRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(raf);
   }, [isAddingChecklist]);
-
-  useEffect(() => {
-    if (!isAddingChecklist) return;
-    const handleOutsidePointerDown = (e: PointerEvent) => {
-      if (newCheckTextRef.current.trim().length > 0) return;
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      if (checkFormRef.current?.contains(target)) return;
-      if (target.closest(`[data-checklist-add-toggle="${task.id}"]`)) return;
-      onCloseAddChecklist();
-    };
-    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
-    };
-  }, [isAddingChecklist, task.id, onCloseAddChecklist]);
 
   const progress = useMemo(() => getTaskProgress(task), [task]);
   const hasChecklist = progress.checklistTotal > 0;
@@ -324,7 +325,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                   />
                 )}
 
-                {memberNames.length > 0 && (
+                {memberNames.length > 0 ? (
                   <div onClick={(e) => e.stopPropagation()}>
                     <ExpandableMemberChips
                       names={memberNames}
@@ -332,6 +333,20 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                       surface="white"
                     />
                   </div>
+                ) : (
+                  canEdit && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenTaskSettings(task.id);
+                      }}
+                      className="inline-flex min-h-[22px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2 py-0.5 text-[11px] font-semibold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF]"
+                    >
+                      <UserPlus className="h-3 w-3 shrink-0" />
+                      <span>담당자</span>
+                    </button>
+                  )
                 )}
 
                 {hasChecklist && (
@@ -460,7 +475,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 const canAssignItem =
                   canEdit &&
                   Boolean(onToggleChecklistAssignee) &&
-                  candidateMembers.length > 0;
+                  effectiveCandidateMembers.length > 0;
                 const isPickerOpen = openAssigneeItemId === item.id;
                 const assignedSummary =
                   assignedMembers.length === 1
@@ -588,7 +603,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                         aria-label={`${item.text} 담당자 후보`}
                         className="flex flex-wrap items-center gap-1.5 pb-2 pl-6 pt-0.5"
                       >
-                        {candidateMembers.map((candidate) => {
+                        {effectiveCandidateMembers.map((candidate) => {
                           const selected = assignedIds.includes(candidate.id);
                           const isPres = presidentSet.has(candidate.id);
                           return (
@@ -639,21 +654,6 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             <form
               ref={checkFormRef}
               onSubmit={handleSubmitChecklist}
-              onBlur={(e) => {
-                const nextFocused = e.relatedTarget as HTMLElement | null;
-                if (
-                  nextFocused &&
-                  (e.currentTarget.contains(nextFocused) ||
-                    nextFocused.closest(
-                      `[data-checklist-add-toggle="${task.id}"]`
-                    ))
-                ) {
-                  return;
-                }
-                if (!newCheckTextRef.current.trim()) {
-                  onCloseAddChecklist();
-                }
-              }}
               className="flex items-center gap-1.5 rounded-xl bg-[#F5F9FF]/80 p-1.5 ring-1 ring-[#D8E7FF]"
             >
               <input
@@ -677,6 +677,14 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 className="shrink-0 whitespace-nowrap rounded-lg bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] active:scale-[0.97] disabled:bg-[#E5E8EB] disabled:text-[#8B95A1]"
               >
                 추가
+              </button>
+              <button
+                type="button"
+                onClick={onCloseAddChecklist}
+                aria-label="체크 항목 입력 닫기"
+                className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-white hover:text-[#191F28]"
+              >
+                <X className="h-3.5 w-3.5" />
               </button>
             </form>
           )}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, CheckCircle2, ChevronDown, Plus } from 'lucide-react';
+import { Calendar, CheckCircle2, ChevronDown, Plus, X } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
@@ -67,6 +67,7 @@ import {
   CreateTaskModal,
   EditEventModal,
 } from '../components/workspace/EventFormModals';
+import { EventAssigneesModal } from '../components/workspace/EventAssigneesModal';
 import { WorkspaceTaskFilterModal } from '../components/workspace/WorkspaceTaskFilterModal';
 
 interface EventWorkspaceViewProps {
@@ -107,6 +108,7 @@ interface EventWorkspaceViewProps {
     customTfRoleSuggestions?: string[];
     planMeta?: EventPlanMeta;
     templateId?: string;
+    initialAssigneeMemberIds?: string[];
   }) => void;
   onUpdateEvent: (
     updated: EventItem,
@@ -321,6 +323,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   // 모달 상태
   const [createEventOpen, setCreateEventOpen] = useState(false);
   const [editEventOpen, setEditEventOpen] = useState(false);
+  const [assigneesModalOpen, setAssigneesModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
   const [createTaskPhaseId, setCreateTaskPhaseId] = useState('');
@@ -350,22 +353,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   }, [subTab, quickAddPhaseId, addingChecklistTaskId]);
 
   useEffect(() => {
-    if (!quickAddPhaseId) return;
-    const handleOutsidePointerDown = (e: PointerEvent) => {
-      if (quickAddTitleRef.current.trim().length > 0) return;
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      if (quickAddFormRef.current?.contains(target)) return;
-      if (target.closest('[data-quick-add-toggle="true"]')) return;
-      closeQuickAdd();
-    };
-    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
-    };
-  }, [quickAddPhaseId]);
-
-  useEffect(() => {
     if (openCreateSignal > 0) {
       setCreateEventOpen(true);
     }
@@ -383,6 +370,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setQuickAddTitle('');
     setAddingChecklistTaskId(null);
     setHighlightedTaskId(null);
+    setAssigneesModalOpen(false);
   }, [activeEvent?.id]);
 
   const tasksRef = useRef(snapshot.tasks);
@@ -453,11 +441,18 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   );
 
   const eventCandidateMembers = useMemo(() => {
+    if (eventCandidateScope.eventOwnerIds.length === 0) {
+      return snapshot.members;
+    }
     const byId = new Map(snapshot.members.map((m) => [m.id, m]));
     return eventCandidateScope.candidateIds
       .map((id) => byId.get(id))
       .filter((m): m is Member => Boolean(m));
-  }, [snapshot.members, eventCandidateScope.candidateIds]);
+  }, [
+    snapshot.members,
+    eventCandidateScope.eventOwnerIds.length,
+    eventCandidateScope.candidateIds,
+  ]);
 
   const execSupportSummary = useMemo(() => {
     return standingRoles
@@ -718,6 +713,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               setReminderTargetTask(null);
               setReminderModalOpen(true);
             }}
+            onOpenAssignees={
+              onAssignTf &&
+              onRemoveTf &&
+              (canManage || activeEvent.isRecruitingTf)
+                ? () => setAssigneesModalOpen(true)
+                : undefined
+            }
           />
 
           {subTab === 'tasks' ? (
@@ -874,7 +876,13 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                       addDaysIso(activeEvent.startDate, -7)
                                     );
                                     requestAnimationFrame(() => {
-                                      quickAddInputRef.current?.focus();
+                                      quickAddFormRef.current?.scrollIntoView({
+                                        behavior: 'smooth',
+                                        block: 'nearest',
+                                      });
+                                      quickAddInputRef.current?.focus({
+                                        preventScroll: true,
+                                      });
                                     });
                                   }
                                 }}
@@ -891,6 +899,82 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
                           {isPhaseOpen && (
                             <div className="border-t border-[#EAEFF4]">
+                              {canManage && quickAddPhaseId === phase.id && (
+                                <form
+                                  ref={quickAddFormRef}
+                                  onSubmit={(e) =>
+                                    handleQuickAddSubmit(e, phase.id)
+                                  }
+                                  className={`border-b border-[#E6EFFC] bg-[#F5F9FF]/80 px-4 py-3 sm:px-5 ${
+                                    phaseTasks.length === 0
+                                      ? 'border-b-0 md:rounded-b-3xl'
+                                      : ''
+                                  }`}
+                                >
+                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#CFE2FF] bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-[#3182F6] focus-within:ring-2 focus-within:ring-[#3182F6]/15">
+                                      <span
+                                        aria-hidden="true"
+                                        className="h-2 w-2 shrink-0 rounded-full"
+                                        style={{ backgroundColor: phasePal.bg }}
+                                      />
+                                      <input
+                                        ref={quickAddInputRef}
+                                        type="text"
+                                        aria-label={`${phase.name} 단계 업무 제목`}
+                                        required
+                                        value={quickAddTitle}
+                                        onChange={(e) =>
+                                          setQuickAddTitle(e.target.value)
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            closeQuickAdd();
+                                          }
+                                        }}
+                                        placeholder={`${phase.name} 업무 제목 입력`}
+                                        className="min-w-0 flex-1 bg-transparent py-0.5 text-[16px] font-semibold text-[#191F28] placeholder:font-medium placeholder:text-[#8B95A1] outline-none sm:text-[13.5px]"
+                                      />
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="date"
+                                        aria-label="마감일"
+                                        value={quickAddDue}
+                                        onChange={(e) =>
+                                          setQuickAddDue(e.target.value)
+                                        }
+                                        className="min-w-0 flex-1 rounded-xl border border-[#CFE2FF] bg-white px-2.5 py-2 text-[16px] font-semibold tabular-nums text-[#191F28] outline-none focus:border-[#3182F6] sm:w-auto sm:flex-none sm:text-[12.5px]"
+                                      />
+                                      <button
+                                        type="submit"
+                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
+                                      >
+                                        추가
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openCreateTaskModal(phase.id)
+                                        }
+                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                                      >
+                                        상세
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={closeQuickAdd}
+                                        aria-label="업무 빠른 추가 닫기"
+                                        className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#CFE2FF] bg-white text-[#6B7684] transition hover:text-[#191F28]"
+                                      >
+                                        <X className="h-4 w-4" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                </form>
+                              )}
+
                               {phaseTasks.length === 0 ? (
                                 quickAddPhaseId !== phase.id && (
                                   <p className="px-4 py-3 text-[12px] font-medium text-[#8B95A1] sm:px-5">
@@ -985,86 +1069,6 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                     );
                                   })}
                                 </div>
-                              )}
-
-                              {canManage && quickAddPhaseId === phase.id && (
-                                <form
-                                  ref={quickAddFormRef}
-                                  onSubmit={(e) =>
-                                    handleQuickAddSubmit(e, phase.id)
-                                  }
-                                  onBlur={(e) => {
-                                    const nextFocused =
-                                      e.relatedTarget as HTMLElement | null;
-                                    if (
-                                      nextFocused &&
-                                      (e.currentTarget.contains(nextFocused) ||
-                                        nextFocused.closest(
-                                          '[data-quick-add-toggle="true"]'
-                                        ))
-                                    ) {
-                                      return;
-                                    }
-                                    if (!quickAddTitleRef.current.trim()) {
-                                      closeQuickAdd();
-                                    }
-                                  }}
-                                  className="border-t border-[#E6EFFC] bg-[#F5F9FF]/75 px-4 py-3 md:rounded-b-3xl sm:px-5"
-                                >
-                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#CFE2FF] bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-[#3182F6] focus-within:ring-2 focus-within:ring-[#3182F6]/15">
-                                      <span
-                                        aria-hidden="true"
-                                        className="h-2 w-2 shrink-0 rounded-full"
-                                        style={{ backgroundColor: phasePal.bg }}
-                                      />
-                                      <input
-                                        ref={quickAddInputRef}
-                                        type="text"
-                                        aria-label={`${phase.name} 단계 업무 제목`}
-                                        required
-                                        value={quickAddTitle}
-                                        onChange={(e) =>
-                                          setQuickAddTitle(e.target.value)
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Escape') {
-                                            e.preventDefault();
-                                            closeQuickAdd();
-                                          }
-                                        }}
-                                        placeholder={`${phase.name} 업무 제목 입력`}
-                                        className="min-w-0 flex-1 bg-transparent py-0.5 text-[16px] font-semibold text-[#191F28] placeholder:font-medium placeholder:text-[#8B95A1] outline-none sm:text-[13.5px]"
-                                      />
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                      <input
-                                        type="date"
-                                        aria-label="마감일"
-                                        value={quickAddDue}
-                                        onChange={(e) =>
-                                          setQuickAddDue(e.target.value)
-                                        }
-                                        className="min-w-0 flex-1 rounded-xl border border-[#CFE2FF] bg-white px-2.5 py-2 text-[16px] font-semibold tabular-nums text-[#191F28] outline-none focus:border-[#3182F6] sm:w-auto sm:flex-none sm:text-[12.5px]"
-                                      />
-                                      <button
-                                        type="submit"
-                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
-                                      >
-                                        추가
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          openCreateTaskModal(phase.id)
-                                        }
-                                        className="shrink-0 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
-                                      >
-                                        상세
-                                      </button>
-                                    </div>
-                                  </div>
-                                </form>
                               )}
                             </div>
                           )}
@@ -1168,11 +1172,24 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
       <CreateEventModal
         open={createEventOpen}
+        snapshot={snapshot}
         activeTerm={activeTerm}
         templates={templates}
         today={today}
         onClose={() => setCreateEventOpen(false)}
         onCreateEvent={onCreateEvent}
+      />
+
+      <EventAssigneesModal
+        open={assigneesModalOpen}
+        event={activeEvent}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        currentMember={currentMember}
+        canManage={canManage}
+        onAssignTf={onAssignTf}
+        onRemoveTf={onRemoveTf}
+        onClose={() => setAssigneesModalOpen(false)}
       />
 
       <EditEventModal

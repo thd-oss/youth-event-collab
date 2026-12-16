@@ -1,4 +1,4 @@
-import React, { useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   AppSnapshot,
@@ -48,6 +48,11 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
 }) => {
   const idPrefix = useId();
   const roleSelectId = `${idPrefix}-role-link`;
+  const [showAllLeaders, setShowAllLeaders] = useState(false);
+
+  useEffect(() => {
+    setShowAllLeaders(false);
+  }, [eventId]);
 
   const tfRoles = useMemo(
     () =>
@@ -71,6 +76,12 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
         ? getEventScopedCandidateMemberIds(snapshot, activeTerm.id, eventId)
         : null,
     [snapshot, activeTerm.id, eventId]
+  );
+
+  const hasScopedEventOwners = Boolean(
+    eventId &&
+      eventCandidateScope &&
+      eventCandidateScope.eventOwnerIds.length > 0
   );
 
   const primaryContactRole = useMemo(
@@ -196,10 +207,10 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
     >
       {/* 1. 현재 배정된 담당자 요약 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
-          담당자 ({resolvedOwners.length}명)
-        </span>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
+            담당자 ({resolvedOwners.length}명)
+          </span>
           {resolvedOwners.length === 0 ? (
             <span className="whitespace-nowrap text-[11.5px] font-semibold text-[#F04452]">
               미배정
@@ -210,14 +221,27 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
             ))
           )}
         </div>
+        {hasScopedEventOwners && !disabled && (
+          <button
+            type="button"
+            onClick={() => setShowAllLeaders((v) => !v)}
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 text-[11px] font-bold text-[#1B64DA] touch-manipulation transition hover:bg-[#DCEBFF]"
+          >
+            {showAllLeaders ? '행사 담당만 보기' : '+ 전체 리더 보기'}
+          </button>
+        )}
       </div>
 
-      {/* 2. 최우선 1차 영역: 사람 직접 복수 선택 (행사 담당자 + 회장) */}
+      {/* 2. 최우선 1차 영역: 사람 직접 복수 선택 (행사 담당자 미배정 시 전체 리더 자동 허용) */}
       <MemberMultiSelectPicker
         snapshot={snapshot}
         activeTerm={activeTerm}
         eventId={eventId}
-        allowedMemberIds={eventCandidateScope?.candidateIds}
+        allowedMemberIds={
+          hasScopedEventOwners && !showAllLeaders
+            ? eventCandidateScope?.candidateIds
+            : undefined
+        }
         presidentMemberIds={eventCandidateScope?.presidentIds}
         compact
         frameless

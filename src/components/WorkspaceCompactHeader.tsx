@@ -9,6 +9,7 @@ import {
   FileText,
   Info,
   MapPin,
+  Plus,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -63,6 +64,7 @@ interface WorkspaceCompactHeaderProps {
   onOpenEditEvent: () => void;
   onOpenDeleteEvent?: () => void;
   onOpenReminder: () => void;
+  onOpenAssignees?: () => void;
 }
 
 /**
@@ -91,6 +93,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   onOpenEditEvent,
   onOpenDeleteEvent,
   onOpenReminder,
+  onOpenAssignees,
 }) => {
   const [overviewOpen, setOverviewOpen] = useState(false);
 
@@ -237,16 +240,38 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {ownerChipNames.length > 0 && (
-            <div className="hidden @min-[600px]:flex">
+        <div className="flex flex-wrap items-center gap-2">
+          {ownerChipNames.length > 0 ? (
+            <div className="inline-flex flex-wrap items-center gap-1">
               <ExpandableMemberChips
                 names={ownerChipNames}
                 emptyText="미배정"
                 size="xs"
                 surface="white"
               />
+              {onOpenAssignees && (
+                <button
+                  type="button"
+                  onClick={onOpenAssignees}
+                  aria-label="행사 담당자 추가·편집"
+                  title="담당자 추가·편집"
+                  className="ui-target-btn inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white text-[#1B64DA] ring-1 ring-[#CFE2FF] touch-manipulation transition hover:bg-[#EEF5FF] active:scale-95"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              )}
             </div>
+          ) : (
+            onOpenAssignees && (
+              <button
+                type="button"
+                onClick={onOpenAssignees}
+                className="inline-flex min-h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF] active:scale-[0.97]"
+              >
+                <Plus className="h-3 w-3 shrink-0" />
+                <span>담당자 추가</span>
+              </button>
+            )
           )}
           {hasOverviewDetails && (
             <button

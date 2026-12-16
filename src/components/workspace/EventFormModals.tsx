@@ -39,12 +39,14 @@ import {
 } from '../../utils/temporalBridge';
 import { ChangePushComposer } from '../ChangePushComposer';
 import { EventPrepPostFields } from '../EventPrepPostFields';
+import { MemberMultiSelectPicker } from '../MemberMultiSelectPicker';
 import { TaskAssigneeField, TaskAssigneeValue } from '../TaskAssigneeField';
 import { ModalActionBar, TdsModal } from '../TdsModal';
 import { TdsSwitch } from '../UiPrimitives';
 
 export interface CreateEventModalProps {
   open: boolean;
+  snapshot?: AppSnapshot;
   activeTerm: FiscalTerm;
   templates: EventTemplate[];
   today: string;
@@ -61,11 +63,13 @@ export interface CreateEventModalProps {
     isRecruitingTf: boolean;
     planMeta?: EventPlanMeta;
     templateId?: string;
+    initialAssigneeMemberIds?: string[];
   }) => void;
 }
 
 export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   open,
+  snapshot,
   activeTerm,
   templates,
   today,
@@ -85,10 +89,12 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   const [category, setCategory] = useState<EventCategory>('ETC');
   const [recruit, setRecruit] = useState(false);
   const [templateId, setTemplateId] = useState<string>(templates[0]?.id || '');
+  const [initialAssigneeIds, setInitialAssigneeIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (open) {
       setTemplateId(templates[0]?.id || '');
+      setInitialAssigneeIds([]);
     }
   }, [open, templates]);
 
@@ -137,6 +143,8 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
               targetAudience: '청년부 전체',
             },
             templateId: templateId || undefined,
+            initialAssigneeMemberIds:
+              initialAssigneeIds.length > 0 ? initialAssigneeIds : undefined,
           });
           setTitle('');
           setDesc('');
@@ -145,6 +153,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
           setPrepDays(DEFAULT_EVENT_PREP_DAYS);
           setPostDays(DEFAULT_EVENT_POST_DAYS);
           setRecruit(false);
+          setInitialAssigneeIds([]);
           onClose();
         }}
         className="space-y-4"
@@ -281,6 +290,23 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
             ))}
           </select>
         </div>
+
+        {snapshot && (
+          <div className="space-y-1.5">
+            <label className="block text-[12px] font-semibold text-[#6B7684]">
+              담당자 배정 (선택)
+            </label>
+            <MemberMultiSelectPicker
+              snapshot={snapshot}
+              activeTerm={activeTerm}
+              selectedMemberIds={initialAssigneeIds}
+              onChangeSelectedIds={setInitialAssigneeIds}
+              compact
+              showPushBadge={false}
+              searchLabel="행사 담당자 검색"
+            />
+          </div>
+        )}
 
         <TdsSwitch
           id={`${idPrefix}-new-evt-recruit`}

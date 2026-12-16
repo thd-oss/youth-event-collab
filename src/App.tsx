@@ -2453,6 +2453,7 @@ function AppShell() {
     planMeta?: EventPlanMeta;
     templateId?: string;
     stayOnCurrentTab?: boolean;
+    initialAssigneeMemberIds?: string[];
   }) => {
     if (!snapshot || !activeTerm || !currentMember) return;
 
@@ -2491,11 +2492,47 @@ function AppShell() {
       ? instantiateFromTemplate(newEvent, template, fallbackPhase)
       : { tasks: [], rules: [] };
 
+    const validMemberIdSet = new Set(snapshot.members.map((m) => m.id));
+    const uniqueInitialAssigneeIds = Array.from(
+      new Set(
+        (params.initialAssigneeMemberIds || []).filter((id) =>
+          validMemberIdSet.has(id)
+        )
+      )
+    );
+    const termTfRoles = snapshot.tfRoles
+      .filter((r) => r.termId === activeTerm.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const leadRoleDef =
+      termTfRoles.find((r) => r.capabilities.canManageEventTasks) ||
+      termTfRoles[0];
+    const memberRoleDef =
+      termTfRoles.find((r) => !r.capabilities.canManageEventTasks) ||
+      leadRoleDef;
+    const joinedAt = new Date().toISOString();
+    const initialTfAssignments =
+      leadRoleDef && uniqueInitialAssigneeIds.length > 0
+        ? uniqueInitialAssigneeIds.map((memberId, idx) => ({
+            id: createId('tfa'),
+            eventId: newEvent.id,
+            memberId,
+            tfRoleId:
+              (idx === 0 ? leadRoleDef : memberRoleDef)?.id || leadRoleDef.id,
+            isTfLead: idx === 0,
+            assignedByMode: 'ADMIN_ASSIGNED' as const,
+            joinedAt,
+          }))
+        : [];
+
     commitSnapshot((prev) => ({
       ...prev,
       events: [...prev.events, newEvent],
       tasks: [...prev.tasks, ...instantiated.tasks],
       notificationRules: [...prev.notificationRules, ...instantiated.rules],
+      tfAssignments:
+        initialTfAssignments.length > 0
+          ? [...prev.tfAssignments, ...initialTfAssignments]
+          : prev.tfAssignments,
     }));
 
     setSelectedEventId(newEvent.id);

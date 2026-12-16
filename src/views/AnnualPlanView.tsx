@@ -37,6 +37,7 @@ import {
   PushAudienceGroup,
   RotationSchedule,
   RotationSlot,
+  TfAssignmentMode,
 } from '../types/domain';
 import {
   resolvePushAudienceMembers,
@@ -44,6 +45,7 @@ import {
 } from '../utils/audienceResolver';
 import {
   canEditOrgChart,
+  canManageEventTasks,
   canManageOrgChartLock,
   getMemberEffectiveCapabilities,
   isAssignmentTfLead,
@@ -82,6 +84,8 @@ import { ModalActionBar, TdsModal } from '../components/TdsModal';
 import { ChangePushComposer } from '../components/ChangePushComposer';
 import { EventDeleteConfirmModal } from '../components/EventDeleteConfirmModal';
 import { EventPrepPostFields } from '../components/EventPrepPostFields';
+import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
+import { EventAssigneesModal } from '../components/workspace/EventAssigneesModal';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
 import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
 import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
@@ -134,6 +138,7 @@ interface AnnualPlanViewProps {
     planMeta: EventPlanMeta;
     templateId?: string;
     stayOnCurrentTab?: boolean;
+    initialAssigneeMemberIds?: string[];
   }) => void;
   onUpdateEvent: (
     updated: EventItem,
@@ -161,6 +166,15 @@ interface AnnualPlanViewProps {
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onToggleOrgChartLock?: (nextLocked: boolean) => void;
   onOpenFinanceMode?: () => void;
+  onAssignTf?: (params: {
+    eventId: string;
+    memberId: string;
+    tfRoleId: string;
+    customRoleLabel?: string;
+    isTfLead?: boolean;
+    mode: TfAssignmentMode;
+  }) => void;
+  onRemoveTf?: (eventId: string, memberId: string) => void;
   onToast: (message: string) => void;
 }
 
@@ -280,6 +294,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onSaveOrgChartBundle,
   onToggleOrgChartLock,
   onOpenFinanceMode,
+  onAssignTf,
+  onRemoveTf,
   onToast,
 }) => {
   const today = todayPlainDateIso();
@@ -300,6 +316,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   const effectiveDesktopViewMode = controlledDesktopViewMode ?? desktopViewMode;
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [assigneeModalEventId, setAssigneeModalEventId] = useState<
+    string | null
+  >(null);
+  const [fInitialAssigneeIds, setFInitialAssigneeIds] = useState<string[]>([]);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -681,6 +701,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     setFSuggestedRolesText('');
     setFCustomTagsText('');
     setFTemplateId(templates[0]?.id || '');
+    setFInitialAssigneeIds([]);
     setFCascadeDates(true);
     setEventModalOpen(true);
   };
@@ -869,10 +890,87 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         planMeta,
         templateId: fTemplateId || undefined,
         stayOnCurrentTab: true,
+        initialAssigneeMemberIds:
+          fInitialAssigneeIds.length > 0 ? fInitialAssigneeIds : undefined,
       });
     }
     setEventModalOpen(false);
   };
+
+  const renderEventAssigneeControl = (
+    evt: EventItem,
+    ownerInfo: { names: string[]; emptyText: string },
+    surface: 'white' | 'tinted'
+  ) => {
+    const canManageEvtTf =
+      Boolean(onAssignTf && onRemoveTf) &&
+      (canEditPlan ||
+        canManageEventTasks(snapshot, activeTerm.id, evt.id, currentMember.id));
+    const canVolunteerEvtTf =
+      !canManageEvtTf &&
+      Boolean(onAssignTf && onRemoveTf) &&
+      evt.isRecruitingTf;
+    const canOpenModal = canManageEvtTf || canVolunteerEvtTf;
+
+    if (ownerInfo.names.length === 0) {
+      if (canOpenModal) {
+        return (
+          <button
+            type="button"
+            onClick={() => setAssigneeModalEventId(evt.id)}
+            className="inline-flex min-h-[24px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF] active:scale-[0.97]"
+          >
+            <Plus className="h-3 w-3 shrink-0" />
+            <span>{canManageEvtTf ? '담당자 추가' : 'TF 참여'}</span>
+          </button>
+        );
+      }
+      return (
+        <ExpandableMemberChips
+          names={ownerInfo.names}
+          emptyText={ownerInfo.emptyText}
+          size="xs"
+          surface={surface}
+        />
+      );
+    }
+
+    return (
+      <div className="inline-flex flex-wrap items-center gap-1">
+        <ExpandableMemberChips
+          names={ownerInfo.names}
+          emptyText={ownerInfo.emptyText}
+          size="xs"
+          surface={surface}
+        />
+        {canOpenModal && (
+          <button
+            type="button"
+            aria-label={`${evt.title} 담당자 추가·편집`}
+            title="담당자 추가·편집"
+            onClick={() => setAssigneeModalEventId(evt.id)}
+            className="ui-target-btn inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white text-[#1B64DA] ring-1 ring-[#CFE2FF] touch-manipulation transition hover:bg-[#EEF5FF] active:scale-95"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const assigneeModalEvent = assigneeModalEventId
+    ? snapshot.events.find((e) => e.id === assigneeModalEventId) || null
+    : null;
+  const assigneeModalCanManage = Boolean(
+    assigneeModalEvent &&
+      (canEditPlan ||
+        canManageEventTasks(
+          snapshot,
+          activeTerm.id,
+          assigneeModalEvent.id,
+          currentMember.id
+        ))
+  );
 
   const handleCopyText = async (text: string, label: string) => {
     try {
@@ -1687,17 +1785,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                       </div>
                                     </button>
 
-                                    {/* L4: 담당자 (2+겹침 '외 n인' 네임칩, 카드 클릭과 독립) */}
+                                    {/* L4: 담당자 (2+겹침 '외 n인' 네임칩 + 1탭 추가, 카드 클릭과 독립) */}
                                     <div
                                       onClick={(e) => e.stopPropagation()}
                                       className="mt-2 pl-4"
                                     >
-                                      <ExpandableMemberChips
-                                        names={ownerInfo.names}
-                                        emptyText={ownerInfo.emptyText}
-                                        size="xs"
-                                        surface="tinted"
-                                      />
+                                      {renderEventAssigneeControl(
+                                        evt,
+                                        ownerInfo,
+                                        'tinted'
+                                      )}
                                     </div>
                                   </article>
                                 );
@@ -1898,17 +1995,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                           </div>
                                         </button>
 
-                                        {/* L4: 담당자 (2+겹침 '외 n인' 네임칩, 카드 클릭과 분리) */}
+                                        {/* L4: 담당자 (2+겹침 '외 n인' 네임칩 + 1탭 추가, 카드 클릭과 분리) */}
                                         <div
                                           onClick={(e) => e.stopPropagation()}
                                           className="mt-2 pl-4"
                                         >
-                                          <ExpandableMemberChips
-                                            names={ownerInfo.names}
-                                            emptyText={ownerInfo.emptyText}
-                                            size="xs"
-                                            surface="tinted"
-                                          />
+                                          {renderEventAssigneeControl(
+                                            evt,
+                                            ownerInfo,
+                                            'tinted'
+                                          )}
                                         </div>
                                       </article>
                                     );
@@ -2046,13 +2142,13 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                       </div>
                                     </td>
 
-                                    {/* L4: 담당자 (2+겹침 '외 n인' 네임칩) */}
+                                    {/* L4: 담당자 (2+겹침 '외 n인' 네임칩 + 1탭 추가) */}
                                     <td className="px-2.5 py-3">
-                                      <ExpandableMemberChips
-                                        names={ownerInfo.names}
-                                        emptyText={ownerInfo.emptyText}
-                                        size="xs"
-                                      />
+                                      {renderEventAssigneeControl(
+                                        evt,
+                                        ownerInfo,
+                                        'white'
+                                      )}
                                     </td>
 
                                     {/* 예산 (상세 표 전용 노출) */}
@@ -2689,6 +2785,55 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             />
           </div>
 
+          {/* 담당자 배정 */}
+          {!editingEvent ? (
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-semibold text-[#6B7684]">
+                담당자 배정 (선택)
+              </label>
+              <MemberMultiSelectPicker
+                snapshot={snapshot}
+                activeTerm={activeTerm}
+                selectedMemberIds={fInitialAssigneeIds}
+                onChangeSelectedIds={setFInitialAssigneeIds}
+                compact
+                showPushBadge={false}
+                searchLabel="행사 담당자 검색"
+              />
+            </div>
+          ) : (
+            onAssignTf &&
+            onRemoveTf && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3.5 py-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className="block text-[12px] font-semibold text-[#6B7684]">
+                    행사 담당자
+                  </span>
+                  <ExpandableMemberChips
+                    names={
+                      getEventOwnerChipNames(
+                        snapshot,
+                        activeTerm.id,
+                        editingEvent
+                      ).names
+                    }
+                    emptyText="미배정"
+                    size="xs"
+                    surface="white"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAssigneeModalEventId(editingEvent.id)}
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] touch-manipulation transition hover:bg-[#DCEBFF]"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>담당자 추가 · 편집</span>
+                </button>
+              </div>
+            )
+          )}
+
           {/* 플레이북 템플릿 · TF 자원 모집 설정 */}
           <div className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
             {!editingEvent && (
@@ -3011,7 +3156,20 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         </div>
       </TdsModal>
 
-      {/* 5. 행사 삭제 확인 모달 */}
+      {/* 5. 행사 담당자 1탭 배정 모달 */}
+      <EventAssigneesModal
+        open={Boolean(assigneeModalEvent)}
+        event={assigneeModalEvent}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        currentMember={currentMember}
+        canManage={assigneeModalCanManage}
+        onAssignTf={onAssignTf}
+        onRemoveTf={onRemoveTf}
+        onClose={() => setAssigneeModalEventId(null)}
+      />
+
+      {/* 6. 행사 삭제 확인 모달 */}
       <EventDeleteConfirmModal
         open={deleteConfirmOpen}
         snapshot={snapshot}
