@@ -24,6 +24,7 @@ import {
   ContentZone,
   EmptyStateCard,
   EventGroupBlock,
+  PageHeaderChrome,
   SectionHeader,
 } from '../components/UiPrimitives';
 import { HomeMokjangBudgetCard } from '../components/HomeMokjangBudgetCard';
@@ -211,10 +212,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
 
   return (
     <div className="space-y-t5">
-      {/* Zone 1 (Chrome): 상단 회기·역할 중복 제거한 초간결 홈 헤더 */}
-      <header className="flex items-center justify-between gap-t2 px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-0">
-        <h2 className="type-page-title text-ko-wrap">홈</h2>
-      </header>
+      {/* Zone 1 (Chrome): 5개 메인 탭 공통 상단 헤더 규격으로 Y좌표 정렬 */}
+      <PageHeaderChrome title="홈" />
 
       {/* 2컬럼 그리드: 좌측 Action(순백) vs 우측 Reference(미세 틴트) + Metric(재정 KPI) */}
       <div className="grid grid-cols-1 gap-t3 md:gap-t5 @3xl/main:grid-cols-[minmax(0,1.45fr)_minmax(19.5rem,1fr)] @3xl/main:items-start">

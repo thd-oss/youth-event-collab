@@ -458,9 +458,9 @@ export const PageHeaderChrome: React.FC<PageHeaderChromeProps> = ({
   action,
   className = '',
 }) => (
-  <header className={`px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-1 ${className}`}>
-    <div className="flex flex-col gap-t2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center justify-between gap-t2 sm:justify-start">
+  <header className={`px-4 pt-2 pb-1 md:px-0.5 md:pt-0.5 md:pb-1 ${className}`}>
+    <div className="flex flex-col gap-t2 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex min-h-[36px] min-w-0 items-center justify-between gap-t2 sm:min-h-[44px] sm:justify-start">
         <div className="flex min-w-0 items-center gap-t2">
           <h2 className="type-page-title truncate">{title}</h2>
           {badge}
@@ -469,7 +469,7 @@ export const PageHeaderChrome: React.FC<PageHeaderChromeProps> = ({
       </div>
 
       {(tabs || action) && (
-        <div className="flex flex-wrap items-center gap-t2 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-t2 sm:min-h-[44px] sm:justify-end">
           {tabs && <div className="w-full min-w-0 sm:w-auto">{tabs}</div>}
           {action && <div className="hidden shrink-0 sm:block">{action}</div>}
         </div>
