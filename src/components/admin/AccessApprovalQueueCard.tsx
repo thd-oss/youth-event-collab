@@ -177,13 +177,13 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
     <ContentZone
       variant={effectivePending > 0 ? 'action' : 'reference'}
       padding="compact"
-      className={`space-y-3 ${
+      className={`space-y-t3 ${
         effectivePending > 0 ? 'md:border-[#FDE68A] md:bg-[#FFFEFA]' : ''
       }`}
     >
       {/* 헤더: 대기자 0명일 때는 단일 1줄 상태 + 새로고침 1개 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-t2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-t2">
           <div
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
               effectivePending > 0
@@ -203,12 +203,12 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
           />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {pendingRequests.length > 0 && (
             <button
               type="button"
               onClick={toggleAll}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6]"
             >
               {allSelected ? (
                 <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
@@ -236,7 +236,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
 
       {/* 대기자 리스트 */}
       {pendingRequests.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-t3">
           <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#E5E8EB] bg-white">
             {pendingRequests.map((req) => {
               const checked = selectedEmails.includes(req.email);
@@ -246,11 +246,11 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
               return (
                 <div
                   key={req.email}
-                  className={`space-y-2.5 px-3 py-3 transition sm:px-3.5 ${
+                  className={`space-y-t3 px-3 py-3 transition sm:px-3.5 ${
                     checked ? 'bg-[#F5F9FF]' : 'bg-white'
                   }`}
                 >
-                  <label className="flex min-w-0 cursor-pointer items-center gap-2.5">
+                  <label className="flex min-w-0 cursor-pointer items-center gap-t2">
                     <input
                       type="checkbox"
                       checked={checked}
@@ -273,7 +273,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                       />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-0.5">
                         <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
                           {displayName}
                         </span>
@@ -311,7 +311,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-t2">
             {onApprove && (
               <button
                 type="button"
@@ -319,7 +319,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                   selectedEmails.length === 0 || approveBusy || rejectBusy
                 }
                 onClick={() => void handleApproveSelected()}
-                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white tabular-nums transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1] sm:flex-none"
+                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white tabular-nums transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1] sm:flex-none"
               >
                 {approveBusy ? (
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -336,7 +336,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                   selectedEmails.length === 0 || approveBusy || rejectBusy
                 }
                 onClick={() => void handleRejectSelected()}
-                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#FFF0F1] px-3.5 py-2 text-[12.5px] font-bold text-[#C81E2B] transition hover:bg-[#FFD7DC] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#FFF0F1] px-3.5 py-2 text-[12.5px] font-bold text-[#C81E2B] transition hover:bg-[#FFD7DC] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {rejectBusy && (
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -354,7 +354,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
           <summary className="text-[12px] font-semibold text-[#6B7684] tabular-nums">
             처리 이력 {historyRequests.length}건
           </summary>
-          <div className="mt-1.5 divide-y divide-[#E5E8EB]/60 rounded-2xl border border-[#E5E8EB] bg-white px-3 py-1">
+          <div className="mt-t2 divide-y divide-[#E5E8EB]/60 rounded-2xl border border-[#E5E8EB] bg-white px-3 py-1">
             {historyRequests.map((req) => {
               const displayName = req.name?.trim() || req.email.split('@')[0];
               const reviewedTime = formatCompactRequestTime(
@@ -379,9 +379,9 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
               return (
                 <div
                   key={req.email}
-                  className="flex items-center justify-between gap-2 py-2"
+                  className="flex items-center justify-between gap-t2 py-2"
                 >
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-t2 gap-y-t1">
                     <RolePill
                       label={req.status === 'approved' ? '승인됨' : '거절됨'}
                       colorToken={
@@ -416,7 +416,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                       </span>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-t1">
                     {matchedMember && onEditMember && (
                       <button
                         type="button"

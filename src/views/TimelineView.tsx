@@ -460,13 +460,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     hasActiveModalFilter || filterKind === 'mine' || mobileQuarter !== 'all';
 
   return (
-    <div className="space-y-2.5 @min-[700px]/main:space-y-4">
+    <div className="space-y-t3 @min-[700px]/main:space-y-t4">
       {/* ============================================================ */}
       {/* 공용 1줄 슬림 컨트롤 바 (중복 헤더·역할 7칩·진행중 배너 삭제) */}
       {/* ============================================================ */}
       <section className="@container/tctrl px-4 py-1 @min-[700px]/main:px-0.5 @min-[700px]/main:py-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex items-center justify-between gap-t2">
+          <div className="flex min-w-0 items-center gap-t2">
             {/* 공정표 | 월간 */}
             <div
               role="tablist"
@@ -478,7 +478,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 role="tab"
                 aria-selected={mode === 'gantt'}
                 onClick={() => setMode('gantt')}
-                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
+                className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
                   mode === 'gantt'
                     ? 'bg-white text-[#191F28] shadow-2xs'
                     : 'text-[#6B7684] hover:text-[#191F28]'
@@ -492,7 +492,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 role="tab"
                 aria-selected={mode === 'calendar'}
                 onClick={() => setMode('calendar')}
-                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
+                className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
                   mode === 'calendar'
                     ? 'bg-white text-[#191F28] shadow-2xs'
                     : 'text-[#6B7684] hover:text-[#191F28]'
@@ -564,7 +564,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               type="button"
               aria-label="필터"
               onClick={() => setFilterSheetOpen(true)}
-              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl text-[12px] font-semibold transition @min-[680px]/tctrl:w-auto @min-[680px]/tctrl:px-2.5 ${
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl text-[12px] font-semibold transition @min-[680px]/tctrl:w-auto @min-[680px]/tctrl:px-2.5 ${
                 hasAnyMobileFilter
                   ? 'bg-[#191F28] text-white @min-[680px]/tctrl:bg-white @min-[680px]/tctrl:text-[#4E5968] @min-[680px]/tctrl:ring-1 @min-[680px]/tctrl:ring-[#DCE2EA]'
                   : 'bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] hover:bg-[#F9FAFB]'
@@ -586,7 +586,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       </section>
 
       {termEvents.length === 0 ? (
-        <div className="bg-white p-4 @min-[700px]/main:bg-transparent @min-[700px]/main:p-0">
+        <div className="bg-white p-t4 @min-[700px]/main:bg-transparent @min-[700px]/main:p-0">
           <EmptyStateCard
             icon={<CalendarIcon className="h-5 w-5 text-[#3182F6]" />}
             title="등록된 행사가 없어요"
@@ -595,7 +595,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAnnualPlan}
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                  className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
                 >
                   <span>보드로 돌아가기</span>
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
@@ -605,20 +605,20 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           />
         </div>
       ) : mode === 'gantt' ? (
-        <div className="space-y-2 @min-[700px]/main:space-y-4">
+        <div className="space-y-t2 @min-[700px]/main:space-y-t4">
 
           {/* ========================================================== */}
           {/* 좁은 메인(<700px): 가로 스크롤 0px, 세로형 분기별 공정표   */}
           {/* (분기 칩은 '필터' 시트 안으로 통합)                         */}
           {/* ========================================================== */}
-          <div className="space-y-2 @min-[700px]/main:hidden">
+          <div className="space-y-t2 @min-[700px]/main:hidden">
             {/* 2톤 막대 간결 범례 */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-white px-4 py-2 text-[11px] font-semibold text-[#6B7684]">
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 bg-white px-4 py-2 text-[11px] font-semibold text-[#6B7684]">
+              <span className="inline-flex items-center gap-t2 whitespace-nowrap">
                 <span className="h-2 w-4 shrink-0 rounded-xs border border-[#BFDBFE] bg-[#E8F3FF]" />
                 <span>준비·정산</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="inline-flex items-center gap-t2 whitespace-nowrap">
                 <span className="h-2 w-2.5 shrink-0 rounded-xs bg-[#3182F6]" />
                 <span>행사 당일</span>
               </span>
@@ -626,7 +626,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
             {/* 분기별 세로 정렬 3개월 공정표 블록 (100% 화면 폭, 좌우 스크롤 0px) */}
             {visibleMobileQuarters.every((q) => q.events.length === 0) ? (
-              <div className="bg-white p-4">
+              <div className="bg-white p-t4">
                 <EmptyStateCard
                   compact
                   title="조건에 맞는 행사가 없어요"
@@ -650,8 +650,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 .map((sec) => (
                   <section key={sec.key} className="bg-white">
                     {/* 분기 타이틀 + 진행 중 배지 */}
-                    <div className="flex items-center justify-between gap-2 border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="flex items-center justify-between gap-t2 border-b border-[#F2F4F6] bg-[#FAFBFD] px-4 py-2">
+                      <div className="flex min-w-0 items-center gap-t2">
                         <h3 className="whitespace-nowrap text-[13px] font-extrabold text-[#191F28]">
                           {sec.title}
                         </h3>
@@ -659,7 +659,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           {sec.rangeText}
                         </span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-bold tabular-nums">
+                      <div className="flex shrink-0 items-center gap-t2 whitespace-nowrap text-[11px] font-bold tabular-nums">
                         {sec.inProgressCount > 0 && (
                           <span className="rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[#007A52]">
                             진행 중 {sec.inProgressCount}
@@ -714,18 +714,18 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               className="group block w-full text-left touch-manipulation"
                             >
                               {/* 1단: 2색 도트 + 행사명(최대 2줄) + 상태 배지 + 진입 화살표 */}
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex min-w-0 flex-1 items-start gap-1.5">
+                              <div className="flex items-start justify-between gap-t2">
+                                <div className="flex min-w-0 flex-1 items-start gap-t2">
                                   <span
                                     aria-hidden="true"
-                                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                                    className="mt-t2 h-2 w-2 shrink-0 rounded-full"
                                     style={{ backgroundColor: pal.bg }}
                                   />
                                   <span className="text-ko-wrap line-clamp-2 min-w-0 text-[13.5px] font-bold leading-snug text-[#191F28] group-active:text-[#1B64DA]">
                                     {evt.title}
                                   </span>
                                 </div>
-                                <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                                <div className="flex shrink-0 items-center gap-t1 pt-0.5">
                                   {stageInfo?.isInProgress && (
                                     <span
                                       className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
@@ -747,7 +747,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               </div>
 
                               {/* 2단: 전체 기간 + 진척률 */}
-                              <div className="mt-0.5 flex items-center justify-between gap-2 pl-3.5 text-[11px] font-semibold text-[#6B7684] tabular-nums">
+                              <div className="mt-0.5 flex items-center justify-between gap-t2 pl-3.5 text-[11px] font-semibold text-[#6B7684] tabular-nums">
                                 <span className="whitespace-nowrap">
                                   {formatCompactSpan(span.prepStart, span.postEnd)}
                                 </span>
@@ -757,7 +757,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               </div>
 
                               {/* 3단: 가로 100% 3개월 대조 트랙 */}
-                              <div className="relative mt-1.5 h-4 w-full overflow-hidden rounded-md bg-[#F7F8FA]">
+                              <div className="relative mt-t2 h-4 w-full overflow-hidden rounded-md bg-[#F7F8FA]">
                                 <span
                                   aria-hidden="true"
                                   className="pointer-events-none absolute top-0 bottom-0 left-1/3 border-l border-[#E5E8EB]"
@@ -820,7 +820,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           {/* ========================================================== */}
           <section className="hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white shadow-xs @min-[700px]/main:block">
             {visibleDesktopEvents.length === 0 ? (
-              <div className="p-6">
+              <div className="p-t4">
                 <EmptyStateCard
                   compact
                   title="조건에 맞는 행사가 없어요"
@@ -844,7 +844,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   <div className="min-w-[760px]">
                     {/* 1) 월 눈금 헤더 */}
                     <div className="grid grid-cols-[204px_1fr] border-b border-[#E5E8EB] bg-[#F9FAFB] @min-[860px]/main:grid-cols-[232px_1fr]">
-                      <div className="sticky left-0 z-30 flex items-center justify-between gap-1 border-r border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[11.5px] font-bold text-[#4E5968] tabular-nums">
+                      <div className="sticky left-0 z-30 flex items-center justify-between gap-t1 border-r border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[11.5px] font-bold text-[#4E5968] tabular-nums">
                         <span className="whitespace-nowrap">
                           행사 ({visibleDesktopEvents.length})
                         </span>
@@ -892,7 +892,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                             style={{ left: `${todayLeftPercent}%` }}
                           >
                             <span
-                              className={`mt-1 inline-block whitespace-nowrap rounded-full bg-[#F04452] px-1.5 py-[1px] text-[9.5px] font-bold leading-tight text-white ${
+                              className={`mt-t1 inline-block whitespace-nowrap rounded-full bg-[#F04452] px-1.5 py-[1px] text-[9.5px] font-bold leading-tight text-white ${
                                 todayLeftPercent > 88 ? '-translate-x-full -ml-1' : 'ml-1'
                               }`}
                             >
@@ -954,7 +954,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           >
                             {/* 좌측 1줄 초압축 행사 라벨 */}
                             <div
-                              className={`sticky left-0 z-20 flex min-w-0 items-center justify-between gap-1 border-r border-[#E5E8EB] px-2.5 ${
+                              className={`sticky left-0 z-20 flex min-w-0 items-center justify-between gap-t1 border-r border-[#E5E8EB] px-2.5 ${
                                 isFocused
                                   ? 'bg-[#EEF5FF]'
                                   : 'bg-white group-hover:bg-[#FAFBFD]'
@@ -971,7 +971,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   span.prepStart,
                                   span.postEnd
                                 )})`}
-                                className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                className="flex min-w-0 flex-1 items-center gap-t1 text-left"
                               >
                                 <span
                                   className="h-2 w-2 shrink-0 rounded-full"
@@ -982,7 +982,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                 </span>
                               </button>
 
-                              <div className="flex shrink-0 items-center gap-1 tabular-nums">
+                              <div className="flex shrink-0 items-center gap-t1 tabular-nums">
                                 {stageInfo?.isInProgress && (
                                   <span
                                     className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
@@ -1147,9 +1147,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
                 {/* 선택된 행사 기간 상세 · 빠른 조절 인스펙터 바 (스크롤 컨테이너 외부에 고정 배치) */}
                 {focusedEvent && (
-                  <div className="space-y-2 border-t border-[#DBEAFE] bg-[#F5F9FF] px-4 py-3 text-[12px]">
-                    <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div className="space-y-t2 border-t border-[#DBEAFE] bg-[#F5F9FF] px-4 py-3 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-t2">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-t2 gap-y-t1">
                         <span className="text-ko-wrap font-extrabold text-[#191F28]">
                           {focusedEvent.title}
                         </span>
@@ -1173,11 +1173,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         })()}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-t2">
                         <button
                           type="button"
                           onClick={() => onSelectEvent(focusedEvent.id)}
-                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[11.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                          className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[11.5px] font-bold text-white transition hover:bg-[#1B64DA]"
                         >
                           <span>상세 열기</span>
                           <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
@@ -1199,7 +1199,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         const sp = spanByEventId.get(focusedEvent.id);
                         if (!sp) return null;
                         return (
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DBEAFE]/70 pt-2">
+                          <div className="flex flex-wrap items-center justify-between gap-t2 border-t border-[#DBEAFE]/70 pt-2">
                             <span className="whitespace-nowrap text-[11px] font-bold text-[#1B64DA]">
                               준비·정산 기간 조절
                             </span>
@@ -1234,7 +1234,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </section>
 
           {/* 하단 마일스톤 패널 (@container/milestones 반응형 2열) */}
-          <section className="@container/milestones space-y-3 bg-white px-4 py-4 @min-[700px]/main:space-y-3.5 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-5 @min-[700px]/main:shadow-xs">
+          <section className="@container/milestones space-y-t3 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-t4 @min-[700px]/main:shadow-xs">
             <SectionHeader
               title={
                 focusedEvent
@@ -1284,7 +1284,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 }
               />
             ) : (
-              <div className="divide-y divide-[#F2F4F6] @min-[580px]/milestones:grid @min-[580px]/milestones:grid-cols-2 @min-[580px]/milestones:gap-2.5 @min-[580px]/milestones:divide-y-0">
+              <div className="divide-y divide-[#F2F4F6] @min-[580px]/milestones:grid @min-[580px]/milestones:grid-cols-2 @min-[580px]/milestones:gap-t3 @min-[580px]/milestones:divide-y-0">
                 {panelTasks.map((task) => {
                   const evt = eventMap.get(task.eventId);
                   const evtPal = evt
@@ -1301,13 +1301,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       key={task.id}
                       type="button"
                       onClick={() => onOpenTask(task.id)}
-                      className="flex w-full min-w-0 items-center justify-between gap-3 py-2.5 text-left transition first:pt-1 last:pb-0 @min-[580px]/milestones:rounded-2xl @min-[580px]/milestones:border @min-[580px]/milestones:border-[#E5E8EB] @min-[580px]/milestones:bg-white @min-[580px]/milestones:px-3.5 @min-[580px]/milestones:py-2.5 @min-[580px]/milestones:first:pt-2.5 @min-[580px]/milestones:last:pb-2.5 @min-[580px]/milestones:hover:border-[#B0B8C1] @min-[580px]/milestones:hover:bg-[#F9FAFB]/60"
+                      className="flex w-full min-w-0 items-center justify-between gap-t3 py-2.5 text-left transition first:pt-1 last:pb-0 @min-[580px]/milestones:rounded-2xl @min-[580px]/milestones:border @min-[580px]/milestones:border-[#E5E8EB] @min-[580px]/milestones:bg-white @min-[580px]/milestones:px-3.5 @min-[580px]/milestones:py-2.5 @min-[580px]/milestones:first:pt-2.5 @min-[580px]/milestones:last:pb-2.5 @min-[580px]/milestones:hover:border-[#B0B8C1] @min-[580px]/milestones:hover:bg-[#F9FAFB]/60"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-semibold leading-snug text-[#191F28]">
                           {task.title}
                         </p>
-                        <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11.5px]">
+                        <div className="mt-t1 flex min-w-0 items-center gap-t2 text-[11.5px]">
                           <span
                             className="h-1.5 w-1.5 shrink-0 rounded-full"
                             style={{ backgroundColor: evtPal.bg }}
@@ -1326,7 +1326,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           </span>
                         </div>
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1">
+                      <div className="flex shrink-0 flex-col items-end gap-t1">
                         <span className="whitespace-nowrap text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
                           {formatCompactMd(task.dueDate)}
                         </span>
@@ -1340,13 +1340,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </div>
       ) : (
         /* 월간 캘린더 뷰 (@container/cal 기반 셀 표시 모드 자동 전환) */
-        <div className="grid grid-cols-1 gap-2 @min-[700px]/main:gap-4 @min-[880px]/main:grid-cols-[minmax(0,1fr)_20rem]">
-          <section className="@container/cal min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-5 @min-[700px]/main:shadow-xs">
-            <div className="mb-3.5 flex items-center justify-between gap-2">
+        <div className="grid grid-cols-1 gap-t2 @min-[700px]/main:gap-t4 @min-[880px]/main:grid-cols-[minmax(0,1fr)_20rem]">
+          <section className="@container/cal min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-t4 @min-[700px]/main:shadow-xs">
+            <div className="mb-t3 flex items-center justify-between gap-t2">
               <h3 className="whitespace-nowrap text-[16px] font-bold text-[#191F28] tabular-nums @min-[580px]/cal:text-[17px]">
                 {calYm.year}년 {calYm.month}월
               </h3>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-t2">
                 <button
                   type="button"
                   onClick={() => setCalYm(shiftYearMonth(calYm.year, calYm.month, -1))}
@@ -1376,7 +1376,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold @min-[580px]/cal:gap-1.5">
+            <div className="grid grid-cols-7 gap-t1 text-center text-[11px] font-semibold @min-[580px]/cal:gap-t2">
               {['일', '월', '화', '수', '목', '금', '토'].map((d, idx) => (
                 <div
                   key={d}
@@ -1393,7 +1393,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-7 gap-1 @min-[580px]/cal:gap-1.5">
+            <div className="grid grid-cols-7 gap-t1 @min-[580px]/cal:gap-t2">
               {calendarCells.map((cell) => {
                 const dayEvents = termEvents.filter(
                   (e) =>
@@ -1425,7 +1425,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     </span>
 
                     {/* 캘린더 폭 <580px: 컬러 막대 + 도트 표시 (1글자 잘림 근절) */}
-                    <div className="mt-1 flex w-full flex-col gap-0.5 px-0.5 @min-[580px]/cal:hidden">
+                    <div className="mt-t1 flex w-full flex-col gap-0.5 px-0.5 @min-[580px]/cal:hidden">
                       {dayEvents.slice(0, 2).map((evt) => {
                         const p =
                           COLOR_PALETTE[getEventColorToken(evt)] ||
@@ -1465,7 +1465,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     </div>
 
                     {/* 캘린더 폭 >=580px (셀 폭 >=74px): 이벤트 텍스트 알약 */}
-                    <div className="mt-1 hidden w-full min-w-0 flex-col gap-0.5 @min-[580px]/cal:flex">
+                    <div className="mt-t1 hidden w-full min-w-0 flex-col gap-0.5 @min-[580px]/cal:flex">
                       {dayEvents.slice(0, 2).map((evt) => {
                         const p =
                           COLOR_PALETTE[getEventColorToken(evt)] ||
@@ -1474,7 +1474,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           <span
                             key={evt.id}
                             title={evt.title}
-                            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold"
+                            className="flex min-w-0 items-center gap-t1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold"
                             style={{
                               backgroundColor: p.softBg,
                               color: p.text,
@@ -1489,7 +1489,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         );
                       })}
                       {dayTasks.length > 0 && (
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1 px-0.5">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-t1 px-0.5">
                           {dayTasks.slice(0, 4).map((t) => {
                             const owner = getTaskOwnerLabel(snapshot, t);
                             const op =
@@ -1518,8 +1518,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
           </section>
 
-          <aside className="min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-5 @min-[700px]/main:shadow-xs">
-            <div className="flex items-baseline justify-between gap-2">
+          <aside className="min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:p-t4 @min-[700px]/main:shadow-xs">
+            <div className="flex items-baseline justify-between gap-t2">
               <h3 className="min-w-0 truncate text-[15px] font-bold text-[#191F28] @min-[700px]/main:text-[16px]">
                 {formatKoreanShortDate(selectedDateIso)} 일정
               </h3>
@@ -1528,7 +1528,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </span>
             </div>
 
-            <div className="mt-3 divide-y divide-[#F2F4F6] @min-[700px]/main:mt-3.5 @min-[700px]/main:space-y-2.5 @min-[700px]/main:divide-y-0">
+            <div className="mt-t3 divide-y divide-[#F2F4F6] @min-[700px]/main:space-y-t3 @min-[700px]/main:divide-y-0">
               {selectedDayEvents.map((evt) => {
                 const evtPal =
                   COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue;
@@ -1539,7 +1539,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     onClick={() => onSelectEvent(evt.id)}
                     className="block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[700px]/main:rounded-2xl @min-[700px]/main:border @min-[700px]/main:border-[#E5E8EB] @min-[700px]/main:bg-[#F9FAFB]/70 @min-[700px]/main:p-3.5 @min-[700px]/main:first:pt-3.5 @min-[700px]/main:last:pb-3.5 @min-[700px]/main:hover:border-[#B0B8C1] @min-[700px]/main:hover:bg-white"
                   >
-                    <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
+                    <div className="flex items-center gap-t2 text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
                       <span
                         className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: evtPal.bg }}
@@ -1548,7 +1548,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         행사 당일 · {formatDDayLabel(evt.startDate, today)}
                       </span>
                     </div>
-                    <p className="text-ko-wrap mt-1 text-[14.5px] font-bold text-[#191F28]">
+                    <p className="text-ko-wrap mt-t1 text-[14.5px] font-bold text-[#191F28]">
                       {evt.title}
                     </p>
                     {evt.location && (
@@ -1576,8 +1576,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     <p className="text-ko-wrap text-[14.5px] font-semibold text-[#191F28]">
                       {task.title}
                     </p>
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] font-medium text-[#6B7684]">
+                    <div className="mt-t1 flex flex-wrap items-center justify-between gap-t2">
+                      <div className="flex min-w-0 flex-1 items-center gap-t2 text-[12px] font-medium text-[#6B7684]">
                         <span
                           className="h-1.5 w-1.5 shrink-0 rounded-full"
                           style={{ backgroundColor: evtPal.bg }}
@@ -1644,10 +1644,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           />
         }
       >
-        <div className="space-y-5">
-          <div className="space-y-2">
+        <div className="space-y-t4">
+          <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">빠른 필터</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-t2">
               <button
                 type="button"
                 aria-pressed={filterKind === 'mine'}
@@ -1660,7 +1660,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     setSelectedMemberId('');
                   }
                 }}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
                   filterKind === 'mine'
                     ? 'bg-[#3182F6] text-white'
                     : 'bg-[#F2F4F6] text-[#333D4B]'
@@ -1673,7 +1673,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   type="button"
                   aria-pressed={inProgressOnly}
                   onClick={() => setInProgressOnly((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                  className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
                     inProgressOnly
                       ? 'bg-[#00A870] text-white'
                       : 'bg-[#F2F4F6] text-[#333D4B]'
@@ -1686,9 +1686,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </div>
 
           {mode === 'gantt' && (
-            <div className="space-y-2 @min-[700px]/main:hidden">
+            <div className="space-y-t2 @min-[700px]/main:hidden">
               <p className="text-[12px] font-semibold text-[#8B95A1]">분기</p>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-t2">
                 <button
                   type="button"
                   aria-pressed={mobileQuarter === 'all'}
@@ -1713,7 +1713,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                           prev === sec.key ? 'all' : sec.key
                         )
                       }
-                      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                      className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
                         active
                           ? 'bg-[#191F28] text-white'
                           : 'bg-[#F2F4F6] text-[#4E5968]'
@@ -1733,11 +1733,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
           )}
 
-          <div className="space-y-2">
+          <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">
               {ROLE_TERMS.standing}
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-t2">
               {standingRoles.map((role) => {
                 const active =
                   filterKind === 'standing' && selectedStandingRoleId === role.id;
@@ -1756,7 +1756,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         setSelectedMemberId('');
                       }
                     }}
-                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                    className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition ${
                       active
                         ? 'border-[#191F28] bg-[#191F28] text-white'
                         : 'border-[#E5E8EB] bg-white text-[#333D4B]'
@@ -1773,9 +1773,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">리더별 보기</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-t2">
               {snapshot.members.map((m) => {
                 const active =
                   filterKind === 'member' && selectedMemberId === m.id;

@@ -239,11 +239,11 @@ export const MeetingEventOpinionsEditor: React.FC<
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-t4">
       {/* 1. 행사별 의견 입력 영역 */}
-      <section className="space-y-2.5 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+      <section className="space-y-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
+        <div className="flex flex-wrap items-center justify-between gap-t2">
+          <div className="flex items-center gap-t2">
             <CalendarDays className="h-4 w-4 shrink-0 text-[#3182F6]" />
             <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
               행사별 의견 ({opinions.length})
@@ -256,17 +256,17 @@ export const MeetingEventOpinionsEditor: React.FC<
             행사 없음
           </p>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-t3">
             {opinions.map((item) => {
               const meta = OPINION_KIND_META[item.kind];
               const inputId = `${uid}-op-${item.id}`;
               return (
                 <div
                   key={item.id}
-                  className="space-y-2 rounded-xl border border-[#E5E8EB] bg-white p-3"
+                  className="space-y-t2 rounded-xl border border-[#E5E8EB] bg-white p-t3"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="flex items-center justify-between gap-t2">
+                    <div className="flex min-w-0 flex-1 items-center gap-t2">
                       <select
                         aria-label={`${item.eventTitle} 의견 구분`}
                         value={item.kind}
@@ -323,7 +323,7 @@ export const MeetingEventOpinionsEditor: React.FC<
 
         {/* 다른 행사 추가 바 */}
         {termEvents.length > 0 && (
-          <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-t2 pt-1 sm:flex-row sm:items-center">
             <select
               aria-label="의견을 추가할 행사 선택"
               value={addEventId}
@@ -337,7 +337,7 @@ export const MeetingEventOpinionsEditor: React.FC<
                 </option>
               ))}
             </select>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-t2">
               <select
                 aria-label="추가할 행사 구분"
                 value={addKind}
@@ -354,7 +354,7 @@ export const MeetingEventOpinionsEditor: React.FC<
                 type="button"
                 disabled={!addEventId}
                 onClick={handleAddEventOpinion}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>추가</span>
@@ -365,10 +365,10 @@ export const MeetingEventOpinionsEditor: React.FC<
       </section>
 
       {/* 2. 기타 (행사 외 논의사항) 전용 칸 */}
-      <div className="space-y-1.5 rounded-2xl border border-[#E5E8EB] bg-white p-3.5">
+      <div className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-white p-t3">
         <label
           htmlFor={etcInputId}
-          className="flex items-center gap-1.5 text-[13px] font-bold text-[#191F28]"
+          className="flex items-center gap-t1 text-[13px] font-bold text-[#191F28]"
         >
           <MessageSquareText className="h-4 w-4 shrink-0 text-[#6B7684]" />
           <span>기타</span>

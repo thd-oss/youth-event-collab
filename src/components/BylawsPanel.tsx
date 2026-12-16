@@ -73,7 +73,7 @@ const ArticleLineRow: React.FC<{
 }> = ({ line, query }) => {
   if (line.kind === 'clause') {
     return (
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 text-[13.5px] leading-[1.68] text-[#333D4B]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-t2 text-[13.5px] leading-[1.68] text-[#333D4B]">
         <span className="font-bold text-[#1B64DA]">{line.marker}</span>
         <span>{renderFormattedText(line.body, query)}</span>
       </div>
@@ -81,7 +81,7 @@ const ArticleLineRow: React.FC<{
   }
   if (line.kind === 'item') {
     return (
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 pl-4 text-[13px] leading-[1.65] text-[#4E5968] sm:pl-5">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-t2 pl-4 text-[13px] leading-[1.65] text-[#4E5968] sm:pl-5">
         <span className="font-bold text-[#4E5968] tabular-nums">
           {line.marker}
         </span>
@@ -91,7 +91,7 @@ const ArticleLineRow: React.FC<{
   }
   if (line.kind === 'subitem') {
     return (
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 pl-8 text-[12.5px] leading-[1.62] text-[#6B7684] sm:pl-10">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-t2 pl-8 text-[12.5px] leading-[1.62] text-[#6B7684] sm:pl-10">
         <span className="font-bold text-[#6B7684]">{line.marker}</span>
         <span>{renderFormattedText(line.body, query)}</span>
       </div>
@@ -182,12 +182,12 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
   const updatedDateLabel = formatDateCompact(effectiveBylaws.updatedAt);
 
   return (
-    <div className="space-y-3 md:space-y-4">
-      <section className="space-y-3.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6 md:shadow-xs">
+    <div className="space-y-t5">
+      <section className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4 md:shadow-xs">
         {/* 상단 문서 헤더 */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F2F4F6] pb-3.5">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-t3 border-b border-[#F2F4F6] pb-3.5">
+          <div className="min-w-0 flex-1 space-y-t1">
+            <div className="flex flex-wrap items-center gap-t2">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA]">
                 <BookOpenText className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -195,7 +195,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
                 {effectiveBylaws.title}
               </h3>
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-[#6B7684] tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-t2 gap-y-t1 text-[12px] font-medium text-[#6B7684] tabular-nums">
               <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#333D4B]">
                 v{effectiveBylaws.version}
               </span>
@@ -213,11 +213,11 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-t2">
             <button
               type="button"
               onClick={() => setHistoryOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+              className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#F9FAFB]"
             >
               <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>변경 이력</span>
@@ -230,7 +230,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
               <button
                 type="button"
                 onClick={handleOpenFreshEdit}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
               >
                 <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>편집</span>
@@ -240,7 +240,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
         </div>
 
         {/* 키워드 빠른 검색 + 장별 점프 목차 */}
-        <div className="space-y-2.5">
+        <div className="space-y-t3">
           <div className="relative">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8B95A1]"
@@ -267,7 +267,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
           </div>
 
           {!normalizedQuery ? (
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="no-scrollbar flex items-center gap-t2 overflow-x-auto pb-0.5">
               {allChapters.map((ch) => (
                 <button
                   key={ch.id}
@@ -295,20 +295,20 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="mt-2.5 rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA]"
+              className="mt-t3 rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA]"
             >
               전체 회칙 보기
             </button>
           </div>
         ) : (
-          <div className="space-y-6 pt-1">
+          <div className="space-y-t5 pt-1">
             {visibleChapters.map((chapter) => (
               <div
                 key={chapter.id}
                 id={chapter.id}
-                className="scroll-mt-24 space-y-3"
+                className="scroll-mt-24 space-y-t3"
               >
-                <div className="flex items-center gap-2 border-b border-[#E5E8EB] pb-2">
+                <div className="flex items-center gap-t2 border-b border-[#E5E8EB] pb-2">
                   <h4 className="text-[15px] font-extrabold tracking-tight text-[#191F28]">
                     {renderFormattedText(chapter.title, query)}
                   </h4>
@@ -317,7 +317,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
                   </span>
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-t3">
                   {chapter.articles.map((article) => {
                     const hasInlineLead =
                       article.lines.length > 0 &&
@@ -341,7 +341,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
                         </div>
 
                         {bodyLines.length > 0 && (
-                          <div className="mt-1.5 space-y-1">
+                          <div className="mt-t2 space-y-t1">
                             {bodyLines.map((line, idx) => (
                               <ArticleLineRow
                                 key={`${article.id}-line-${idx}`}

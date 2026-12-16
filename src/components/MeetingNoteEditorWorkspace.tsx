@@ -880,11 +880,11 @@ export const MeetingNoteEditorWorkspace: React.FC<
     >
       {/* 상단 고정 헤더 바 (데스크톱 전역 헤더 아래 정렬 + 모바일 safe-area-top 적용) */}
       <header
-        className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E8EB] bg-white/95 px-4 py-3 backdrop-blur-md md:rounded-t-3xl md:px-5 ${
+        className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-t2 border-b border-[#E5E8EB] bg-white/95 px-4 py-3 backdrop-blur-md md:rounded-t-3xl md:px-5 ${
           isPopout ? '' : 'safe-area-top md:top-[var(--app-sticky-top)] md:pt-3'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-t2">
           <button
             type="button"
             onClick={onClose}
@@ -898,13 +898,13 @@ export const MeetingNoteEditorWorkspace: React.FC<
             )}
           </button>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-t2">
               <h3 className="truncate text-[15px] font-extrabold text-[#191F28]">
                 {scope === 'EVENT_TF'
                   ? `${event?.title || 'TF'} 회의록`
                   : '월례회 회의록'}
               </h3>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52]">
+              <span className="inline-flex shrink-0 items-center gap-t1 rounded-full bg-[#E6F9F1] px-2 py-0.5 text-[10.5px] font-bold text-[#007A52]">
                 <Radio className="h-2.5 w-2.5" />
                 <span>
                   {liveStatus === 'syncing'
@@ -918,12 +918,12 @@ export const MeetingNoteEditorWorkspace: React.FC<
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {!isPopout && (
             <button
               type="button"
               onClick={handleOpenPopoutWindow}
-              className="hidden h-9 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F2F4F6] md:inline-flex"
+              className="hidden h-9 items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F2F4F6] md:inline-flex"
             >
               <ExternalLink className="h-3.5 w-3.5 text-[#6B7684]" />
               <span>새 창으로 열기</span>
@@ -939,9 +939,9 @@ export const MeetingNoteEditorWorkspace: React.FC<
       </header>
 
       {/* 편집 본문 */}
-      <div className="mx-auto w-full max-w-4xl flex-1 space-y-4 px-4 py-4 md:px-5 md:py-5">
+      <div className="mx-auto w-full max-w-4xl flex-1 space-y-t4 px-4 py-4 md:px-5 md:py-5">
         {/* 제목 · 날짜 · 장소 */}
-        <div className="grid grid-cols-1 gap-2.5 @min-[540px]:grid-cols-[minmax(0,1fr)_9.5rem_9rem]">
+        <div className="grid grid-cols-1 gap-t3 @min-[540px]:grid-cols-[minmax(0,1fr)_9.5rem_9rem]">
           <input
             id={`${uid}-title`}
             type="text"
@@ -1062,7 +1062,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
         {/* 보조 항목 1: 참석자 · 요약 · 안건 · 결정 */}
         <details className="tds-details">
           <summary>
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-t2">
               <Users className="h-3.5 w-3.5 text-[#6B7684]" />
               <span>참석자 · 요약 · 안건 · 결정</span>
               <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
@@ -1074,14 +1074,14 @@ export const MeetingNoteEditorWorkspace: React.FC<
             </span>
           </summary>
 
-          <div className="space-y-4 border-t border-[#E5E8EB] bg-white p-3.5">
+          <div className="space-y-t4 border-t border-[#E5E8EB] bg-white p-t3">
             {/* 참석자 선택 */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-t2">
+              <div className="flex flex-wrap items-center justify-between gap-t2">
                 <span className="text-[12px] font-bold text-[#4E5968]">
                   참석자 ({note.attendeeMemberIds.length}명)
                 </span>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <div className="flex flex-wrap items-center gap-t2 text-[11px] font-bold">
                   {scope === 'EVENT_TF' && defaultTfMemberIds.length > 0 && (
                     <button
                       type="button"
@@ -1124,7 +1124,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
                   </button>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-t2">
                 {snapshot.members.map((m) => {
                   const selected = note.attendeeMemberIds.includes(m.id);
                   return (
@@ -1157,7 +1157,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
             <div>
               <label
                 htmlFor={`${uid}-summary`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 핵심 요약
               </label>
@@ -1177,11 +1177,11 @@ export const MeetingNoteEditorWorkspace: React.FC<
             </div>
 
             {/* 안건 & 결정사항 */}
-            <div className="grid grid-cols-1 gap-3 @min-[480px]:grid-cols-2">
+            <div className="grid grid-cols-1 gap-t3 @min-[480px]:grid-cols-2">
               <div>
                 <label
                   htmlFor={`${uid}-agenda`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
                 >
                   주요 안건
                 </label>
@@ -1207,7 +1207,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
               <div>
                 <label
                   htmlFor={`${uid}-decisions`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
                 >
                   확정 결정사항
                 </label>
@@ -1237,7 +1237,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
         {/* 보조 항목 2: 후속 할 일 */}
         <details className="tds-details">
           <summary>
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-t2">
               <span>후속 할 일</span>
               <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
                 {note.actionItems.length}건
@@ -1245,7 +1245,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
             </span>
           </summary>
 
-          <div className="space-y-2.5 border-t border-[#E5E8EB] bg-white p-3.5">
+          <div className="space-y-t3 border-t border-[#E5E8EB] bg-white p-t3">
             {note.actionItems.map((act) => {
               const ownerName = act.ownerMemberId
                 ? memberById.get(act.ownerMemberId)?.name
@@ -1253,7 +1253,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
               return (
                 <div
                   key={act.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1.5 text-[12.5px]"
+                  className="flex items-center justify-between gap-t2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1.5 text-[12.5px]"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-[#191F28]">{act.text}</p>
@@ -1282,7 +1282,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
               );
             })}
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+            <div className="grid grid-cols-1 gap-t2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
               <input
                 type="text"
                 value={newActionText}
@@ -1319,7 +1319,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
               <button
                 type="button"
                 onClick={handleAddManualAction}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white"
+                className="inline-flex min-h-[38px] items-center justify-center gap-t1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>추가</span>
@@ -1331,7 +1331,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
         {/* 보조 항목 3: 자유 기록 · 원문 녹취록 */}
         <details className="tds-details">
           <summary>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-t2">
               <FileAudio className="h-3.5 w-3.5 text-[#6B7684]" />
               <span>자유 기록 · 녹취록</span>
               {Boolean(note.transcript?.trim()) && (
@@ -1341,11 +1341,11 @@ export const MeetingNoteEditorWorkspace: React.FC<
               )}
             </span>
           </summary>
-          <div className="space-y-3 border-t border-[#E5E8EB] bg-white p-3.5">
+          <div className="space-y-t3 border-t border-[#E5E8EB] bg-white p-t3">
             <div>
               <label
                 htmlFor={`${uid}-body`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 자유 상세 기록
               </label>
@@ -1368,7 +1368,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
               <div>
                 <label
                   htmlFor={`${uid}-transcript`}
-                  className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
                 >
                   원문 녹취록
                 </label>

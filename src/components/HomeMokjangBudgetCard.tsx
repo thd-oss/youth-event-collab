@@ -105,9 +105,9 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
   const totalRate = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
 
   return (
-    <ContentZone variant="metric" padding="compact" className="space-y-3.5">
+    <ContentZone variant="metric" padding="compact" className="space-y-t4">
       {/* 상단 헤더 */}
-      <div className="space-y-1">
+      <div className="space-y-t1">
         <SectionHeader
           title="사역비"
           badge={
@@ -159,7 +159,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
       )}
 
       {/* 중첩 박스 없는 KPI 히어로 (라벨 vs 대형 수치 2배 대비) */}
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-t border-[#EFF2F5] pt-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-t4 gap-y-t2 border-t border-[#EFF2F5] pt-3">
         <div className="min-w-0">
           <p className="text-[11.5px] font-semibold text-[#6B7684]">잔액</p>
           <p

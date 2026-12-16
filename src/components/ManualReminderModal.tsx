@@ -209,7 +209,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
               type="submit"
               form={formId}
               disabled={sending || resolvedRecipients.length === 0}
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1]"
+              className="inline-flex items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1]"
             >
               <Send className="h-4 w-4 shrink-0" />
               <span className="tabular-nums">
@@ -227,7 +227,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
       <form
         id={formId}
         onSubmit={(e) => void handleSubmit(e)}
-        className="space-y-3.5"
+        className="space-y-t3"
       >
         {allowGroups && (
           <ResponsiveTabStrip
@@ -256,7 +256,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             searchLabel="알림 받을 회원 검색"
           />
         ) : (
-          <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3">
+          <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
             <AudienceGroupSelector
               snapshot={snapshot}
               termId={activeTerm.id}
@@ -272,7 +272,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-title`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             알림 제목
           </label>
@@ -290,7 +290,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-body`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             내용
           </label>

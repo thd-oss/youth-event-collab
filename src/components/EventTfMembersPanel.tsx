@@ -208,17 +208,17 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   };
 
   return (
-    <div className="space-y-2.5 md:space-y-4">
+    <div className="space-y-t5">
       {/* 4탭 공통 1줄 컨트롤 바 (중복 탭 제목 제거 · 단일 Primary CTA) */}
-      <section className="flex flex-wrap items-center justify-between gap-2 px-4 py-0.5 md:px-0.5 md:py-0">
-        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#6B7684] tabular-nums">
+      <section className="flex flex-wrap items-center justify-between gap-t2 px-4 py-0.5 md:px-0.5 md:py-0">
+        <div className="flex items-center gap-t2 text-[12.5px] font-semibold text-[#6B7684] tabular-nums">
           <span>배정 {assignments.length}명</span>
           {event.isRecruitingTf && (
             <RolePill label="모집중" colorToken="blue" size="xs" />
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {canSelfVolunteer && (
             <button
               type="button"
@@ -230,7 +230,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
                   mode: 'SELF_VOLUNTEER',
                 })
               }
-              className={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-[12px] font-bold touch-manipulation transition ${
+              className={`inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl px-3 py-1.5 text-[12px] font-bold touch-manipulation transition ${
                 canOpenAssignForm
                   ? 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
                   : 'bg-[#3182F6] text-white hover:bg-[#1B64DA]'
@@ -245,7 +245,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
               type="button"
               aria-expanded={assignFormOpen}
               onClick={() => setAssignFormOpen((v) => !v)}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span>멤버 배정</span>
@@ -254,12 +254,12 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
         </div>
       </section>
 
-      <ContentZone variant="action" className="space-y-4">
+      <ContentZone variant="action" className="space-y-t4">
         {assignFormOpen && canOpenAssignForm && onAssignTf && (
-          <div className="space-y-2.5 rounded-2xl bg-[#F7F9FC] p-3">
+          <div className="space-y-t3 rounded-2xl bg-[#F7F9FC] p-t3">
             <form
               onSubmit={handleAddMember}
-              className="flex flex-col gap-2 sm:flex-row sm:items-center"
+              className="flex flex-col gap-t2 sm:flex-row sm:items-center"
             >
               <select
                 aria-label="추가할 멤버 선택"
@@ -288,11 +288,11 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
                 ))}
               </select>
 
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-t2">
                 <button
                   type="submit"
                   disabled={!selectedMemberId}
-                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[13px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40 sm:flex-none"
+                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[13px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40 sm:flex-none"
                 >
                   <Plus className="h-4 w-4 shrink-0" />
                   <span>추가</span>
@@ -309,14 +309,14 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
             </form>
 
             {quickAddStandingEntries.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E5E8EB]/80 pt-2.5">
+              <div className="flex flex-wrap items-center gap-t2 border-t border-[#E5E8EB]/80 pt-2.5">
                 <span className="mr-0.5 text-[11.5px] font-semibold text-[#6B7684]">
                   임원 빠른 추가
                 </span>
                 <button
                   type="button"
                   onClick={() => handleQuickAddStanding()}
-                  className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full bg-[#F3E8FF] px-2.5 py-1 text-[11.5px] font-bold text-[#6D28D9] transition hover:bg-[#E9D5FF]"
+                  className="inline-flex min-h-[32px] items-center gap-t1 whitespace-nowrap rounded-full bg-[#F3E8FF] px-2.5 py-1 text-[11.5px] font-bold text-[#6D28D9] transition hover:bg-[#E9D5FF]"
                 >
                   <Plus className="h-3 w-3 shrink-0" />
                   <span>임원 전체</span>
@@ -326,7 +326,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
                     key={role.id}
                     type="button"
                     onClick={() => handleQuickAddStanding(role.id)}
-                    className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
+                    className="inline-flex min-h-[32px] items-center gap-t1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
                   >
                     <Plus className="h-3 w-3 shrink-0 text-[#8B95A1]" />
                     <span>{role.name}</span>
@@ -344,7 +344,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
             title="배정된 담당 멤버가 아직 없어요"
           />
         ) : (
-          <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-x-6 md:divide-y-0">
+          <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-x-t5 md:divide-y-0">
             {assignments.map((assign) => {
               const member = memberMap.get(assign.memberId);
               if (!member) return null;
@@ -360,16 +360,16 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
               return (
                 <div
                   key={assign.id}
-                  className="flex items-center justify-between gap-2.5 py-3 md:border-b md:border-[#F2F4F6]"
+                  className="flex items-center justify-between gap-t2 py-3 md:border-b md:border-[#F2F4F6]"
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-t2">
                     <MemberAvatar
                       name={member.name}
                       colorToken={member.avatarColor}
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-t2">
                         <span className="truncate text-[14px] font-bold text-[#191F28]">
                           {member.name}
                         </span>
@@ -385,7 +385,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <div className="mt-t1 flex flex-wrap items-center gap-t1">
                         <RolePill
                           label={roleLabel}
                           colorToken={roleDef?.colorToken || 'blue'}

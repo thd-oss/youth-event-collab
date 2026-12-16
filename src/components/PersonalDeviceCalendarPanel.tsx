@@ -151,11 +151,11 @@ export const PersonalDeviceCalendarPanel: React.FC<
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-t3">
       {/* 1. 웹 푸시 알림 기기 설정 */}
-      <div className="space-y-2.5 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+      <div className="space-y-t3 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-t3">
+        <div className="flex items-center justify-between gap-t2">
+          <div className="flex min-w-0 items-center gap-t2">
             <Smartphone className="h-4 w-4 shrink-0 text-[#4E5968]" />
             <span className="text-[13.5px] font-bold text-[#191F28]">
               웹 푸시 알림
@@ -201,12 +201,12 @@ export const PersonalDeviceCalendarPanel: React.FC<
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-t2">
           <button
             type="button"
             disabled={pushBusy}
             onClick={() => void handleEnablePush()}
-            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
+            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
           >
             <BellRing className="h-3.5 w-3.5 shrink-0" />
             <span>
@@ -218,7 +218,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
               type="button"
               disabled={testPushBusy}
               onClick={() => void handleTestPush()}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] disabled:opacity-60"
+              className="inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] disabled:opacity-60"
             >
               <Bell className="h-3.5 w-3.5 shrink-0" />
               <span>{testPushBusy ? '발송 중...' : '테스트'}</span>
@@ -228,9 +228,9 @@ export const PersonalDeviceCalendarPanel: React.FC<
       </div>
 
       {/* 2. 개인 캘린더 (.ics) 연동 */}
-      <div className="space-y-2.5 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+      <div className="space-y-t3 rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD] p-t3">
+        <div className="flex items-center justify-between gap-t2">
+          <div className="flex min-w-0 items-center gap-t2">
             <CalendarDays className="h-4 w-4 shrink-0 text-[#4E5968]" />
             <span className="text-[13.5px] font-bold text-[#191F28]">
               개인 캘린더 (.ics)
@@ -240,7 +240,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
             <button
               type="button"
               onClick={onRegenerateIcalToken}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[11px] font-semibold text-[#4E5968] hover:bg-[#F2F4F6]"
+              className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[11px] font-semibold text-[#4E5968] hover:bg-[#F2F4F6]"
             >
               <RefreshCw className="h-3 w-3 shrink-0" />
               <span>토큰 재발급</span>
@@ -251,7 +251,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
         <div
           role="radiogroup"
           aria-label="캘린더 범위 선택"
-          className="grid grid-cols-3 gap-1.5"
+          className="grid grid-cols-3 gap-t2"
         >
           {SCOPE_OPTIONS.map(({ scope, title }) => {
             const selected = selectedScope === scope;
@@ -268,7 +268,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
                     : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6]'
                 }`}
               >
-                <span className="flex items-center gap-1 text-[12px] font-bold">
+                <span className="flex items-center gap-t1 text-[12px] font-bold">
                   {selected && <Check className="h-3 w-3 shrink-0" />}
                   <span className="truncate">{title}</span>
                 </span>
@@ -280,7 +280,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
           })}
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-t2">
           {hasLiveSubscription && (
             <button
               type="button"
@@ -290,7 +290,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
                   SCOPE_OPTIONS[0];
                 void handleCopyUrl(target.scope, target.title);
               }}
-              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
+              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
             >
               <Copy className="h-3.5 w-3.5 shrink-0" />
               <span>구독 URL 복사</span>
@@ -304,7 +304,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
                 SCOPE_OPTIONS[0];
               handleDownloadIcs(target.scope, target.title);
             }}
-            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
+            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
           >
             <Download className="h-3.5 w-3.5 shrink-0" />
             <span>.ics 저장</span>

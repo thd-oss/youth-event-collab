@@ -42,7 +42,7 @@ export const ModalActionBar: React.FC<ModalActionBarProps> = ({
   if (!secondary && !primary) {
     return (
       <div className={`@container w-full min-w-0 ${className}`}>
-        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap">
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-t2 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap">
           {children}
         </div>
       </div>
@@ -53,7 +53,7 @@ export const ModalActionBar: React.FC<ModalActionBarProps> = ({
     return (
       <div className={`@container w-full min-w-0 ${className}`}>
         <div
-          className={`flex w-full min-w-0 items-center gap-2 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap ${
+          className={`flex w-full min-w-0 items-center gap-t2 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap ${
             stretchPrimaryWhenAlone ? '[&>*]:flex-1' : 'flex-wrap justify-end'
           }`}
         >
@@ -66,7 +66,7 @@ export const ModalActionBar: React.FC<ModalActionBarProps> = ({
   if (secondary && !primary) {
     return (
       <div className={`@container w-full min-w-0 ${className}`}>
-        <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-1.5 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap">
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-t2 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap">
           {secondary}
         </div>
       </div>
@@ -75,11 +75,11 @@ export const ModalActionBar: React.FC<ModalActionBarProps> = ({
 
   return (
     <div className={`@container w-full min-w-0 ${className}`}>
-      <div className="flex flex-col gap-2 @min-[340px]:flex-row @min-[340px]:flex-wrap @min-[340px]:items-center @min-[340px]:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap">
+      <div className="flex flex-col gap-t2 @min-[340px]:flex-row @min-[340px]:flex-wrap @min-[340px]:items-center @min-[340px]:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-t2 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap">
           {secondary}
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-2 [&>*]:flex-1 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap @min-[340px]:ml-auto @min-[340px]:[&>*]:flex-none">
+        <div className="flex shrink-0 items-center justify-end gap-t2 [&>*]:flex-1 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap @min-[340px]:ml-auto @min-[340px]:[&>*]:flex-none">
           {primary}
         </div>
       </div>
@@ -264,9 +264,9 @@ export const TdsModal: React.FC<TdsModalProps> = ({
       <div className="@container/modal flex max-h-[92dvh] flex-col overflow-x-hidden bg-white md:max-h-[88dvh]">
         <div
           aria-hidden="true"
-          className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-[#D1D6DB] md:hidden"
+          className="mx-auto mt-t2 h-1 w-9 shrink-0 rounded-full bg-[#D1D6DB] md:hidden"
         />
-        <header className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-3 border-b border-[#F2F4F6] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6 sm:py-4">
+        <header className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-t3 border-b border-[#F2F4F6] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
             <h2
               id={titleId}
@@ -275,12 +275,12 @@ export const TdsModal: React.FC<TdsModalProps> = ({
               {title}
             </h2>
             {contextMeta && (
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] font-medium leading-snug text-[#6B7684]">
+              <div className="mt-t1 flex min-w-0 flex-wrap items-center gap-t2 text-[12px] font-medium leading-snug text-[#6B7684]">
                 {contextMeta}
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-t2">
             {headerActions}
             <button
               type="button"

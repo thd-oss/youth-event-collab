@@ -140,12 +140,12 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
       }
     >
       {draft && (
-        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <form id={formId} onSubmit={handleSubmit} className="space-y-t4">
+          <div className="grid grid-cols-1 gap-t3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor={`${idPrefix}-sr-name`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 직책 이름
               </label>
@@ -163,7 +163,7 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
             <div>
               <label
                 htmlFor={`${idPrefix}-sr-desc`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 역할 메모
               </label>
@@ -181,7 +181,7 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
           </div>
 
           <div>
-            <span className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
+            <span className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
               배지 색상
             </span>
             <ColorTokenPicker
@@ -190,11 +190,11 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
             />
           </div>
 
-          <div className="space-y-2 border-t border-[#EFF2F5] pt-4">
+          <div className="space-y-t2 border-t border-[#EFF2F5] pt-4">
             <span className="block text-[12px] font-semibold text-[#6B7684]">
               권한 설정
             </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-t2 sm:grid-cols-2">
               <TdsSwitch
                 checked={draft.capabilities.canManageTerm}
                 onChange={(checked) =>
@@ -278,7 +278,7 @@ export const StandingRoleEditModal: React.FC<StandingRoleEditModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-[#EFF2F5] pt-4">
+          <div className="space-y-t2 border-t border-[#EFF2F5] pt-4">
             <span className="block text-[12px] font-semibold text-[#6B7684] tabular-nums">
               담당 멤버 ({selectedMemberIds.length}명)
             </span>

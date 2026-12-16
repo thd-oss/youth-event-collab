@@ -189,9 +189,9 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-t3">
       {/* 역할 필터 칩 1줄 */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-t2">
         <button
           type="button"
           onClick={() => setRoleFilter('ALL')}
@@ -226,7 +226,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
               key={role.roleKey}
               type="button"
               onClick={() => setRoleFilter(active ? 'ALL' : role.roleKey)}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold transition ${
+              className={`inline-flex items-center gap-t1 rounded-full px-2.5 py-1 text-[12px] font-semibold transition ${
                 active
                   ? 'bg-[#191F28] text-white'
                   : 'border border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6]'
@@ -243,7 +243,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
         })}
 
         {addingRoleOpen ? (
-          <div className="inline-flex items-center gap-1 rounded-full border border-[#3182F6] bg-white px-2 py-0.5">
+          <div className="inline-flex items-center gap-t1 rounded-full border border-[#3182F6] bg-white px-2 py-0.5">
             <input
               type="text"
               autoFocus
@@ -289,7 +289,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
       </div>
 
       {/* 역할별 체크리스트 · 메모 카드 그리드 */}
-      <div className="grid grid-cols-1 gap-3 @min-[700px]:grid-cols-2">
+      <div className="grid grid-cols-1 gap-t3 @min-[700px]:grid-cols-2">
         {visibleRoles.map((role) => {
           const isMine = role.assigneeMemberIds.includes(currentMemberId);
           const isSyncedPulse = syncedSet.has(role.roleKey);
@@ -302,7 +302,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
             <section
               key={role.roleKey}
               data-role-key={role.roleKey}
-              className={`flex flex-col gap-2.5 rounded-2xl border bg-white p-3.5 transition-all duration-300 ${
+              className={`flex flex-col gap-t2 rounded-2xl border bg-white p-t3 transition-all duration-300 ${
                 isSyncedPulse
                   ? 'border-[#3182F6] ring-2 ring-[#3182F6]/20'
                   : isMine
@@ -311,8 +311,8 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
               }`}
             >
               {/* 카드 헤더 */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex items-center justify-between gap-t2">
+                <div className="flex min-w-0 items-center gap-t2">
                   <h4 className="truncate text-[13.5px] font-extrabold text-[#191F28]">
                     {role.roleLabel}
                   </h4>
@@ -323,9 +323,9 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold text-[#6B7684]">
+                <div className="flex shrink-0 items-center gap-t2 text-[11.5px] font-semibold text-[#6B7684]">
                   {assigneeNames.length > 0 && (
-                    <span className="inline-flex max-w-[120px] items-center gap-1 truncate">
+                    <span className="inline-flex max-w-[120px] items-center gap-t1 truncate">
                       <Users className="h-3 w-3 shrink-0 text-[#8B95A1]" />
                       <span className="truncate">
                         {assigneeNames.slice(0, 3).join(', ')}
@@ -341,11 +341,11 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
               </div>
 
               {/* 체크리스트 */}
-              <div className="space-y-1">
+              <div className="space-y-t1">
                 {role.checklist.map((item) => (
                   <div
                     key={item.id}
-                    className="group flex items-start gap-2 rounded-xl px-1.5 py-1 hover:bg-[#FAFBFD]"
+                    className="group flex items-start gap-t2 rounded-xl px-1.5 py-1 hover:bg-[#FAFBFD]"
                   >
                     <button
                       type="button"
@@ -371,7 +371,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                     >
                       {item.text}
                     </span>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-t2">
                       {item.convertedTaskId ? (
                         onOpenTask ? (
                           <button
@@ -419,7 +419,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                 ))}
 
                 {/* 빠른 항목 추가 1줄 */}
-                <div className="flex items-center gap-1.5 pt-0.5">
+                <div className="flex items-center gap-t2 pt-0.5">
                   <input
                     type="text"
                     aria-label={`${role.roleLabel} 체크 항목 추가`}

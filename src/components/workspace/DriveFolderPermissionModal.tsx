@@ -133,8 +133,8 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
         />
       }
     >
-      <div className="space-y-3.5">
-        <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F7F9FC] px-3.5 py-2.5">
+      <div className="space-y-t3">
+        <div className="flex items-center justify-between gap-t2 rounded-2xl bg-[#F7F9FC] px-3.5 py-2.5">
           <div className="min-w-0 text-[12.5px]">
             <span className="font-semibold text-[#6B7684]">접근 현황</span>
             <span className="ml-2 whitespace-nowrap font-bold text-[#191F28] tabular-nums">
@@ -206,7 +206,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
             return (
               <div
                 key={member.id}
-                className="flex flex-col gap-2 px-3.5 py-2.5 @min-[440px]:flex-row @min-[440px]:items-center @min-[440px]:justify-between"
+                className="flex flex-col gap-t2 px-3.5 py-2.5 @min-[440px]:flex-row @min-[440px]:items-center @min-[440px]:justify-between"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <MemberIdentityRow
@@ -227,7 +227,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
 
                 <div className="shrink-0">
                   {access.isManager ? (
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#E6F9F1] px-2.5 py-1.5 text-[11.5px] font-bold text-[#007A52]">
+                    <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-[#E6F9F1] px-2.5 py-1.5 text-[11.5px] font-bold text-[#007A52]">
                       <ShieldCheck
                         className="h-3.5 w-3.5 shrink-0"
                         aria-hidden="true"

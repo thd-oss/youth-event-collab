@@ -78,19 +78,19 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
       }
     >
       {note && (
-        <div className="space-y-3.5">
-          <div className="rounded-2xl bg-[#F7F9FC] p-3.5 text-[12.5px] text-[#4E5968]">
+        <div className="space-y-t3">
+          <div className="rounded-2xl bg-[#F7F9FC] p-t3 text-[12.5px] text-[#4E5968]">
             <p className="text-ko-wrap font-bold text-[#191F28]">{note.title}</p>
             {note.summary && (
-              <p className="text-ko-wrap mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-[#6B7684]">
+              <p className="text-ko-wrap mt-t2 line-clamp-2 text-[12px] leading-relaxed text-[#6B7684]">
                 {note.summary}
               </p>
             )}
           </div>
 
           {resolvedDocHref && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
-              <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-bold text-[#007A52]">
+            <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
+              <div className="flex min-w-0 items-center gap-t2 text-[12.5px] font-bold text-[#007A52]">
                 <FileCheck2 className="h-4 w-4 shrink-0" />
                 <span className="truncate">
                   {note.documentFileName || '생성된 공식 문서'}
@@ -100,7 +100,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                 href={resolvedDocHref}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#007A52] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#006142]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#007A52] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#006142]"
               >
                 <span>문서 열기</span>
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
@@ -108,15 +108,15 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-2.5">
+          <div className="grid grid-cols-1 gap-t3">
             {canCreateDriveDoc && (
               <button
                 type="button"
                 disabled={running}
                 onClick={() => void onCreateDriveDoc(note)}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] px-4 py-3.5 text-left transition hover:bg-[#DCEBFF] disabled:opacity-60"
+                className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] px-4 py-3.5 text-left transition hover:bg-[#DCEBFF] disabled:opacity-60"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 items-center gap-t3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
                     {running ? (
                       <Loader2 className="h-5 w-5 animate-spin" />
@@ -154,9 +154,9 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                     : 'A4 HTML 문서 파일로 다운로드했습니다.'
                 );
               }}
-              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-left transition hover:bg-[#F9FAFB]"
+              className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-left transition hover:bg-[#F9FAFB]"
             >
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-t3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#191F28]">
                   <Printer className="h-5 w-5" />
                 </div>
@@ -167,7 +167,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
               <ArrowUpRight className="h-4 w-4 shrink-0 text-[#8B95A1]" />
             </button>
 
-            <div className="grid grid-cols-1 gap-2.5 @min-[420px]:grid-cols-2">
+            <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-2">
               <button
                 type="button"
                 disabled={running}
@@ -175,7 +175,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                   downloadMeetingNoteWordDoc(note, snapshot, activeTerm, event);
                   onToast('Word 문서(.doc)를 다운로드했습니다.');
                 }}
-                className="flex items-center gap-2.5 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
+                className="flex items-center gap-t2 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA]">
                   <Download className="h-4 w-4" />
@@ -192,7 +192,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                   downloadMeetingNoteMarkdown(note, snapshot, activeTerm, event);
                   onToast('Markdown(.md) 파일을 다운로드했습니다.');
                 }}
-                className="flex items-center gap-2.5 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
+                className="flex items-center gap-t2 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]">
                   <FileCode2 className="h-4 w-4" />

@@ -80,7 +80,7 @@ export const AppModeSwitch: React.FC<AppModeSwitchProps> = ({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(option.id)}
             onKeyDown={(e) => handleKeyDown(e, index)}
-            className={`relative z-10 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold leading-none transition-colors duration-200 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[12.5px] ${
+            className={`relative z-10 inline-flex items-center justify-center gap-t1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold leading-none transition-colors duration-200 sm:gap-t1 sm:px-3 sm:py-1.5 sm:text-[12.5px] ${
               selected
                 ? activeTextClass
                 : 'text-[#6B7684] hover:text-[#191F28]'

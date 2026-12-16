@@ -69,7 +69,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
                 !sendEventId ||
                 (sendTargetKind === 'TASK_CHECKLIST' && !sendTaskId)
               }
-              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
+              className="inline-flex items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
             >
               <Send className="h-3.5 w-3.5 shrink-0" />
               <span>
@@ -82,12 +82,12 @@ export const MeetingSendToWorkspaceModal: React.FC<
         />
       }
     >
-      <form id={formId} onSubmit={onSubmit} className="space-y-4">
+      <form id={formId} onSubmit={onSubmit} className="space-y-t4">
         <div className="rounded-2xl bg-[#F5F9FF] px-3.5 py-3 text-[13.5px] font-bold text-[#191F28] ring-1 ring-[#D8E7FF]">
           <p className="text-ko-wrap">{itemText}</p>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-t2">
           <label
             htmlFor={`${uid}-send-event`}
             className="block text-[12px] font-semibold text-[#6B7684]"
@@ -108,7 +108,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
           </select>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-t2">
           <span className="block text-[12px] font-semibold text-[#6B7684]">
             보낼 위치
           </span>
@@ -122,7 +122,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
               role="radio"
               aria-checked={sendTargetKind === 'NEW_TASK'}
               onClick={() => onChangeTargetKind('NEW_TASK')}
-              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
+              className={`inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
                 sendTargetKind === 'NEW_TASK'
                   ? 'bg-white text-[#1B64DA] shadow-2xs'
                   : 'text-[#6B7684] hover:text-[#191F28]'
@@ -136,7 +136,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
               role="radio"
               aria-checked={sendTargetKind === 'TASK_CHECKLIST'}
               onClick={() => onChangeTargetKind('TASK_CHECKLIST')}
-              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
+              className={`inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
                 sendTargetKind === 'TASK_CHECKLIST'
                   ? 'bg-white text-[#1B64DA] shadow-2xs'
                   : 'text-[#6B7684] hover:text-[#191F28]'
@@ -149,7 +149,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
         </div>
 
         {sendTargetKind === 'NEW_TASK' ? (
-          <div className="space-y-1.5">
+          <div className="space-y-t2">
             <label
               htmlFor={`${uid}-send-phase`}
               className="block text-[12px] font-semibold text-[#6B7684]"
@@ -170,7 +170,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
             </select>
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-t2">
             <label
               htmlFor={`${uid}-send-task`}
               className="block text-[12px] font-semibold text-[#6B7684]"

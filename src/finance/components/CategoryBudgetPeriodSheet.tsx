@@ -274,12 +274,12 @@ export const CategoryBudgetPeriodSheet: React.FC<
     const defaultMonthly = buildDefaultMonthlyBudget(annualBudget);
 
     return (
-      <div className="mt-2 rounded-xl bg-white ring-1 ring-[#DCEBFF] p-3 space-y-2.5">
+      <div className="mt-t2 rounded-xl bg-white ring-1 ring-[#DCEBFF] p-t3 space-y-t3">
         {/* 기간 모드 선택 칩 */}
         <div
           role="radiogroup"
           aria-label={`${label} 예산 집행 기간`}
-          className="flex flex-wrap gap-1.5"
+          className="flex flex-wrap gap-t2"
         >
           {CATEGORY_BUDGET_PERIOD_MODES.map((opt) => {
             const active = plan.mode === opt.id;
@@ -304,8 +304,8 @@ export const CategoryBudgetPeriodSheet: React.FC<
 
         {/* 분기별 배정 예산 입력 */}
         {plan.mode === 'quarter' && (
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between gap-2">
+          <div className="space-y-t2 pt-1">
+            <div className="flex items-center justify-between gap-t2">
               <span className="text-[12px] font-bold text-[#4E5968]">
                 분기별 배정 예산
               </span>
@@ -326,20 +326,20 @@ export const CategoryBudgetPeriodSheet: React.FC<
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-t2">
               {QUARTER_LABELS.map((qInfo, idx) => {
                 const qIdx = idx as 0 | 1 | 2 | 3;
                 const isCurrent = qIdx === currentQuarterIdx;
                 return (
                   <label
                     key={qInfo.title}
-                    className={`rounded-xl px-2.5 py-2 space-y-1 transition ${
+                    className={`rounded-xl px-2.5 py-2 space-y-t1 transition ${
                       isCurrent
                         ? 'bg-[#F5F9FF] ring-1 ring-[#3182F6]/40'
                         : 'bg-[#F9FAFB] ring-1 ring-[#EFF2F5]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1 text-[11.5px]">
+                    <div className="flex items-center justify-between gap-t1 text-[11.5px]">
                       <span className="font-bold text-[#333D4B]">
                         {qInfo.title}
                         <span className="ml-1 font-medium text-[#8B95A1]">
@@ -352,7 +352,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-t1">
                       <input
                         type="text"
                         inputMode="numeric"
@@ -392,8 +392,8 @@ export const CategoryBudgetPeriodSheet: React.FC<
 
         {/* 반기별 배정 예산 입력 */}
         {plan.mode === 'half_year' && (
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between gap-2">
+          <div className="space-y-t2 pt-1">
+            <div className="flex items-center justify-between gap-t2">
               <span className="text-[12px] font-bold text-[#4E5968]">
                 반기별 배정 예산
               </span>
@@ -415,20 +415,20 @@ export const CategoryBudgetPeriodSheet: React.FC<
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-t2">
               {HALF_LABELS.map((hInfo, idx) => {
                 const hIdx = idx as 0 | 1;
                 const isCurrent = hIdx === currentHalfIdx;
                 return (
                   <label
                     key={hInfo.title}
-                    className={`rounded-xl px-2.5 py-2 space-y-1 transition ${
+                    className={`rounded-xl px-2.5 py-2 space-y-t1 transition ${
                       isCurrent
                         ? 'bg-[#F5F9FF] ring-1 ring-[#3182F6]/40'
                         : 'bg-[#F9FAFB] ring-1 ring-[#EFF2F5]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1 text-[11.5px]">
+                    <div className="flex items-center justify-between gap-t1 text-[11.5px]">
                       <span className="font-bold text-[#333D4B]">
                         {hInfo.title}
                         <span className="ml-1 font-medium text-[#8B95A1]">
@@ -441,7 +441,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-t1">
                       <input
                         type="text"
                         inputMode="numeric"
@@ -481,7 +481,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
 
         {/* 월간 배정 예산 입력 */}
         {plan.mode === 'monthly' && (
-          <div className="flex items-center justify-between gap-3 pt-1">
+          <div className="flex items-center justify-between gap-t3 pt-1">
             <div className="min-w-0">
               <div className="text-[12px] font-bold text-[#4E5968]">
                 월 배정 예산
@@ -502,7 +502,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-1.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] px-2.5 h-9 w-40 shrink-0">
+            <div className="flex items-center gap-t2 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] px-2.5 h-9 w-40 shrink-0">
               <input
                 type="text"
                 inputMode="numeric"
@@ -532,9 +532,9 @@ export const CategoryBudgetPeriodSheet: React.FC<
 
         {/* 사용자 지정 기간 입력 */}
         {plan.mode === 'custom' && (
-          <div className="space-y-2.5 pt-1">
-            <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1">
+          <div className="space-y-t3 pt-1">
+            <div className="grid grid-cols-2 gap-t2">
+              <label className="space-y-t1">
                 <span className="block text-[11.5px] font-bold text-[#4E5968]">
                   시작일
                 </span>
@@ -552,7 +552,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                   className="w-full h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] text-[12.5px] font-semibold text-[#191F28] tabular-nums focus:bg-white focus:ring-[#3182F6] focus:outline-none"
                 />
               </label>
-              <label className="space-y-1">
+              <label className="space-y-t1">
                 <span className="block text-[11.5px] font-bold text-[#4E5968]">
                   종료일
                 </span>
@@ -572,8 +572,8 @@ export const CategoryBudgetPeriodSheet: React.FC<
               </label>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1">
+            <div className="grid grid-cols-2 gap-t2">
+              <label className="space-y-t1">
                 <span className="block text-[11.5px] font-bold text-[#4E5968]">
                   기간명 (선택)
                 </span>
@@ -592,11 +592,11 @@ export const CategoryBudgetPeriodSheet: React.FC<
                   className="w-full h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] text-[12.5px] font-semibold text-[#191F28] placeholder:text-[#8B95A1] focus:bg-white focus:ring-[#3182F6] focus:outline-none"
                 />
               </label>
-              <label className="space-y-1">
+              <label className="space-y-t1">
                 <span className="block text-[11.5px] font-bold text-[#4E5968]">
                   대상 예산
                 </span>
-                <div className="flex items-center gap-1 h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] focus-within:bg-white focus-within:ring-[#3182F6]">
+                <div className="flex items-center gap-t1 h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] focus-within:bg-white focus-within:ring-[#3182F6]">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -664,9 +664,9 @@ export const CategoryBudgetPeriodSheet: React.FC<
           onClick={() =>
             setExpandedEditorKey((prev) => (prev === planKey ? null : planKey))
           }
-          className="w-full flex items-center justify-between gap-2 py-1 text-left active:opacity-80 transition"
+          className="w-full flex items-center justify-between gap-t2 py-1 text-left active:opacity-80 transition"
         >
-          <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-t2 gap-y-0.5">
             <span
               className={`${titleClass} break-words [word-break:keep-all]`}
             >
@@ -677,7 +677,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-t2 shrink-0">
             <span
               className={`rounded-lg px-2 py-1 text-[11.5px] font-bold leading-none whitespace-nowrap ${
                 resolved.isCustomConfigured
@@ -709,11 +709,11 @@ export const CategoryBudgetPeriodSheet: React.FC<
       variant="bottom-sheet"
       bodyClassName="flex flex-col flex-1 min-h-0 overflow-hidden"
     >
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-4 space-y-3">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-4 space-y-t3">
         {categories.map((catNode) => (
           <div
             key={catNode.planKey}
-            className="rounded-2xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] p-3.5 space-y-2"
+            className="rounded-2xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] p-t3 space-y-t2"
           >
             {/* 1차 사역 행 */}
             {renderNodeRow({
@@ -725,9 +725,9 @@ export const CategoryBudgetPeriodSheet: React.FC<
 
             {/* 2차 및 3차 하위 사역 행 */}
             {catNode.subItems.length > 0 && (
-              <div className="border-t border-[#ECEFF3] pt-2 space-y-1.5">
+              <div className="border-t border-[#ECEFF3] pt-2 space-y-t2">
                 {catNode.subItems.map((subNode) => (
-                  <div key={subNode.planKey} className="space-y-1">
+                  <div key={subNode.planKey} className="space-y-t1">
                     {renderNodeRow({
                       planKey: subNode.planKey,
                       label: subNode.label,
@@ -736,7 +736,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                     })}
 
                     {subNode.details.length > 0 && (
-                      <div className="ml-2.5 pl-2.5 border-l-2 border-[#E5E8EB] space-y-1">
+                      <div className="ml-2.5 pl-2.5 border-l-2 border-[#E5E8EB] space-y-t1">
                         {subNode.details.map((detailNode) =>
                           renderNodeRow({
                             planKey: detailNode.planKey,
@@ -756,12 +756,12 @@ export const CategoryBudgetPeriodSheet: React.FC<
       </div>
 
       {/* 하단 고정 액션 바 */}
-      <div className="shrink-0 border-t border-[#EFF2F5] bg-white px-4 sm:px-6 py-3 safe-area-bottom flex items-center justify-between gap-2.5">
+      <div className="shrink-0 border-t border-[#EFF2F5] bg-white px-4 sm:px-6 py-3 safe-area-bottom flex items-center justify-between gap-t2">
         {hasAnyNonAnnual ? (
           <button
             type="button"
             onClick={handleResetAllToAnnual}
-            className="h-11 px-3.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#4E5968] text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+            className="h-11 px-3.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#4E5968] text-[13px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>전체 연간 초기화</span>

@@ -260,7 +260,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
         surfaceClassName={rowSurfaceClass}
         onRequestDelete={triggerTaskDelete}
       >
-        <div className="flex items-start gap-2.5 px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex items-start gap-t2 px-4 py-3 sm:px-5 sm:py-3.5">
           <button
             type="button"
             onClick={() => onToggleTaskDone(task.id)}
@@ -278,9 +278,9 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             )}
           </button>
 
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-t2">
             {/* L1: 제목(탭 시 세부 설정 오픈) + 마감일 */}
-            <div className="flex min-w-0 items-start justify-between gap-2.5">
+            <div className="flex min-w-0 items-start justify-between gap-t2">
               <button
                 type="button"
                 onClick={() => onOpenTaskSettings(task.id)}
@@ -297,7 +297,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 </p>
               </button>
 
-              <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+              <div className="flex shrink-0 items-center gap-t2 pt-0.5">
                 <span
                   className={`shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums sm:text-[12px] ${
                     isOverdue
@@ -314,8 +314,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             </div>
 
             {/* L2: 역할 · 담당자 · 체크 진행률 + 우측 3액션(알림 · 체크 추가 · 더보기) */}
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-t2 gap-y-t2">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-t1">
                 {showRolePill && (
                   <RolePill
                     label={ownerLabel}
@@ -357,7 +357,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     aria-label={`${task.title} 체크리스트 ${
                       isExpanded ? '접기' : '펼치기'
                     }`}
-                    className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
+                    className={`inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
                       allChecklistDone
                         ? 'bg-[#E6F9F1] text-[#007A52] hover:bg-[#D1F4E5]'
                         : 'bg-[#F2F4F6] text-[#333D4B] hover:bg-[#E5E8EB]'
@@ -387,8 +387,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 )}
               </div>
 
-              {/* 우측 3액션: 알림 · 체크 추가 · 더보기 (터치 충돌 방지 gap-1.5) */}
-              <div className="flex shrink-0 items-center gap-1.5">
+              {/* 우측 3액션: 알림 · 체크 추가 · 더보기 (터치 충돌 방지 gap-t2) */}
+              <div className="flex shrink-0 items-center gap-t2">
                 {canRemind && onOpenTaskReminder ? (
                   <button
                     type="button"
@@ -458,7 +458,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
 
       {/* 펼쳐진 하위 체크리스트 (기본 펼침 유지 · 항목별 좌측 슬라이드 삭제) */}
       {showChecklistArea && (
-        <div className="space-y-2 pb-3.5 pl-9 pr-3 sm:pl-12 sm:pr-5">
+        <div className="space-y-t2 pb-3.5 pl-9 pr-3 sm:pl-12 sm:pr-5">
           {hasChecklist && isExpanded && (
             <ul
               aria-label={`${task.title} 체크리스트`}
@@ -488,7 +488,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                   <li
                     key={item.id}
                     data-checklist-assignee-area={item.id}
-                    className="group/chk space-y-1"
+                    className="group/chk space-y-t1"
                   >
                     <SwipeToDeleteRow
                       rowId={`chk-${task.id}-${item.id}`}
@@ -502,11 +502,11 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                         onDeleteChecklistItem?.(task.id, item.id)
                       }
                     >
-                      <div className="flex items-start justify-between gap-2 py-0.5">
+                      <div className="flex items-start justify-between gap-t2 py-0.5">
                         <button
                           type="button"
                           onClick={() => onToggleChecklistItem(task.id, item.id)}
-                          className="flex min-h-[38px] min-w-0 flex-1 items-start gap-2 py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] sm:min-h-[34px] sm:text-[13px]"
+                          className="flex min-h-[38px] min-w-0 flex-1 items-start gap-t2 py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] sm:min-h-[34px] sm:text-[13px]"
                         >
                           {item.done ? (
                             <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#00A870]" />
@@ -524,7 +524,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                           </span>
                         </button>
 
-                        <div className="mt-1 flex shrink-0 items-center gap-1.5 pr-0.5">
+                        <div className="mt-t1 flex shrink-0 items-center gap-t2 pr-0.5">
                           {assignedMembers.length > 0 ? (
                             canAssignItem ? (
                               <button
@@ -601,7 +601,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                       <div
                         role="group"
                         aria-label={`${item.text} 담당자 후보`}
-                        className="flex flex-wrap items-center gap-1.5 pb-2 pl-6 pt-0.5"
+                        className="flex flex-wrap items-center gap-t2 pb-2 pl-6 pt-0.5"
                       >
                         {effectiveCandidateMembers.map((candidate) => {
                           const selected = assignedIds.includes(candidate.id);
@@ -618,7 +618,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                                   candidate.id
                                 )
                               }
-                              className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition-colors duration-150 ${
+                              className={`inline-flex min-h-[30px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition-colors duration-150 ${
                                 selected
                                   ? 'border-[#3182F6] bg-[#3182F6] text-white'
                                   : isPres
@@ -654,7 +654,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             <form
               ref={checkFormRef}
               onSubmit={handleSubmitChecklist}
-              className="flex items-center gap-1.5 rounded-xl bg-[#F5F9FF]/80 p-1.5 ring-1 ring-[#D8E7FF]"
+              className="flex items-center gap-t2 rounded-xl bg-[#F5F9FF]/80 p-1.5 ring-1 ring-[#D8E7FF]"
             >
               <input
                 ref={checkInputRef}

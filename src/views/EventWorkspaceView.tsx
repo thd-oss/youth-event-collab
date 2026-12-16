@@ -667,9 +667,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   void onOpenTfApply;
 
   return (
-    <div className="@container space-y-2.5 md:space-y-4">
+    <div className="@container space-y-t5">
       {!activeEvent ? (
-        <div className="bg-white p-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6">
+        <div className="bg-white p-t4 md:rounded-3xl md:border md:border-[#E5E8EB]">
           <EmptyStateCard
             icon={<Calendar className="h-5 w-5" />}
             title="아직 등록된 행사가 없어요"
@@ -678,7 +678,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCreateEventOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[44px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
                 >
                   <Plus className="h-4 w-4 shrink-0" />
                   <span>새 행사 만들기</span>
@@ -723,7 +723,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
           />
 
           {subTab === 'tasks' ? (
-            <div className="space-y-2.5 md:space-y-4">
+            <div className="space-y-t5">
               <WorkspaceFilterBar
                 activeFilterCount={activeFilterCount}
                 expandableChecklistCount={expandableChecklistTaskIds.length}
@@ -737,7 +737,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               />
 
               {filteredTasks.length === 0 && hasAnyActiveTaskFilter ? (
-                <div className="bg-white p-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-6">
+                <div className="bg-white p-t4 md:rounded-3xl md:border md:border-[#E5E8EB]">
                   <EmptyStateCard
                     compact
                     icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
@@ -762,7 +762,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   />
                 </div>
               ) : (
-                <div className="space-y-2.5 md:space-y-4">
+                <div className="space-y-t5">
                   {phases
                     .filter((p) => !selectedPhaseId || p.id === selectedPhaseId)
                     .map((phase) => {
@@ -791,7 +791,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                           key={phase.id}
                           className="overflow-x-clip border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
                         >
-                          <div className="flex items-center justify-between gap-2 bg-[#F7F9FC] px-4 py-2.5 md:rounded-t-3xl sm:px-5">
+                          <div className="flex items-center justify-between gap-t2 bg-[#F7F9FC] px-4 py-2.5 md:rounded-t-3xl sm:px-5">
                             <button
                               type="button"
                               aria-expanded={isPhaseOpen}
@@ -801,7 +801,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                   [phase.id]: !isPhaseOpen,
                                 }))
                               }
-                              className="group flex min-w-0 flex-1 items-center gap-2 text-left touch-manipulation"
+                              className="group flex min-w-0 flex-1 items-center gap-t2 text-left touch-manipulation"
                             >
                               <span
                                 aria-hidden="true"
@@ -819,7 +819,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                 {phaseTasks.length}건
                               </span>
                               {phaseTasks.length > 0 && (
-                                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold ring-1 ring-[#E6EAF0] tabular-nums">
+                                <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold ring-1 ring-[#E6EAF0] tabular-nums">
                                   <span
                                     className={
                                       isPhaseDone
@@ -911,8 +911,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                       : ''
                                   }`}
                                 >
-                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#CFE2FF] bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-[#3182F6] focus-within:ring-2 focus-within:ring-[#3182F6]/15">
+                                  <div className="flex flex-col gap-t2 sm:flex-row sm:items-center">
+                                    <div className="flex min-w-0 flex-1 items-center gap-t2 rounded-xl border border-[#CFE2FF] bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-[#3182F6] focus-within:ring-2 focus-within:ring-[#3182F6]/15">
                                       <span
                                         aria-hidden="true"
                                         className="h-2 w-2 shrink-0 rounded-full"
@@ -937,7 +937,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         className="min-w-0 flex-1 bg-transparent py-0.5 text-[16px] font-semibold text-[#191F28] placeholder:font-medium placeholder:text-[#8B95A1] outline-none sm:text-[13.5px]"
                                       />
                                     </div>
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-t2">
                                       <input
                                         type="date"
                                         aria-label="마감일"

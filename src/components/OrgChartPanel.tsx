@@ -50,11 +50,11 @@ interface OrgChartPanelProps {
  * - <  720px: 단일 열 수직 스택 (목양팀 상단 order-1, 행정팀 하단 order-2)
  */
 const ASYMMETRIC_TRACK_COLS =
-  'grid-cols-1 gap-2.5 ' +
-  '@min-[720px]/org:grid-cols-[236px_minmax(0,1fr)] @min-[720px]/org:gap-3 ' +
+  'grid-cols-1 gap-t3 ' +
+  '@min-[720px]/org:grid-cols-[236px_minmax(0,1fr)] @min-[720px]/org:gap-t3 ' +
   '@min-[960px]/org:grid-cols-[256px_minmax(0,1fr)] ' +
   '@min-[1100px]/org:grid-cols-[272px_minmax(0,1fr)] ' +
-  '@min-[1240px]/org:grid-cols-[288px_minmax(0,1fr)] @min-[1240px]/org:gap-4';
+  '@min-[1240px]/org:grid-cols-[288px_minmax(0,1fr)] @min-[1240px]/org:gap-t4';
 
 /** 사람 이름을 간결한 태그(Pill) 형태로 통일 표기 */
 const NameTag: React.FC<{
@@ -201,10 +201,10 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F2F4F6] text-[#4E5968]">
           <EyeOff className="h-5 w-5" aria-hidden="true" />
         </div>
-        <h3 className="mt-4 text-[16px] font-extrabold tracking-tight text-[#191F28]">
+        <h3 className="mt-t4 text-[16px] font-extrabold tracking-tight text-[#191F28]">
           {ORG_VISIBILITY_TERMS.blockedTitle}
         </h3>
-        <p className="mt-1.5 text-[13px] font-medium text-[#6B7684]">
+        <p className="mt-t2 text-[13px] font-medium text-[#6B7684]">
           {ORG_VISIBILITY_TERMS.blockedBody}
         </p>
       </section>
@@ -212,28 +212,28 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   }
 
   return (
-    <div className="@container/org space-y-2 md:space-y-3">
-      <section className="space-y-2.5 bg-white px-3 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-4 md:shadow-xs">
+    <div className="@container/org space-y-t2 md:space-y-t3">
+      <section className="space-y-t3 bg-white px-3 py-3 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4 md:shadow-xs">
         {/* 상단 헤더 */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-t2">
+          <div className="flex min-w-0 items-center gap-t2">
             <h3 className="text-ko-wrap min-w-0 text-[15.5px] font-extrabold tracking-tight text-[#191F28] md:text-[17px]">
               조직도
             </h3>
             {isLocked && (
-              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#FFF7E6] px-2 py-0.5 text-[11px] font-bold text-[#92400E] ring-1 ring-inset ring-[#F3D9A4]">
+              <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full bg-[#FFF7E6] px-2 py-0.5 text-[11px] font-bold text-[#92400E] ring-1 ring-inset ring-[#F3D9A4]">
                 <EyeOff className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>{ORG_VISIBILITY_TERMS.badgeHidden}</span>
               </span>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-t2">
             {hasLockControl && onToggleOrgChartLock && !isLocked && (
               <button
                 type="button"
                 onClick={() => setLockConfirmMode('lock')}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#F9FAFB]"
               >
                 <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{ORG_VISIBILITY_TERMS.actionHide}</span>
@@ -244,7 +244,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               <button
                 type="button"
                 onClick={() => openEditModal('leadership')}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
               >
                 <Edit3 className="h-3.5 w-3.5 shrink-0" />
                 <span>편집</span>
@@ -255,8 +255,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
         {/* 조직도 숨김 상태 안내 바 (숨김 중 열람 권한 보유자 전용 — 원클릭 공개 전환) */}
         {isLocked && hasLockControl && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F3D9A4] bg-[#FFF7E6] px-3.5 py-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-[#F3D9A4] bg-[#FFF7E6] px-3.5 py-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-0.5">
               <EyeOff
                 className="h-3.5 w-3.5 shrink-0 text-[#B45309]"
                 aria-hidden="true"
@@ -276,7 +276,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setLockConfirmMode('unlock')}
-                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E9C488] bg-white px-3 text-[12px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7] active:scale-[0.97]"
+                className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E9C488] bg-white px-3 text-[12px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7] active:scale-[0.97]"
               >
                 <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{ORG_VISIBILITY_TERMS.actionUnhide}</span>
@@ -290,11 +290,11 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
         {/* ============================================================ */}
         <div className="pt-0.5">
           <div
-            className={`grid grid-cols-1 gap-2 @min-[340px]/org:grid-cols-2 @min-[720px]/org:grid-cols-[236px_minmax(0,1fr)] @min-[720px]/org:gap-3 @min-[960px]/org:grid-cols-[256px_minmax(0,1fr)] @min-[1100px]/org:grid-cols-[272px_minmax(0,1fr)] @min-[1240px]/org:grid-cols-[288px_minmax(0,1fr)] @min-[1240px]/org:gap-4`}
+            className={`grid grid-cols-1 gap-t2 @min-[340px]/org:grid-cols-2 @min-[720px]/org:grid-cols-[236px_minmax(0,1fr)] @min-[720px]/org:gap-t3 @min-[960px]/org:grid-cols-[256px_minmax(0,1fr)] @min-[1100px]/org:grid-cols-[272px_minmax(0,1fr)] @min-[1240px]/org:grid-cols-[288px_minmax(0,1fr)] @min-[1240px]/org:gap-t4`}
           >
             {/* 좌측(넓은 화면) / 우측(좁은 화면): 부장집사 */}
-            <div className="order-2 flex min-w-0 items-center justify-between gap-2 rounded-2xl bg-[#F4F7FC] px-3 py-2 @min-[720px]/org:order-1 @min-[720px]/org:px-3.5">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div className="order-2 flex min-w-0 items-center justify-between gap-t2 rounded-2xl bg-[#F4F7FC] px-3 py-2 @min-[720px]/org:order-1 @min-[720px]/org:px-3.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-t2">
                 <span className="text-ko-wrap text-[12.5px] font-extrabold text-[#191F28] @min-[720px]/org:text-[13.5px]">
                   {orgChart.directorDeacon.roleTitle || '부장집사'}
                 </span>
@@ -310,8 +310,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
             </div>
 
             {/* 우측(넓은 화면) / 좌측(좁은 화면): 담당 교역자 */}
-            <div className="order-1 flex min-w-0 items-center justify-between gap-2 rounded-2xl bg-[#EBF3FF] px-3 py-2 @min-[720px]/org:order-2 @min-[720px]/org:px-4">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div className="order-1 flex min-w-0 items-center justify-between gap-t2 rounded-2xl bg-[#EBF3FF] px-3 py-2 @min-[720px]/org:order-2 @min-[720px]/org:px-4">
+              <div className="flex min-w-0 flex-wrap items-center gap-t2">
                 <span className="text-ko-wrap text-[12.5px] font-extrabold text-[#191F28] @min-[720px]/org:text-[13.5px]">
                   {orgChart.pastor.roleTitle || '담당 교역자'}
                 </span>
@@ -366,10 +366,10 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               ref={adminSectionRef}
               className="@container/admin order-2 min-w-0 scroll-mt-20 @min-[720px]/org:order-1"
             >
-              <div className="flex h-full min-w-0 flex-col gap-2.5 rounded-2xl border border-[#E2E7EE] bg-[#F7F9FC] p-3">
+              <div className="flex h-full min-w-0 flex-col gap-t2 rounded-2xl border border-[#E2E7EE] bg-[#F7F9FC] p-t3">
                 {/* 행정팀 헤더 */}
-                <div className="flex items-center justify-between gap-2 border-b border-[#E5E9F0] pb-2">
-                  <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex items-center justify-between gap-t2 border-b border-[#E5E9F0] pb-2">
+                  <div className="flex min-w-0 items-center gap-t2">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E8F3FF] text-[#1B64DA]">
                       <Building2 className="h-3.5 w-3.5" />
                     </span>
@@ -389,8 +389,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
 
                 {/* 행정 Tier 1: 회장 · 임원단 (Tier 0 중복·시스템 계정 자동 제외, 1줄 행 리스트) */}
-                <div className="rounded-xl border border-[#E5E8EB] bg-white p-2.5">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                <div className="rounded-xl border border-[#E5E8EB] bg-white p-t3">
+                  <div className="mb-t2 flex items-center justify-between gap-t2">
                     <span className="text-[11.5px] font-extrabold text-[#333D4B]">
                       회장 · 임원단
                     </span>
@@ -399,17 +399,17 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     </span>
                   </div>
                   {displayRoleGroups.length > 0 ? (
-                    <div className="space-y-1">
+                    <div className="space-y-t1">
                       {displayRoleGroups.map(({ role, members }) => (
                         <div
                           key={role.id}
-                          className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-[#F2F4F6] bg-[#FAFBFD] px-2 py-1"
+                          className="flex flex-wrap items-center justify-between gap-t2 rounded-lg border border-[#F2F4F6] bg-[#FAFBFD] px-2 py-1"
                         >
                           <span className="shrink-0 whitespace-nowrap text-[11.5px] font-bold text-[#4E5968]">
                             {role.name}
                           </span>
                           {members.length > 0 ? (
-                            <div className="flex flex-wrap items-center justify-end gap-1">
+                            <div className="flex flex-wrap items-center justify-end gap-t1">
                               {members.map((m) => (
                                 <NameTag
                                   key={m.id}
@@ -444,8 +444,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
 
                 {/* 행정 Tier 2: 기능팀 */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="space-y-t2">
+                  <div className="flex items-center justify-between gap-t2 px-0.5">
                     <span className="text-[11.5px] font-extrabold text-[#333D4B] tabular-nums">
                       기능팀 ({orgChart.functionalTeams.length})
                     </span>
@@ -459,7 +459,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-1 gap-1.5 @min-[480px]/admin:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-t2 @min-[480px]/admin:grid-cols-2">
                     {orgChart.functionalTeams.map((team) => {
                       const lead = team.leadMemberId
                         ? memberById.get(team.leadMemberId)
@@ -474,7 +474,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                           title={team.description || undefined}
                           className="min-w-0 rounded-xl bg-white px-2.5 py-2 ring-1 ring-[#E7ECF2]"
                         >
-                          <div className="flex min-w-0 items-center justify-between gap-1">
+                          <div className="flex min-w-0 items-center justify-between gap-t1">
                             <span className="truncate text-[12px] font-extrabold text-[#191F28]">
                               {team.name}
                             </span>
@@ -487,7 +487,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <div className="mt-t1 flex flex-wrap items-center gap-t1">
                             {lead ? (
                               <NameTag
                                 name={lead.name}
@@ -510,7 +510,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                             )}
                           </div>
                           {team.memberNames && team.memberNames.length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1 border-t border-[#EFF2F5] pt-1.5">
+                            <div className="mt-t2 flex flex-wrap gap-t1 border-t border-[#EFF2F5] pt-1.5">
                               {team.memberNames.map((memberName) => (
                                 <span
                                   key={memberName}
@@ -533,7 +533,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditModal('teams')}
-                          className="col-span-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#BFDBFE] bg-white py-3 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#F5F9FF]"
+                          className="col-span-full inline-flex items-center justify-center gap-t1 rounded-xl border border-dashed border-[#BFDBFE] bg-white py-3 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#F5F9FF]"
                         >
                           <Plus className="h-3.5 w-3.5 shrink-0" />
                           <span>기능팀 추가</span>
@@ -550,10 +550,10 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
             {/* -------------------- 목양팀 (병렬 우측 전체폭 / 좁은 화면 상단) -------------------- */}
             <div className="@container/shepherding order-1 min-w-0 @min-[720px]/org:order-2">
-              <div className="flex h-full min-w-0 flex-col gap-2.5 rounded-2xl border border-[#D8EFE4] bg-[#F5FBF8] p-3">
+              <div className="flex h-full min-w-0 flex-col gap-t2 rounded-2xl border border-[#D8EFE4] bg-[#F5FBF8] p-t3">
                 {/* 목양팀 헤더 */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCEEE5] pb-2">
-                  <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-t2 border-b border-[#DCEEE5] pb-2">
+                  <div className="flex min-w-0 items-center gap-t2">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E6F9F1] text-[#007A52]">
                       <HeartHandshake className="h-3.5 w-3.5" />
                     </span>
@@ -568,7 +568,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-t2">
                     <button
                       type="button"
                       onClick={scrollToAdminSection}
@@ -590,7 +590,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
 
                 {/* 목장 반응형 그리드: 1열 -> 2열(350px+) -> 3열(560px+) -> 4열(760px+) */}
-                <div className="grid grid-cols-1 gap-2 @min-[350px]/shepherding:grid-cols-2 @min-[560px]/shepherding:grid-cols-3 @min-[760px]/shepherding:grid-cols-4">
+                <div className="grid grid-cols-1 gap-t2 @min-[350px]/shepherding:grid-cols-2 @min-[560px]/shepherding:grid-cols-3 @min-[760px]/shepherding:grid-cols-4">
                   {orgChart.mokjangUnits.map((unit) => {
                     const leader = unit.leaderMemberId
                       ? memberById.get(unit.leaderMemberId)
@@ -613,8 +613,8 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         }`}
                       >
                         {/* 1줄: 목장명 + 인원수 */}
-                        <div className="flex items-center justify-between gap-1">
-                          <div className="flex min-w-0 items-center gap-1">
+                        <div className="flex items-center justify-between gap-t1">
+                          <div className="flex min-w-0 items-center gap-t1">
                             <span
                               title={unit.name}
                               className="truncate text-[12px] font-extrabold text-[#191F28]"
@@ -627,7 +627,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="flex shrink-0 items-center gap-1">
+                          <div className="flex shrink-0 items-center gap-t1">
                             {unit.memberCount ? (
                               <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-[10px] font-semibold text-[#8B95A1] tabular-nums">
                                 <Users className="h-2.5 w-2.5 shrink-0" />
@@ -649,7 +649,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         </div>
 
                         {/* 2줄: 리더 · 부리더 가로 병렬 압축 */}
-                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <div className="mt-t1 flex flex-wrap items-center gap-t1">
                           {leader ? (
                             <NameTag
                               name={leader.name}
@@ -675,7 +675,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
                         {/* 3줄: 목원 명단 컴팩트 상시 펼침 */}
                         {unit.memberNames && unit.memberNames.length > 0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1 border-t border-[#EBF3EF] pt-1.5">
+                          <div className="mt-t2 flex flex-wrap gap-t1 border-t border-[#EBF3EF] pt-1.5">
                             {unit.memberNames.map((memberName) => (
                               <span
                                 key={memberName}
@@ -699,7 +699,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditModal('mokjangs')}
-                        className="col-span-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#6EE7B7] bg-white py-3.5 text-[12px] font-bold text-[#007A52] transition hover:bg-[#F3FBF7]"
+                        className="col-span-full inline-flex items-center justify-center gap-t1 rounded-xl border border-dashed border-[#6EE7B7] bg-white py-3.5 text-[12px] font-bold text-[#007A52] transition hover:bg-[#F3FBF7]"
                       >
                         <Plus className="h-3.5 w-3.5 shrink-0" />
                         <span>목장 추가</span>

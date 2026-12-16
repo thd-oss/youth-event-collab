@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+/* 여백 5단계 계열 (정보 간 관계 거리 기준 · 4px 격자)
+ * T1 붙음: 아이콘↔라벨, 배지 내부
+ * T2 묶음: 버튼 그룹, 칩 목록, 제목↔메타, 라벨↔입력창
+ * T3 항목: 목록 행, 폼 필드, 인셋 카드 안쪽
+ * T4 블록: 영역 안쪽 여백, 영역 제목↔본문 (데스크톱 20px)
+ * T5 섹션: 페이지 안 영역 사이 (모바일은 배경 띠로 구분되므로 12px, 데스크톱 24px)
+ * 글자 배율(--app-font-scale)과 분리해 고배율에서도 정보량을 유지한다. */
+@theme {
+  --spacing-t1: 4px;
+  --spacing-t2: 8px;
+  --spacing-t3: 12px;
+  --spacing-t4: 16px;
+  --spacing-t5: 12px;
+}
+
 @layer base {
   :root {
     --accent-color: #3182F6;
@@ -47,6 +62,13 @@
   @media (min-width: 64rem) {
     :root {
       --app-header-h: 4rem;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    :root {
+      --spacing-t4: 20px;
+      --spacing-t5: 24px;
     }
   }
 

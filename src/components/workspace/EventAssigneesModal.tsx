@@ -293,9 +293,9 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
       }
     >
       {event && (
-        <div className="space-y-3.5">
+        <div className="space-y-t3">
           {assignments.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-t2">
               <p className="text-[12px] font-bold text-[#4E5968] tabular-nums">
                 배정된 담당자 ({assignments.length}명)
               </p>
@@ -308,9 +308,9 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                   return (
                     <div
                       key={assign.id}
-                      className="flex items-center justify-between gap-2 py-2"
+                      className="flex items-center justify-between gap-t2 py-2"
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-t2">
                         <MemberAvatar
                           name={member.name}
                           colorToken={member.avatarColor}
@@ -325,12 +325,12 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                         />
                       </div>
                       {canManage && onAssignTf && onRemoveTf && (
-                        <div className="flex shrink-0 items-center gap-1">
+                        <div className="flex shrink-0 items-center gap-t1">
                           <button
                             type="button"
                             onClick={() => handleToggleLead(member.id)}
                             aria-pressed={isLead}
-                            className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-bold touch-manipulation transition ${
+                            className={`inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-bold touch-manipulation transition ${
                               isLead
                                 ? 'bg-[#3182F6] text-white'
                                 : 'bg-white text-[#6B7684] ring-1 ring-[#E2E7EE] hover:text-[#1B64DA]'
@@ -359,7 +359,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
           {canManage && onAssignTf && onRemoveTf ? (
             <>
               {suggestedRoleChips.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-t2">
                   <span className="text-[11.5px] font-semibold text-[#6B7684]">
                     추가 역할
                   </span>
@@ -397,14 +397,14 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
               )}
 
               {quickAddStandingEntries.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-[#F2F4F6] pt-3">
+                <div className="flex flex-wrap items-center gap-t2 border-t border-[#F2F4F6] pt-3">
                   <span className="text-[11.5px] font-semibold text-[#6B7684]">
                     임원 빠른 배정
                   </span>
                   <button
                     type="button"
                     onClick={() => handleQuickAddStanding()}
-                    className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#6D28D9] touch-manipulation transition hover:bg-[#E9D5FF]"
+                    className="inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#6D28D9] touch-manipulation transition hover:bg-[#E9D5FF]"
                   >
                     <Plus className="h-3 w-3 shrink-0" />
                     <span>임원 전체</span>
@@ -414,7 +414,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                       key={role.id}
                       type="button"
                       onClick={() => handleQuickAddStanding(role.id)}
-                      className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#333D4B] touch-manipulation transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
+                      className="inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#333D4B] touch-manipulation transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
                     >
                       <Plus className="h-3 w-3 shrink-0 text-[#8B95A1]" />
                       <span>{role.name}</span>
@@ -423,7 +423,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                 </div>
               )}
 
-              <div className="space-y-2 border-t border-[#F2F4F6] pt-3">
+              <div className="space-y-t2 border-t border-[#F2F4F6] pt-3">
                 <div className="relative">
                   <Search
                     aria-hidden="true"
@@ -464,11 +464,11 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                         key={member.id}
                         type="button"
                         onClick={() => handleToggleMember(member)}
-                        className={`flex w-full items-center justify-between gap-2.5 px-3 py-2.5 text-left touch-manipulation transition ${
+                        className={`flex w-full items-center justify-between gap-t2 px-3 py-2.5 text-left touch-manipulation transition ${
                           assigned ? 'bg-[#F5F9FF]' : 'hover:bg-[#FAFBFD]'
                         }`}
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-t2">
                           <MemberAvatar
                             name={member.name}
                             colorToken={member.avatarColor}
@@ -486,7 +486,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                           </div>
                         </div>
                         <span
-                          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold ${
+                          className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold ${
                             assigned
                               ? 'bg-[#3182F6] text-white'
                               : 'bg-[#F2F4F6] text-[#4E5968]'
@@ -518,7 +518,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleToggleMember(currentMember)}
-                  className={`flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-[13.5px] font-bold touch-manipulation transition ${
+                  className={`flex min-h-[44px] w-full items-center justify-center gap-t1 whitespace-nowrap rounded-xl px-4 py-2.5 text-[13.5px] font-bold touch-manipulation transition ${
                     isMeAssigned
                       ? 'bg-[#FFF0F1] text-[#C81E2B] hover:bg-[#FFD7DC]'
                       : 'bg-[#3182F6] text-white hover:bg-[#1B64DA]'

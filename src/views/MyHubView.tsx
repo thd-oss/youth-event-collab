@@ -210,16 +210,16 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   );
 
   return (
-    <div className="space-y-2.5 md:space-y-5">
+    <div className="space-y-t5">
       {/* Zone 1 (Chrome): 상단 회기·역할 중복 제거한 초간결 홈 헤더 */}
-      <header className="flex items-center justify-between gap-2 px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-0">
+      <header className="flex items-center justify-between gap-t2 px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-0">
         <h2 className="type-page-title text-ko-wrap">홈</h2>
       </header>
 
       {/* 2컬럼 그리드: 좌측 Action(순백) vs 우측 Reference(미세 틴트) + Metric(재정 KPI) */}
-      <div className="grid grid-cols-1 gap-2.5 md:gap-6 @3xl/main:grid-cols-[minmax(0,1.45fr)_minmax(19.5rem,1fr)] @3xl/main:items-start">
+      <div className="grid grid-cols-1 gap-t3 md:gap-t5 @3xl/main:grid-cols-[minmax(0,1.45fr)_minmax(19.5rem,1fr)] @3xl/main:items-start">
         {/* 참고·실시간 지표 레일 (모바일 최상단 order-1 / 데스크톱 우측 order-2) */}
-        <aside className="order-1 min-w-0 space-y-2.5 md:space-y-5 @3xl/main:order-2">
+        <aside className="order-1 min-w-0 space-y-t5 @3xl/main:order-2">
           <HomeWeeklyRotationCard
             snapshot={snapshot}
             activeTerm={activeTerm}
@@ -239,11 +239,11 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
         {/* 주 실행 레일 (모바일 order-2 / 데스크톱 좌측 order-1) */}
         <div className="order-2 min-w-0 @3xl/main:order-1">
           {/* Zone 2 (Action): 단일 통합 '할 일' — 행사(상위) → 세부 체크리스트(하위) */}
-          <ContentZone variant="action" className="space-y-4">
+          <ContentZone variant="action" className="space-y-t4">
             <SectionHeader
               title="할 일"
               action={
-                <div className="flex flex-wrap items-center justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-t2">
                   {totalOpenCount > 0 && (
                     <div className="inline-flex rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-semibold">
                       <button

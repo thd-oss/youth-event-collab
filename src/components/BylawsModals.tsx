@@ -130,7 +130,7 @@ export const BylawsEditModal: React.FC<BylawsEditModalProps> = ({
         />
       }
     >
-      <form id={formId} onSubmit={handleSubmit} className="space-y-3.5">
+      <form id={formId} onSubmit={handleSubmit} className="space-y-t3">
         {error && (
           <p
             role="alert"
@@ -143,7 +143,7 @@ export const BylawsEditModal: React.FC<BylawsEditModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-summary`}
-            className="mb-1 block text-[12px] font-bold text-[#333D4B]"
+            className="mb-t2 block text-[12px] font-bold text-[#333D4B]"
           >
             개정 사유 (필수 · 변경 이력 기록)
           </label>
@@ -163,7 +163,7 @@ export const BylawsEditModal: React.FC<BylawsEditModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-title`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             회칙 제목
           </label>
@@ -180,7 +180,7 @@ export const BylawsEditModal: React.FC<BylawsEditModalProps> = ({
         </div>
 
         <div>
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-t1 flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={`${idPrefix}-content`}
               className="text-[12px] font-semibold text-[#6B7684]"
@@ -250,12 +250,12 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
       {revisions.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <History className="h-6 w-6 text-[#B0B8C1]" aria-hidden="true" />
-          <p className="mt-2 text-[13.5px] font-semibold text-[#6B7684]">
+          <p className="mt-t2 text-[13.5px] font-semibold text-[#6B7684]">
             기록된 변경 이력이 없습니다.
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-t3">
           {revisions.map((rev, index) => {
             const expanded = expandedId === rev.id;
             const isLatest = index === 0;
@@ -273,10 +273,10 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setExpandedId(expanded ? null : rev.id)}
-                  className="flex w-full items-start justify-between gap-2.5 px-3.5 py-3 text-left transition hover:bg-[#FAFBFD]"
+                  className="flex w-full items-start justify-between gap-t2 px-3.5 py-3 text-left transition hover:bg-[#FAFBFD]"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="min-w-0 flex-1 space-y-t1">
+                    <div className="flex flex-wrap items-center gap-t2">
                       <span
                         className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums ${
                           isLatest
@@ -297,7 +297,7 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
                       {rev.summary}
                     </p>
                     {rev.changedArticles && rev.changedArticles.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
+                      <div className="flex flex-wrap gap-t1 pt-0.5">
                         {rev.changedArticles.map((art) => (
                           <span
                             key={art}
@@ -319,7 +319,7 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
                 </button>
 
                 {expanded && (
-                  <div className="space-y-2.5 border-t border-[#EFF2F5] bg-[#FAFBFD] px-3.5 py-3">
+                  <div className="space-y-t3 border-t border-[#EFF2F5] bg-[#FAFBFD] px-3.5 py-3">
                     {isInitial ? (
                       <p className="text-[12px] font-medium text-[#6B7684]">
                         최초 등록본입니다. (총 {diffLines.length}줄)
@@ -329,7 +329,7 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
                         제목 또는 서식 변경이 기록되었습니다.
                       </p>
                     ) : (
-                      <div className="scrollable-panel max-h-64 space-y-1 overflow-y-auto rounded-xl border border-[#E5E8EB] bg-white p-2.5 text-[12px] leading-relaxed">
+                      <div className="scrollable-panel max-h-64 space-y-t1 overflow-y-auto rounded-xl border border-[#E5E8EB] bg-white p-t3 text-[12px] leading-relaxed">
                         {changedOnly.map((line, lineIdx) => (
                           <div
                             key={`${rev.id}-diff-${lineIdx}`}
@@ -353,7 +353,7 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
                         <button
                           type="button"
                           onClick={() => onRestoreRevision(rev)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#D4E6FF] bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#EEF5FF]"
+                          className="inline-flex items-center gap-t1 rounded-xl border border-[#D4E6FF] bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#EEF5FF]"
                         >
                           <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                           <span>v{rev.version} 내용으로 복원 편집</span>

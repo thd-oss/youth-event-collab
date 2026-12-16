@@ -91,7 +91,7 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
   );
 
   return (
-    <div className="space-y-2.5 md:space-y-4">
+    <div className="space-y-t5">
       <PageHeaderChrome
         title="청년부"
         tabs={

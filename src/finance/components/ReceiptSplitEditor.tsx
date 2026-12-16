@@ -868,14 +868,14 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
       {!transaction || !transaction.receiptImage ? (
-        <div className="p-8 text-center text-[13.5px] text-[#8B95A1]">
+        <div className="p-t4 text-center text-[13.5px] text-[#8B95A1]">
           첨부된 영수증이 없습니다.
         </div>
       ) : (
         <>
           {/* 상단 바: 기준 밀도 뱃지 + 모바일 2스텝 전환 */}
-          <div className="px-4 sm:px-6 pb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E8EB] shrink-0">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="px-4 sm:px-6 pb-3 flex flex-wrap items-center justify-between gap-t2 border-b border-[#E5E8EB] shrink-0">
+            <div className="flex flex-wrap items-center gap-t2">
               <span className="px-2.5 py-1 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[12px] font-bold">
                 {density === 2 ? '1행2열 기준' : '2행2열 기준'}
               </span>
@@ -891,7 +891,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
             </div>
 
             {/* 모바일(< md) 2스텝 전환 탭 */}
-            <div className="w-full md:hidden bg-[#F2F4F6] p-1 rounded-xl grid grid-cols-2 gap-1">
+            <div className="w-full md:hidden bg-[#F2F4F6] p-1 rounded-xl grid grid-cols-2 gap-t1">
               <button
                 type="button"
                 onClick={() => setMobileTab('cut')}
@@ -926,11 +926,11 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
               }`}
             >
               {/* 1-Tap 자르기 퀵바 */}
-              <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#FFFFFF] border-b border-[#E5E8EB] flex flex-wrap items-center gap-1.5 shrink-0">
+              <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#FFFFFF] border-b border-[#E5E8EB] flex flex-wrap items-center gap-t2 shrink-0">
                 <button
                   type="button"
                   onClick={handleAutoSplit}
-                  className="h-9 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] sm:text-[12.5px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition-all"
+                  className="h-9 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] sm:text-[12.5px] font-bold flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span className="sm:hidden">자동 {recommendedCount}등분</span>
@@ -942,7 +942,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 <button
                   type="button"
                   onClick={handleAddCutLine}
-                  className="h-9 px-3 rounded-xl bg-[#F2F4F6] text-[#191F28] text-[12px] sm:text-[12.5px] font-semibold flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-all"
+                  className="h-9 px-3 rounded-xl bg-[#F2F4F6] text-[#191F28] text-[12px] sm:text-[12.5px] font-semibold flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all"
                 >
                   <Plus className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
                   <span>편집점 추가</span>
@@ -952,7 +952,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                   type="button"
                   onClick={handleResetSplits}
                   disabled={segments.length <= 1}
-                  className="h-9 px-2.5 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[12px] font-semibold flex items-center gap-1 whitespace-nowrap disabled:opacity-40 active:scale-[0.97] transition-all"
+                  className="h-9 px-2.5 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[12px] font-semibold flex items-center gap-t1 whitespace-nowrap disabled:opacity-40 active:scale-[0.97] transition-all"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>초기화</span>
@@ -960,28 +960,28 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
               </div>
 
               {/* 스크롤 원본 이미지 캔버스 */}
-              <div className="flex-1 overflow-y-auto p-4">
+              <div className="flex-1 overflow-y-auto p-t4">
                 <div
                   ref={cutCanvasRef}
                   onPointerUp={handleCanvasPointerUp}
                   className="relative w-full max-w-[360px] mx-auto select-none rounded-2xl overflow-hidden bg-[#FFFFFF] border border-[#E5E8EB]"
                 >
                   {isReceiptImgLoading && !resolvedReceiptSrc ? (
-                    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-2 text-[#8B95A1]">
+                    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-t2 text-[#8B95A1]">
                       <Loader2 className="w-6 h-6 animate-spin text-[#3182F6]" />
                       <span className="text-[12.5px] font-medium">
                         불러오는 중...
                       </span>
                     </div>
                   ) : hasReceiptImgError || !resolvedReceiptSrc ? (
-                    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-2.5 p-4 text-center">
+                    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-t2 p-t4 text-center">
                       <span className="text-[13px] font-semibold text-[#4E5968]">
                         영수증 원본을 불러오지 못했습니다
                       </span>
                       <button
                         type="button"
                         onClick={retryReceiptImg}
-                        className="h-9 px-3.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold inline-flex items-center gap-1.5 active:scale-[0.97]"
+                        className="h-9 px-3.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold inline-flex items-center gap-t1 active:scale-[0.97]"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>다시 불러오기</span>
@@ -1045,7 +1045,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                           </span>
 
                           <span
-                            className={`px-2 py-0.5 -mt-[1px] rounded-full text-[11px] font-bold tabular-nums flex items-center gap-1 transition-transform ${
+                            className={`px-2 py-0.5 -mt-[1px] rounded-full text-[11px] font-bold tabular-nums flex items-center gap-t1 transition-transform ${
                               isDragging
                                 ? 'bg-[#191F28] text-[#FFFFFF] scale-105'
                                 : 'bg-[#3182F6] text-[#FFFFFF]'
@@ -1079,7 +1079,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => setMobileTab('place')}
-                  className="md:hidden mt-4 w-full h-11 rounded-2xl bg-[#FFFFFF] border border-[#E5E8EB] text-[#191F28] text-[13px] font-bold flex items-center justify-center gap-2 active:scale-[0.98]"
+                  className="md:hidden mt-t4 w-full h-11 rounded-2xl bg-[#FFFFFF] border border-[#E5E8EB] text-[#191F28] text-[13px] font-bold flex items-center justify-center gap-t2 active:scale-[0.98]"
                 >
                   <Layers className="w-4 h-4 text-[#3182F6]" />
                   <span>칸 배치 보기 ({summaryPillText})</span>
@@ -1094,7 +1094,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 mobileTab === 'place' ? 'flex' : 'hidden md:flex'
               }`}
             >
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div className="flex-1 overflow-y-auto p-t4 space-y-t3">
                 {slotViewModels.map((vm, slotIdx) => {
                   const isFirst = slotIdx === 0;
                   return (
@@ -1102,17 +1102,17 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                       {/* 오버플로우 연결 칩 */}
                       {!isFirst && (
                         <div className="flex items-center justify-center">
-                          <span className="px-3 py-1 rounded-full bg-[#FFFFFF] border border-[#E5E8EB] text-[#4E5968] text-[11.5px] font-semibold flex items-center gap-1">
+                          <span className="px-3 py-1 rounded-full bg-[#FFFFFF] border border-[#E5E8EB] text-[#4E5968] text-[11.5px] font-semibold flex items-center gap-t1">
                             <ArrowDown className="w-3.5 h-3.5 text-[#3182F6]" />
                             <span>다음 칸으로 이어짐</span>
                           </span>
                         </div>
                       )}
 
-                      <div className="bg-[#FFFFFF] rounded-2xl p-3.5 border border-[#E5E8EB] space-y-3">
+                      <div className="bg-[#FFFFFF] rounded-2xl p-t3 border border-[#E5E8EB] space-y-t3">
                         {/* 슬롯 카드 헤더 */}
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-t2">
+                          <div className="flex items-center gap-t2">
                             <span className="px-2 py-0.5 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold tabular-nums">
                               {slotViewModels.length > 1
                                 ? `칸 ${slotIdx + 1} / ${slotViewModels.length}`
@@ -1144,7 +1144,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                             <button
                               type="button"
                               onClick={() => handleSetSlotMode(slotIdx, 'custom')}
-                              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-bold transition-all flex items-center gap-1 ${
+                              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-bold transition-all flex items-center gap-t1 ${
                                 vm.isCustom
                                   ? 'bg-[#FFFFFF] text-[#3182F6]'
                                   : 'text-[#4E5968]'
@@ -1318,8 +1318,8 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
 
               {/* 조각 선택 보조 액션바 (모바일 2행 고정 정리) */}
               {selectedPiece && selectedSlotVm && (
-                <div className="px-4 py-2.5 bg-[#191F28] text-[#FFFFFF] space-y-2 shrink-0">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="px-4 py-2.5 bg-[#191F28] text-[#FFFFFF] space-y-t2 shrink-0">
+                  <div className="flex items-center justify-between gap-t2">
                     <span className="text-[12px] font-bold tabular-nums min-w-0 truncate">
                       {getCircledNumber(
                         segmentOrderMap.get(selectedPiece.segId) ?? 0
@@ -1328,12 +1328,12 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                     </span>
 
                     {segments.length >= 2 && (
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-t2 shrink-0">
                         <button
                           type="button"
                           disabled={!canMovePrevSlot}
                           onClick={() => handleMoveSelectedBetweenSlots(-1)}
-                          className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[11.5px] font-semibold flex items-center gap-1 whitespace-nowrap disabled:opacity-35 active:scale-[0.97]"
+                          className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[11.5px] font-semibold flex items-center gap-t1 whitespace-nowrap disabled:opacity-35 active:scale-[0.97]"
                         >
                           <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                           <span>이전 칸</span>
@@ -1342,7 +1342,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                           type="button"
                           disabled={!canMoveNextSlot}
                           onClick={() => handleMoveSelectedBetweenSlots(1)}
-                          className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[11.5px] font-semibold flex items-center gap-1 whitespace-nowrap disabled:opacity-35 active:scale-[0.97]"
+                          className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[11.5px] font-semibold flex items-center gap-t1 whitespace-nowrap disabled:opacity-35 active:scale-[0.97]"
                         >
                           <span>다음 칸</span>
                           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -1352,11 +1352,11 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                   </div>
 
                   {selectedSlotVm.isCustom && (
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-3 gap-t2">
                       <button
                         type="button"
                         onClick={() => handleScaleSelectedPiece(SCALE_STEP_DOWN)}
-                        className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap active:scale-[0.97]"
+                        className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97]"
                       >
                         <ZoomOut className="w-3.5 h-3.5 shrink-0" />
                         <span>작게</span>
@@ -1364,7 +1364,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => handleScaleSelectedPiece(SCALE_STEP_UP)}
-                        className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap active:scale-[0.97]"
+                        className="h-9 px-2.5 rounded-lg bg-[#FFFFFF]/15 text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97]"
                       >
                         <ZoomIn className="w-3.5 h-3.5 shrink-0" />
                         <span>크게</span>
@@ -1386,14 +1386,14 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
           </div>
 
           {/* 하단 고정 액션바 (iOS safe-area-bottom 적용) */}
-          <div className="px-4 sm:px-6 pt-3 safe-area-bottom sm:pb-3.5 bg-[#FFFFFF] border-t border-[#E5E8EB] flex items-center justify-between gap-2.5 shrink-0">
+          <div className="px-4 sm:px-6 pt-3 safe-area-bottom sm:pb-3.5 bg-[#FFFFFF] border-t border-[#E5E8EB] flex items-center justify-between gap-t2 shrink-0">
             <div className="text-[12.5px] sm:text-[13px] font-bold text-[#191F28] tabular-nums min-w-0 truncate">
               {isWholeSingleSegment(segments)
                 ? '원본 1장 · A4 1칸'
                 : `총 ${segments.length}조각 · A4 ${slotGroups.length}칸`}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-t2 shrink-0">
               <button
                 type="button"
                 onClick={onClose}

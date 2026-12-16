@@ -41,10 +41,10 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
       title="회계연도 · 월 선택"
       variant="modal"
     >
-      <div className="space-y-5">
+      <div className="space-y-t4">
         {/* 1. 회계연도(회기) 선택 바 */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
+        <div className="space-y-t3">
+          <div className="flex items-center justify-between gap-t2">
             <span className="text-[12.5px] font-bold text-[#4E5968]">
               회계연도 (회기)
             </span>
@@ -55,14 +55,14 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                 onClose();
                 onOpenNewFiscalYear();
               }}
-              className="h-8 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap active:scale-[0.97] transition-all disabled:opacity-50"
+              className="h-8 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>새 회기 시작</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-t2">
             {availableFiscalYears.map((fy) => {
               const isActive = fy === activeFiscalYear;
               const hasCloud = Boolean(cloudWorkspaces?.[String(fy)]?.spreadsheetId);
@@ -76,7 +76,7 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                       onSelectFiscalYear(fy);
                     }
                   }}
-                  className={`h-10 px-3.5 rounded-2xl text-[13.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] disabled:opacity-60 ${
+                  className={`h-10 px-3.5 rounded-2xl text-[13.5px] font-bold inline-flex items-center gap-t1 whitespace-nowrap transition-all active:scale-[0.97] disabled:opacity-60 ${
                     isActive
                       ? 'bg-[#191F28] text-[#FFFFFF]'
                       : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
@@ -101,7 +101,7 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
           </div>
 
           {currentCloudRef?.folderUrl && (
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F9FAFB] text-[11.5px] text-[#4E5968]">
+            <div className="flex items-center justify-between gap-t2 px-3 py-2 rounded-xl bg-[#F9FAFB] text-[11.5px] text-[#4E5968]">
               <span className="truncate">
                 {activeFiscalYear}년 드라이브 폴더
               </span>
@@ -109,7 +109,7 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                 href={currentCloudRef.folderUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#3182F6] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:underline"
+                className="text-[#3182F6] font-semibold inline-flex items-center gap-t1 whitespace-nowrap shrink-0 hover:underline"
               >
                 <FolderOpen className="w-3.5 h-3.5 shrink-0" />
                 <span>열기</span>
@@ -119,13 +119,13 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
         </div>
 
         {/* 2. 해당 회기 1월~12월 그리드 */}
-        <div className="space-y-2.5">
-          <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#4E5968]">
+        <div className="space-y-t3">
+          <div className="flex items-center gap-t2 text-[12.5px] font-bold text-[#4E5968]">
             <Calendar className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
             <span>{activeFiscalYear}년 월별 이동</span>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-t2">
             {months.map((ym, idx) => {
               const monthNum = idx + 1;
               const isSelected = ym === yearMonth;

@@ -54,8 +54,8 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
       className="@container py-1.5 first:pt-1 last:pb-0.5"
     >
       {/* 상위 업무 행 */}
-      <div className="flex items-center justify-between gap-2 py-1 transition-colors duration-150 hover:bg-[#F8FAFC] @min-[520px]:rounded-xl @min-[520px]:px-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+      <div className="flex items-center justify-between gap-t2 py-1 transition-colors duration-150 hover:bg-[#F8FAFC] @min-[520px]:rounded-xl @min-[520px]:px-2">
+        <div className="flex min-w-0 flex-1 items-start gap-t2">
           <button
             type="button"
             onClick={() => onToggleTaskDone(task.id)}
@@ -84,7 +84,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {hasChecklist && (
             <button
               type="button"
@@ -93,7 +93,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
               aria-label={`${task.title} 체크리스트 ${
                 isChecklistExpanded ? '접기' : '펼치기'
               }`}
-              className={`ui-target-btn inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
+              className={`ui-target-btn inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
                 checklistPercent === 100
                   ? 'bg-[#ECFDF5] text-[#007A52] hover:bg-[#D1FAE5]'
                   : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
@@ -135,7 +135,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
       {hasChecklist && isChecklistExpanded && (
         <ul
           aria-label={`${task.title} 체크리스트`}
-          className="mt-1 mb-1 ml-[26px] space-y-0.5 border-l border-[#EAEEF2] pl-3 @min-[520px]:ml-[34px]"
+          className="mt-t1 mb-t1 ml-[26px] space-y-0.5 border-l border-[#EAEEF2] pl-3 @min-[520px]:ml-[34px]"
         >
           {task.checklist.map((item) => {
             const assignedMembers = (item.assigneeMemberIds || [])
@@ -157,9 +157,9 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
                   type="button"
                   onClick={() => onToggleChecklistItem(task.id, item.id)}
                   aria-pressed={item.done}
-                  className="group/chk flex min-h-[34px] w-full items-start justify-between gap-2 rounded-lg px-1.5 py-1.5 text-left touch-manipulation select-none transition-colors duration-150 hover:bg-[#F7F9FC] active:scale-[0.99]"
+                  className="group/chk flex min-h-[34px] w-full items-start justify-between gap-t2 rounded-lg px-1.5 py-1.5 text-left touch-manipulation select-none transition-colors duration-150 hover:bg-[#F7F9FC] active:scale-[0.99]"
                 >
-                  <span className="flex min-w-0 flex-1 items-start gap-2">
+                  <span className="flex min-w-0 flex-1 items-start gap-t2">
                     {item.done ? (
                       <CheckSquare
                         aria-hidden="true"

@@ -225,7 +225,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   const accounts: AccountType[] = ['all', 'general', 'retreat', 'mission'];
 
   return (
-    <div className="space-y-2.5 md:space-y-4 pb-16">
+    <div className="space-y-t5 pb-16">
       <PageHeaderChrome title="출납 장부" />
 
       {/* 1. 통장 쪼개기 계정 필터 */}
@@ -246,8 +246,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
       {/* 실제 서비스 전환 안내 배너 (데모 샘플 모드일 때만 표시) */}
       {!isProductionMode && (
         <div className="px-4 md:px-0">
-          <div className="rounded-2xl border border-[#DCEBFF] bg-[#EDF4FF] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="rounded-2xl border border-[#DCEBFF] bg-[#EDF4FF] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-t3">
+            <div className="flex items-center gap-t2 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-white text-[#1B64DA] ring-1 ring-[#DCEBFF] flex items-center justify-center shrink-0">
                 <Rocket className="w-4 h-4" />
               </div>
@@ -256,7 +256,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-t2 shrink-0">
               <button
                 type="button"
                 onClick={onOpenProductionSetup}
@@ -271,7 +271,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
       {/* 2. 메인 잔액 카드 (Hero Card) */}
       <ContentZone variant="metric">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-t2">
           <span className="type-meta font-semibold">
             {formatYearMonthKorean(yearMonth)} · {ACCOUNT_LABELS[accountFilter]}{' '}
             잔액
@@ -279,40 +279,40 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
         </div>
 
         {/* Hero Balance */}
-        <div className="mt-1 type-kpi-value text-[#191F28]">
+        <div className="mt-t1 type-kpi-value text-[#191F28]">
           {formatWon(currentBalance)}
         </div>
 
         {/* 전월 이월금 / 이번 달 수입 / 이번 달 지출 요약 캡슐 (모바일 컴팩트 3열) */}
-        <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-2.5">
-          <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-2.5 sm:p-3.5 min-w-0">
+        <div className="mt-t4 grid grid-cols-3 gap-t2 sm:gap-t3">
+          <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3 min-w-0">
             <div className="type-meta truncate">전월 이월</div>
-            <div className="mt-1 text-[13px] sm:text-[15px] font-bold text-[#333D4B] tabular-nums tracking-tight whitespace-nowrap truncate">
+            <div className="mt-t1 text-[13px] sm:text-[15px] font-bold text-[#333D4B] tabular-nums tracking-tight whitespace-nowrap truncate">
               {formatWon(carryoverAmount)}
             </div>
           </div>
 
-          <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-2.5 sm:p-3.5 min-w-0">
+          <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3 min-w-0">
             <div className="type-meta truncate">이번 달 수입</div>
-            <div className="mt-1 text-[13px] sm:text-[15px] font-bold text-[#1B64DA] tabular-nums tracking-tight whitespace-nowrap truncate">
+            <div className="mt-t1 text-[13px] sm:text-[15px] font-bold text-[#1B64DA] tabular-nums tracking-tight whitespace-nowrap truncate">
               +{formatWon(monthlyIncome)}
             </div>
           </div>
 
-          <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-2.5 sm:p-3.5 min-w-0">
+          <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3 min-w-0">
             <div className="type-meta truncate">이번 달 지출</div>
-            <div className="mt-1 text-[13px] sm:text-[15px] font-bold text-[#191F28] tabular-nums tracking-tight whitespace-nowrap truncate">
+            <div className="mt-t1 text-[13px] sm:text-[15px] font-bold text-[#191F28] tabular-nums tracking-tight whitespace-nowrap truncate">
               -{formatWon(monthlyExpense)}
             </div>
           </div>
         </div>
 
         {/* 하단 원스톱 액션 버튼 3종 (모바일: AI 스캔 1행 + 지출/수입 2행 나란히) */}
-        <div className="mt-4 grid grid-cols-2 sm:grid-cols-12 gap-2 sm:gap-2.5">
+        <div className="mt-t4 grid grid-cols-2 sm:grid-cols-12 gap-t2 sm:gap-t3">
           <button
             type="button"
             onClick={() => onOpenNewTransaction(true, 'expense')}
-            className="col-span-2 sm:col-span-6 h-11 sm:h-12 px-4 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[14.5px] font-bold flex items-center justify-center gap-2 whitespace-nowrap active:scale-[0.97] transition"
+            className="col-span-2 sm:col-span-6 h-11 sm:h-12 px-4 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[14.5px] font-bold flex items-center justify-center gap-t2 whitespace-nowrap active:scale-[0.97] transition"
           >
             <Camera className="w-4.5 h-4.5 shrink-0" />
             <span>영수증 AI 스캔</span>
@@ -321,7 +321,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenNewTransaction(false, 'expense')}
-            className="sm:col-span-3 h-11 sm:h-12 px-3 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[13.5px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+            className="sm:col-span-3 h-11 sm:h-12 px-3 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[13.5px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
           >
             <Minus className="w-4 h-4 shrink-0" />
             <span>지출 입력</span>
@@ -330,7 +330,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenNewTransaction(false, 'income')}
-            className="sm:col-span-3 h-11 sm:h-12 px-3 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[13.5px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+            className="sm:col-span-3 h-11 sm:h-12 px-3 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[13.5px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>수입 입력</span>
@@ -348,9 +348,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                 prev === 'missing_receipt' ? 'all' : 'missing_receipt'
               )
             }
-            className="w-full rounded-2xl border border-[#FFD6D9] bg-[#FFF0F1] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FFE4E6] active:scale-[0.99] transition"
+            className="w-full rounded-2xl border border-[#FFD6D9] bg-[#FFF0F1] px-4 py-3 flex items-center justify-between gap-t3 text-left hover:bg-[#FFE4E6] active:scale-[0.99] transition"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-t2 min-w-0">
               <span
                 aria-hidden="true"
                 className="h-2 w-2 rounded-full bg-[#F04452] shrink-0"
@@ -359,7 +359,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                 영수증 미첨부 지출 {missingReceiptCount}건
               </div>
             </div>
-            <div className="flex items-center gap-1 text-[12.5px] font-bold text-[#C81E2B] shrink-0">
+            <div className="flex items-center gap-t1 text-[12.5px] font-bold text-[#C81E2B] shrink-0">
               <span>
                 {listFilter === 'missing_receipt' ? '전체보기' : '보기'}
               </span>
@@ -370,7 +370,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
       )}
 
       {/* 4. 사역별 예산 집행 현황 (1차 터치 시 2·3차 세부 항목 집행률 펼침) */}
-      <ContentZone variant="action" className="space-y-3">
+      <ContentZone variant="action" className="space-y-t3">
         <SectionHeader
           title="사역별 예산 집행"
           action={
@@ -378,7 +378,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
               <button
                 type="button"
                 onClick={() => openPeriodSheetForKey(null)}
-                className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F9FAFB] text-[#333D4B] text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+                className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F9FAFB] text-[#333D4B] text-[12px] font-semibold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                 <span>기간 설정</span>
@@ -390,7 +390,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
         {budgetComparison.length === 0 ? (
           <EmptyStateCard compact title="등록된 예산 항목이 없습니다" />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 items-start gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 items-start gap-t3">
             {budgetComparison.map((item) => {
               const hasSubItems = item.subItems.length > 0;
               const isExpanded = Boolean(
@@ -413,14 +413,14 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                         toggleCategoryExpanded(item.category);
                       }
                     }}
-                    className={`w-full p-3 space-y-1.5 text-left transition ${
+                    className={`w-full p-3 space-y-t2 text-left transition ${
                       hasSubItems
                         ? 'cursor-pointer hover:bg-[#F2F4F6]/80 active:bg-[#ECEFF3]/80'
                         : 'cursor-default'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[13px] min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-t2 text-[13px] min-w-0">
+                      <div className="flex items-center gap-t2 min-w-0">
                         <span className="font-semibold text-[#191F28] break-words [word-break:keep-all] min-w-0">
                           {item.category}
                         </span>
@@ -435,7 +435,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-t2 shrink-0">
                         <span className="text-[#4E5968] whitespace-nowrap">
                           <strong className="font-bold text-[#191F28]">
                             {formatWon(item.periodSpent)}
@@ -499,12 +499,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
                   {/* 펼쳐진 2차 및 3차 세부 항목 집행 현황 */}
                   {isExpanded && (
-                    <div className="border-t border-[#ECEFF3] bg-white px-3 py-2.5 space-y-2.5">
+                    <div className="border-t border-[#ECEFF3] bg-white px-3 py-2.5 space-y-t3">
                       {item.subItems.map((sub) => {
                         const subInteractive =
                           canEditPeriods && !sub.isUnassignedFallback;
                         return (
-                          <div key={sub.planKey} className="space-y-1.5">
+                          <div key={sub.planKey} className="space-y-t2">
                             {/* 2차 항목 행 */}
                             <div
                               role={subInteractive ? 'button' : undefined}
@@ -524,14 +524,14 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                                     }
                                   : undefined
                               }
-                              className={`space-y-1 rounded-xl px-1.5 py-1 -mx-1.5 transition ${
+                              className={`space-y-t1 rounded-xl px-1.5 py-1 -mx-1.5 transition ${
                                 subInteractive
                                   ? 'cursor-pointer hover:bg-[#F9FAFB] active:bg-[#F2F4F6]'
                                   : ''
                               }`}
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-1.5 text-[12.5px] min-w-0">
-                                <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center justify-between gap-t2 text-[12.5px] min-w-0">
+                                <div className="flex items-center gap-t2 min-w-0">
                                   <span
                                     className={`font-semibold break-words [word-break:keep-all] min-w-0 ${
                                       sub.isUnassignedFallback
@@ -605,7 +605,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
                             {/* 3차 세부 내역 목록 */}
                             {sub.details.length > 0 && (
-                              <div className="ml-2 pl-2.5 border-l-2 border-[#ECEFF3] space-y-1.5">
+                              <div className="ml-2 pl-2.5 border-l-2 border-[#ECEFF3] space-y-t2">
                                 {sub.details.map((detail) => {
                                   const detailInteractive =
                                     canEditPeriods &&
@@ -642,14 +642,14 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                                             }
                                           : undefined
                                       }
-                                      className={`space-y-1 rounded-lg px-1.5 py-0.5 -mx-1.5 transition ${
+                                      className={`space-y-t1 rounded-lg px-1.5 py-0.5 -mx-1.5 transition ${
                                         detailInteractive
                                           ? 'cursor-pointer hover:bg-[#F9FAFB] active:bg-[#F2F4F6]'
                                           : ''
                                       }`}
                                     >
-                                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[12px] min-w-0">
-                                        <div className="flex items-center gap-1.5 min-w-0">
+                                      <div className="flex flex-wrap items-center justify-between gap-t2 text-[12px] min-w-0">
+                                        <div className="flex items-center gap-t2 min-w-0">
                                           <span
                                             className={`break-words [word-break:keep-all] min-w-0 ${
                                               detail.isUnassignedFallback
@@ -742,7 +742,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
       </ContentZone>
 
       {/* 5. 일자별 거래 내역 피드 */}
-      <ContentZone variant="action" className="space-y-3.5">
+      <ContentZone variant="action" className="space-y-t4">
         <SectionHeader
           title="거래 내역"
           meta={
@@ -754,7 +754,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
             <button
               type="button"
               onClick={onExportCsv}
-              className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F9FAFB] text-[#333D4B] text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+              className="h-8 px-3 rounded-xl border border-[#E5E8EB] bg-white hover:bg-[#F9FAFB] text-[#333D4B] text-[12px] font-semibold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
               <span>엑셀 저장</span>
@@ -763,7 +763,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
         />
 
         {/* 검색창 & 상태 필터 칩 */}
-        <div className="space-y-2.5">
+        <div className="space-y-t3">
           <div className="relative">
             <Search
               aria-hidden="true"
@@ -814,7 +814,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
             title="거래 내역이 없습니다"
           />
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-t3">
             {groupedByDate.map((group) => (
               <div key={group.date}>
                 <div className="pt-1 pb-1.5 type-meta font-semibold">
@@ -841,9 +841,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                             onSelectTransaction(tx);
                           }
                         }}
-                        className="-mx-2 px-2 py-3 flex items-start justify-between gap-2.5 sm:gap-3 rounded-2xl cursor-pointer select-none hover:bg-[#F9FAFB] active:bg-[#F2F4F6] transition"
+                        className="-mx-2 px-2 py-3 flex items-start justify-between gap-t2 sm:gap-t3 rounded-2xl cursor-pointer select-none hover:bg-[#F9FAFB] active:bg-[#F2F4F6] transition"
                       >
-                        <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
+                        <div className="flex items-start gap-t2 sm:gap-t3 min-w-0 flex-1">
                           <div
                             style={{ backgroundColor: iconMeta.bg }}
                             className="w-9 h-9 rounded-full flex items-center justify-center text-[16px] shrink-0 mt-0.5"
@@ -856,7 +856,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                               {tx.title}
                             </div>
 
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 type-meta">
+                            <div className="mt-t1 flex flex-wrap items-center gap-t2 type-meta">
                               <span className="font-semibold text-[#4E5968]">
                                 {tx.category}
                               </span>
@@ -896,7 +896,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                             </div>
 
                             {tx.memo && (
-                              <div className="mt-1 text-[12.5px] text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all] leading-snug">
+                              <div className="mt-t1 text-[12.5px] text-[#4E5968] whitespace-pre-wrap break-words [word-break:keep-all] leading-snug">
                                 {tx.memo}
                               </div>
                             )}

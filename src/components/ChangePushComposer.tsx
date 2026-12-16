@@ -64,13 +64,13 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
   const hasRecipients = resolved.memberIds.length > 0;
 
   return (
-    <div className="@container space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+    <div className="@container space-y-t2">
+      <div className="flex flex-wrap items-center justify-between gap-t2">
         <span className="text-[0.75rem] font-bold text-[#333D4B]">
           수신 대상
         </span>
         <span
-          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums ${
+          className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums ${
             hasRecipients
               ? 'bg-[#EEF5FF] text-[#1B64DA]'
               : 'bg-[#FFF0F1] text-[#C81E2B]'
@@ -85,7 +85,7 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-t2">
         {visibleOptions.map((opt) => {
           const active = selectedGroups.includes(opt.group);
           const count = resolved.countsByGroup[opt.group];
@@ -95,13 +95,13 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
               type="button"
               aria-pressed={active}
               onClick={() => toggleGroup(opt.group)}
-              className={`flex min-w-0 items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left transition ${
+              className={`flex min-w-0 items-center justify-between gap-t1 rounded-xl border px-2.5 py-2 text-left transition ${
                 active
                   ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA] shadow-2xs'
                   : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#C9CFD6]'
               }`}
             >
-              <div className="flex min-w-0 flex-1 items-center gap-1">
+              <div className="flex min-w-0 flex-1 items-center gap-t1">
                 <span className="min-w-0 truncate text-[0.75rem] font-bold">
                   {opt.label}
                 </span>
@@ -129,7 +129,7 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
       </div>
 
       {resolved.members.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[0.6875rem] text-[#4E5968] ring-1 ring-[#E5E8EB]">
+        <div className="flex flex-wrap items-center gap-t1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[0.6875rem] text-[#4E5968] ring-1 ring-[#E5E8EB]">
           <span className="shrink-0 whitespace-nowrap font-semibold text-[#8B95A1]">
             발송 대상:
           </span>
@@ -210,7 +210,7 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
 
   return (
     <div
-      className={`@container space-y-3 rounded-2xl border p-3.5 transition ${
+      className={`@container space-y-t3 rounded-2xl border p-t3 transition ${
         enabled
           ? 'border-[#BFDBFE] bg-[#F5F9FF]'
           : 'border-[#E5E8EB] bg-[#FAFBFD]'
@@ -237,7 +237,7 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
       />
 
       {enabled && (
-        <div className="space-y-3 border-t border-[#DBEAFE] pt-3">
+        <div className="space-y-t3 border-t border-[#DBEAFE] pt-3">
           {supportsMemberPicker && (
             <ResponsiveTabStrip
               variant="segment"
@@ -275,11 +275,11 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
             />
           )}
 
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="space-y-t2">
+            <div className="flex flex-wrap items-center justify-between gap-x-t2 gap-y-t1">
               <label
                 htmlFor={messageId}
-                className="inline-flex items-center gap-1 whitespace-nowrap text-[0.75rem] font-bold text-[#333D4B]"
+                className="inline-flex items-center gap-t1 whitespace-nowrap text-[0.75rem] font-bold text-[#333D4B]"
               >
                 <BellRing
                   className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
@@ -290,7 +290,7 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
               <button
                 type="button"
                 onClick={() => onChangeMessage(autoSummary)}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-[#1B64DA] transition hover:bg-[#EEF5FF]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-[#1B64DA] transition hover:bg-[#EEF5FF]"
               >
                 <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>자동 요약</span>

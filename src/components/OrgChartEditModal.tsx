@@ -367,7 +367,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         />
       }
     >
-      <form id={orgFormId} onSubmit={handleSaveSubmit} className="space-y-4">
+      <form id={orgFormId} onSubmit={handleSaveSubmit} className="space-y-t4">
         <ResponsiveTabStrip
           variant="segment"
           equalWidth
@@ -392,7 +392,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         )}
 
         {/* 새 구성원 빠른 추가 바 */}
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2">
+        <div className="flex flex-wrap items-center gap-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2">
           <UserPlus
             aria-hidden="true"
             className="h-4 w-4 shrink-0 text-[#3182F6]"
@@ -427,9 +427,9 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
 
         {/* Tab 1: 부장집사 · 담당 교역자 */}
         {editTab === 'leadership' && (
-          <div className="grid grid-cols-1 gap-3 @min-[480px]:grid-cols-2">
-            <div className="min-w-0 space-y-2 rounded-2xl border border-[#DBEAFE] bg-[#F8FBFF] p-3.5">
-              <div className="flex items-center justify-between gap-2">
+          <div className="grid grid-cols-1 gap-t3 @min-[480px]:grid-cols-2">
+            <div className="min-w-0 space-y-t2 rounded-2xl border border-[#DBEAFE] bg-[#F8FBFF] p-t3">
+              <div className="flex items-center justify-between gap-t2">
                 <span className="text-[13px] font-extrabold text-[#191F28]">
                   부장집사
                 </span>
@@ -440,7 +440,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               <div>
                 <label
                   htmlFor={`${idPrefix}-deacon-role`}
-                  className="mb-1 block text-[11px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[11px] font-semibold text-[#6B7684]"
                 >
                   직함
                 </label>
@@ -456,7 +456,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               <div>
                 <label
                   htmlFor={`${idPrefix}-deacon-name`}
-                  className="mb-1 block text-[11px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[11px] font-semibold text-[#6B7684]"
                 >
                   이름
                 </label>
@@ -472,7 +472,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               <div>
                 <label
                   htmlFor={`${idPrefix}-deacon-member`}
-                  className="mb-1 block text-[11px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[11px] font-semibold text-[#6B7684]"
                 >
                   허브 계정 (선택)
                 </label>
@@ -505,8 +505,8 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               />
             </div>
 
-            <div className="min-w-0 space-y-2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F5F9FF] p-3.5">
-              <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 space-y-t2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F5F9FF] p-t3">
+              <div className="flex items-center justify-between gap-t2">
                 <span className="text-[13px] font-extrabold text-[#1B64DA]">
                   담당 교역자
                 </span>
@@ -517,7 +517,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               <div>
                 <label
                   htmlFor={`${idPrefix}-pastor-role`}
-                  className="mb-1 block text-[11px] font-semibold text-[#4E5968]"
+                  className="mb-t2 block text-[11px] font-semibold text-[#4E5968]"
                 >
                   직함
                 </label>
@@ -533,7 +533,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               <div>
                 <label
                   htmlFor={`${idPrefix}-pastor-name`}
-                  className="mb-1 block text-[11px] font-semibold text-[#4E5968]"
+                  className="mb-t2 block text-[11px] font-semibold text-[#4E5968]"
                 >
                   이름
                 </label>
@@ -549,7 +549,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               <div>
                 <label
                   htmlFor={`${idPrefix}-pastor-member`}
-                  className="mb-1 block text-[11px] font-semibold text-[#4E5968]"
+                  className="mb-t2 block text-[11px] font-semibold text-[#4E5968]"
                 >
                   푸시 수신 계정
                 </label>
@@ -586,8 +586,8 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
 
         {/* Tab 2: 회장 · 임원단 */}
         {editTab === 'executives' && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
+          <div className="space-y-t3">
+            <div className="flex items-center gap-t2">
               <input
                 type="text"
                 aria-label="새 임원 직책명"
@@ -605,14 +605,14 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddStandingRole}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA]"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>직책 추가</span>
               </button>
             </div>
 
-            <div className="scrollable-panel max-h-72 space-y-2.5 overflow-y-auto pr-1">
+            <div className="scrollable-panel max-h-72 space-y-t3 overflow-y-auto pr-1">
               {dStandingRoles.map((role, idx) => {
                 const assignedIds = new Set(
                   dMemberStandingRoles
@@ -622,9 +622,9 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                 return (
                   <div
                     key={role.id}
-                    className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
+                    className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-t2">
                       <input
                         type="text"
                         aria-label={`${role.name} 직책명`}
@@ -638,7 +638,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         }
                         className="min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[13px] font-extrabold text-[#191F28]"
                       />
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-t2">
                         <span className="whitespace-nowrap text-[11px] font-semibold text-[#6B7684] tabular-nums">
                           {assignedIds.size}명
                         </span>
@@ -652,7 +652,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         </button>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-t1">
                       {allEditableMembers.map((m) => {
                         const active = assignedIds.has(m.id);
                         return (
@@ -680,8 +680,8 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
 
         {/* Tab 3: 행정 기능팀 */}
         {editTab === 'teams' && (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="space-y-t3">
+            <div className="flex items-center justify-between gap-t2">
               <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
                 총 {dTeams.length}개 팀
               </span>
@@ -698,20 +698,20 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                     },
                   ])
                 }
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] font-bold text-[#1B64DA]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] font-bold text-[#1B64DA]"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>기능팀 추가</span>
               </button>
             </div>
 
-            <div className="scrollable-panel max-h-72 space-y-2 overflow-y-auto pr-1">
+            <div className="scrollable-panel max-h-72 space-y-t2 overflow-y-auto pr-1">
               {dTeams.map((team, idx) => (
                 <div
                   key={team.id}
-                  className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
+                  className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
                 >
-                  <div className="grid grid-cols-1 gap-2 @min-[440px]:grid-cols-2 @min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                  <div className="grid grid-cols-1 gap-t2 @min-[440px]:grid-cols-2 @min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
                     <input
                       type="text"
                       aria-label="기능팀 이름"
@@ -747,7 +747,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         </option>
                       ))}
                     </select>
-                    <div className="flex min-w-0 items-center gap-1.5 @min-[600px]:contents">
+                    <div className="flex min-w-0 items-center gap-t2 @min-[600px]:contents">
                       <select
                         value={team.subLeadMemberId || ''}
                         onChange={(e) =>
@@ -820,8 +820,8 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
 
         {/* Tab 4: 목양팀(목장) */}
         {editTab === 'mokjangs' && (
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-t3">
+            <div className="flex flex-wrap items-center justify-between gap-t2">
               <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
                 총 {dMokjangs.length}개 목장
               </span>
@@ -842,20 +842,20 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                     ];
                   })
                 }
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#E6F9F1] px-3 py-1.5 text-[11.5px] font-bold text-[#007A52]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#E6F9F1] px-3 py-1.5 text-[11.5px] font-bold text-[#007A52]"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>목장 추가</span>
               </button>
             </div>
 
-            <div className="scrollable-panel max-h-72 space-y-2 overflow-y-auto pr-1">
+            <div className="scrollable-panel max-h-72 space-y-t2 overflow-y-auto pr-1">
               {dMokjangs.map((unit, idx) => (
                 <div
                   key={unit.id}
-                  className="space-y-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5"
+                  className="space-y-t2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
                 >
-                  <div className="grid grid-cols-1 gap-1.5 @min-[440px]:grid-cols-2 @min-[620px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem_auto]">
+                  <div className="grid grid-cols-1 gap-t2 @min-[440px]:grid-cols-2 @min-[620px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem_auto]">
                     <input
                       type="text"
                       aria-label="목장명"
@@ -944,7 +944,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         </option>
                       ))}
                     </select>
-                    <div className="flex items-center gap-1.5 @min-[440px]:col-span-2 @min-[620px]:contents">
+                    <div className="flex items-center gap-t2 @min-[440px]:col-span-2 @min-[620px]:contents">
                       <input
                         type="number"
                         aria-label="목장 인원"

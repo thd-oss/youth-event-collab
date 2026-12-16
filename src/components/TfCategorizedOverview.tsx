@@ -250,12 +250,12 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
   };
 
   return (
-    <div className="@container space-y-3 md:space-y-4">
+    <div className="@container space-y-t5">
       {/* 상단 유목화 기준 전환 + 검색 + 카톡 복사 */}
-      <section className="space-y-3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
-        <div className="flex flex-col gap-2.5 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between">
+      <section className="space-y-t3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4">
+        <div className="flex flex-col gap-t2 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between">
           <div className="min-w-0">
-            <h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#191F28]">
+            <h3 className="flex items-center gap-t2 text-[15px] font-extrabold text-[#191F28]">
               <FolderKanban className="h-4 w-4 shrink-0 text-[#3182F6]" aria-hidden="true" />
               <span>행사별 담당 멤버</span>
             </h3>
@@ -264,14 +264,14 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
           <button
             type="button"
             onClick={() => void handleCopyKakaoOverview()}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+            className="inline-flex shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
           >
             <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>요약 복사</span>
           </button>
         </div>
 
-        <div className="flex flex-col gap-2.5 @min-[580px]:flex-row @min-[580px]:items-center @min-[580px]:justify-between">
+        <div className="flex flex-col gap-t2 @min-[580px]:flex-row @min-[580px]:items-center @min-[580px]:justify-between">
           <div className="w-full @min-[580px]:w-auto">
             <ResponsiveTabStrip
               variant="pill"
@@ -316,7 +316,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
 
       {/* 유목화 그룹 카드 리스트 */}
       {groups.length === 0 ? (
-        <div className="bg-white p-4 md:bg-transparent md:p-0">
+        <div className="bg-white p-t4 md:bg-transparent md:p-0">
           <EmptyStateCard
             icon={<Layers className="h-5 w-5 text-[#3182F6]" />}
             title="일치하는 행사가 없습니다"
@@ -334,7 +334,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
           />
         </div>
       ) : (
-        <div className="space-y-3 md:space-y-4">
+        <div className="space-y-t5">
           {groups.map((group) => {
             const groupPal = COLOR_PALETTE[group.colorToken] || COLOR_PALETTE.blue;
             const totalParticipants = group.events.reduce(
@@ -346,13 +346,13 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
             return (
               <section
                 key={group.id}
-                className="space-y-2.5 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5"
+                className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4"
               >
                 {/* 그룹 헤더 */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-t2">
+                  <div className="flex flex-wrap items-center gap-t2">
                     <span
-                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-extrabold"
+                      className="inline-flex items-center gap-t1 rounded-full px-3 py-1 text-[12.5px] font-extrabold"
                       style={{
                         backgroundColor: groupPal.softBg,
                         color: groupPal.text,
@@ -371,12 +371,12 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 text-[12px] font-bold text-[#6B7684] tabular-nums">
+                  <div className="flex items-center gap-t2 text-[12px] font-bold text-[#6B7684] tabular-nums">
                     <span>행사 {group.events.length}건</span>
                     <span aria-hidden="true" className="text-[#D1D6DB]">
                       ·
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[#191F28]">
+                    <span className="inline-flex items-center gap-t1 text-[#191F28]">
                       <Users className="h-3.5 w-3.5 text-[#3182F6]" aria-hidden="true" />
                       <span>배정 {totalParticipants}명</span>
                     </span>
@@ -384,7 +384,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                 </div>
 
                 {/* 그룹 내 행사 카드 그리드 */}
-                <div className="grid grid-cols-1 gap-2.5 @min-[640px]:grid-cols-2">
+                <div className="grid grid-cols-1 gap-t3 @min-[640px]:grid-cols-2">
                   {group.events.map((evt) => {
                     const assigns = snapshot.tfAssignments
                       .filter((a) => a.eventId === evt.id)
@@ -402,12 +402,12 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                     return (
                       <article
                         key={evt.id}
-                        className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 transition hover:border-[#C9CFD6] hover:bg-white"
+                        className="flex min-w-0 flex-col justify-between gap-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3 transition hover:border-[#C9CFD6] hover:bg-white"
                       >
-                        <div className="space-y-2">
-                          <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-t2">
+                          <div className="flex items-start justify-between gap-t2">
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-t2">
                                 <RolePill
                                   label={catMeta.label}
                                   colorToken={catMeta.colorToken}
@@ -420,12 +420,12 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                                   · {formatDDayLabel(evt.startDate, today)}
                                 </span>
                               </div>
-                              <div className="mt-1.5 flex items-center gap-1">
+                              <div className="mt-t2 flex items-center gap-t1">
                                 {onSelectEvent ? (
                                   <button
                                     type="button"
                                     onClick={() => onSelectEvent(evt.id)}
-                                    className="group inline-flex min-w-0 items-center gap-1 text-left"
+                                    className="group inline-flex min-w-0 items-center gap-t1 text-left"
                                   >
                                     <span className="text-ko-wrap truncate text-[15px] font-extrabold text-[#191F28] group-hover:text-[#1B64DA]">
                                       {evt.title}
@@ -443,7 +443,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                               </div>
                             </div>
 
-                            <div className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
+                            <div className="flex shrink-0 flex-col items-end gap-t1 tabular-nums">
                               <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB]">
                                 {assigns.length}명
                                 {evt.advisoryTfCapacity ? `/${evt.advisoryTfCapacity}` : ''}
@@ -496,12 +496,12 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
 
                         {/* 하단 빠른 액션 */}
                         {(canManageAllEvents || (!isMyJoined && evt.isRecruitingTf)) && (
-                          <div className="flex items-center justify-end gap-1.5 border-t border-[#ECEFF2] pt-2.5">
+                          <div className="flex items-center justify-end gap-t2 border-t border-[#ECEFF2] pt-2.5">
                             {canManageAllEvents ? (
                               <button
                                 type="button"
                                 onClick={() => onOpenAddMember(evt.id)}
-                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE] transition hover:bg-[#EEF5FF]"
+                                className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] ring-1 ring-[#BFDBFE] transition hover:bg-[#EEF5FF]"
                               >
                                 <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>담당 추가·역할 배정</span>
@@ -510,7 +510,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onEditAssignment(evt.id, currentMember.id)}
-                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#3182F6] px-3 py-1 text-[11.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                                className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-[#3182F6] px-3 py-1 text-[11.5px] font-bold text-white transition hover:bg-[#1B64DA]"
                               >
                                 <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>이 TF 자원하기</span>

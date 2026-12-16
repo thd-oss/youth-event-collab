@@ -248,10 +248,10 @@ function TabLoadingFallback() {
     <div
       aria-busy="true"
       aria-label="화면 불러오는 중"
-      className="space-y-4 px-4 pt-4 md:px-0 md:pt-0"
+      className="space-y-t4 px-4 pt-4 md:px-0 md:pt-0"
     >
       <div className="h-9 w-40 animate-pulse rounded-xl bg-[#E5E8EB]/80" />
-      <div className="space-y-3 rounded-2xl border border-[#E5E8EB] bg-white p-5">
+      <div className="space-y-t3 rounded-2xl border border-[#E5E8EB] bg-white p-t4">
         <div className="h-4 w-1/3 animate-pulse rounded-lg bg-[#F2F4F6]" />
         <div className="h-20 w-full animate-pulse rounded-xl bg-[#F2F4F6]" />
         <div className="h-20 w-full animate-pulse rounded-xl bg-[#F2F4F6]" />
@@ -4343,7 +4343,7 @@ function AppShell() {
       onClick={() => setTermSwitcherOpen(true)}
       aria-label="회기 변경"
       title={`현재 ${activeTerm.name} · 클릭하여 회기 변경`}
-      className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2 text-[12px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA] sm:px-2.5"
+      className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2 text-[12px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA] sm:px-2.5"
     >
       <span className="tabular-nums sm:hidden">{activeTermYearShort}</span>
       <span className="hidden sm:inline">{activeTerm.name}</span>
@@ -4363,9 +4363,9 @@ function AppShell() {
       <div className="min-h-dvh bg-[#F2F4F6] print:min-h-0 print:bg-white">
       {/* 최상위 단일 영속 헤더 (모드 전환 시 언마운트 0회 · AppModeSwitch 위치 0px 고정) */}
       <header className="no-print chrome-font-cap sticky top-0 z-30 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md safe-area-top">
-        <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-1.5 px-3 sm:gap-2.5 sm:px-5 lg:px-6">
+        <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-t2 px-3 sm:px-5 lg:px-6">
           {/* 좌측 앵커 영역 */}
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-t2">
             {canSwitchWorkspaceMode ? (
               <>
                 <AppBrandMark
@@ -4392,9 +4392,9 @@ function AppShell() {
                   }`}
                 />
                 {!isFinanceMode && (
-                  <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                  <div className="flex min-w-0 items-center gap-t2">
                     {isSecondaryMobilePage && (
-                      <div className="flex min-w-0 items-center gap-1 lg:hidden">
+                      <div className="flex min-w-0 items-center gap-t1 lg:hidden">
                         <button
                           type="button"
                           onClick={() => setActiveTab('hub')}
@@ -4421,7 +4421,7 @@ function AppShell() {
                   ref={setHeaderContextSlot}
                   className={
                     isFinanceMode
-                      ? 'flex min-w-0 items-center gap-1.5 sm:gap-2'
+                      ? 'flex min-w-0 items-center gap-t2'
                       : 'hidden'
                   }
                 />
@@ -4429,7 +4429,7 @@ function AppShell() {
             ) : (
               <>
                 {/* 비권한자 모바일·태블릿(<1024px) 좌측 */}
-                <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
+                <div className="flex min-w-0 flex-1 items-center gap-t2 lg:hidden">
                   {isSecondaryMobilePage ? (
                     <button
                       type="button"
@@ -4455,7 +4455,7 @@ function AppShell() {
                 </div>
 
                 {/* 비권한자 데스크톱(>=1024px) 좌측 */}
-                <div className="hidden min-w-0 flex-1 items-center gap-2.5 lg:flex">
+                <div className="hidden min-w-0 flex-1 items-center gap-t2 lg:flex">
                   <AppBrandMark
                     variant="symbol"
                     isSplashAnchor
@@ -4463,7 +4463,7 @@ function AppShell() {
                       launchSplashVisible ? 'opacity-0' : 'opacity-100'
                     }`}
                   />
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-t2">
                     <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
                       {snapshot.workspace.name}
                     </h1>
@@ -4483,18 +4483,18 @@ function AppShell() {
           </div>
 
           {/* 우측 액션 영역 (협업 시 협업 컨트롤 / 회계 시 FinanceWorkspaceShell Portal 주입) */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2">
+          <div className="flex shrink-0 items-center gap-t1 sm:gap-t2 lg:gap-t2">
             {!isFinanceMode && (
               <>
                 {/* 모바일·태블릿(<1024px) 협업 우측 액션 */}
-                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 lg:hidden">
+                <div className="flex shrink-0 items-center gap-t1 sm:gap-t2 lg:hidden">
                   {repo.mode === 'google_direct' &&
                     (isCloudNeedsAuth ? (
                       <button
                         type="button"
                         onClick={() => void handleReconnectGoogle()}
                         aria-label="Google 계정 재연결 필요"
-                        className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[11.5px] font-bold text-[#C81E2B] transition active:bg-[#FFE4E6]"
+                        className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[11.5px] font-bold text-[#C81E2B] transition active:bg-[#FFE4E6]"
                       >
                         <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                         <span className="md:hidden">재연결</span>
@@ -4538,9 +4538,9 @@ function AppShell() {
                         </button>
 
                         {/* 768~1023px 태블릿: 상태 칩 + 수동 최신화 버튼 */}
-                        <div className="hidden shrink-0 items-center gap-1 md:flex">
+                        <div className="hidden shrink-0 items-center gap-t1 md:flex">
                           <span
-                            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold ${
+                            className={`inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold ${
                               isCloudSyncing
                                 ? 'bg-[#EEF5FF] text-[#1B64DA]'
                                 : isCloudConflict
@@ -4616,21 +4616,21 @@ function AppShell() {
                 </div>
 
                 {/* 데스크톱(>=1024px) 협업 우측 액션 */}
-                <div className="hidden shrink-0 items-center gap-2 lg:flex">
+                <div className="hidden shrink-0 items-center gap-t2 lg:flex">
                   {repo.mode === 'google_direct' &&
                     (isCloudNeedsAuth ? (
                       <button
                         type="button"
                         onClick={() => void handleReconnectGoogle()}
-                        className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[12px] font-bold text-[#C81E2B] transition hover:bg-[#FFE4E6]"
+                        className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border border-[#FECDD3] bg-[#FFF0F1] px-2.5 text-[12px] font-bold text-[#C81E2B] transition hover:bg-[#FFE4E6]"
                       >
                         <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                         <span>재연결 필요</span>
                       </button>
                     ) : (
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-t2">
                         <span
-                          className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-bold ${
+                          className={`inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-bold ${
                             isCloudSyncing
                               ? 'bg-[#EEF5FF] text-[#1B64DA]'
                               : isCloudConflict
@@ -4671,7 +4671,7 @@ function AppShell() {
                     ))}
 
                   {repo.mode === 'local_demo' && (
-                    <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
+                    <div className="flex shrink-0 items-center gap-t2 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
                       <span className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
                         시점
                       </span>
@@ -4763,7 +4763,7 @@ function AppShell() {
                 ref={setHeaderActionsSlot}
                 className={
                   isFinanceMode
-                    ? 'flex shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2'
+                    ? 'flex shrink-0 items-center gap-t1 sm:gap-t2 lg:gap-t2'
                     : 'hidden'
                 }
               />
@@ -4775,7 +4775,7 @@ function AppShell() {
       {isFinanceMode ? (
         <Suspense
           fallback={
-            <div className="flex min-h-[calc(100dvh-var(--app-sticky-top))] flex-col items-center justify-center gap-3 bg-[#F2F4F6] px-4 text-center">
+            <div className="flex min-h-[calc(100dvh-var(--app-sticky-top))] flex-col items-center justify-center gap-t3 bg-[#F2F4F6] px-4 text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#1B64DA]">
                 <Calculator className="h-5 w-5 animate-pulse" />
               </div>
@@ -4825,16 +4825,16 @@ function AppShell() {
 
       {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 (조직도 전용 1600px 와이드 확장) */}
       <div
-        className={`mx-auto grid grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 lg:px-6 lg:pt-5 ${
+        className={`mx-auto grid grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-t5 lg:px-6 lg:pt-5 ${
           isWideOrgChartView ? 'max-w-[1600px]' : 'max-w-7xl'
         }`}
       >
         {/* PC(>=1024px) 좌측 단일 네비게이션 (일반 4탭 / 임원 5탭 · 모바일 하단과 1:1 대칭) */}
         <aside className="hidden lg:block">
-          <div className="sticky top-[var(--app-sticky-top)] space-y-3 pt-1">
+          <div className="sticky top-[var(--app-sticky-top)] space-y-t3 pt-1">
             <nav
               aria-label="주요 메뉴"
-              className="space-y-1 rounded-2xl border border-[#E5E8EB] bg-white p-3"
+              className="space-y-t1 rounded-2xl border border-[#E5E8EB] bg-white p-t3"
             >
               {primaryNavItems.map((item) => {
                 const Icon = item.icon;
@@ -4845,13 +4845,13 @@ function AppShell() {
                     type="button"
                     onClick={() => handleSelectPrimaryTab(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[14px] transition ${
+                    className={`flex w-full items-center justify-between gap-t2 rounded-xl px-3 py-2.5 text-[14px] transition ${
                       active
                         ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
                         : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
+                    <span className="flex min-w-0 items-center gap-t2 whitespace-nowrap">
                       <Icon className="h-4 w-4 shrink-0" />
                       <span className="truncate">{item.label}</span>
                     </span>
@@ -4871,7 +4871,7 @@ function AppShell() {
               onClick={() => setProfileSheetOpen(true)}
               className="block w-full rounded-2xl border border-[#E5E8EB] bg-white p-3.5 text-left transition hover:border-[#C9CFD6] hover:bg-[#FAFBFD]"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-t2">
                 <MemberAvatar
                   name={currentMember.name}
                   colorToken={currentMember.avatarColor}
@@ -4889,7 +4889,7 @@ function AppShell() {
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
               </div>
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[#F9FAFB] px-2.5 py-1.5 text-[11.5px]">
+              <div className="mt-t3 flex items-center justify-between gap-t2 rounded-xl bg-[#F9FAFB] px-2.5 py-1.5 text-[11.5px]">
                 <span className="shrink-0 whitespace-nowrap font-medium text-[#6B7684]">
                   참여 TF
                 </span>
@@ -5234,9 +5234,9 @@ function AppShell() {
           </>
         }
       >
-        <div className="space-y-5">
+        <div className="space-y-t4">
           {/* 개인 기기 푸시 및 개인 캘린더(.ics) 설정 정본 */}
-          <div className="space-y-2">
+          <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">
               기기 알림 및 개인 캘린더
             </p>
@@ -5264,8 +5264,8 @@ function AppShell() {
           </div>
 
           {/* 회기 선택 */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+          <div className="space-y-t2">
+            <div className="flex items-center justify-between gap-t2">
               <p className="text-[12px] font-semibold text-[#8B95A1]">회기 선택</p>
               <button
                 type="button"
@@ -5289,7 +5289,7 @@ function AppShell() {
                       handleSwitchTerm(term.id);
                       setProfileSheetOpen(false);
                     }}
-                    className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-[#F2F4F6]"
+                    className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-[#F2F4F6]"
                   >
                     <span
                       className={`min-w-0 truncate ${
@@ -5309,7 +5309,7 @@ function AppShell() {
 
           {/* 데모 사용자 시점 전환 */}
           {repo.mode === 'local_demo' && (
-            <div className="space-y-2">
+            <div className="space-y-t2">
               <p className="text-[12px] font-semibold text-[#8B95A1]">
                 데모 사용자 시점 전환
               </p>
@@ -5325,9 +5325,9 @@ function AppShell() {
                         void handleDemoSwitchMember(m.id);
                         setProfileSheetOpen(false);
                       }}
-                      className="flex w-full min-w-0 items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition active:bg-[#F2F4F6]"
+                      className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-2.5 text-left transition active:bg-[#F2F4F6]"
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-t2">
                         <MemberAvatar
                           name={m.name}
                           colorToken={m.avatarColor}
@@ -5361,7 +5361,7 @@ function AppShell() {
           )}
 
           {/* 바로가기 및 계정 */}
-          <div className="space-y-2">
+          <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">관리 및 계정</p>
             <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6] bg-white">
               {repo.mode === 'google_direct' &&
@@ -5372,9 +5372,9 @@ function AppShell() {
                       setProfileSheetOpen(false);
                       void handleReconnectGoogle();
                     }}
-                    className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
+                    className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex min-w-0 items-center gap-t2">
                       <AlertCircle className="h-4 w-4 shrink-0" />
                       <span className="min-w-0 truncate">Google 계정 재연결</span>
                     </span>
@@ -5390,9 +5390,9 @@ function AppShell() {
                       void handleSyncCloudNow();
                     }}
                     disabled={isCloudSyncing}
-                    className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6] disabled:opacity-60"
+                    className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6] disabled:opacity-60"
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex min-w-0 items-center gap-t2">
                       <RefreshCw
                         className={`h-4 w-4 shrink-0 text-[#0F766E] ${
                           isCloudSyncing ? 'animate-spin text-[#1B64DA]' : ''
@@ -5425,9 +5425,9 @@ function AppShell() {
                     setProfileSheetOpen(false);
                     handleOpenFinanceMode('ledger');
                   }}
-                  className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#1B64DA] transition active:bg-[#EEF5FF]"
+                  className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#1B64DA] transition active:bg-[#EEF5FF]"
                 >
-                  <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex min-w-0 items-center gap-t2">
                     <Calculator className="h-4 w-4 shrink-0 text-[#3182F6]" />
                     <span className="min-w-0 truncate">회계·결산 모드로 전환</span>
                   </span>
@@ -5442,9 +5442,9 @@ function AppShell() {
                     setProfileSheetOpen(false);
                     void handleResetDemo();
                   }}
-                  className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-medium text-[#4E5968] transition active:bg-[#F2F4F6]"
+                  className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-medium text-[#4E5968] transition active:bg-[#F2F4F6]"
                 >
-                  <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex min-w-0 items-center gap-t2">
                     <RotateCcw className="h-4 w-4 shrink-0 text-[#8B95A1]" />
                     <span className="min-w-0 truncate">데모 데이터 초기화</span>
                   </span>
@@ -5457,9 +5457,9 @@ function AppShell() {
                   setProfileSheetOpen(false);
                   void handleSignOut();
                 }}
-                className="flex w-full min-w-0 items-center justify-between gap-2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
+                className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#C81E2B] transition active:bg-[#FFF0F1]"
               >
-                <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex min-w-0 items-center gap-t2">
                   <LogOut className="h-4 w-4 shrink-0" />
                   <span className="min-w-0 truncate">로그아웃</span>
                 </span>
@@ -5538,9 +5538,9 @@ function AppShell() {
                     setEventSwitcherOpen(false);
                     setEventSwitcherQuery('');
                   }}
-                  className="flex min-h-[54px] w-full min-w-0 items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-left touch-manipulation transition-colors duration-150 hover:bg-[#F7F9FC] active:bg-[#EEF2F7]"
+                  className="flex min-h-[54px] w-full min-w-0 items-center justify-between gap-t3 rounded-xl px-2 py-2.5 text-left touch-manipulation transition-colors duration-150 hover:bg-[#F7F9FC] active:bg-[#EEF2F7]"
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-t3">
                     <span
                       aria-hidden="true"
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -5556,7 +5556,7 @@ function AppShell() {
                       >
                         {evt.title}
                       </p>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-[#6B7684] tabular-nums">
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-t2 text-[12px] text-[#6B7684] tabular-nums">
                         <span className="whitespace-nowrap">
                           {formatDDayLabel(evt.startDate, todayIso)}
                         </span>
@@ -5577,7 +5577,7 @@ function AppShell() {
             };
 
             return (
-              <div className="space-y-3">
+              <div className="space-y-t3">
                 <div className="relative">
                   <Search
                     aria-hidden="true"
@@ -5606,9 +5606,9 @@ function AppShell() {
                 {matched.length === 0 ? (
                   <EmptyStateCard compact title="일치하는 행사가 없어요" />
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-t3">
                     {myEvents.length > 0 && (
-                      <div className="space-y-1">
+                      <div className="space-y-t1">
                         <p className="px-2 text-[11.5px] font-bold text-[#1B64DA]">
                           내 참여 TF ({myEvents.length})
                         </p>
@@ -5618,7 +5618,7 @@ function AppShell() {
                       </div>
                     )}
                     {otherEvents.length > 0 && (
-                      <div className="space-y-1">
+                      <div className="space-y-t1">
                         {myEvents.length > 0 && (
                           <p className="px-2 text-[11.5px] font-bold text-[#8B95A1]">
                             전체 행사 ({otherEvents.length})

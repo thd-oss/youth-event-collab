@@ -25,12 +25,12 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
   onToggleAllChecklists,
 }) => {
   return (
-    <section className="flex items-center justify-between gap-2 px-4 py-0.5 md:px-0.5 md:py-0">
-      <div className="flex items-center gap-1.5">
+    <section className="flex items-center justify-between gap-t2 px-4 py-0.5 md:px-0.5 md:py-0">
+      <div className="flex items-center gap-t2">
         <button
           type="button"
           onClick={onOpenFilterSheet}
-          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1 text-[12px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
+          className={`inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl px-3 py-1 text-[12px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
             activeFilterCount > 0
               ? 'bg-[#191F28] text-white shadow-2xs'
               : 'bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] hover:text-[#191F28]'
@@ -49,7 +49,7 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
           <button
             type="button"
             onClick={onResetFilters}
-            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 py-1 text-[12px] font-semibold text-[#6B7684] touch-manipulation select-none transition-colors duration-150 hover:bg-white hover:text-[#191F28]"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl px-2 py-1 text-[12px] font-semibold text-[#6B7684] touch-manipulation select-none transition-colors duration-150 hover:bg-white hover:text-[#191F28]"
           >
             <RotateCcw className="h-3 w-3 shrink-0" />
             <span>초기화</span>
@@ -61,7 +61,7 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
         <button
           type="button"
           onClick={onToggleAllChecklists}
-          className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1 text-[12px] font-semibold text-[#4E5968] ring-1 ring-[#E2E7EE] touch-manipulation select-none transition-colors duration-150 hover:text-[#191F28]"
+          className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1 text-[12px] font-semibold text-[#4E5968] ring-1 ring-[#E2E7EE] touch-manipulation select-none transition-colors duration-150 hover:text-[#191F28]"
         >
           <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
           <span>{hasAnyExpandedChecklist ? '체크 접기' : '체크 펼치기'}</span>

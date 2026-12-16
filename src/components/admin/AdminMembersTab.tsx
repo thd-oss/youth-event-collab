@@ -224,7 +224,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
   }
 
   return (
-    <div className="space-y-3 md:space-y-5">
+    <div className="space-y-t5">
       {/* 1. 접근 승인 대기 (단일 정본) */}
       {repositoryMode === 'google_direct' && (
         <AccessApprovalQueueCard
@@ -244,7 +244,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
       )}
 
       {/* 2. 등록된 리더십 (단일 Primary CTA '+ 리더 추가' + ⋯ 초대코드/선택정리) */}
-      <ContentZone variant="action" className="space-y-3.5">
+      <ContentZone variant="action" className="space-y-t4">
         <SectionHeader
           title="리더십"
           badge={
@@ -254,7 +254,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
           }
           action={
             bulkSelectMode ? (
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-t2">
                 <button
                   type="button"
                   disabled={selectedDeleteIds.length === 0}
@@ -280,11 +280,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-t2">
                 <button
                   type="button"
                   onClick={() => setAddMemberOpen(true)}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
                 >
                   <UserPlus className="h-3.5 w-3.5 shrink-0" />
                   <span>리더 추가</span>
@@ -328,7 +328,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         {filteredMembers.length === 0 ? (
           <EmptyStateCard compact title="일치하는 리더가 없어요" />
         ) : (
-          <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-x-5 md:divide-y-0">
+          <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-x-t4 md:divide-y-0">
             {filteredMembers.map((m) => {
               const isSelf = m.id === currentMemberId;
               const canDelete = !isSelf && snapshot.members.length > 1;
@@ -341,7 +341,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
               return (
                 <div
                   key={m.id}
-                  className="flex items-center gap-2.5 py-2.5 md:border-b md:border-[#F2F4F6]"
+                  className="flex items-center gap-t2 py-2.5 md:border-b md:border-[#F2F4F6]"
                 >
                   {bulkSelectMode && (
                     <button
@@ -372,7 +372,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                   />
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-t2">
                       <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
                         {m.name}
                       </span>
@@ -438,7 +438,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
       </ContentZone>
 
       {/* 3. 임원 직책 (150개 멤버 칩 벽 제거 → 배정 임원 요약 + 모달 통합 편집) */}
-      <ContentZone variant="reference" className="space-y-3.5">
+      <ContentZone variant="reference" className="space-y-t4">
         <SectionHeader
           title={ROLE_TERMS.standingPosition}
           tone="reference"
@@ -451,7 +451,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
             <button
               type="button"
               onClick={openNewStandingRole}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span>직책 추가</span>
@@ -462,7 +462,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         {standingRoles.length === 0 ? (
           <EmptyStateCard compact title="등록된 임원 직책이 없어요" />
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-t3 md:grid-cols-2">
             {standingRoles.map((role) => {
               const assignedNames = snapshot.memberStandingRoles
                 .filter(
@@ -476,11 +476,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
               return (
                 <div
                   key={role.id}
-                  className="space-y-2.5 rounded-2xl border border-[#E5E8EB] bg-white p-3.5"
+                  className="space-y-t3 rounded-2xl border border-[#E5E8EB] bg-white p-t3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-start justify-between gap-t2">
+                    <div className="min-w-0 flex-1 space-y-t1">
+                      <div className="flex flex-wrap items-center gap-t2">
                         <RolePill
                           label={role.name}
                           colorToken={role.colorToken}
@@ -523,7 +523,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-t1">
                     {role.capabilities.isPrimaryTfContact && (
                       <PermissionTag>대표 소통 창구</PermissionTag>
                     )}

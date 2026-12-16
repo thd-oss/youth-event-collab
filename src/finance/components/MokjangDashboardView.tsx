@@ -186,17 +186,17 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
     : undefined;
 
   return (
-    <div className="space-y-2.5 md:space-y-4 pb-20 print-container">
+    <div className="space-y-t5 pb-20 print-container">
       {/* 1. 탈박스 상단 헤더 & 1+1 수납 액션 */}
       <PageHeaderChrome
         className="no-print"
         title="목장 사역비"
         action={
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-t2">
             <button
               type="button"
               onClick={() => handleCopyShareText(selectedStat)}
-              className="h-9 px-3 rounded-xl bg-[#EDF4FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[12.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+              className="h-9 px-3 rounded-xl bg-[#EDF4FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[12.5px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
             >
               <Copy className="w-3.5 h-3.5 shrink-0" />
               <span>공유 복사</span>
@@ -224,7 +224,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
 
       {copiedNotice && (
         <div className="no-print px-4 md:px-0">
-          <div className="px-4 py-2.5 rounded-2xl border border-[#DCEBFF] bg-[#EDF4FF] text-[#1B64DA] text-[13px] font-semibold flex items-center gap-2">
+          <div className="px-4 py-2.5 rounded-2xl border border-[#DCEBFF] bg-[#EDF4FF] text-[#1B64DA] text-[13px] font-semibold flex items-center gap-t2">
             <Check className="w-4 h-4 shrink-0" />
             <span className="break-words [word-break:keep-all]">
               {copiedNotice}
@@ -253,15 +253,15 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
 
       {/* 목장 예산 설정 인라인 패널 */}
       {isEditingSetup && (
-        <ContentZone variant="reference" className="no-print space-y-3">
+        <ContentZone variant="reference" className="no-print space-y-t3">
           <SectionHeader
             title="목장 예산 설정"
             action={
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-t2">
                 <button
                   type="button"
                   onClick={handleAddMokjang}
-                  className="h-8 px-3 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[12px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap active:scale-[0.97] transition"
+                  className="h-8 px-3 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[12px] font-bold inline-flex items-center gap-t1 shrink-0 whitespace-nowrap active:scale-[0.97] transition"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>목장 추가</span>
@@ -278,15 +278,15 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           />
 
           {/* 모바일(< md): 목장별 카드 편집 리스트 */}
-          <div className="md:hidden space-y-2.5">
+          <div className="md:hidden space-y-t3">
             {mokjangs.map((mj) => (
               <div
                 key={mj.id}
-                className="bg-white rounded-2xl p-3.5 space-y-2.5 border border-[#E5E8EB]"
+                className="bg-white rounded-2xl p-t3 space-y-t3 border border-[#E5E8EB]"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-t2">
                   <div className="min-w-0 flex-1">
-                    <label className="block type-meta font-semibold mb-1">
+                    <label className="block type-meta font-semibold mb-t2">
                       목장명
                     </label>
                     <input
@@ -302,15 +302,15 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                     type="button"
                     onClick={() => handleRemoveMokjang(mj.id)}
                     aria-label="목장 삭제"
-                    className="mt-5 w-9 h-9 rounded-xl bg-[#FFF0F1] text-[#C81E2B] flex items-center justify-center shrink-0 active:scale-[0.95]"
+                    className="mt-t4 w-9 h-9 rounded-xl bg-[#FFF0F1] text-[#C81E2B] flex items-center justify-center shrink-0 active:scale-[0.95]"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-t2">
                   <div className="min-w-0">
-                    <label className="block type-meta font-semibold mb-1">
+                    <label className="block type-meta font-semibold mb-t2">
                       목자
                     </label>
                     <input
@@ -328,7 +328,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                     />
                   </div>
                   <div className="min-w-0">
-                    <label className="block type-meta font-semibold mb-1">
+                    <label className="block type-meta font-semibold mb-t2">
                       인원
                     </label>
                     <input
@@ -347,9 +347,9 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-t2">
                   <div className="min-w-0">
-                    <label className="block type-meta font-semibold mb-1">
+                    <label className="block type-meta font-semibold mb-t2">
                       심방비 (원)
                     </label>
                     <input
@@ -367,7 +367,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                     />
                   </div>
                   <div className="min-w-0">
-                    <label className="block type-meta font-semibold mb-1">
+                    <label className="block type-meta font-semibold mb-t2">
                       회식비 (원)
                     </label>
                     <input
@@ -387,7 +387,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block type-meta font-semibold mb-1">
+                  <label className="block type-meta font-semibold mb-t2">
                     메모
                   </label>
                   <input
@@ -494,7 +494,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                       />
                     </td>
                     <td className="p-2 align-top">
-                      <div className="flex items-start gap-1">
+                      <div className="flex items-start gap-t1">
                         <AutoResizeTextarea
                           value={mj.note || ''}
                           placeholder="메모"
@@ -536,7 +536,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                   handleAddMokjang();
                   setIsEditingSetup(true);
                 }}
-                className="h-9 px-3.5 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+                className="h-9 px-3.5 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[13px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
               >
                 <Plus className="w-4 h-4 shrink-0" />
                 <span>첫 목장 추가</span>
@@ -547,17 +547,17 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
       )}
 
       {selectedMokjangId === 'all' && mokjangs.length > 0 && (
-        <div className="space-y-2.5 md:space-y-4">
+        <div className="space-y-t5">
           {/* 전체 목장 Hero 카드 */}
-          <ContentZone variant="metric" className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <ContentZone variant="metric" className="space-y-t4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-t2">
               <div>
                 <span className="type-meta font-semibold">총 잔액</span>
-                <div className="mt-1 type-kpi-value text-[#191F28]">
+                <div className="mt-t1 type-kpi-value text-[#191F28]">
                   {formatWon(summary.grandTotalRemaining)}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-t2">
                 <span className="px-2.5 py-1 rounded-md bg-[#EDF4FF] text-[#1B64DA] text-[12px] font-bold tabular-nums">
                   소진율 {summary.grandTotalRate}%
                 </span>
@@ -565,23 +565,23 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
             </div>
 
             {/* 전체 요약 3열 캡슐 */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3.5 sm:p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-t3">
+              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3">
                 <div className="type-meta">총 배정</div>
-                <div className="mt-1 text-[16px] sm:text-[17px] font-bold text-[#333D4B] tabular-nums">
+                <div className="mt-t1 text-[16px] sm:text-[17px] font-bold text-[#333D4B] tabular-nums">
                   {formatWon(summary.grandTotalBudget)}
                 </div>
               </div>
 
-              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3.5 sm:p-4">
+              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3">
                 <div className="type-meta">심방비</div>
-                <div className="mt-1 text-[16px] sm:text-[17px] font-bold text-[#3182F6] tabular-nums">
+                <div className="mt-t1 text-[16px] sm:text-[17px] font-bold text-[#3182F6] tabular-nums">
                   {formatWon(summary.grandVisitationSpent)}{' '}
                   <span className="type-meta font-normal">
                     / {formatWon(summary.grandVisitationBudget)}
                   </span>
                 </div>
-                <div className="mt-2 h-2 rounded-full bg-[#E5E8EB] overflow-hidden">
+                <div className="mt-t2 h-2 rounded-full bg-[#E5E8EB] overflow-hidden">
                   <div
                     className="h-full bg-[#3182F6] rounded-full transition-all duration-300"
                     style={{
@@ -600,15 +600,15 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3.5 sm:p-4">
+              <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3">
                 <div className="type-meta">회식비</div>
-                <div className="mt-1 text-[16px] sm:text-[17px] font-bold text-[#191F28] tabular-nums">
+                <div className="mt-t1 text-[16px] sm:text-[17px] font-bold text-[#191F28] tabular-nums">
                   {formatWon(summary.grandFellowshipSpent)}{' '}
                   <span className="type-meta font-normal">
                     / {formatWon(summary.grandFellowshipBudget)}
                   </span>
                 </div>
-                <div className="mt-2 h-2 rounded-full bg-[#E5E8EB] overflow-hidden">
+                <div className="mt-t2 h-2 rounded-full bg-[#E5E8EB] overflow-hidden">
                   <div
                     className="h-full bg-[#1B64DA] rounded-full transition-all duration-300"
                     style={{
@@ -630,7 +630,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           </ContentZone>
 
           {/* 목장별 카드 그리드 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-t3 md:gap-t4">
             {summary.stats.map((st) => {
               const display = formatMokjangDisplay(st.mokjang);
               const isOverOrNear =
@@ -642,13 +642,13 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 <ContentZone
                   key={st.mokjang.id}
                   variant="action"
-                  className="flex flex-col justify-between space-y-4"
+                  className="flex flex-col justify-between space-y-t4"
                 >
-                  <div className="space-y-3.5">
+                  <div className="space-y-t3">
                     {/* 카드 상단 */}
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-t2">
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <div className="flex flex-wrap items-center gap-t2">
                           <h3 className="type-zone-title break-words [word-break:keep-all]">
                             {display.title}
                           </h3>
@@ -704,8 +704,8 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                   </div>
 
                   {/* 카드 하단 액션 */}
-                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-t2">
+                    <div className="flex items-center gap-t2">
                       <button
                         type="button"
                         onClick={() =>
@@ -729,7 +729,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedMokjangId(st.mokjang.id)}
-                      className="px-3 py-1.5 rounded-xl bg-[#EDF4FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[12.5px] font-bold inline-flex items-center gap-1 active:scale-[0.97] transition"
+                      className="px-3 py-1.5 rounded-xl bg-[#EDF4FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[12.5px] font-bold inline-flex items-center gap-t1 active:scale-[0.97] transition"
                     >
                       <span>상세 {st.transactions.length}건</span>
                       <ChevronRight className="w-4 h-4" />
@@ -741,7 +741,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           </div>
 
           {/* 목장별 집행 요약표 */}
-          <ContentZone variant="action" className="space-y-3">
+          <ContentZone variant="action" className="space-y-t3">
             <SectionHeader title="집행 요약" />
 
             <div
@@ -841,12 +841,12 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           모드 B: 개별 목장 상세 뷰
          ===================================================================== */}
       {selectedStat && selectedDisplay && (
-        <div className="space-y-2.5 md:space-y-4">
+        <div className="space-y-t5">
           {/* 개별 목장 Hero 카드 */}
-          <ContentZone variant="metric" className="space-y-4 sm:space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <ContentZone variant="metric" className="space-y-t4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-t4">
               <div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-t2">
                   <span className="px-2.5 py-0.5 rounded-md bg-[#191F28] text-white text-[12px] font-bold">
                     {selectedDisplay.shortName}
                   </span>
@@ -858,16 +858,16 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
 
                 {selectedStat.mokjang.note && (
-                  <p className="mt-1.5 type-meta break-words [word-break:keep-all]">
+                  <p className="mt-t2 type-meta break-words [word-break:keep-all]">
                     {selectedStat.mokjang.note}
                   </p>
                 )}
 
-                <div className="mt-3 type-meta font-semibold">잔액</div>
-                <div className="mt-1 type-kpi-value text-[#191F28]">
+                <div className="mt-t3 type-meta font-semibold">잔액</div>
+                <div className="mt-t1 type-kpi-value text-[#191F28]">
                   {formatWon(selectedStat.totalRemaining)}
                 </div>
-                <div className="mt-1 type-meta">
+                <div className="mt-t1 type-meta">
                   <strong className="font-semibold text-[#191F28]">
                     {formatWon(selectedStat.totalSpent)}
                   </strong>{' '}
@@ -875,7 +875,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="no-print flex flex-wrap items-center gap-2">
+              <div className="no-print flex flex-wrap items-center gap-t2">
                 <button
                   type="button"
                   onClick={() =>
@@ -904,7 +904,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
             </div>
 
             {/* 심방비 · 회식비 2열 공용 게이지 */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-t3">
               <MokjangBudgetMeter
                 label="심방비"
                 spent={selectedStat.visitationSpent}
@@ -927,7 +927,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           </ContentZone>
 
           {/* 사용 내역 리스트 */}
-          <ContentZone variant="action" className="space-y-4">
+          <ContentZone variant="action" className="space-y-t4">
             <SectionHeader
               title="사용 내역"
               meta={
@@ -940,7 +940,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
             {selectedStat.transactions.length === 0 ? (
               <EmptyStateCard compact title="지출 내역이 없습니다" />
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-t2">
                 {selectedStat.transactions.map((tx) => {
                   const subLabel = tx.mokjangSubType
                     ? SUBTYPE_SHORT_LABELS[tx.mokjangSubType]
@@ -965,10 +965,10 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           onSelectTransaction(tx);
                         }
                       }}
-                      className="w-full p-3.5 sm:p-4 rounded-2xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] hover:bg-[#F2F4F6] flex items-start justify-between gap-3 sm:gap-4 cursor-pointer active:scale-[0.99] transition"
+                      className="w-full p-t3 rounded-2xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] hover:bg-[#F2F4F6] flex items-start justify-between gap-t3 sm:gap-t4 cursor-pointer active:scale-[0.99] transition"
                     >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="min-w-0 flex-1 space-y-t1">
+                        <div className="flex flex-wrap items-center gap-t2">
                           <span
                             className={`px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#EDF4FF] ${
                               isVisitation

@@ -66,8 +66,8 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
   if (compact) {
     return (
       <div className="@container w-full min-w-0">
-        <div className="flex flex-wrap items-center gap-2 text-[0.71875rem]">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-[#DBEAFE] bg-white px-2 py-1">
+        <div className="flex flex-wrap items-center gap-t2 text-[0.71875rem]">
+          <div className="inline-flex items-center gap-t1 rounded-xl border border-[#DBEAFE] bg-white px-2 py-1">
             <label
               htmlFor={prepInputId}
               className="shrink-0 whitespace-nowrap font-semibold text-[#4E5968]"
@@ -106,7 +106,7 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-[#DBEAFE] bg-white px-2 py-1">
+          <div className="inline-flex items-center gap-t1 rounded-xl border border-[#DBEAFE] bg-white px-2 py-1">
             <label
               htmlFor={postInputId}
               className="shrink-0 whitespace-nowrap font-semibold text-[#4E5968]"
@@ -150,8 +150,8 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
   }
 
   return (
-    <div className="@container space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="@container space-y-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
+      <div className="flex flex-wrap items-center justify-between gap-t2">
         <p className="text-ko-wrap text-[0.78125rem] font-bold text-[#191F28]">
           준비 · 정산 기간
         </p>
@@ -162,17 +162,17 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 @min-[420px]:grid-cols-2">
+      <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-2">
         {/* 사전 준비 */}
-        <div className="min-w-0 space-y-2 rounded-xl border border-[#E5E8EB] bg-white p-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 space-y-t2 rounded-xl border border-[#E5E8EB] bg-white p-t3">
+          <div className="flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={prepInputId}
               className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-[#4E5968]"
             >
               사전 준비
             </label>
-            <div className="inline-flex shrink-0 items-center gap-1">
+            <div className="inline-flex shrink-0 items-center gap-t1">
               <input
                 id={prepInputId}
                 type="number"
@@ -191,7 +191,7 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
               </span>
             </div>
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-t1">
             {EVENT_PREP_DAY_PRESETS.map((preset) => {
               const active = safePrep === preset;
               return (
@@ -216,15 +216,15 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
         </div>
 
         {/* 사후 정산 */}
-        <div className="min-w-0 space-y-2 rounded-xl border border-[#E5E8EB] bg-white p-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 space-y-t2 rounded-xl border border-[#E5E8EB] bg-white p-t3">
+          <div className="flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={postInputId}
               className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-[#4E5968]"
             >
               사후 정산
             </label>
-            <div className="inline-flex shrink-0 items-center gap-1">
+            <div className="inline-flex shrink-0 items-center gap-t1">
               <input
                 id={postInputId}
                 type="number"
@@ -243,7 +243,7 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
               </span>
             </div>
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-t1">
             {EVENT_POST_DAY_PRESETS.map((preset) => {
               const active = safePost === preset;
               return (

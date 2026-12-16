@@ -276,15 +276,15 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
     scope === 'monthly' ? summary.periodOpeningBalance : summary.carryoverBalance;
 
   return (
-    <div className="space-y-2.5 md:space-y-4 pb-16">
+    <div className="space-y-t5 pb-16">
       <PageHeaderChrome
         title="자체 회비"
         action={
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-t2">
             <button
               type="button"
               onClick={() => openCreateModal('income')}
-              className="h-9 px-3.5 rounded-xl bg-[#008A5E] hover:bg-[#00704C] text-white text-[12.5px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-[0.97] transition"
+              className="h-9 px-3.5 rounded-xl bg-[#008A5E] hover:bg-[#00704C] text-white text-[12.5px] font-bold flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>입출금 기록</span>
@@ -315,13 +315,13 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
         variant="metric"
         className="ring-1 ring-inset ring-[#B7EBD4]/80"
       >
-        <div className="space-y-1">
+        <div className="space-y-t1">
           <p className="type-meta font-semibold">
             잔액 ({fiscalYear}년 누적)
           </p>
           <p
             data-testid="dues-current-balance"
-            className={`mt-1 type-kpi-value ${
+            className={`mt-t1 type-kpi-value ${
               summary.currentBalance < 0 ? 'text-[#C81E2B]' : 'text-[#191F28]'
             }`}
           >
@@ -330,7 +330,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
         </div>
 
         {/* 3단 요약 지표: 기초 이월금(수정 가능) · 수입 · 지출 */}
-        <div className="mt-4 sm:mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="mt-t4 grid grid-cols-1 gap-t3 sm:grid-cols-3">
           <button
             type="button"
             onClick={() => {
@@ -347,7 +347,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                 {formatWon(displayOpening)}
               </p>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-[#E5E8EB] group-hover:text-[#007A52]">
+            <span className="inline-flex items-center gap-t1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-[#4E5968] ring-1 ring-[#E5E8EB] group-hover:text-[#007A52]">
               <Edit3 className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>이월금</span>
             </span>
@@ -374,8 +374,8 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
       </ContentZone>
 
       {/* 2. 기간 · 유형 필터 & 입출금 내역 */}
-      <ContentZone variant="action" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <ContentZone variant="action" className="space-y-t3">
+        <div className="flex flex-wrap items-center justify-between gap-t2">
           {/* 월별 / 연간 전체 전환 */}
           <ResponsiveTabStrip
             variant="segment"
@@ -394,7 +394,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-t2 sm:flex-row sm:items-center sm:justify-between">
           <ResponsiveTabStrip
             variant="pill"
             fitContent
@@ -453,9 +453,9 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                   key={row.id}
                   type="button"
                   onClick={() => openEditModal(row)}
-                  className="flex w-full items-center justify-between gap-3 bg-white px-3.5 py-3.5 text-left transition hover:bg-[#FAFBFD] sm:px-4"
+                  className="flex w-full items-center justify-between gap-t3 bg-white px-3.5 py-3.5 text-left transition hover:bg-[#FAFBFD] sm:px-4"
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-t3">
                     <div
                       className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         isIncome
@@ -473,7 +473,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                       <p className="truncate type-item-title">
                         {row.title}
                       </p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-t2 gap-y-0.5 type-meta">
                         <span>{row.date}</span>
                         {row.counterparty && (
                           <>
@@ -524,9 +524,9 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
         onClose={() => setEntryModalOpen(false)}
         title={editingEntryId ? '자체 회비 내역 수정' : '자체 회비 입출금 기록'}
       >
-        <form onSubmit={handleSaveEntry} className="space-y-4">
+        <form onSubmit={handleSaveEntry} className="space-y-t4">
           {/* 입금 / 지출 2분할 토글 */}
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#F2F4F6] p-1">
+          <div className="grid grid-cols-2 gap-t2 rounded-2xl bg-[#F2F4F6] p-1">
             <button
               type="button"
               onClick={() => setFType('income')}
@@ -551,11 +551,11 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-t3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor={`${uid}-amount`}
-                className="mb-1 block text-[12px] font-bold text-[#4E5968]"
+                className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
               >
                 금액 (원)
               </label>
@@ -569,7 +569,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
                 placeholder="0"
                 className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-extrabold text-[#191F28] tabular-nums focus:border-[#3182F6] focus:bg-white focus:outline-none"
               />
-              <div className="mt-1.5 flex flex-wrap gap-1">
+              <div className="mt-t2 flex flex-wrap gap-t1">
                 {QUICK_AMOUNT_CHIPS.map((chip) => (
                   <button
                     key={chip}
@@ -589,7 +589,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             <div>
               <label
                 htmlFor={`${uid}-date`}
-                className="mb-1 block text-[12px] font-bold text-[#4E5968]"
+                className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
               >
                 거래 일자
               </label>
@@ -607,7 +607,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
           <div>
             <label
               htmlFor={`${uid}-title`}
-              className="mb-1 block text-[12px] font-bold text-[#4E5968]"
+              className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
             >
               내용 (적요)
             </label>
@@ -620,7 +620,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               placeholder="내용 입력"
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold text-[#191F28] focus:border-[#008A5E] focus:bg-white focus:outline-none"
             />
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <div className="mt-t2 flex flex-wrap gap-t2">
               {QUICK_TITLE_PRESETS[fType].map((preset) => (
                 <button
                   key={preset}
@@ -634,11 +634,11 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-t3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor={`${uid}-counterparty`}
-                className="mb-1 block text-[12px] font-bold text-[#4E5968]"
+                className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
               >
                 {fType === 'income' ? '입금자 (선택)' : '사용처 (선택)'}
               </label>
@@ -655,7 +655,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             <div>
               <label
                 htmlFor={`${uid}-pm`}
-                className="mb-1 block text-[12px] font-bold text-[#4E5968]"
+                className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
               >
                 결제 수단
               </label>
@@ -677,7 +677,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
           <div>
             <label
               htmlFor={`${uid}-memo`}
-              className="mb-1 block text-[12px] font-bold text-[#4E5968]"
+              className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
             >
               메모 (선택)
             </label>
@@ -691,12 +691,12 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="flex items-center justify-between gap-t2 pt-2">
             {editingEntryId ? (
               <button
                 type="button"
                 onClick={() => handleDeleteEntry(editingEntryId)}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#FFF0F1] px-4 py-2.5 text-[13px] font-bold text-[#C81E2B] hover:bg-[#FFE0E2]"
+                className="inline-flex items-center gap-t1 rounded-xl bg-[#FFF0F1] px-4 py-2.5 text-[13px] font-bold text-[#C81E2B] hover:bg-[#FFE0E2]"
               >
                 <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>삭제</span>
@@ -704,7 +704,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             ) : (
               <div />
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-t2">
               <button
                 type="button"
                 onClick={() => setEntryModalOpen(false)}
@@ -730,11 +730,11 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
         title={`${fiscalYear}년 기초 이월금`}
         variant="modal"
       >
-        <form onSubmit={handleSaveCarryover} className="space-y-4">
+        <form onSubmit={handleSaveCarryover} className="space-y-t4">
           <div>
             <label
               htmlFor={`${uid}-carryover`}
-              className="mb-1 block text-[12px] font-bold text-[#4E5968]"
+              className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
             >
               기초 이월금 (원)
             </label>
@@ -748,7 +748,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-extrabold text-[#191F28] tabular-nums focus:border-[#008A5E] focus:bg-white focus:outline-none"
             />
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-t2">
             <button
               type="button"
               onClick={() => setCarryoverModalOpen(false)}

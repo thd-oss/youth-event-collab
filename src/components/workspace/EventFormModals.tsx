@@ -156,13 +156,13 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
           setInitialAssigneeIds([]);
           onClose();
         }}
-        className="space-y-4"
+        className="space-y-t4"
       >
-        <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
+        <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-title`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               행사 이름
             </label>
@@ -179,7 +179,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-cat`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               행사 분류
             </label>
@@ -198,11 +198,11 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
+        <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-2">
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-start`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               시작일 (D-Day)
             </label>
@@ -228,7 +228,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-end`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               종료일
             </label>
@@ -255,7 +255,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-new-evt-loc`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             장소 (선택)
           </label>
@@ -272,7 +272,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-new-evt-tpl`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             행사 템플릿
           </label>
@@ -292,7 +292,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
         </div>
 
         {snapshot && (
-          <div className="space-y-1.5">
+          <div className="space-y-t2">
             <label className="block text-[12px] font-semibold text-[#6B7684]">
               담당자 배정 (선택)
             </label>
@@ -505,13 +505,13 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             );
             onClose();
           }}
-          className="space-y-4"
+          className="space-y-t4"
         >
-          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
+          <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-[minmax(0,1fr)_8.5rem]">
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-title`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 행사 이름
               </label>
@@ -526,7 +526,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-cat`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 행사 분류
               </label>
@@ -545,11 +545,11 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
+          <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-2">
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-start`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 시작일 (D-Day)
               </label>
@@ -564,7 +564,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-end`}
-                className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
               >
                 종료일
               </label>
@@ -590,7 +590,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
           <div>
             <label
               htmlFor={`${idPrefix}-edit-evt-loc`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               장소
             </label>
@@ -630,7 +630,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             />
           )}
 
-          <div className="space-y-2.5">
+          <div className="space-y-t3">
             <TdsSwitch
               id={`${idPrefix}-edit-recruit`}
               checked={recruit}
@@ -639,7 +639,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             />
             {(recruit || suggestedRolesText.trim().length > 0) && (
               <div className="min-w-0">
-                <label className="mb-1 block text-[12px] font-semibold text-[#6B7684]">
+                <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
                   모집 역할 추천 (쉼표 구분)
                 </label>
                 <input
@@ -792,11 +792,11 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         />
       }
     >
-      <form id={formId} onSubmit={handleSubmit} className="space-y-3.5">
+      <form id={formId} onSubmit={handleSubmit} className="space-y-t3">
         <div>
           <label
             htmlFor={`${idPrefix}-nt-title`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             업무 제목
           </label>
@@ -811,11 +811,11 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 @min-[380px]:grid-cols-2">
+        <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-2">
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-nt-phase`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               업무 단계
             </label>
@@ -835,7 +835,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-nt-due`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               마감일
             </label>
@@ -857,7 +857,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
           label="행사 일정과 연동"
           meta={
             linkToEventDate && activeEvent ? (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+              <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
                 <Link2 className="h-3 w-3 shrink-0" />
                 <span>
                   행사{' '}

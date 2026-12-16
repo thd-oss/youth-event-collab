@@ -104,7 +104,7 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
         )}
 
         {/* 시트 헤더 */}
-        <div className="px-4 sm:px-6 pt-4 pb-3 flex items-start justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-6 pt-4 pb-3 flex items-start justify-between gap-t2 shrink-0">
           <div className="min-w-0 flex-1 pr-2">
             <h2
               id={titleId}

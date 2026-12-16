@@ -173,8 +173,8 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
 
   if (allItems.length === 0) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#D1FAE5] bg-[#ECFDF5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#065F46]">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-t2 rounded-2xl border border-[#D1FAE5] bg-[#ECFDF5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#065F46]">
+        <span className="inline-flex items-center gap-t2">
           <Check className="h-4 w-4 shrink-0" />
           <span>추가 보충 내용 없음</span>
         </span>
@@ -202,17 +202,17 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
   return (
     <section
       aria-label="녹음 누락 내용 보충 확인"
-      className="space-y-2.5 rounded-2xl border border-[#BFDBFE] bg-[#F4F8FF] p-3"
+      className="space-y-t3 rounded-2xl border border-[#BFDBFE] bg-[#F4F8FF] p-t3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-t2">
+        <div className="flex min-w-0 items-center gap-t2">
           <Sparkles className="h-4 w-4 shrink-0 text-[#1B64DA]" />
           <span className="text-[13px] font-extrabold text-[#191F28] tabular-nums">
             녹음 대조 · 누락 보충 {allItems.length}건
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-t2">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
@@ -224,7 +224,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
             type="button"
             disabled={selectedItems.length === 0}
             onClick={() => onApplySelected(selectedItems)}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
+            className="inline-flex min-h-[32px] items-center gap-t1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
           >
             <Check className="h-3.5 w-3.5" />
             <span>
@@ -245,7 +245,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
       </div>
 
       {expanded && (
-        <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+        <div className="max-h-60 space-y-t2 overflow-y-auto pr-0.5">
           {allItems.map((item) => {
             const checked = selectedSet.has(item.id);
             return (
@@ -255,7 +255,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
                 role="checkbox"
                 aria-checked={checked}
                 onClick={() => toggleItem(item.id)}
-                className={`flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                className={`flex w-full items-start gap-t2 rounded-xl border px-2.5 py-2 text-left transition ${
                   checked
                     ? 'border-[#93C5FD] bg-white'
                     : 'border-transparent bg-white/55 opacity-60'

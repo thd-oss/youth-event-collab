@@ -319,9 +319,9 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
   };
 
   return (
-    <div className="space-y-3 md:space-y-5">
+    <div className="space-y-t5">
       {/* 1. 행사 템플릿 (핵심 1차 영역) */}
-      <ContentZone variant="action" className="space-y-4">
+      <ContentZone variant="action" className="space-y-t4">
         <SectionHeader
           title="행사 템플릿"
           badge={
@@ -330,12 +330,12 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
             </span>
           }
           action={
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-t2">
               {activeTemplate ? (
                 <button
                   type="button"
                   onClick={() => addTemplateTask(activeTemplate)}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span>업무 추가</span>
@@ -347,7 +347,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                     setNewTplName('');
                     setNewTplModalOpen(true);
                   }}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span>템플릿 추가</span>
@@ -368,9 +368,9 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
             title="등록된 행사 템플릿이 없어요"
           />
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-t3">
             {/* 4단 중첩 탭 대신 깔끔한 단일 템플릿 셀렉트 */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-t2">
               <select
                 aria-label="편집할 행사 템플릿 선택"
                 value={activeTemplate?.id || ''}
@@ -413,11 +413,11 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                     return (
                       <div
                         key={task.id}
-                        className="space-y-2 py-3 first:pt-1 last:pb-0"
+                        className="space-y-t2 py-3 first:pt-1 last:pb-0"
                       >
                         {/* 1행: D-Day 오프셋 + 단계 + 업무명 */}
-                        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                          <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0">
+                        <div className="flex flex-wrap items-center gap-t2 sm:flex-nowrap">
+                          <div className="flex w-full items-center gap-t2 sm:w-auto sm:shrink-0">
                             <span
                               className={`inline-flex min-w-[46px] shrink-0 justify-center whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-extrabold tabular-nums ${
                                 isStanding
@@ -470,7 +470,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                         </div>
 
                         {/* 2행: 담당 구분 + 대상 역할 + 삭제 */}
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-t2">
                           <select
                             aria-label="담당 구분"
                             value={task.ownerKind}
@@ -560,7 +560,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
       {/* 2. 업무 단계 (접힘 섹션) */}
       <details className="tds-details bg-white md:rounded-3xl">
         <summary className="px-4 py-3.5 md:px-5">
-          <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+          <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
             <Layers className="h-4 w-4 shrink-0 text-[#3182F6]" />
             <span className="text-[14.5px] font-bold text-[#191F28]">
               업무 단계
@@ -571,12 +571,12 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
           </span>
         </summary>
 
-        <div className="space-y-3 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
+        <div className="space-y-t3 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setAddPhaseOpen((v) => !v)}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span>단계 추가</span>
@@ -605,9 +605,9 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                 setAddPhaseOpen(false);
                 onToast('새 업무 단계를 추가했습니다.');
               }}
-              className="space-y-3 rounded-2xl bg-[#F7F9FC] p-3.5"
+              className="space-y-t3 rounded-2xl bg-[#F7F9FC] p-t3"
             >
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-col gap-t2 sm:flex-row">
                 <input
                   type="text"
                   required
@@ -637,7 +637,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
               return (
                 <div
                   key={phase.id}
-                  className="flex flex-wrap items-center gap-2 py-2.5 first:pt-0 last:pb-0"
+                  className="flex flex-wrap items-center gap-t2 py-2.5 first:pt-0 last:pb-0"
                 >
                   <span className="w-5 shrink-0 text-center text-[12px] font-bold text-[#8B95A1] tabular-nums">
                     {idx + 1}
@@ -663,7 +663,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                     }
                     className="min-w-[8rem] flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
                   />
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-t1">
                     <button
                       type="button"
                       disabled={idx === 0}
@@ -704,7 +704,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
       {/* 3. TF 세부 역할 (접힘 섹션) */}
       <details className="tds-details bg-white md:rounded-3xl">
         <summary className="px-4 py-3.5 md:px-5">
-          <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+          <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
             <Users className="h-4 w-4 shrink-0 text-[#00A870]" />
             <span className="text-[14.5px] font-bold text-[#191F28]">
               {ROLE_TERMS.tfDetailRole}
@@ -715,25 +715,25 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
           </span>
         </summary>
 
-        <div className="space-y-3 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
+        <div className="space-y-t3 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
           <div className="flex justify-end">
             <button
               type="button"
               onClick={openNewTfRole}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span>TF 역할 추가</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-t3 sm:grid-cols-2 lg:grid-cols-3">
             {tfRoles.map((role) => (
               <div
                 key={role.id}
-                className="flex items-start justify-between gap-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
+                className="flex items-start justify-between gap-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
               >
-                <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="min-w-0 flex-1 space-y-t2">
                   <RolePill
                     label={role.name}
                     colorToken={role.colorToken}
@@ -744,7 +744,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                       {role.description}
                     </p>
                   )}
-                  <div className="flex flex-wrap gap-1 text-[10.5px] font-semibold text-[#4E5968]">
+                  <div className="flex flex-wrap gap-t1 text-[10.5px] font-semibold text-[#4E5968]">
                     {role.capabilities.canManageEventTasks && (
                       <span className="rounded-md bg-white px-1.5 py-0.5 ring-1 ring-[#E5E8EB]">
                         일정 편집
@@ -829,7 +829,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
             setNewTplModalOpen(false);
             onToast(`"${created.name}" 템플릿을 추가했습니다.`);
           }}
-          className="space-y-3"
+          className="space-y-t3"
         >
           <label
             htmlFor={`${uid}-new-tpl-name`}

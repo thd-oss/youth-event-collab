@@ -66,14 +66,14 @@ export const StandingRoleTagPicker: React.FC<StandingRoleTagPickerProps> = ({
     <div
       role="group"
       aria-label={ariaLabel}
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center gap-t2"
     >
       <button
         type="button"
         disabled={disabled}
         aria-pressed={isEmptySelected}
         onClick={handleSelectEmpty}
-        className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${chipSizeClass} ${
+        className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${chipSizeClass} ${
           isEmptySelected
             ? 'border-[#191F28] bg-[#191F28] text-white'
             : 'border-transparent bg-[#F2F4F6] text-[#6B7684] hover:bg-[#E5E8EB] hover:text-[#333D4B]'
@@ -93,7 +93,7 @@ export const StandingRoleTagPicker: React.FC<StandingRoleTagPickerProps> = ({
             disabled={disabled}
             aria-pressed={selected}
             onClick={() => handleToggleRole(role)}
-            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${chipSizeClass} ${
+            className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${chipSizeClass} ${
               selected
                 ? ''
                 : 'border-transparent bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB] hover:text-[#191F28]'

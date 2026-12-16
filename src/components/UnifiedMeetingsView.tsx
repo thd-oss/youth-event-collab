@@ -228,7 +228,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       <button
         type="button"
         onClick={handleQuickCreateMonthly}
-        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+        className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
       >
         <Plus className="h-3.5 w-3.5 shrink-0" />
         <span>작성</span>
@@ -237,7 +237,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       <button
         type="button"
         onClick={handleQuickCreateTfNote}
-        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+        className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
       >
         <Plus className="h-3.5 w-3.5 shrink-0" />
         <span>작성</span>
@@ -245,7 +245,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
     ) : undefined;
 
   return (
-    <div className="space-y-2.5 md:space-y-5">
+    <div className="space-y-t5">
       {/* Zone 1 (Chrome): 캔버스 일체형 상단 헤더 + 2탭 전환 + 단일 Primary CTA */}
       <PageHeaderChrome
         title="회의록"
@@ -278,7 +278,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       />
 
       {activeMeetingTab === 'monthly' ? (
-        <div className="space-y-3 md:space-y-6">
+        <div className="space-y-t5">
           {!isMonthlyEditing && (
             <MonthlyMeetingBriefingCard
               snapshot={snapshot}
@@ -310,12 +310,12 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         </div>
       ) : (
         /* TF 회의록 모아보기: 캔버스 컨트롤 레일 + 순백 문서 피드 */
-        <div className="space-y-2.5 md:space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 md:px-0.5">
+        <div className="space-y-t5">
+          <div className="flex flex-wrap items-center justify-between gap-t2 px-4 md:px-0.5">
             <div
               role="tablist"
               aria-label="TF 회의록 범위"
-              className="inline-flex items-center gap-1 rounded-xl bg-[#E6EAF0]/90 p-1 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
+              className="inline-flex items-center gap-t1 rounded-xl bg-[#E6EAF0]/90 p-1 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
             >
               <button
                 type="button"
@@ -411,10 +411,10 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                       }
                       className="group block w-full py-3.5 text-left transition first:pt-1 last:pb-1 hover:bg-[#F9FAFB] md:-mx-2 md:w-[calc(100%+1rem)] md:rounded-2xl md:px-3"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-t2">
                         {evt && (
                           <span
-                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold"
+                            className="inline-flex items-center gap-t1 rounded-md px-2 py-0.5 text-[11px] font-bold"
                             style={{
                               backgroundColor: palette.softBg,
                               color: palette.text,
@@ -428,14 +428,14 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                             <span className="max-w-[12rem] truncate">{evt.title}</span>
                           </span>
                         )}
-                        <span className="type-meta inline-flex shrink-0 items-center gap-1">
+                        <span className="type-meta inline-flex shrink-0 items-center gap-t1">
                           <Calendar className="h-3 w-3 shrink-0" />
                           <span>{formatKoreanShortDate(note.meetingDate)}</span>
                           {authorName && <span>· {authorName}</span>}
                         </span>
                       </div>
 
-                      <div className="mt-1.5 flex items-start justify-between gap-2">
+                      <div className="mt-t2 flex items-start justify-between gap-t2">
                         <p className="type-item-title text-ko-wrap min-w-0 flex-1 group-hover:text-[#1B64DA]">
                           {note.title}
                         </p>
@@ -443,7 +443,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                       </div>
 
                       {note.summary.trim() && (
-                        <p className="type-prose text-ko-wrap mt-1 line-clamp-2 text-[12.5px] text-[#6B7684]">
+                        <p className="type-prose text-ko-wrap mt-t1 line-clamp-2 text-[12.5px] text-[#6B7684]">
                           {note.summary}
                         </p>
                       )}
@@ -462,9 +462,9 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         onClose={() => setTfEventPickerOpen(false)}
         title="TF 회의록을 작성할 행사 선택"
       >
-        <div className="space-y-3">
+        <div className="space-y-t3">
           {myTfEntries.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-t2">
               <p className="text-[12px] font-bold text-[#1B64DA]">내 참여 행사 TF</p>
               <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF]">
                 {myTfEntries.map(({ event }) => (
@@ -475,7 +475,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                       setTfEventPickerOpen(false);
                       onSelectEvent(event.id, 'meetings');
                     }}
-                    className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left transition hover:bg-[#EAF3FF]"
+                    className="flex w-full items-center justify-between gap-t2 px-3.5 py-3 text-left transition hover:bg-[#EAF3FF]"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[14px] font-bold text-[#191F28]">
@@ -492,7 +492,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             </div>
           )}
 
-          <div className="space-y-1.5">
+          <div className="space-y-t2">
             <p className="text-[12px] font-bold text-[#6B7684]">전체 행사</p>
             <div className="scrollable-panel max-h-64 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#E5E8EB] bg-white">
               {termEvents.map((evt) => (
@@ -503,7 +503,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     setTfEventPickerOpen(false);
                     onSelectEvent(evt.id, 'meetings');
                   }}
-                  className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-[#FAFBFD]"
+                  className="flex w-full items-center justify-between gap-t2 px-3.5 py-2.5 text-left transition hover:bg-[#FAFBFD]"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-semibold text-[#191F28]">

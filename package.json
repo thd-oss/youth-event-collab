@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port 4830",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --port 4830"
+    "preview": "vite preview --port 4830",
+    "check:spacing": "node scripts/check-spacing.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

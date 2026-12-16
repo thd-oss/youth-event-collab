@@ -69,12 +69,12 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
             });
             onClose();
           }}
-          className="space-y-4"
+          className="space-y-t4"
         >
           <div>
             <label
               htmlFor={`${uid}-name`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               역할 이름
             </label>
@@ -92,7 +92,7 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
           <div>
             <label
               htmlFor={`${uid}-desc`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               역할 메모
             </label>
@@ -109,7 +109,7 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
           </div>
 
           <div>
-            <span className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
+            <span className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
               배지 색상
             </span>
             <ColorTokenPicker
@@ -118,7 +118,7 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
             />
           </div>
 
-          <div className="space-y-2 border-t border-[#EFF2F5] pt-3">
+          <div className="space-y-t2 border-t border-[#EFF2F5] pt-3">
             <span className="block text-[12px] font-semibold text-[#6B7684]">
               권한 설정
             </span>

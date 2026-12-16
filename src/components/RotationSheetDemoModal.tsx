@@ -79,7 +79,7 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
       onClose={onClose}
       title="정기순번표 일괄 편집"
       contextMeta={
-        <span className="inline-flex items-center gap-1 rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
+        <span className="inline-flex items-center gap-t1 rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
           <Table2 className="h-3 w-3" />
           <span>{activeTerm.name} · 표 편집</span>
         </span>
@@ -90,7 +90,7 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
             <button
               type="button"
               onClick={() => downloadMasterWorkbookFile(snapshot, activeTerm)}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2.5 text-[13px] font-bold text-[#333D4B] hover:bg-[#F9FAFB]"
+              className="inline-flex items-center gap-t1 rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2.5 text-[13px] font-bold text-[#333D4B] hover:bg-[#F9FAFB]"
             >
               <Download className="h-3.5 w-3.5" />
               <span>엑셀 내려받기</span>
@@ -103,7 +103,7 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
                 onApplyRows(rows);
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#3182F6] px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+              className="inline-flex items-center gap-t1 rounded-xl bg-[#3182F6] px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1B64DA]"
             >
               <Check className="h-4 w-4" />
               <span>앱에 반영</span>
@@ -112,15 +112,15 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
         />
       }
     >
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="space-y-t3">
+        <div className="flex items-center justify-between gap-t2">
           <span className="text-[12px] font-semibold text-[#6B7684] tabular-nums">
             총 {dataRows.length}행
           </span>
           <button
             type="button"
             onClick={addEmptyRow}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#EEF5FF] px-2.5 py-1.5 text-[12px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+            className="inline-flex items-center gap-t1 rounded-xl bg-[#EEF5FF] px-2.5 py-1.5 text-[12px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>행 추가</span>

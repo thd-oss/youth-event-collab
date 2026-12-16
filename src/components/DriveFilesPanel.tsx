@@ -486,11 +486,11 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   if (!canRead) {
     return (
       <ContentZone variant="action" className="py-6">
-        <div className="mx-auto max-w-md space-y-3 py-4 text-center">
+        <div className="mx-auto max-w-md space-y-t3 py-4 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF0F1] text-[#C81E2B]">
             <ShieldOff className="h-6 w-6" aria-hidden="true" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-t1">
             <p className="text-ko-wrap text-[1rem] font-bold text-[#191F28]">
               폴더 접근 권한이 없습니다
             </p>
@@ -499,7 +499,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             </p>
           </div>
           {eventManagers.length > 0 && (
-            <div className="space-y-2 rounded-2xl bg-[#F7F9FC] px-4 py-3">
+            <div className="space-y-t2 rounded-2xl bg-[#F7F9FC] px-4 py-3">
               <p className="text-[11.5px] font-semibold text-[#8B95A1]">
                 폴더 관리자
               </p>
@@ -573,7 +573,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   }
 
   return (
-    <div className="@container space-y-2.5 md:space-y-4">
+    <div className="@container space-y-t5">
       <input
         ref={fileInputRef}
         type="file"
@@ -588,14 +588,14 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
       />
 
       {/* 4탭 공통 1줄 컨트롤 바 (필터 · 단일 Primary CTA '파일 업로드' · ⋯) */}
-      <section className="flex flex-wrap items-center justify-between gap-2 px-4 py-0.5 md:px-0.5 md:py-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <section className="flex flex-wrap items-center justify-between gap-t2 px-4 py-0.5 md:px-0.5 md:py-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-t2">
           {hasItemsInWorkspace && (
             <>
               <button
                 type="button"
                 onClick={() => setFilterSheetOpen(true)}
-                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1 text-[12px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
+                className={`inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl px-3 py-1 text-[12px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
                   activeFilterCount > 0
                     ? 'bg-[#191F28] text-white shadow-2xs'
                     : 'bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] hover:text-[#191F28]'
@@ -616,7 +616,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                     setCategoryFilter('all');
                     setSortBy('newest');
                   }}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 py-1 text-[12px] font-semibold text-[#6B7684] touch-manipulation hover:bg-white hover:text-[#191F28]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl px-2 py-1 text-[12px] font-semibold text-[#6B7684] touch-manipulation hover:bg-white hover:text-[#191F28]"
                 >
                   <RotateCcw className="h-3 w-3 shrink-0" />
                   <span>초기화</span>
@@ -628,7 +628,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             <RolePill label="보기 전용" colorToken="amber" size="xs" />
           )}
           {quota && (
-            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
+            <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
               <span>
                 {formatFileSize(quota.usedBytes)} /{' '}
                 {formatFileSize(quota.limitBytes)}
@@ -640,12 +640,12 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {canWrite && (hasVisibleContent || isSearching || activeFilterCount > 0) && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
+              className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
             >
               <UploadCloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>파일 업로드</span>
@@ -658,7 +658,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
         </div>
       </section>
 
-      <ContentZone variant="action" className="relative space-y-3.5">
+      <ContentZone variant="action" className="relative space-y-t4">
         <div
           onDragOver={(e) => {
             if (!canWrite) return;
@@ -676,15 +676,15 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               void handleFilesSelected(e.dataTransfer.files);
             }
           }}
-          className="space-y-3.5"
+          className="space-y-t3"
         >
           {isDragging && canWrite && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#3182F6] bg-[#E8F3FF]/90 p-6 text-center backdrop-blur-xs sm:rounded-3xl">
+            <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#3182F6] bg-[#E8F3FF]/90 p-t4 text-center backdrop-blur-xs sm:rounded-3xl">
               <UploadCloud
                 className="h-10 w-10 text-[#1B64DA]"
                 aria-hidden="true"
               />
-              <p className="text-ko-wrap mt-2 text-[0.9375rem] font-bold text-[#1B64DA]">
+              <p className="text-ko-wrap mt-t2 text-[0.9375rem] font-bold text-[#1B64DA]">
                 {currentFolder
                   ? `"${currentFolder.name}"에 놓아 업로드`
                   : '여기에 놓아 업로드'}
@@ -697,7 +697,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             <div className="flex items-center rounded-2xl bg-[#F7F9FC] px-3 py-1.5">
               <nav
                 aria-label="드라이브 폴더 경로"
-                className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[12.5px]"
+                className="no-scrollbar flex min-w-0 flex-1 items-center gap-t1 overflow-x-auto text-[12.5px]"
               >
                 <button
                   type="button"
@@ -758,7 +758,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           {newFolderOpen && canWrite && (
             <form
               onSubmit={(e) => void handleCreateSubfolderSubmit(e)}
-              className="flex flex-col gap-2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-3 @min-[460px]:flex-row @min-[460px]:items-center"
+              className="flex flex-col gap-t2 rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-t3 @min-[460px]:flex-row @min-[460px]:items-center"
             >
               <input
                 type="text"
@@ -773,7 +773,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                 }
                 className="min-w-0 flex-1 rounded-xl border border-[#D1E3FF] bg-white px-3 py-2 text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] sm:text-[13px]"
               />
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-t2">
                 <button
                   type="submit"
                   disabled={creatingFolder}
@@ -797,19 +797,19 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
 
           {/* 업로드 진행 바 */}
           {uploadingJobs.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-t2">
               {uploadingJobs.map((job) => (
                 <div
                   key={job.localId}
                   className="rounded-2xl border border-[#BFDBFE] bg-[#E8F3FF]/40 px-3.5 py-2.5"
                 >
-                  <div className="mb-1 flex items-center justify-between gap-2 text-[12px]">
+                  <div className="mb-t1 flex items-center justify-between gap-t2 text-[12px]">
                     <FilenameTruncate
                       filename={job.fileName}
                       sizeText={formatFileSize(job.sizeBytes)}
                       className="font-semibold text-[#191F28]"
                     />
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-t2">
                       <span className="whitespace-nowrap font-bold text-[#1B64DA] tabular-nums">
                         {job.percent}%
                       </span>
@@ -899,7 +899,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                    className="inline-flex min-h-[38px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
                   >
                     <UploadCloud
                       className="h-4 w-4 shrink-0"
@@ -914,7 +914,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setNewFolderOpen(true)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                    className="inline-flex min-h-[38px] items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
                   >
                     <FolderPlus
                       className="h-3.5 w-3.5 shrink-0"
@@ -952,9 +952,9 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                         setCurrentFolderId(folder.id);
                         setSearchQuery('');
                       }}
-                      className="flex w-full items-center justify-between gap-3 py-3 text-left transition first:pt-1 hover:bg-[#FAFBFD] @min-[640px]:rounded-xl @min-[640px]:px-2"
+                      className="flex w-full items-center justify-between gap-t3 py-3 text-left transition first:pt-1 hover:bg-[#FAFBFD] @min-[640px]:rounded-xl @min-[640px]:px-2"
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div className="flex min-w-0 flex-1 items-center gap-t3">
                         <div
                           aria-hidden="true"
                           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#3182F6]"
@@ -1051,9 +1051,9 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                 return (
                   <div
                     key={file.id}
-                    className="flex items-center justify-between gap-2.5 py-3 first:pt-1 last:pb-1 @min-[640px]:gap-4"
+                    className="flex items-center justify-between gap-t2 py-3 first:pt-1 last:pb-1 @min-[640px]:gap-t4"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-t3">
                       <div
                         aria-hidden="true"
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]"
@@ -1067,7 +1067,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                             className="text-[14px] font-semibold text-[#191F28]"
                           />
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[#6B7684]">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-t2 gap-y-0.5 text-[12px] text-[#6B7684]">
                           <span className="hidden @min-[640px]:inline-flex">
                             <RolePill
                               label={DRIVE_CATEGORY_LABELS[file.category]}
@@ -1084,7 +1084,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                             {uploader?.name || '멤버'}
                           </span>
                           {file.isPublicShared ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-[#007A52]">
+                            <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap font-semibold text-[#007A52]">
                               <Globe
                                 className="h-3 w-3 shrink-0"
                                 aria-hidden="true"
@@ -1092,7 +1092,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                               <span>공유</span>
                             </span>
                           ) : (
-                            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[#8B95A1]">
+                            <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap text-[#8B95A1]">
                               <Lock
                                 className="h-3 w-3 shrink-0"
                                 aria-hidden="true"
@@ -1101,7 +1101,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                             </span>
                           )}
                           {isSearching && fileFolder && (
-                            <span className="inline-flex max-w-[8rem] shrink-0 items-center gap-1 truncate whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA]">
+                            <span className="inline-flex max-w-[8rem] shrink-0 items-center gap-t1 truncate whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA]">
                               <Folder
                                 className="h-3 w-3 shrink-0"
                                 aria-hidden="true"
@@ -1122,13 +1122,13 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
                     </div>
 
                     {/* 모바일·데스크톱 공통 액션: 다운로드 + 단일 Portal ActionOverflowMenu */}
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-t2">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => void onDownloadFile(file)}
                         aria-label={`${file.name} 다운로드`}
-                        className="ui-target-btn inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-xl bg-[#EEF5FF] px-2.5 text-[12px] font-semibold text-[#1B64DA] touch-manipulation transition hover:bg-[#D4E8FF] active:bg-[#D4E8FF]"
+                        className="ui-target-btn inline-flex h-8 shrink-0 items-center justify-center gap-t1 rounded-xl bg-[#EEF5FF] px-2.5 text-[12px] font-semibold text-[#1B64DA] touch-manipulation transition hover:bg-[#D4E8FF] active:bg-[#D4E8FF]"
                       >
                         <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span className="hidden @min-[640px]:inline">다운로드</span>
@@ -1178,10 +1178,10 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           />
         }
       >
-        <div className="space-y-5">
-          <div className="space-y-2">
+        <div className="space-y-t4">
+          <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">파일 유형</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-t2">
               {CATEGORY_FILTER_OPTIONS.map(([key, label]) => (
                 <button
                   key={key}
@@ -1200,9 +1200,9 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-[#8B95A1]">정렬 기준</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-t2">
               {SORT_OPTIONS.map(([key, label]) => (
                 <button
                   key={key}

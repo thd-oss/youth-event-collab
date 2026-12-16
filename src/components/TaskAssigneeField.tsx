@@ -201,13 +201,13 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
     <section
       className={
         frameless
-          ? 'space-y-3 border-t border-[#EFF2F5] pt-4'
-          : 'space-y-3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 sm:p-4'
+          ? 'space-y-t3 border-t border-[#EFF2F5] pt-4'
+          : 'space-y-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3'
       }
     >
       {/* 1. 현재 배정된 담당자 요약 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-t2">
+        <div className="flex min-w-0 flex-wrap items-center gap-t2">
           <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
             담당자 ({resolvedOwners.length}명)
           </span>
@@ -253,8 +253,8 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
       />
 
       {/* 3. 선택적 보조 영역: 역할 연동 단일 드롭다운 1개 */}
-      <div className="space-y-2.5 border-t border-[#ECEFF2] pt-3">
-        <div className="space-y-1">
+      <div className="space-y-t3 border-t border-[#ECEFF2] pt-3">
+        <div className="space-y-t1">
           <label
             htmlFor={roleSelectId}
             className="block text-[12px] font-semibold text-[#6B7684]"

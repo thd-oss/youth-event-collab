@@ -146,7 +146,7 @@ const MeetingSectionHeader: React.FC<{
       : { text: 'text-[#191F28]', badge: 'bg-[#F2F4F6] text-[#4E5968]' };
 
   return (
-    <h5 className="flex items-center gap-1.5 pb-0.5">
+    <h5 className="flex items-center gap-t2 pb-0.5">
       {icon && <span className={`shrink-0 ${toneStyle.text}`}>{icon}</span>}
       <span
         className={`text-[15px] font-extrabold tracking-tight leading-snug ${toneStyle.text}`}
@@ -167,7 +167,7 @@ const MeetingSectionHeader: React.FC<{
 const MeetingBodyView: React.FC<{ body: string }> = ({ body }) => {
   const lines = body.split('\n');
   return (
-    <div className="space-y-1.5 text-[13.5px] font-normal leading-[1.65] text-[#4E5968]">
+    <div className="space-y-t2 text-[13.5px] font-normal leading-[1.65] text-[#4E5968]">
       {lines.map((rawLine, idx) => {
         const trimmed = rawLine.trim();
         if (!trimmed) return <div key={idx} className="h-1.5" aria-hidden="true" />;
@@ -195,11 +195,11 @@ const MeetingBodyView: React.FC<{ body: string }> = ({ body }) => {
           return (
             <p
               key={idx}
-              className="text-ko-wrap flex items-start gap-2 pl-3 text-[#4E5968]"
+              className="text-ko-wrap flex items-start gap-t2 pl-3 text-[#4E5968]"
             >
               <span
                 aria-hidden="true"
-                className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-[#9CA3AF]"
+                className="mt-t3 h-1 w-1 shrink-0 rounded-full bg-[#9CA3AF]"
               />
               <span className="min-w-0 flex-1">
                 {trimmed.replace(/^•\s*/, '')}
@@ -214,11 +214,11 @@ const MeetingBodyView: React.FC<{ body: string }> = ({ body }) => {
           return (
             <p
               key={idx}
-              className="text-ko-wrap flex items-start gap-2 pl-1.5 text-[#4E5968]"
+              className="text-ko-wrap flex items-start gap-t2 pl-1.5 text-[#4E5968]"
             >
               <span
                 aria-hidden="true"
-                className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3182F6]/65"
+                className="mt-t3 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3182F6]/65"
               />
               <span className="min-w-0 flex-1">
                 {hasLabel ? (
@@ -905,12 +905,12 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   }
 
   return (
-    <div className="@container space-y-2.5 md:space-y-4">
+    <div className="@container space-y-t5">
       {/* Zone 1 (Chrome): 캔버스 일체형 검색 + 단일 Primary CTA 레일 (작업실 임베드 시 중복 제목 숨김) */}
       {notes.length > 0 && (
-        <section className="@container flex flex-col gap-2.5 px-4 py-0.5 @min-[540px]:flex-row @min-[540px]:items-center @min-[540px]:justify-between md:px-0.5">
+        <section className="@container flex flex-col gap-t2 px-4 py-0.5 @min-[540px]:flex-row @min-[540px]:items-center @min-[540px]:justify-between md:px-0.5">
           {scope !== 'EVENT_TF' && !hideHeaderCreateActions && (
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-t2">
               <h3 className="type-zone-title text-ko-wrap">{scopeTitle}</h3>
               <span className="shrink-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-bold text-[#4E5968] ring-1 ring-[#E2E7EE] tabular-nums">
                 {notes.length}건
@@ -919,7 +919,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           )}
 
           <div
-            className={`flex min-w-0 flex-1 items-center justify-end gap-2 ${
+            className={`flex min-w-0 flex-1 items-center justify-end gap-t2 ${
               scope === 'EVENT_TF' ? 'w-full' : '@min-[540px]:max-w-md'
             }`}
           >
@@ -955,7 +955,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               <button
                 type="button"
                 onClick={() => openCreateEditor()}
-                className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
+                className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12px] font-bold text-white shadow-2xs touch-manipulation transition hover:bg-[#1B64DA] active:scale-[0.97]"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>회의록 작성</span>
@@ -967,7 +967,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
       {/* 회의록 목록 */}
       {filteredNotes.length === 0 ? (
-        <div className="bg-white p-4 md:bg-transparent md:p-0">
+        <div className="bg-white p-t4 md:bg-transparent md:p-0">
           <EmptyStateCard
             icon={
               searchQuery ? (
@@ -996,7 +996,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => openCreateEditor()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[0.8125rem] font-bold text-white transition hover:bg-[#1B64DA]"
+                  className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[0.8125rem] font-bold text-white transition hover:bg-[#1B64DA]"
                 >
                   <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>회의록 작성</span>
@@ -1006,7 +1006,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           />
         </div>
       ) : (
-        <div className="space-y-2 md:space-y-3">
+        <div className="space-y-t2 md:space-y-t3">
           {filteredNotes.map((note) => {
             const expanded = effectiveExpandedSet.has(note.id);
             const author = memberById.get(note.authorMemberId);
@@ -1058,10 +1058,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                 key={note.id}
                 className="@container overflow-x-clip bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-xs"
               >
-                <div className="space-y-1.5 px-4 py-3.5 md:px-5 md:py-4">
+                <div className="space-y-t2 px-4 py-3.5 md:px-5 md:py-4">
                   {/* 핵심 배지 2~3개로 압축 (날짜 · 진행 요약 · 공식 문서/AI 보충) */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
+                  <div className="flex flex-wrap items-center gap-t2">
+                    <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
                       <Calendar className="h-3 w-3 shrink-0 text-[#6B7684]" aria-hidden="true" />
                       <span>{note.meetingDate}</span>
                     </span>
@@ -1087,7 +1087,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         href={docHref}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] ring-1 ring-[#A7F3D0] transition hover:bg-[#D1FAE5]"
+                        className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] ring-1 ring-[#A7F3D0] transition hover:bg-[#D1FAE5]"
                       >
                         <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>공식 문서</span>
@@ -1095,7 +1095,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </a>
                     ) : (
                       note.generatedByAi && (
-                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[11px] font-bold text-[#6D28D9]">
+                        <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-[#F3E8FF] px-2 py-0.5 text-[11px] font-bold text-[#6D28D9]">
                           <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span>AI 보충</span>
                         </span>
@@ -1110,14 +1110,14 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       aria-expanded={expanded}
                       aria-controls={panelId}
                       onClick={() => toggleNoteExpanded(note.id)}
-                      className="group flex w-full items-start justify-between gap-3 rounded-lg text-left transition hover:text-[#1B64DA]"
+                      className="group flex w-full items-start justify-between gap-t3 rounded-lg text-left transition hover:text-[#1B64DA]"
                     >
                       <span className="text-ko-wrap min-w-0 flex-1 text-[0.96875rem] font-bold text-[#191F28] group-hover:text-[#1B64DA]">
                         {note.title}
                       </span>
                       <ChevronDown
                         aria-hidden="true"
-                        className={`mt-1 h-4.5 w-4.5 shrink-0 text-[#8B95A1] transition-transform ${
+                        className={`mt-t1 h-4.5 w-4.5 shrink-0 text-[#8B95A1] transition-transform ${
                           expanded ? 'rotate-180' : ''
                         }`}
                       />
@@ -1130,14 +1130,14 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[0.71875rem] text-[#8B95A1]">
+                  <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 pt-0.5 text-[0.71875rem] text-[#8B95A1]">
                     {note.location && (
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-t1 whitespace-nowrap">
                         <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>{note.location}</span>
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
+                    <span className="inline-flex items-center gap-t1 whitespace-nowrap tabular-nums">
                       <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span>참석 {note.attendeeMemberIds.length}명</span>
                     </span>
@@ -1153,10 +1153,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                   onReveal={() => revealNoteById(note.id)}
                 >
                   {/* 공식 회의록 에디토리얼 본문 (3단 타이포 위계 + 섹션 경계 헤어라인) */}
-                  <div className="space-y-5 border-t border-[#EFF2F5] px-4 py-5 md:px-6">
+                  <div className="space-y-t4 border-t border-[#EFF2F5] px-4 py-5 md:px-6">
                     {/* 1. 메타데이터 스트립 (2+겹침 '외 n인' 네임칩 & 녹음 파일) */}
-                    <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EFF2F5] pb-4">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-t2 border-b border-[#EFF2F5] pb-4">
+                      <div className="flex min-w-0 flex-wrap items-center gap-t2">
                         <span className="type-meta shrink-0 whitespace-nowrap font-bold text-[#6B7684]">
                           참석자
                         </span>
@@ -1171,7 +1171,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         const attachments = getNoteAudioAttachments(note);
                         if (attachments.length === 0) return null;
                         return (
-                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[11.5px]">
+                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-t2 text-[11.5px]">
                             {attachments.map((att, idx) => {
                               const audioHref = resolveWorkspaceFileHref(
                                 att.driveFileId,
@@ -1184,7 +1184,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                   href={audioHref}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                                  className="inline-flex max-w-full min-w-0 items-center gap-t1 rounded-lg bg-[#EEF5FF] px-2.5 py-1 font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
                                 >
                                   <FileAudio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                   <FilenameTruncate
@@ -1196,7 +1196,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                               ) : (
                                 <span
                                   key={`${att.fileName}-${idx}`}
-                                  className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 font-semibold text-[#4E5968]"
+                                  className="inline-flex max-w-full min-w-0 items-center gap-t1 rounded-lg bg-[#F2F4F6] px-2.5 py-1 font-semibold text-[#4E5968]"
                                 >
                                   <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" aria-hidden="true" />
                                   <FilenameTruncate
@@ -1218,7 +1218,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       note.roleNotes.some(
                         (r) => r.memo.trim() || r.checklist.length > 0
                       ) && (
-                        <section className="space-y-3 py-5 first:pt-0 last:pb-0">
+                        <section className="space-y-t3 py-5 first:pt-0 last:pb-0">
                           <MeetingSectionHeader
                             label="역할별 메모"
                             count={
@@ -1228,7 +1228,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             }
                             tone="blue"
                           />
-                          <div className="grid grid-cols-1 gap-3 @min-[580px]:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-t3 @min-[580px]:grid-cols-2">
                             {note.roleNotes
                               .filter(
                                 (r) => r.memo.trim() || r.checklist.length > 0
@@ -1236,9 +1236,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                               .map((rn) => (
                                 <div
                                   key={rn.roleKey}
-                                  className="space-y-2 rounded-2xl bg-[#F8FAFC] p-3.5"
+                                  className="space-y-t2 rounded-2xl bg-[#F8FAFC] p-t3"
                                 >
-                                  <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center justify-between gap-t2">
                                     <span className="text-[13.5px] font-bold text-[#191F28]">
                                       {rn.roleLabel}
                                     </span>
@@ -1250,11 +1250,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                     )}
                                   </div>
                                   {rn.checklist.length > 0 && (
-                                    <ul className="space-y-1.5">
+                                    <ul className="space-y-t2">
                                       {rn.checklist.map((item) => (
                                         <li
                                           key={item.id}
-                                          className="flex items-start justify-between gap-2 text-[13px]"
+                                          className="flex items-start justify-between gap-t2 text-[13px]"
                                         >
                                           <button
                                             type="button"
@@ -1266,7 +1266,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                                 item.id
                                               )
                                             }
-                                            className="flex min-w-0 flex-1 items-start gap-1.5 text-left"
+                                            className="flex min-w-0 flex-1 items-start gap-t1 text-left"
                                           >
                                             {item.done ? (
                                               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00A870]" />
@@ -1338,7 +1338,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
                     {/* 3. 월례회 행사별 의견 (헤어라인 분리 리스트) */}
                     {note.eventOpinions && note.eventOpinions.length > 0 && (
-                      <section className="space-y-3 py-5 first:pt-0 last:pb-0">
+                      <section className="space-y-t3 py-5 first:pt-0 last:pb-0">
                         <MeetingSectionHeader
                           label="행사별 의견"
                           count={note.eventOpinions.length}
@@ -1350,7 +1350,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                               OPINION_KIND_META.GENERAL;
                             return (
                               <div key={op.id} className="py-2.5 first:pt-0.5 last:pb-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-t2">
                                   <span
                                     className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
                                     style={{
@@ -1364,7 +1364,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                     {op.eventTitle}
                                   </span>
                                 </div>
-                                <p className="type-prose text-ko-wrap mt-1 whitespace-pre-line pl-1 text-[13.5px] text-[#4E5968]">
+                                <p className="type-prose text-ko-wrap mt-t1 whitespace-pre-line pl-1 text-[13.5px] text-[#4E5968]">
                                   {op.opinion.trim() || '기록된 의견 없음'}
                                 </p>
                               </div>
@@ -1376,16 +1376,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
                     {/* 4. 주요 안건 & 확정 결정사항 */}
                     {(note.agendaItems.length > 0 || note.decisions.length > 0) && (
-                      <section className="grid grid-cols-1 gap-5 py-5 first:pt-0 last:pb-0 @min-[560px]:grid-cols-2">
+                      <section className="grid grid-cols-1 gap-t4 py-5 first:pt-0 last:pb-0 @min-[560px]:grid-cols-2">
                         {note.agendaItems.length > 0 && (
-                          <div className="min-w-0 space-y-3">
+                          <div className="min-w-0 space-y-t3">
                             <MeetingSectionHeader
                               label="안건"
                               count={note.agendaItems.length}
                             />
-                            <ol className="space-y-2 pl-0.5 text-[13.5px] leading-[1.6] text-[#333D4B]">
+                            <ol className="space-y-t2 pl-0.5 text-[13.5px] leading-[1.6] text-[#333D4B]">
                               {note.agendaItems.map((item, idx) => (
-                                <li key={idx} className="flex items-baseline gap-2">
+                                <li key={idx} className="flex items-baseline gap-t2">
                                   <span className="w-4 shrink-0 text-[12px] font-semibold text-[#8B95A1] tabular-nums">
                                     {idx + 1}.
                                   </span>
@@ -1399,7 +1399,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                         )}
 
                         {note.decisions.length > 0 && (
-                          <div className="min-w-0 space-y-3 rounded-2xl bg-[#F1FAF6] px-4 py-4">
+                          <div className="min-w-0 space-y-t3 rounded-2xl bg-[#F1FAF6] px-4 py-4">
                             <MeetingSectionHeader
                               label="결정"
                               count={note.decisions.length}
@@ -1411,12 +1411,12 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                 />
                               }
                             />
-                            <ul className="space-y-2 text-[13.5px] leading-[1.6] text-[#191F28]">
+                            <ul className="space-y-t2 text-[13.5px] leading-[1.6] text-[#191F28]">
                               {note.decisions.map((dec, idx) => (
-                                <li key={idx} className="flex items-start gap-2">
+                                <li key={idx} className="flex items-start gap-t2">
                                   <span
                                     aria-hidden="true"
-                                    className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00875A]"
+                                    className="mt-t2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00875A]"
                                   />
                                   <span className="text-ko-wrap min-w-0 flex-1 font-medium text-[#191F28]">
                                     {dec}
@@ -1431,7 +1431,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
                     {/* 5. 기타 논의사항 */}
                     {note.etcNotes && note.etcNotes.trim() && (
-                      <section className="space-y-2.5 py-5 first:pt-0 last:pb-0">
+                      <section className="space-y-t3 py-5 first:pt-0 last:pb-0">
                         <MeetingSectionHeader label="기타" />
                         <p className="type-prose text-ko-wrap whitespace-pre-line pl-0.5 text-[#4E5968]">
                           {note.etcNotes.trim()}
@@ -1441,7 +1441,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
                     {/* 6. 상세 회의 내용 */}
                     {note.body && (
-                      <section className="space-y-3 py-5 first:pt-0 last:pb-0">
+                      <section className="space-y-t3 py-5 first:pt-0 last:pb-0">
                         <MeetingSectionHeader label="내용" />
                         <div className="max-w-[66ch] pl-0.5">
                           <MeetingBodyView body={note.body} />
@@ -1454,7 +1454,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       <section className="py-5 first:pt-0 last:pb-0">
                       <details className="tds-details">
                         <summary>
-                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <span className="inline-flex min-w-0 items-center gap-t2">
                             <FileAudio
                               className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
                               aria-hidden="true"
@@ -1465,7 +1465,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             </span>
                           </span>
                         </summary>
-                        <div className="space-y-2.5 border-t border-[#E5E8EB] bg-white p-3.5">
+                        <div className="space-y-t3 border-t border-[#E5E8EB] bg-white p-t3">
                           <div className="flex justify-end">
                             <button
                               type="button"
@@ -1479,13 +1479,13 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                   onToast('클립보드 복사에 실패했습니다.');
                                 }
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1 text-[0.71875rem] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
+                              className="inline-flex items-center gap-t1 rounded-lg border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1 text-[0.71875rem] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
                             >
                               <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>녹취 복사</span>
                             </button>
                           </div>
-                          <div className="text-ko-wrap max-h-72 overflow-y-auto whitespace-pre-line rounded-xl bg-[#FAFBFD] p-3 text-[0.78125rem] leading-relaxed text-[#4E5968]">
+                          <div className="text-ko-wrap max-h-72 overflow-y-auto whitespace-pre-line rounded-xl bg-[#FAFBFD] p-t3 text-[0.78125rem] leading-relaxed text-[#4E5968]">
                             {note.transcript}
                           </div>
                         </div>
@@ -1495,7 +1495,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
 
                     {/* 7. 후속 할 일 */}
                     {note.actionItems.length > 0 && (
-                      <section className="space-y-2.5 py-5 first:pt-0 last:pb-0">
+                      <section className="space-y-t3 py-5 first:pt-0 last:pb-0">
                         <MeetingSectionHeader
                           label="할 일"
                           count={`${doneActions}/${note.actionItems.length}`}
@@ -1515,9 +1515,9 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             return (
                               <div
                                 key={action.id}
-                                className="flex flex-col gap-2 py-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between"
+                                className="flex flex-col gap-t2 py-2.5 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between"
                               >
-                                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                <div className="flex min-w-0 flex-1 items-start gap-t2">
                                   <button
                                     type="button"
                                     disabled={!canEdit}
@@ -1565,7 +1565,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                             action.convertedEventId || linkedTask.eventId
                                           )
                                         }
-                                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-1.5 text-[11.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
+                                        className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-1.5 text-[11.5px] font-bold text-[#007A52] hover:bg-[#D1FAE5]"
                                       >
                                         <Check className="h-3 w-3 shrink-0" />
                                         <span>
@@ -1592,7 +1592,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                               onConvertActionToTask?.(note.id, action);
                                             }
                                           }}
-                                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                                          className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
                                         >
                                           <Send className="h-3 w-3 shrink-0" />
                                           <span>작업실로 보내기</span>
@@ -1610,12 +1610,12 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                     </div>
 
                     {/* 하단 액션 바: 핵심 1개 + ⋯ 더보기 수납 */}
-                    <div className="flex items-center justify-end gap-1.5 border-t border-[#F2F4F6] pt-3">
+                    <div className="flex items-center justify-end gap-t2 border-t border-[#F2F4F6] pt-3">
                       {canEdit ? (
                         <button
                           type="button"
                           onClick={() => openEditEditor(note)}
-                          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                          className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
                         >
                           <Edit3 className="h-3.5 w-3.5 shrink-0" />
                           <span>편집</span>
@@ -1627,7 +1627,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             setDocExportError(null);
                             setDocExportNote(note);
                           }}
-                          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                          className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
                         >
                           <FileText className="h-3.5 w-3.5 shrink-0" />
                           <span>문서화</span>

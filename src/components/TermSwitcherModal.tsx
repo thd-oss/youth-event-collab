@@ -127,7 +127,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
         )
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-t4">
         {/* 등록된 회기 목록 */}
         <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#E5E8EB] bg-white">
           {snapshot.terms.map((term) => {
@@ -144,14 +144,14 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                   onSwitchTerm(term.id);
                   onClose();
                 }}
-                className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition ${
+                className={`flex w-full items-center justify-between gap-t3 px-4 py-3.5 text-left transition ${
                   isSelected
                     ? 'bg-[#F5F9FF]'
                     : 'bg-white hover:bg-[#FAFBFD]'
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-t2">
                     <span
                       className={`text-[14.5px] font-extrabold ${
                         isSelected ? 'text-[#1B64DA]' : 'text-[#191F28]'
@@ -163,7 +163,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                       행사 {eventCount}건
                     </span>
                   </div>
-                  <p className="mt-1 flex items-center gap-1 text-[12px] text-[#6B7684] tabular-nums">
+                  <p className="mt-t1 flex items-center gap-t1 text-[12px] text-[#6B7684] tabular-nums">
                     <Calendar className="h-3 w-3 shrink-0 text-[#8B95A1]" aria-hidden="true" />
                     <span>
                       {term.startDate} ~ {term.endDate}
@@ -172,7 +172,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                 </div>
 
                 {isSelected && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#3182F6] px-2.5 py-1 text-[11px] font-bold text-white">
+                  <span className="inline-flex shrink-0 items-center gap-t1 rounded-full bg-[#3182F6] px-2.5 py-1 text-[11px] font-bold text-white">
                     <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>현재 회기</span>
                   </span>
@@ -184,14 +184,14 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
 
         {/* 관리자 전용 새 회기 만들기 */}
         {canManageTerm && onCreateNewTerm && (
-          <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5">
+          <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
             {!createExpanded ? (
               <button
                 type="button"
                 onClick={openCreateForm}
-                className="flex w-full items-center justify-between gap-2 text-left text-[13.5px] font-bold text-[#1B64DA]"
+                className="flex w-full items-center justify-between gap-t2 text-left text-[13.5px] font-bold text-[#1B64DA]"
               >
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-t2">
                   <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>새 회기 만들기 ({nextSuggestedYear} 회기)</span>
                 </span>
@@ -201,9 +201,9 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
               <form
                 id={formId}
                 onSubmit={handleSubmitNewTerm}
-                className="space-y-3"
+                className="space-y-t3"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-t2">
                   <span className="text-[13.5px] font-extrabold text-[#191F28]">
                     새 회기 정보 입력
                   </span>
@@ -220,7 +220,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                 <div>
                   <label
                     htmlFor={`${uid}-name`}
-                    className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                    className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
                   >
                     회기 이름
                   </label>
@@ -235,11 +235,11 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-t3 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor={`${uid}-start`}
-                      className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                      className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
                     >
                       시작일
                     </label>
@@ -255,7 +255,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                   <div>
                     <label
                       htmlFor={`${uid}-end`}
-                      className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+                      className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
                     >
                       종료일
                     </label>
@@ -270,8 +270,8 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-[#333D4B]">
+                <div className="flex flex-wrap items-center justify-between gap-t2">
+                  <label className="flex cursor-pointer items-center gap-t2 text-[12.5px] font-semibold text-[#333D4B]">
                     <input
                       type="checkbox"
                       checked={cloneFromCurrent}
@@ -280,7 +280,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
                     />
                     <span>현재 회기 직책·템플릿 구조 복제</span>
                   </label>
-                  <label className="flex items-center gap-1.5 text-[12px] font-semibold text-[#6B7684]">
+                  <label className="flex items-center gap-t1 text-[12px] font-semibold text-[#6B7684]">
                     <span>권장 TF</span>
                     <input
                       type="number"

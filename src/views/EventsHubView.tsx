@@ -362,7 +362,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         type="button"
         aria-pressed={eventsDisplayMode === 'board'}
         onClick={() => handleSelectDisplayMode('board')}
-        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+        className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
           eventsDisplayMode === 'board'
             ? 'bg-white text-[#191F28] shadow-2xs'
             : 'text-[#6B7684] hover:text-[#191F28]'
@@ -375,7 +375,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         type="button"
         aria-pressed={eventsDisplayMode === 'calendar'}
         onClick={() => handleSelectDisplayMode('calendar')}
-        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
+        className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
           eventsDisplayMode === 'calendar'
             ? 'bg-white text-[#191F28] shadow-2xs'
             : 'text-[#6B7684] hover:text-[#191F28]'
@@ -388,7 +388,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         type="button"
         aria-pressed={eventsDisplayMode === 'table'}
         onClick={() => handleSelectDisplayMode('table')}
-        className={`hidden items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition @min-[680px]/main:inline-flex ${
+        className={`hidden items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition @min-[680px]/main:inline-flex ${
           eventsDisplayMode === 'table'
             ? 'bg-white text-[#191F28] shadow-2xs'
             : 'text-[#6B7684] hover:text-[#191F28]'
@@ -401,7 +401,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   );
 
   return (
-    <div className="space-y-2.5 md:space-y-4">
+    <div className="space-y-t5">
       <PageHeaderChrome
         title="행사"
         badge={

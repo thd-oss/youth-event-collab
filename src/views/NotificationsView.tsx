@@ -91,9 +91,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   };
 
   return (
-    <div className="space-y-2 md:space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:px-5 md:py-4">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="space-y-t5">
+      <header className="flex flex-wrap items-center justify-between gap-t2 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:px-5 md:py-4">
+        <div className="flex min-w-0 items-center gap-t2">
           <h2 className="text-[18px] font-bold tracking-tight text-[#191F28] md:text-[20px]">
             내 알림함
           </h2>
@@ -104,12 +104,12 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-t2">
           {unreadCount > 0 && (
             <button
               type="button"
               onClick={onMarkAllRead}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
             >
               <CheckCheck className="h-3.5 w-3.5 shrink-0" />
               <span>모두 읽음</span>
@@ -119,7 +119,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             <button
               type="button"
               onClick={onOpenAdminNotify}
-              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
             >
               <Send className="h-3.5 w-3.5 shrink-0" />
               <span>알림 발송</span>
@@ -129,7 +129,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         </div>
       </header>
 
-      <section className="space-y-3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-5">
+      <section className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4">
         <ResponsiveTabStrip
           variant="pill"
           ariaLabel="알림 유형 필터"
@@ -154,13 +154,13 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             }
           />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-t4">
             {groupedLogs.map((group) => (
-              <div key={group.label} className="space-y-1.5">
+              <div key={group.label} className="space-y-t2">
                 <p className="text-[12px] font-semibold text-[#8B95A1]">
                   {group.label}
                 </p>
-                <div className="divide-y divide-[#F2F4F6] md:space-y-2 md:divide-y-0">
+                <div className="divide-y divide-[#F2F4F6] md:space-y-t2 md:divide-y-0">
                   {group.items.map((log) => {
                     const badge = kindLabel(log.kind);
                     const timeStr = new Date(log.createdAt).toLocaleString(
@@ -186,8 +186,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                             : 'bg-[#F8FBFF] md:border-[#BFDBFE] md:hover:border-[#3182F6]'
                         }`}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-t2">
+                          <div className="flex items-center gap-t2">
                             {!log.isRead && (
                               <span
                                 aria-hidden="true"
@@ -204,7 +204,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                             {timeStr}
                           </span>
                         </div>
-                        <p className="text-ko-wrap mt-1.5 text-[14px] font-bold leading-snug text-[#191F28]">
+                        <p className="text-ko-wrap mt-t2 text-[14px] font-bold leading-snug text-[#191F28]">
                           {log.title}
                         </p>
                         {log.body && (

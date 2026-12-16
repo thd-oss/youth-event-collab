@@ -97,10 +97,10 @@ export const WorkspaceTaskFilterModal: React.FC<WorkspaceTaskFilterModalProps> =
         />
       }
     >
-      <div className="space-y-5">
-        <div className="space-y-2">
+      <div className="space-y-t4">
+        <div className="space-y-t2">
           <p className="text-[12px] font-semibold text-[#8B95A1]">보기 조건</p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-t2">
             <button
               type="button"
               aria-pressed={mineOnly}
@@ -128,9 +128,9 @@ export const WorkspaceTaskFilterModal: React.FC<WorkspaceTaskFilterModalProps> =
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-t2">
           <p className="text-[12px] font-semibold text-[#8B95A1]">업무 단계</p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-t2">
             <button
               type="button"
               onClick={() => onSelectPhaseId(null)}
@@ -169,11 +169,11 @@ export const WorkspaceTaskFilterModal: React.FC<WorkspaceTaskFilterModalProps> =
 
         {hasStandingTasks && (
           <>
-            <div className="space-y-2">
+            <div className="space-y-t2">
               <p className="text-[12px] font-semibold text-[#8B95A1]">
                 협업 범위
               </p>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-t2">
                 {(
                   [
                     ['all', '전체'],
@@ -200,11 +200,11 @@ export const WorkspaceTaskFilterModal: React.FC<WorkspaceTaskFilterModalProps> =
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-t2">
               <p className="text-[12px] font-semibold text-[#8B95A1]">
                 임원 직책별 보기
               </p>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-t2">
                 {execSupportSummary.map(({ role, done, total, allDone }) => {
                   const active = selectedExecRoleId === role.id;
                   return (

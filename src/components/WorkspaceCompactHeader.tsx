@@ -140,10 +140,10 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   }
 
   return (
-    <header className="@container space-y-2.5 bg-white px-4 pt-3 pb-3 md:space-y-3 md:bg-transparent md:px-0.5 md:pt-0.5 md:pb-0">
+    <header className="@container space-y-t3 bg-white px-4 pt-3 pb-3 md:bg-transparent md:px-0.5 md:pt-0.5 md:pb-0">
       {/* 1행: 출발지 뒤로가기 + 행사 전환 타이틀 + ⋯ */}
-      <div className="flex items-start justify-between gap-2 sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
+      <div className="flex items-start justify-between gap-t2 sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-t2">
           {onBack && (
             <button
               type="button"
@@ -162,7 +162,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
             type="button"
             onClick={onOpenEventSwitcher}
             aria-label="다른 행사로 전환"
-            className="group flex min-h-[36px] min-w-0 items-center gap-1.5 rounded-xl px-1 py-0.5 text-left touch-manipulation transition-colors duration-150 hover:bg-white/70 active:opacity-75"
+            className="group flex min-h-[36px] min-w-0 items-center gap-t1 rounded-xl px-1 py-0.5 text-left touch-manipulation transition-colors duration-150 hover:bg-white/70 active:opacity-75"
           >
             <span
               aria-hidden="true"
@@ -175,7 +175,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
             <ChevronDown className="h-4 w-4 shrink-0 text-[#8B95A1] transition-colors group-hover:text-[#1B64DA]" />
           </button>
 
-          <div className="hidden shrink-0 items-center gap-1.5 @min-[600px]:flex">
+          <div className="hidden shrink-0 items-center gap-t2 @min-[600px]:flex">
             <RolePill label={dDayLabel} colorToken={activeEventColorToken} />
             {activeEvent.isRecruitingTf && (
               <RolePill label="TF 모집중" colorToken="slate" />
@@ -184,7 +184,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
         </div>
 
         {overflowItems.length > 0 && (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-t2">
             <ActionOverflowMenu
               label="행사 추가 작업"
               items={overflowItems}
@@ -194,15 +194,15 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
       </div>
 
       {/* 2행: 모바일·PC 공통 컴팩트 메타 스트립 (날짜 · 장소 · 진척률 · 담당자 + 개요 펼침) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[12px] text-[#6B7684]">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-t3 gap-y-t2 text-[12px] text-[#6B7684]">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-t1">
           <span
             className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums @min-[600px]:hidden"
             style={{ backgroundColor: palette.softBg, color: palette.text }}
           >
             {dDayLabel}
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium tabular-nums">
+          <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap font-medium tabular-nums">
             <Calendar className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
             {formatKoreanShortDate(activeEvent.startDate)}
             {activeEvent.endDate !== activeEvent.startDate
@@ -210,12 +210,12 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               : ''}
           </span>
           {activeEvent.location && (
-            <span className="inline-flex max-w-[13rem] min-w-0 items-center gap-1 sm:max-w-[18rem]">
+            <span className="inline-flex max-w-[13rem] min-w-0 items-center gap-t1 sm:max-w-[18rem]">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
               <span className="truncate">{activeEvent.location}</span>
             </span>
           )}
-          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap tabular-nums">
+          <span className="inline-flex shrink-0 items-center gap-t2 whitespace-nowrap tabular-nums">
             <span className="font-bold text-[#191F28]">
               {activeEventProgress.percent}%
             </span>
@@ -240,9 +240,9 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-t2">
           {ownerChipNames.length > 0 ? (
-            <div className="inline-flex flex-wrap items-center gap-1">
+            <div className="inline-flex flex-wrap items-center gap-t1">
               <ExpandableMemberChips
                 names={ownerChipNames}
                 emptyText="미배정"
@@ -266,7 +266,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               <button
                 type="button"
                 onClick={onOpenAssignees}
-                className="inline-flex min-h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF] active:scale-[0.97]"
+                className="inline-flex min-h-[26px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF] active:scale-[0.97]"
               >
                 <Plus className="h-3 w-3 shrink-0" />
                 <span>담당자 추가</span>
@@ -278,7 +278,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               type="button"
               onClick={() => setOverviewOpen((v) => !v)}
               aria-expanded={overviewOpen}
-              className={`ui-target-btn inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
+              className={`ui-target-btn inline-flex min-h-[32px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
                 overviewOpen
                   ? 'bg-[#EEF5FF] text-[#1B64DA]'
                   : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB] md:bg-white/80 md:ring-1 md:ring-[#E2E7EE]'
@@ -293,14 +293,14 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
 
       {/* 점진적 노출: 행사 목적 · 예상 인원 · 배정 예산 (1탭 펼침) */}
       {overviewOpen && hasOverviewDetails && (
-        <div className="space-y-1.5 rounded-2xl bg-[#F7F9FC] px-3.5 py-2.5 text-[12.5px] text-[#4E5968] md:bg-white/85 md:ring-1 md:ring-[#E5E8EB]">
+        <div className="space-y-t2 rounded-2xl bg-[#F7F9FC] px-3.5 py-2.5 text-[12.5px] text-[#4E5968] md:bg-white/85 md:ring-1 md:ring-[#E5E8EB]">
           {purposeText && (
             <p className="text-ko-wrap leading-relaxed text-[#333D4B]">
               {purposeText}
             </p>
           )}
           {(budgetText || headcount > 0) && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-semibold text-[#6B7684] tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 text-[12px] font-semibold text-[#6B7684] tabular-nums">
               {budgetText && (
                 <span className="text-[#191F28]">예산 {budgetText}</span>
               )}

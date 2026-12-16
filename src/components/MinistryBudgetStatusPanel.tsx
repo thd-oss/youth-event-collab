@@ -240,15 +240,15 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
   };
 
   return (
-    <div className="space-y-3 md:space-y-5">
+    <div className="space-y-t5">
       {/* ============================================================ */}
       {/* Zone 3 (Reference): 목장 사역비 집행규정 (틴트 참고 아코디언) */}
       {/* ============================================================ */}
       <ContentZone variant="reference" padding="none" className="px-4 py-2 md:px-5 md:py-2.5">
-        <div className="flex items-start gap-2">
+        <div className="flex items-start gap-t2">
           <details className="tds-details tds-details-flat min-w-0 flex-1">
             <summary>
-              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-t2 gap-y-t1">
                 <BookOpenCheck
                   aria-hidden="true"
                   className="h-4 w-4 shrink-0 text-[#4E5968]"
@@ -265,7 +265,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               </span>
             </summary>
 
-            <div className="space-y-3 border-t border-[#E2E7EE] pt-3 pb-2">
+            <div className="space-y-t3 border-t border-[#E2E7EE] pt-3 pb-2">
               {policy.summary &&
                 policy.summary !==
                   '목장 사역비는 목원 심방과 소그룹 교제를 위해 목장별로 배정되는 예산입니다.' && (
@@ -274,16 +274,16 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                   </p>
                 )}
 
-              <div className="grid grid-cols-1 gap-2.5 @min-[520px]:grid-cols-2">
+              <div className="grid grid-cols-1 gap-t3 @min-[520px]:grid-cols-2">
                 {policy.clauses.map((clause) => {
                   const tone =
                     CLAUSE_STYLE[clause.category] || CLAUSE_STYLE['공통 원칙'];
                   return (
                     <div
                       key={clause.id}
-                      className="min-w-0 rounded-2xl bg-white p-3.5 ring-1 ring-[#E7ECF2]"
+                      className="min-w-0 rounded-2xl bg-white p-t3 ring-1 ring-[#E7ECF2]"
                     >
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-t2">
                         <span
                           className="shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold"
                           style={{ backgroundColor: tone.bg, color: tone.text }}
@@ -294,7 +294,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                           {clause.title}
                         </h4>
                       </div>
-                      <p className="type-prose text-ko-wrap mt-1.5 text-[12.5px]">
+                      <p className="type-prose text-ko-wrap mt-t2 text-[12.5px]">
                         {clause.detail}
                       </p>
                     </div>
@@ -309,7 +309,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               type="button"
               onClick={openPolicyModal}
               aria-label="집행규정 편집"
-              className="ui-target-btn mt-1 inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
+              className="ui-target-btn mt-t1 inline-flex shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
             >
               <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden @min-[420px]:inline">편집</span>
@@ -321,13 +321,13 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
       {/* ============================================================ */}
       {/* Zone 4 (Metric): 사역비 현황 & 세부 집행내역                  */}
       {/* ============================================================ */}
-      <ContentZone variant="metric" className="space-y-5">
-        <div className="flex flex-col gap-3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:justify-between">
+      <ContentZone variant="metric" className="space-y-t4">
+        <div className="flex flex-col gap-t3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:justify-between">
           <SectionHeader
             title="사역비"
             badge={
               !access.canViewAll && access.accessibleMokjangs.length > 0 ? (
-                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+                <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
                   <ShieldCheck
                     aria-hidden="true"
                     className="h-3 w-3 shrink-0 text-[#3182F6]"
@@ -338,7 +338,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             }
           />
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-t2">
             {/* 월별 / 연간 누적 토글 */}
             <div
               role="group"
@@ -399,7 +399,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               <button
                 type="button"
                 onClick={onOpenFinanceMode}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA]"
               >
                 <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>회계 모드</span>
@@ -410,7 +410,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
 
         {/* 목장 선택 필터 (2개 이상 접근 가능할 때) */}
         {access.accessibleMokjangs.length > 1 && (
-          <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 @min-[540px]:mx-0 @min-[540px]:flex-wrap @min-[540px]:overflow-visible @min-[540px]:px-0">
+          <div className="no-scrollbar -mx-4 flex items-center gap-t2 overflow-x-auto px-4 @min-[540px]:mx-0 @min-[540px]:flex-wrap @min-[540px]:overflow-visible @min-[540px]:px-0">
             {access.canViewAll && (
               <button
                 type="button"
@@ -455,7 +455,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
           <>
             {/* 목장별 예산 요약 (단일 목장은 중첩 박스 제거 + 대형 KPI 히어로 / 다중 목장은 평탄 2열 그리드) */}
             <div
-              className={`grid grid-cols-1 gap-3.5 ${
+              className={`grid grid-cols-1 gap-t3 ${
                 visibleStats.length > 1 ? '@min-[640px]:grid-cols-2' : ''
               }`}
             >
@@ -465,22 +465,22 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                 return (
                   <div
                     key={st.mokjang.id}
-                    className={`@container min-w-0 space-y-4 ${
+                    className={`@container min-w-0 space-y-t4 ${
                       isSingle
                         ? 'border-t border-[#EFF2F5] pt-4'
-                        : 'rounded-2xl bg-[#F8FAFC] p-4'
+                        : 'rounded-2xl bg-[#F8FAFC] p-t3'
                     }`}
                   >
-                    <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end justify-between gap-t3">
                       <div className="min-w-[min(100%,11rem)] flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-t2">
                           <h4 className="text-ko-wrap text-[15px] font-bold tracking-tight text-[#191F28]">
                             {display.title}
                           </h4>
                           <button
                             type="button"
                             onClick={() => void handleCopyMokjangSummary(st.mokjang.id)}
-                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2 py-1 text-[11px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB]"
+                            className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2 py-1 text-[11px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB]"
                           >
                             <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>복사</span>
@@ -534,7 +534,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             </div>
 
             {/* 세부 집행내역 */}
-            <div className="space-y-3 border-t border-[#EFF2F5] pt-5">
+            <div className="space-y-t3 border-t border-[#EFF2F5] pt-5">
               <SubGroupHeader
                 label="집행내역"
                 count={`${visibleTransactions.length}건`}
@@ -579,10 +579,10 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                     return (
                       <div
                         key={tx.id}
-                        className="flex flex-col gap-1.5 bg-white px-3.5 py-3 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between"
+                        className="flex flex-col gap-t2 bg-white px-3.5 py-3 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-t2">
                             <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-bold text-[#6B7684] tabular-nums">
                               {formatShortDate(tx.date)}
                             </span>
@@ -675,12 +675,12 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
           />
         }
       >
-        <form id={policyFormId} onSubmit={handleSavePolicySubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 @min-[440px]:grid-cols-[minmax(0,1fr)_8.75rem]">
+        <form id={policyFormId} onSubmit={handleSavePolicySubmit} className="space-y-t4">
+          <div className="grid grid-cols-1 gap-t3 @min-[440px]:grid-cols-[minmax(0,1fr)_8.75rem]">
             <div className="min-w-0">
               <label
                 htmlFor={summaryInputId}
-                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[0.75rem] font-semibold text-[#6B7684]"
               >
                 규정 메모 (선택)
               </label>
@@ -696,7 +696,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             <div className="min-w-0">
               <label
                 htmlFor={deadlineInputId}
-                className="mb-1 block text-[0.75rem] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[0.75rem] font-semibold text-[#6B7684]"
               >
                 증빙 기한 (일)
               </label>
@@ -712,8 +712,8 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-t3">
+            <div className="flex flex-wrap items-center justify-between gap-t2">
               <span className="text-[0.78125rem] font-bold text-[#191F28] tabular-nums">
                 세부 조항 ({draftClauses.length})
               </span>
@@ -730,7 +730,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                     },
                   ])
                 }
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
               >
                 <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>조항 추가</span>
@@ -740,9 +740,9 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             {draftClauses.map((clause, idx) => (
               <div
                 key={clause.id}
-                className="space-y-2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3"
+                className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
               >
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-t2">
                   <select
                     aria-label={`조항 ${idx + 1} 분류`}
                     value={clause.category}

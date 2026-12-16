@@ -68,20 +68,20 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
         />
       }
     >
-      <div className="space-y-3">
-        <div className="flex items-start gap-2.5 rounded-2xl bg-[#F7F9FC] px-3.5 py-3">
+      <div className="space-y-t3">
+        <div className="flex items-start gap-t2 rounded-2xl bg-[#F7F9FC] px-3.5 py-3">
           {tone === 'danger' && (
             <AlertTriangle
               aria-hidden="true"
               className="mt-0.5 h-4 w-4 shrink-0 text-[#F04452]"
             />
           )}
-          <div className="min-w-0 flex-1 space-y-2">
+          <div className="min-w-0 flex-1 space-y-t2">
             <p className="text-ko-wrap text-[14.5px] font-bold leading-snug text-[#191F28]">
               {targetName}
             </p>
             {impactBadges.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-t2">
                 {impactBadges.map((badge) => (
                   <span
                     key={badge}

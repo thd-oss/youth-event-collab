@@ -88,12 +88,12 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
           });
           onClose();
         }}
-        className="space-y-4"
+        className="space-y-t4"
       >
         <div>
           <label
             htmlFor={`${uid}-name`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             리더 이름
           </label>
@@ -110,7 +110,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
         <div>
           <label
             htmlFor={`${uid}-email`}
-            className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
           >
             이메일 (선택)
           </label>
@@ -123,7 +123,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
             className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[13.5px]"
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-t2">
           <span className="block text-[12px] font-semibold text-[#6B7684]">
             직책 태그 ({activeTerm.name})
           </span>
@@ -267,12 +267,12 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             );
             onClose();
           }}
-          className="space-y-4"
+          className="space-y-t4"
         >
           <div>
             <label
               htmlFor={`${uid}-mem-name`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               이름
             </label>
@@ -288,7 +288,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
           <div>
             <label
               htmlFor={`${uid}-mem-email`}
-              className="mb-1 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
               이메일
             </label>
@@ -301,7 +301,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             />
           </div>
           <div>
-            <span className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
+            <span className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
               아바타 색상
             </span>
             <ColorTokenPicker
@@ -310,7 +310,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             />
           </div>
           <div>
-            <span className="mb-1.5 block text-[12px] font-semibold text-[#6B7684]">
+            <span className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
               직책 태그 ({activeTerm.name})
             </span>
             <StandingRoleTagPicker
@@ -372,12 +372,12 @@ export const InviteCodesModal: React.FC<InviteCodesModalProps> = ({
         />
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-t4">
         <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#E5E8EB] bg-white">
           {snapshot.inviteCodes.map((inv) => (
-            <div key={inv.id} className="space-y-2 px-3.5 py-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div key={inv.id} className="space-y-t2 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-t2">
+                <div className="flex min-w-0 flex-wrap items-center gap-t2">
                   <code className="break-all rounded-lg bg-[#F7F9FC] px-2.5 py-0.5 text-[13.5px] font-extrabold tracking-wider text-[#1B64DA] ring-1 ring-[#E5E8EB]">
                     {inv.code}
                   </code>
@@ -436,10 +436,10 @@ export const InviteCodesModal: React.FC<InviteCodesModalProps> = ({
             setNewLabel('');
             onToast('새 초대 코드를 발급했습니다.');
           }}
-          className="space-y-2.5 rounded-2xl bg-[#F7F9FC] p-3.5"
+          className="space-y-t3 rounded-2xl bg-[#F7F9FC] p-t3"
         >
           <p className="text-[12px] font-bold text-[#4E5968]">새 초대 코드 발급</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-t2 sm:grid-cols-2">
             <input
               type="text"
               required
@@ -461,7 +461,7 @@ export const InviteCodesModal: React.FC<InviteCodesModalProps> = ({
           <button
             type="submit"
             disabled={!newCode.trim()}
-            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] py-2 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
+            className="inline-flex min-h-[40px] w-full items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] py-2 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
           >
             <Plus className="h-4 w-4 shrink-0" />
             <span>초대 코드 발급</span>
@@ -596,8 +596,8 @@ export const DeleteMembersConfirmModal: React.FC<
       }
     >
       {targets.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[#F7F8FA] p-3">
+        <div className="space-y-t4">
+          <div className="flex flex-wrap gap-t2 rounded-2xl bg-[#F7F8FA] p-t3">
             {targets.map((m) => (
               <span
                 key={m.id}
@@ -610,7 +610,7 @@ export const DeleteMembersConfirmModal: React.FC<
 
           <div className="rounded-2xl border border-[#FEE2E2] bg-[#FFF8F8] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#4E5968]">
             <p className="font-bold text-[#C81E2B]">함께 정리되는 연결 정보</p>
-            <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[12px] tabular-nums">
+            <ul className="mt-t2 list-disc space-y-0.5 pl-4 text-[12px] tabular-nums">
               <li>
                 {ROLE_TERMS.standingPosition} 배정: {affectedStanding}건 해제
               </li>

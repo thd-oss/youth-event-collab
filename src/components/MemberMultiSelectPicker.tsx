@@ -226,9 +226,9 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     <div
       className={`@container ${
         frameless
-          ? 'space-y-2'
+          ? 'space-y-t2'
           : `rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] ${
-              compact ? 'space-y-2 p-2.5' : 'space-y-2.5 p-3'
+              compact ? 'space-y-t2 p-t3' : 'space-y-t3 p-t3'
             }`
       } ${disabled ? 'opacity-70' : ''}`}
     >
@@ -265,8 +265,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
       )}
 
       {/* 빠른 선택 프리셋 + 선택 현황 통합 바 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-t2">
+        <div className="flex flex-wrap items-center gap-t2">
           {extraPreset && extraPresetIds.length > 0 && (
             <button
               type="button"
@@ -344,7 +344,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
           )}
         </div>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 text-[0.71875rem]">
+        <div className="ml-auto flex shrink-0 items-center gap-t2 text-[0.71875rem]">
           <span
             className={`whitespace-nowrap rounded-full px-2 py-0.5 font-bold tabular-nums ${
               selectedMemberIds.length > 0
@@ -373,7 +373,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
         }`}
       >
         {filteredList.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-5 text-center">
+          <div className="flex flex-col items-center gap-t2 py-5 text-center">
             <p className="text-[0.78125rem] font-medium text-[#8B95A1]">
               일치하는 멤버가 없습니다
             </p>
@@ -401,7 +401,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                   checked ? 'bg-[#F5F9FF]' : 'hover:bg-[#FAFBFD]'
                 }`}
               >
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-t2">
                   <span className="relative flex h-4.5 w-4.5 shrink-0 items-center justify-center">
                     <input
                       id={checkboxId}

@@ -135,7 +135,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
               type="button"
               disabled={rechecking}
               onClick={() => void handleRecheckClick()}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA] disabled:opacity-60"
+              className="inline-flex min-h-[46px] items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA] disabled:opacity-60"
             >
               <RefreshCw
                 className={`h-4 w-4 shrink-0 ${rechecking ? 'animate-spin' : ''}`}
@@ -147,7 +147,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
               type="button"
               disabled={pushDevice.pushBusy}
               onClick={() => void handleEnableClick()}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA] disabled:opacity-60"
+              className="inline-flex min-h-[46px] items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA] disabled:opacity-60"
             >
               <BellRing className="h-4 w-4 shrink-0" />
               <span>
@@ -173,8 +173,8 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
       }
       footer={footer}
     >
-      <div className="space-y-4">
-        <div className="flex items-start gap-3">
+      <div className="space-y-t4">
+        <div className="flex items-start gap-t3">
           <div
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
               variant === 'denied'
@@ -200,13 +200,13 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
         </div>
 
         {variant === 'ios_install' && (
-          <ol className="space-y-2.5 rounded-2xl bg-[#F7F8FA] p-4">
+          <ol className="space-y-t3 rounded-2xl bg-[#F7F8FA] p-t3">
             {IOS_INSTALL_STEPS.map(({ step, icon: Icon, text }) => (
-              <li key={step} className="flex items-start gap-3">
+              <li key={step} className="flex items-start gap-t3">
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-bold text-[#3182F6] tabular-nums ring-1 ring-[#E5E8EB]">
                   {step}
                 </span>
-                <div className="flex min-w-0 flex-1 items-start gap-2 pt-0.5">
+                <div className="flex min-w-0 flex-1 items-start gap-t2 pt-0.5">
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#4E5968]" />
                   <span className="text-ko-wrap min-w-0 text-[13.5px] font-medium leading-snug text-[#191F28]">
                     {text}
@@ -228,7 +228,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
         {variant === 'register' && pushDevice.lastError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-2xl bg-[#FFF0F1] px-3.5 py-3 text-[13px] font-semibold leading-snug text-[#C81E2B]"
+            className="flex items-start gap-t2 rounded-2xl bg-[#FFF0F1] px-3.5 py-3 text-[13px] font-semibold leading-snug text-[#C81E2B]"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="text-ko-wrap min-w-0">{pushDevice.lastError}</span>

@@ -28,7 +28,7 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
   if (isLoading && !resolvedSrc) {
     return (
       <div
-        className={`w-full ${fallbackHeightClass} rounded-xl bg-[#F2F4F6] flex flex-col items-center justify-center gap-1.5 text-[#8B95A1]`}
+        className={`w-full ${fallbackHeightClass} rounded-xl bg-[#F2F4F6] flex flex-col items-center justify-center gap-t2 text-[#8B95A1]`}
       >
         <Loader2 className="w-5 h-5 animate-spin text-[#3182F6]" />
         {!compactFallback && (
@@ -41,7 +41,7 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
   if (hasError || !resolvedSrc) {
     return (
       <div
-        className={`w-full ${fallbackHeightClass} rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] flex flex-col items-center justify-center gap-2 p-3 text-center`}
+        className={`w-full ${fallbackHeightClass} rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] flex flex-col items-center justify-center gap-t2 p-t3 text-center`}
       >
         <span className="text-[12px] font-semibold text-[#4E5968] break-words [word-break:keep-all]">
           {compactFallback
@@ -59,7 +59,7 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
             e.stopPropagation();
             retry();
           }}
-          className="h-8 px-3 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold inline-flex items-center gap-1 active:scale-[0.97]"
+          className="h-8 px-3 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold inline-flex items-center gap-t1 active:scale-[0.97]"
         >
           <RefreshCw className="w-3 h-3" />
           <span>다시 불러오기</span>

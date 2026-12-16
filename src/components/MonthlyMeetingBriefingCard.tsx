@@ -138,13 +138,13 @@ export const MonthlyMeetingBriefingCard: React.FC<
         key={evt.id}
         type="button"
         onClick={() => onSelectEvent(evt.id)}
-        className="group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.035)] transition hover:ring-1 hover:ring-[#3182F6]/45"
+        className="group flex w-full min-w-0 items-center justify-between gap-t2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.035)] transition hover:ring-1 hover:ring-[#3182F6]/45"
       >
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-semibold text-[#191F28] group-hover:text-[#1B64DA]">
             {evt.title}
           </p>
-          <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
+          <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-t2 text-[11px]">
             <span>{formatKoreanShortDate(evt.startDate)}</span>
             {kind === 'briefing' && (
               <span className="inline-flex items-center gap-0.5">
@@ -158,7 +158,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {kind === 'briefing' ? (
             <span
               className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums"
@@ -176,9 +176,9 @@ export const MonthlyMeetingBriefingCard: React.FC<
   };
 
   return (
-    <ContentZone variant="reference" padding="compact" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+    <ContentZone variant="reference" padding="compact" className="space-y-t4">
+      <div className="flex flex-wrap items-center justify-between gap-t2">
+        <div className="flex items-center gap-t1">
           <button
             type="button"
             onClick={() => setCursor((c) => shiftYearMonth(c.year, c.month, -1))}
@@ -202,12 +202,12 @@ export const MonthlyMeetingBriefingCard: React.FC<
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {canEditMonthly && (
             <button
               type="button"
               onClick={handleCreateDraft}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] transition hover:bg-[#EDF4FF]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] transition hover:bg-[#EDF4FF]"
             >
               <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
               <span>초안 작성</span>
@@ -217,7 +217,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             type="button"
             onClick={() => setMobileExpanded((prev) => !prev)}
             aria-expanded={mobileExpanded}
-            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] ring-1 ring-[#E2E7EE] md:hidden"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] ring-1 ring-[#E2E7EE] md:hidden"
           >
             <span>
               피드백 {prevMonthEvents.length} · 예정 {upcomingTwoMonthsEvents.length}
@@ -233,11 +233,11 @@ export const MonthlyMeetingBriefingCard: React.FC<
 
       {/* 세로선 제거: 2컬럼 여백 + 서브그룹 소프트 카운트 칩 + 깨끗한 순백 라운드 행 */}
       <div
-        className={`grid grid-cols-1 gap-5 @min-[600px]:grid-cols-2 ${
+        className={`grid grid-cols-1 gap-t4 @min-[600px]:grid-cols-2 ${
           mobileExpanded ? '' : 'hidden md:grid'
         }`}
       >
-        <div className="space-y-2">
+        <div className="space-y-t2">
           <SubGroupHeader
             label={`${prevYm.month}월 피드백`}
             count={prevMonthEvents.length}
@@ -246,13 +246,13 @@ export const MonthlyMeetingBriefingCard: React.FC<
           {prevMonthEvents.length === 0 ? (
             <p className="py-2.5 text-[12px] font-medium text-[#8B95A1]">없음</p>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-t2">
               {prevMonthEvents.map((e) => renderEventRow(e, 'feedback'))}
             </div>
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-t2">
           <SubGroupHeader
             label={`${cursor.month}~${nextYm.month}월 예정`}
             count={upcomingTwoMonthsEvents.length}
@@ -261,7 +261,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
           {upcomingTwoMonthsEvents.length === 0 ? (
             <p className="py-2.5 text-[12px] font-medium text-[#6B7684]">없음</p>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-t2">
               {upcomingTwoMonthsEvents.map((e) => renderEventRow(e, 'briefing'))}
             </div>
           )}

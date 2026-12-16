@@ -28,7 +28,7 @@ export const RolePill: React.FC<RolePillProps> = ({
   return (
     <span
       title={label}
-      className={`inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-md font-semibold whitespace-nowrap ${
+      className={`inline-flex max-w-full shrink-0 items-center gap-t2 rounded-md font-semibold whitespace-nowrap ${
         size === 'xs'
           ? 'px-2 py-0.5 text-[11px] leading-4'
           : 'px-2.5 py-1 text-[12px] leading-4'
@@ -100,7 +100,7 @@ export const HandoffStatusBadge: React.FC<HandoffStatusBadgeProps> = ({
   return (
     <span
       title={style.label}
-      className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap ${className}`}
+      className={`inline-flex max-w-full shrink-0 items-center gap-t1 rounded-md px-2 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap ${className}`}
       style={{ backgroundColor: style.bg, color: style.text }}
     >
       <span
@@ -158,7 +158,7 @@ export const ColorTokenPicker: React.FC<ColorTokenPickerProps> = ({
 }) => {
   return (
     <div
-      className={`flex flex-wrap gap-2 ${className}`}
+      className={`flex flex-wrap gap-t2 ${className}`}
       role="radiogroup"
       aria-label="색상 선택"
     >
@@ -215,7 +215,7 @@ export const TdsSwitch: React.FC<TdsSwitchProps> = ({
   return (
     <label
       htmlFor={id}
-      className={`flex items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3 transition ${
+      className={`flex items-center justify-between gap-t3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3 transition ${
         disabled
           ? 'cursor-not-allowed opacity-50'
           : 'cursor-pointer hover:bg-[#F2F4F6]/70'
@@ -226,7 +226,7 @@ export const TdsSwitch: React.FC<TdsSwitchProps> = ({
           {label}
         </div>
         {meta && (
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] font-medium text-[#6B7684]">
+          <div className="mt-t1 flex min-w-0 flex-wrap items-center gap-t2 text-[11.5px] font-medium text-[#6B7684]">
             {meta}
           </div>
         )}
@@ -272,7 +272,7 @@ export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
     {icon && (
       <div
         aria-hidden="true"
-        className="mb-2.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#6B7684] ring-1 ring-[#E5E8EB]"
+        className="mb-t3 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#6B7684] ring-1 ring-[#E5E8EB]"
       >
         {icon}
       </div>
@@ -281,7 +281,7 @@ export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
       {title}
     </p>
     {(action || secondaryAction) && (
-      <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+      <div className="mt-t3 flex flex-wrap items-center justify-center gap-t2">
         {action}
         {secondaryAction}
       </div>
@@ -356,7 +356,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
 
   const content = (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium leading-snug text-[#6B7684] @min-[165px]:text-[12px]">
+      <span className="flex min-w-0 items-center gap-t2 text-[11.5px] font-medium leading-snug text-[#6B7684] @min-[165px]:text-[12px]">
         {st.dot && (
           <span
             aria-hidden="true"
@@ -366,7 +366,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
         )}
         <span className="text-ko-wrap min-w-0">{label}</span>
       </span>
-      <div className="mt-1.5 flex min-w-0 items-baseline justify-between gap-1.5">
+      <div className="mt-t2 flex min-w-0 items-baseline justify-between gap-t2">
         <span
           className={`text-ko-wrap min-w-0 text-[clamp(0.9375rem,9.5cqi,1.375rem)] font-bold leading-tight tracking-tight tabular-nums ${st.num}`}
         >
@@ -374,7 +374,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
         </span>
       </div>
       {sublabel && (
-        <span className="text-ko-wrap mt-1 text-[11px] font-medium leading-snug text-[#8B95A1] tabular-nums @min-[165px]:text-[11.5px]">
+        <span className="text-ko-wrap mt-t1 text-[11px] font-medium leading-snug text-[#8B95A1] tabular-nums @min-[165px]:text-[11.5px]">
           {sublabel}
         </span>
       )}
@@ -416,10 +416,10 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   className = '',
 }) => (
   <div
-    className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${className}`}
+    className={`flex flex-wrap items-center justify-between gap-x-t3 gap-y-t2 ${className}`}
   >
     <div className="min-w-[min(100%,11rem)] flex-1">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-t2">
         <h3
           className={`text-ko-wrap ${
             tone === 'reference' ? 'type-zone-title-ref' : 'type-zone-title'
@@ -432,7 +432,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
       </div>
     </div>
     {action && (
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-t2">
         {action}
       </div>
     )}
@@ -459,9 +459,9 @@ export const PageHeaderChrome: React.FC<PageHeaderChromeProps> = ({
   className = '',
 }) => (
   <header className={`px-4 pt-3 pb-1 md:px-0.5 md:pt-0.5 md:pb-1 ${className}`}>
-    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="flex flex-col gap-t2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center justify-between gap-t2 sm:justify-start">
+        <div className="flex min-w-0 items-center gap-t2">
           <h2 className="type-page-title truncate">{title}</h2>
           {badge}
         </div>
@@ -469,7 +469,7 @@ export const PageHeaderChrome: React.FC<PageHeaderChromeProps> = ({
       </div>
 
       {(tabs || action) && (
-        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-t2 sm:justify-end">
           {tabs && <div className="w-full min-w-0 sm:w-auto">{tabs}</div>}
           {action && <div className="hidden shrink-0 sm:block">{action}</div>}
         </div>
@@ -512,8 +512,8 @@ export const ContentZone: React.FC<ContentZoneProps> = ({
     padding === 'none'
       ? ''
       : padding === 'compact'
-      ? 'px-4 py-3.5 md:p-4'
-      : 'px-4 py-4 md:p-5';
+      ? 'px-t4 py-t3'
+      : 'p-t4';
 
   return (
     <Tag className={`@container ${surfaceClass} ${paddingClass} ${className}`}>
@@ -551,8 +551,8 @@ export const SubGroupHeader: React.FC<SubGroupHeaderProps> = ({
 }) => {
   const st = SUBGROUP_TONE_MAP[tone];
   return (
-    <div className={`flex items-center justify-between gap-2 pb-1 ${className}`}>
-      <div className="flex min-w-0 items-center gap-1.5">
+    <div className={`flex items-center justify-between gap-t2 pb-1 ${className}`}>
+      <div className="flex min-w-0 items-center gap-t2">
         <span className={`text-[12.5px] font-bold tracking-tight ${st.text}`}>
           {label}
         </span>
@@ -660,8 +660,8 @@ export function ResponsiveTabStrip<T extends string>({
     variant === 'underline'
       ? ''
       : variant === 'segment'
-      ? 'gap-1'
-      : 'gap-1.5';
+      ? 'gap-t1'
+      : 'gap-t2';
 
   const sizingClass = fitContent ? 'w-fit max-w-full' : 'w-full';
 
@@ -721,7 +721,7 @@ export function ResponsiveTabStrip<T extends string>({
               aria-selected={active}
               disabled={item.disabled}
               onClick={() => onChange(item.id)}
-              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap tabular-nums transition disabled:cursor-not-allowed disabled:opacity-40 ${widthClass} ${variantButtonClass}`}
+              className={`inline-flex items-center justify-center gap-t1 whitespace-nowrap tabular-nums transition disabled:cursor-not-allowed disabled:opacity-40 ${widthClass} ${variantButtonClass}`}
             >
               {item.icon && (
                 <span className="inline-flex shrink-0 items-center" aria-hidden="true">
@@ -785,12 +785,12 @@ export const MemberIdentityRow: React.FC<MemberIdentityRowProps> = ({
   className = '',
 }) => (
   <div
-    className={`@container flex min-w-0 items-center justify-between gap-2 ${className}`}
+    className={`@container flex min-w-0 items-center justify-between gap-t2 ${className}`}
   >
-    <div className="flex min-w-0 flex-1 items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-t2">
       {leading && <div className="shrink-0">{leading}</div>}
-      <div className="flex min-w-0 flex-1 flex-col @min-[220px]:flex-row @min-[220px]:items-center @min-[220px]:gap-1.5">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col @min-[220px]:flex-row @min-[220px]:items-center @min-[220px]:gap-t2">
+        <div className="flex min-w-0 items-center gap-t2">
           <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold leading-snug text-[#191F28]">
             {name}
           </span>
@@ -809,7 +809,7 @@ export const MemberIdentityRow: React.FC<MemberIdentityRowProps> = ({
       </div>
     </div>
     {trailing && (
-      <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>
+      <div className="flex shrink-0 items-center gap-t2">{trailing}</div>
     )}
   </div>
 );
@@ -931,8 +931,8 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
                   : ''
               }`}
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                <span className="flex min-w-0 items-center gap-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-t2 gap-y-0.5">
+                <span className="flex min-w-0 items-center gap-t2">
                   <span
                     aria-hidden="true"
                     className="h-2 w-2 shrink-0 rounded-full"
@@ -955,7 +955,7 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
                 max={100}
                 value={clampedPct}
                 aria-label={`${item.label} 집행률 ${pct}%`}
-                className="tds-progress mt-2 block w-full"
+                className="tds-progress mt-t2 block w-full"
                 style={
                   {
                     accentColor: isOver ? '#F04452' : tone.accent,
@@ -964,7 +964,7 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
                 }
               />
 
-              <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[12px] tabular-nums">
+              <div className="mt-t2 flex flex-wrap items-baseline justify-between gap-x-t2 gap-y-0.5 text-[12px] tabular-nums">
                 <span className="whitespace-nowrap font-bold text-[#191F28]">
                   {fmt(item.spent)}
                 </span>
@@ -1014,8 +1014,8 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
   const isDone = progressPercent !== undefined && progressPercent >= 100;
   const content = (
     <>
-      <div className="flex items-center justify-between gap-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex items-center justify-between gap-t2">
+        <div className="flex min-w-0 flex-1 items-center gap-t2">
           <span
             aria-hidden="true"
             className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -1031,12 +1031,12 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
             {title}
           </span>
           {meta && (
-            <span className="inline-flex shrink-0 items-center gap-1.5">
+            <span className="inline-flex shrink-0 items-center gap-t2">
               {meta}
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-t2">
           {progressPercent !== undefined && (
             <span
               className={`text-[12px] font-bold tabular-nums ${
@@ -1061,7 +1061,7 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
       </div>
 
       {showProgressBar && progressPercent !== undefined && (
-        <div className="mt-2 ml-5 h-[2.5px] overflow-hidden rounded-full bg-[#E5E9F0]">
+        <div className="mt-t2 ml-5 h-[2.5px] overflow-hidden rounded-full bg-[#E5E9F0]">
           <div
             className="h-full w-full origin-left rounded-full transition-transform duration-200"
             style={{
@@ -1105,7 +1105,7 @@ export const EventGroupBlock: React.FC<EventGroupBlockProps> = ({
   <div className={`py-3.5 first:pt-0 last:pb-0 ${className}`}>
     <EventGroupHeader {...headerProps} />
     {children && (
-      <div className="mt-1 ml-[4.5px] border-l-[1.5px] border-[#E5E9F0] pl-4">
+      <div className="mt-t1 ml-[4.5px] border-l-[1.5px] border-[#E5E9F0] pl-4">
         <div className="divide-y divide-[#F2F4F6]">{children}</div>
       </div>
     )}
@@ -1196,7 +1196,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
       !item.tone || item.tone === 'default'
         ? defaultChipBg
         : CHIP_TONE_CLASS[item.tone];
-    const baseChipCls = `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium ${sizeClass} ${toneCls} ${extraClass}`;
+    const baseChipCls = `inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full font-medium ${sizeClass} ${toneCls} ${extraClass}`;
     const inner = (
       <>
         {item.leadingIcon}
@@ -1229,7 +1229,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
 
   if (resolvedItems.length <= 2) {
     return (
-      <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
+      <div className={`inline-flex flex-wrap items-center gap-t2 ${className}`}>
         {resolvedItems.map((item) => renderChip(item))}
       </div>
     );
@@ -1242,7 +1242,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
     if (hasInteractiveItems) {
       return (
         <div
-          className={`attendee-stack-enter inline-flex flex-wrap items-center gap-1.5 ${className}`}
+          className={`attendee-stack-enter inline-flex flex-wrap items-center gap-t2 ${className}`}
         >
           {renderChip(resolvedItems[0])}
           <span className="inline-flex items-center">
@@ -1279,7 +1279,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
         aria-expanded={false}
         aria-label={`인원 ${resolvedItems.length}명 전체 보기`}
         onClick={() => setExpanded(true)}
-        className={`attendee-stack-trigger attendee-stack-enter inline-flex flex-wrap items-center gap-1.5 rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${className}`}
+        className={`attendee-stack-trigger attendee-stack-enter inline-flex flex-wrap items-center gap-t1 rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${className}`}
       >
         {renderChip(resolvedItems[0], '', undefined, false)}
 
@@ -1314,7 +1314,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
     <div
       role="region"
       aria-label={`인원 ${resolvedItems.length}명`}
-      className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}
+      className={`inline-flex flex-wrap items-center gap-t2 ${className}`}
     >
       {resolvedItems.map((item, idx) => {
         const isRevealed = idx >= 2;
@@ -1557,7 +1557,7 @@ export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
                     setOpen(false);
                     item.onClick();
                   }}
-                  className={`flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-semibold whitespace-nowrap touch-manipulation transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
+                  className={`flex min-h-[38px] w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[13px] font-semibold whitespace-nowrap touch-manipulation transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
                     item.tone === 'danger'
                       ? 'text-[#C81E2B] hover:bg-[#FFF0F1] active:bg-[#FFE4E6]'
                       : 'text-[#333D4B] hover:bg-[#F2F4F6] active:bg-[#E8ECEF]'

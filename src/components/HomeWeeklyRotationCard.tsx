@@ -67,7 +67,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
       : 'grid-cols-3';
 
   return (
-    <ContentZone variant="reference" padding="compact" className="space-y-2">
+    <ContentZone variant="reference" padding="compact" className="space-y-t2">
       <SectionHeader
         tone="reference"
         title="다음 순번"
@@ -93,7 +93,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
           <span className="shrink-0 font-semibold text-[#3182F6]">만들기</span>
         </button>
       ) : (
-        <div className={`grid ${gridColsClass} gap-1.5`}>
+        <div className={`grid ${gridColsClass} gap-t2`}>
           {visibleRows.map(({ schedule, slot, resolved, isMine }) => {
             const shortDate = formatCompactMonthDay(slot?.dateIso, slot?.label);
             const isEmpty = !resolved || resolved.isEmpty;
@@ -114,7 +114,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
                   {formatRotationDisplayTitle(schedule.title)}
                 </span>
                 <span
-                  className={`flex w-full min-w-0 items-center gap-1 truncate text-[13.5px] leading-snug ${
+                  className={`flex w-full min-w-0 items-center gap-t1 truncate text-[13.5px] leading-snug ${
                     isEmpty
                       ? 'font-semibold text-[#9CA3AF]'
                       : isMine

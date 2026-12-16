@@ -76,7 +76,7 @@ export const IosAddToHomeSymbol: React.FC<SymbolIconProps> = ({
 
 /** 문장 내부 인라인 삽입용 iOS Safari 주소창 왼쪽 메뉴 버튼 칩 */
 export const IosSafariMenuInlineBadge: React.FC = () => (
-  <span className="mx-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#191F28] ring-1 ring-[#E5E8EB]">
+  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#191F28] ring-1 ring-[#E5E8EB]">
     <IosSafariMenuSymbol className="h-[15px] w-[15px] text-[#333D4B]" />
     <span>메뉴</span>
   </span>
@@ -84,7 +84,7 @@ export const IosSafariMenuInlineBadge: React.FC = () => (
 
 /** 문장 내부 인라인 삽입용 iOS 공유 버튼 칩 (Safari 블루 실제 심볼 포함) */
 export const IosShareInlineBadge: React.FC = () => (
-  <span className="mx-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#EBF4FF] px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#007AFF] ring-1 ring-[#007AFF]/15">
+  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-[#EBF4FF] px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#007AFF] ring-1 ring-[#007AFF]/15">
     <IosShareSymbol className="h-[17px] w-[17px]" />
     <span>공유</span>
   </span>
@@ -92,7 +92,7 @@ export const IosShareInlineBadge: React.FC = () => (
 
 /** 문장 내부 인라인 삽입용 iOS '홈 화면에 추가' 칩 */
 export const IosAddToHomeInlineBadge: React.FC = () => (
-  <span className="mx-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#191F28] ring-1 ring-[#E5E8EB]">
+  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#191F28] ring-1 ring-[#E5E8EB]">
     <IosAddToHomeSymbol className="h-[16px] w-[16px] text-[#333D4B]" />
     <span>홈 화면에 추가</span>
   </span>

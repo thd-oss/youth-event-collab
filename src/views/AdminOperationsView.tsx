@@ -175,7 +175,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
     : tabItems[0]?.id || 'notify';
 
   return (
-    <div className="space-y-2.5 md:space-y-4">
+    <div className="space-y-t5">
       <PageHeaderChrome
         title="운영"
         tabs={
@@ -196,7 +196,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
 
       {/* 1. 알림: 단일 통합 카드로 발송 작성과 발송 이력 통합 */}
       {effectiveSubTab === 'notify' && (
-        <ContentZone variant="action" className="space-y-3">
+        <ContentZone variant="action" className="space-y-t3">
           <SectionHeader
             title="발송 이력"
             badge={`${recentBroadcasts.length}건`}
@@ -204,7 +204,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setComposeOpen(true)}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
               >
                 <Send className="h-3.5 w-3.5 shrink-0" />
                 <span>알림 작성</span>
@@ -224,7 +224,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                   key={`${item.createdAt}-${idx}`}
                   className="py-3 first:pt-1 last:pb-0.5"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-t2">
                     <p className="truncate text-[13.5px] font-semibold text-[#191F28]">
                       {item.title}
                     </p>
@@ -233,11 +233,11 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                     </span>
                   </div>
                   {item.body && (
-                    <p className="type-prose mt-1 line-clamp-2 text-[12.5px]">
+                    <p className="type-prose mt-t1 line-clamp-2 text-[12.5px]">
                       {item.body}
                     </p>
                   )}
-                  <p className="type-meta mt-1 text-[11px]">
+                  <p className="type-meta mt-t1 text-[11px]">
                     {new Date(item.createdAt).toLocaleString('ko-KR', {
                       month: 'numeric',
                       day: 'numeric',

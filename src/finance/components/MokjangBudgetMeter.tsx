@@ -43,8 +43,8 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
 
   if (variant === 'detailed') {
     return (
-      <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-4 sm:p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3 sm:p-t4 space-y-t3">
+        <div className="flex items-center justify-between gap-t2">
           <span className="type-item-title font-bold">{label}</span>
           <span
             className={`px-2 py-0.5 rounded-md text-[11.5px] font-bold tabular-nums ${
@@ -57,7 +57,7 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
           </span>
         </div>
 
-        <div className="flex items-baseline justify-between gap-2 tabular-nums">
+        <div className="flex items-baseline justify-between gap-t2 tabular-nums">
           <div>
             <div className="type-meta">잔액</div>
             <div className={`mt-0.5 text-[22px] font-extrabold tracking-tight ${valueColor}`}>
@@ -86,8 +86,8 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
   }
 
   return (
-    <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-3.5 space-y-2">
-      <div className="flex items-center justify-between gap-2 text-[13px] tabular-nums">
+    <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3 space-y-t2">
+      <div className="flex items-center justify-between gap-t2 text-[13px] tabular-nums">
         <span className="font-semibold text-[#191F28] whitespace-nowrap">
           {label}
         </span>
@@ -103,7 +103,7 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2 type-meta">
+      <div className="flex items-center justify-between gap-t2 type-meta">
         <span className="truncate">
           <strong className="font-semibold text-[#333D4B]">
             {formatWon(spent)}
