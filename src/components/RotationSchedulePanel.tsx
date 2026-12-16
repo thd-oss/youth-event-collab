@@ -4,7 +4,6 @@ import {
   Bell,
   Check,
   Download,
-  ExternalLink,
   ListPlus,
   Loader2,
   MoreHorizontal,
@@ -725,8 +724,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   ) : (
                     <Table2 className="h-3.5 w-3.5 shrink-0" />
                   )}
-                  <span>시트 편집</span>
-                  <ExternalLink className="h-3 w-3 shrink-0 opacity-75" />
+                  <span>표 일괄 편집</span>
                 </button>
               )}
               {canEdit && (

@@ -528,7 +528,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   if (canManageAccess) {
     driveOverflowItems.push({
       id: 'access',
-      label: `권한 관리 (${accessSummary.allowed}명)`,
+      label: `TF Drive 권한 관리 (${accessSummary.allowed}명)`,
       icon: <ShieldCheck className="h-4 w-4 text-[#1B64DA]" />,
       onClick: () => setAccessModalOpen(true),
     });
@@ -537,7 +537,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
   if (driveHref) {
     driveOverflowItems.push({
       id: 'open_drive',
-      label: 'Google Drive에서 열기',
+      label: 'TF Drive 폴더 열기',
       icon: <FolderOpen className="h-4 w-4 text-[#3182F6]" />,
       onClick: () => {
         window.open(driveHref, '_blank', 'noopener,noreferrer');

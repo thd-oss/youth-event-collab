@@ -146,3 +146,20 @@ export function buildWorkspaceShareUrl(folderId: string): string {
   }
   return `${window.location.origin}${window.location.pathname}${query}`;
 }
+
+/**
+ * Zero-Share BFF 모드용 깨끗한 앱 초대 링크를 생성한다.
+ * 비공유 루트 폴더 ID(?folder=)를 노출하지 않고, 부서 AI 접근 코드가 설정된 경우에만 ?code=를 부착한다.
+ */
+export function buildAppInviteUrl(): string {
+  const params = new URLSearchParams();
+  const accessCode = getEffectiveAiAccessCode();
+  if (accessCode) {
+    params.set(AI_ACCESS_CODE_QUERY_PARAM, accessCode);
+  }
+  const query = params.toString() ? `?${params.toString()}` : '';
+  if (typeof window === 'undefined') {
+    return query || '/';
+  }
+  return `${window.location.origin}${window.location.pathname}${query}`;
+}

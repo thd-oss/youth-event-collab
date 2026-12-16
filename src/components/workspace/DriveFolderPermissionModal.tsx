@@ -113,7 +113,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
     <TdsModal
       open={open}
       onClose={onClose}
-      title="폴더 접근 권한"
+      title="TF Drive 폴더 권한"
       contextMeta={
         <span className="truncate font-semibold text-[#333D4B]">
           {event.title}

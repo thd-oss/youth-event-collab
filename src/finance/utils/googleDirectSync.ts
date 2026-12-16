@@ -245,7 +245,7 @@ async function resolveFinanceRootFolder(
     if (!candidateVaultId) {
       throw new FinanceVaultAccessError(
         'VAULT_NOT_CONFIGURED',
-        '재정 전용 청년부 Google Drive 폴더가 아직 설정되지 않았습니다. 관리자(회장)가 [맞춤 설정 → 재정 전용 Drive]에서 폴더를 생성·연결해야 합니다.'
+        '재정 전용 청년부 Google Drive 폴더가 아직 설정되지 않았습니다. 관리자(회장)가 [운영 → 설정]에서 재정 폴더를 생성·연결해야 합니다.'
       );
     }
 
@@ -253,7 +253,7 @@ async function resolveFinanceRootFolder(
     if (!verified || (!verified.canEdit && !verified.canAddChildren)) {
       throw new FinanceVaultAccessError(
         'VAULT_ACCESS_DENIED',
-        '재정 전용 청년부 Google Drive 폴더의 편집 권한이 없습니다. 관리자(회장)에게 [재정 Drive 권한 동기화]를 요청해 주세요.'
+        '재정 전용 청년부 Google Drive 폴더의 편집 권한이 없습니다. 관리자(회장)에게 [재정 권한 동기화]를 요청해 주세요.'
       );
     }
 

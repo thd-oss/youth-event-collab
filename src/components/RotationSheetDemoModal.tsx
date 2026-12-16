@@ -77,11 +77,11 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
     <TdsModal
       open={open}
       onClose={onClose}
-      title="5_정기순번표 시트 편집"
+      title="정기순번표 일괄 편집"
       contextMeta={
         <span className="inline-flex items-center gap-1 rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52]">
           <Table2 className="h-3 w-3" />
-          <span>{activeTerm.name} · 데모 시트</span>
+          <span>{activeTerm.name} · 표 편집</span>
         </span>
       }
       footer={

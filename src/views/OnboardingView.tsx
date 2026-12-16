@@ -220,7 +220,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   };
 
   const modeBadge = isGoogleDirect
-    ? { dot: 'bg-[#00A870]', label: '실시간 Google Drive 협업' }
+    ? { dot: 'bg-[#00A870]', label: '리더십 보안 협업 허브' }
     : mode === 'supabase'
     ? { dot: 'bg-[#3182F6]', label: '실시간 협업 워크스페이스' }
     : { dot: 'bg-[#3182F6]', label: '체험 모드 · 로컬 저장' };

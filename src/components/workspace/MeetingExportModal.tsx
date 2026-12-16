@@ -19,6 +19,7 @@ import {
   downloadMeetingNoteWordDoc,
   openPrintableMeetingNote,
 } from '../../utils/meetingNoteDocExporter';
+import { resolveWorkspaceFileHref } from '../../utils/googleAuthSession';
 import { ModalActionBar, TdsModal } from '../TdsModal';
 
 interface MeetingExportModalProps {
@@ -46,6 +47,14 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
   onToast,
   onClose,
 }) => {
+  const resolvedDocHref = note
+    ? resolveWorkspaceFileHref(
+        note.documentDriveFileId,
+        note.documentFileUrl,
+        note.scope === 'EVENT_TF'
+      )
+    : undefined;
+
   return (
     <TdsModal
       open={Boolean(note)}
@@ -79,7 +88,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
             )}
           </div>
 
-          {note.documentFileUrl && (
+          {resolvedDocHref && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
               <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-bold text-[#007A52]">
                 <FileCheck2 className="h-4 w-4 shrink-0" />
@@ -88,7 +97,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                 </span>
               </div>
               <a
-                href={note.documentFileUrl}
+                href={resolvedDocHref}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#007A52] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#006142]"
@@ -116,9 +125,13 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                     )}
                   </div>
                   <p className="text-[14px] font-bold text-[#1B64DA]">
-                    {note.documentFileUrl
-                      ? 'Google Docs 새 버전 생성'
-                      : 'Google Docs로 Drive 저장'}
+                    {note.scope === 'EVENT_TF'
+                      ? resolvedDocHref
+                        ? 'TF 자료실 Google Docs 갱신'
+                        : 'TF 자료실 Google Docs 생성'
+                      : resolvedDocHref
+                        ? '공식 보관 문서 새 버전 저장'
+                        : '공식 보관 문서 생성'}
                   </p>
                 </div>
                 <ArrowUpRight className="h-4 w-4 shrink-0 text-[#1B64DA]" />

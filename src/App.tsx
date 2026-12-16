@@ -97,7 +97,10 @@ import {
 } from './repositories/GoogleDirectRepository';
 import { SupabaseRepository } from './repositories/SupabaseRepository';
 import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
-import { warmGoogleAuthClient } from './utils/googleAuthSession';
+import {
+  isChurchDriveProxyReady,
+  warmGoogleAuthClient,
+} from './utils/googleAuthSession';
 import { captureAiAccessCodeFromLocation } from './utils/unifiedApiConfig';
 import {
   captureWorkspaceFolderIdFromLocation,
@@ -1896,7 +1899,7 @@ function AppShell() {
             : '';
         if (result.approvedEmails.length > 0) {
           showToast(
-            `${result.approvedEmails.length}명에게 접근·드라이브 권한을 부여했습니다.${skippedNote}`
+            `${result.approvedEmails.length}명의 리더십 접근을 승인했습니다.${skippedNote}`
           );
         } else {
           showToast(`권한을 부여할 유효한 이메일이 없습니다.${skippedNote}`);
@@ -2692,11 +2695,11 @@ function AppShell() {
           })
           .then((updated) => {
             if (updated) {
-              showToast('회의록과 연결된 Google Docs 문서를 최신화했습니다.');
+              showToast('회의록 공식 문서를 최신화했습니다.');
             }
           })
           .catch(() => {
-            showToast('회의록은 저장되었으나 Drive 문서 자동 갱신에 실패했습니다.');
+            showToast('회의록은 저장되었으나 공식 문서 자동 갱신에 실패했습니다.');
           });
         return;
       }
@@ -2739,7 +2742,7 @@ function AppShell() {
         ).length;
         showToast(
           trashedCount > 0
-            ? '회의록과 연결된 Google Drive 파일을 휴지통으로 이동했습니다.'
+            ? '회의록과 연결된 보관 파일을 함께 정리했습니다.'
             : '회의록을 삭제했습니다.'
         );
       });
@@ -3437,6 +3440,13 @@ function AppShell() {
     await flushPendingCloudSave();
     const latest = snapshotRef.current || snapshot;
     if (!latest || !activeTerm) return 'error';
+    if (
+      repo.mode === 'google_direct' &&
+      isChurchDriveProxyReady() &&
+      cloudStatus?.rootFolderOwnedByMe !== true
+    ) {
+      return 'demo_modal';
+    }
     try {
       // 비파괴 열기('open'): 기존 시트 내용이 있으면 덮어쓰지 않고 5_정기순번표 탭만 바로 연다.
       const { syncRotationSheetOnly } = await import('./utils/sheetsSyncEngine');
@@ -3567,12 +3577,14 @@ function AppShell() {
     const latest = snapshotRef.current || snapshot;
     if (!latest || !activeTerm) return;
     const termId = activeTerm.id;
+    const targetTerm = activeTerm;
     void import('./utils/sheetsSyncEngine').then(
-      ({ mergePulledRotationRows }) => {
+      ({ mergePulledRotationRows, syncRotationSheetOnly }) => {
         const preview = mergePulledRotationRows(latest, termId, rows);
+        let nextSnapshotForSheet: AppSnapshot | null = null;
         void commitSnapshot((prev) => {
           const merged = mergePulledRotationRows(prev, termId, rows);
-          return {
+          const next: AppSnapshot = {
             ...prev,
             rotationSchedules: merged.nextRotationSchedules,
             terms: prev.terms.map((t) =>
@@ -3581,6 +3593,19 @@ function AppShell() {
                 : t
             ),
           };
+          nextSnapshotForSheet = next;
+          return next;
+        }).then(() => {
+          if (repo.mode === 'google_direct' && nextSnapshotForSheet) {
+            const updatedTerm =
+              nextSnapshotForSheet.terms.find((t) => t.id === termId) ||
+              targetTerm;
+            void syncRotationSheetOnly({
+              direction: 'push',
+              snapshot: nextSnapshotForSheet,
+              activeTerm: updatedTerm,
+            }).catch(() => {});
+          }
         });
         showToast(
           preview.updatedCount > 0
@@ -4447,10 +4472,10 @@ function AppShell() {
                           disabled={isCloudSyncing}
                           aria-label={
                             isCloudSyncing
-                              ? 'Google Drive 저장 중'
+                              ? '변경사항 저장 중'
                               : isCloudConflict
-                              ? 'Google Drive 충돌 확인 — 눌러서 최신화'
-                              : 'Google Drive 동기화됨 — 눌러서 최신화'
+                              ? '동기화 충돌 확인 — 눌러서 최신화'
+                              : '동기화됨 — 눌러서 최신화'
                           }
                           className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] disabled:opacity-60 sm:h-9 sm:w-9 md:hidden ${
                             isCloudSyncing
@@ -4759,7 +4784,7 @@ function AppShell() {
           />
         </Suspense>
       ) : (
-        <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-[#F2F4F6] pb-20 lg:pb-8 print:min-h-0 print:bg-white print:pb-0">
+        <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-[#F2F4F6] pb-[calc(7.75rem+env(safe-area-inset-bottom,0px))] lg:pb-16 print:min-h-0 print:bg-white print:pb-0">
 
       {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 (조직도 전용 1600px 와이드 확장) */}
       <div

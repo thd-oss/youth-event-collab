@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -28,8 +28,12 @@ import {
   DriveHierarchyFolderKey,
   RepositoryMode,
 } from '../../repositories/DataRepository';
-import { buildWorkspaceShareUrl } from '../../utils/appEdition';
 import {
+  buildAppInviteUrl,
+  buildWorkspaceShareUrl,
+} from '../../utils/appEdition';
+import {
+  GOOGLE_AUTH_SESSION_CHANGED_EVENT,
   isChurchDriveProxyReady,
   linkChurchMasterDriveAccount,
 } from '../../utils/googleAuthSession';
@@ -112,6 +116,23 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const advancedDetailsRef = useRef<HTMLDetailsElement | null>(null);
   const financeConnectInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    const syncProxyState = () => {
+      setChurchProxyReady(isChurchDriveProxyReady());
+    };
+    syncProxyState();
+    window.addEventListener(GOOGLE_AUTH_SESSION_CHANGED_EVENT, syncProxyState);
+    return () => {
+      window.removeEventListener(
+        GOOGLE_AUTH_SESSION_CHANGED_EVENT,
+        syncProxyState
+      );
+    };
+  }, [cloudStatus]);
+
+  const isZeroShareActive = churchProxyReady;
+  const isChurchOwnerSession = cloudStatus?.rootFolderOwnedByMe === true;
+
   const openFinanceFolderLinkInput = () => {
     if (advancedDetailsRef.current) {
       advancedDetailsRef.current.open = true;
@@ -130,7 +151,10 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
     return new Set(
       snapshot.members
         .map((m) => m.email.trim().toLowerCase())
-        .filter((email) => emailPattern.test(email))
+        .filter(
+          (email) =>
+            emailPattern.test(email) && !email.endsWith('@youth.church')
+        )
     ).size;
   }, [snapshot.members]);
 
@@ -212,42 +236,78 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
     Boolean(hierarchyLinks?.[sec.code as DriveHierarchyFolderKey]?.url)
   ).length;
 
-  // 권한 공유 보조 메뉴 (⋯)
+  // 계정 · 접근 보안 보조 메뉴 (⋯)
   const shareOverflowItems: ActionOverflowMenuItem[] = [];
-  if (cloudStatus?.rootFolderId) {
+  if (isZeroShareActive) {
+    const appInviteUrl = buildAppInviteUrl();
+    const baseAppUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : '/';
     shareOverflowItems.push({
       id: 'copy_invite',
-      label: '워크스페이스 초대 링크 복사',
+      label: '리더십 초대 링크 복사',
       icon: <Link2 className="h-4 w-4 text-[#1B64DA]" />,
       onClick: async () => {
         try {
-          await navigator.clipboard.writeText(
-            buildWorkspaceShareUrl(cloudStatus.rootFolderId!)
-          );
-          onToast('워크스페이스 초대 링크를 복사했습니다.');
+          await navigator.clipboard.writeText(appInviteUrl);
+          onToast('리더십 초대 링크를 복사했습니다.');
+        } catch {
+          onToast('클립보드 복사에 실패했습니다.');
+        }
+      },
+    });
+    if (appInviteUrl !== baseAppUrl) {
+      shareOverflowItems.push({
+        id: 'copy_origin',
+        label: '앱 접속 주소 복사',
+        icon: <Globe className="h-4 w-4" />,
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(window.location.origin);
+            onToast('앱 접속 주소를 복사했습니다.');
+          } catch {
+            onToast('클립보드 복사에 실패했습니다.');
+          }
+        },
+      });
+    }
+  } else {
+    if (cloudStatus?.rootFolderId) {
+      shareOverflowItems.push({
+        id: 'copy_invite',
+        label: '워크스페이스 초대 링크 복사',
+        icon: <Link2 className="h-4 w-4 text-[#1B64DA]" />,
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(
+              buildWorkspaceShareUrl(cloudStatus.rootFolderId!)
+            );
+            onToast('워크스페이스 초대 링크를 복사했습니다.');
+          } catch {
+            onToast('클립보드 복사에 실패했습니다.');
+          }
+        },
+      });
+    }
+    shareOverflowItems.push({
+      id: 'copy_origin',
+      label: '앱 접속 주소 복사',
+      icon: <Globe className="h-4 w-4" />,
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(window.location.origin);
+          onToast('앱 접속 주소를 복사했습니다.');
         } catch {
           onToast('클립보드 복사에 실패했습니다.');
         }
       },
     });
   }
-  shareOverflowItems.push({
-    id: 'copy_origin',
-    label: '앱 접속 주소 복사',
-    icon: <Globe className="h-4 w-4" />,
-    onClick: async () => {
-      try {
-        await navigator.clipboard.writeText(window.location.origin);
-        onToast('앱 접속 주소를 복사했습니다.');
-      } catch {
-        onToast('클립보드 복사에 실패했습니다.');
-      }
-    },
-  });
-  if (hubRootFolderUrl) {
+  if (hubRootFolderUrl && (!isZeroShareActive || isChurchOwnerSession)) {
     shareOverflowItems.push({
       id: 'open_root',
-      label: 'Google Drive 루트 열기',
+      label: '교회 원본 Drive 열기',
       icon: <FolderOpen className="h-4 w-4 text-[#3182F6]" />,
       onClick: () =>
         window.open(hubRootFolderUrl, '_blank', 'noopener,noreferrer'),
@@ -256,7 +316,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   if (canManageFinance && financeVaultUrl) {
     shareOverflowItems.push({
       id: 'open_finance',
-      label: '재정 전용 폴더 열기',
+      label: '재정 Drive 폴더 열기',
       icon: <ShieldCheck className="h-4 w-4 text-[#007A52]" />,
       onClick: () =>
         window.open(financeVaultUrl, '_blank', 'noopener,noreferrer'),
@@ -306,10 +366,10 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
       },
     },
   ];
-  if (activeTerm.masterSheetUrl) {
+  if (activeTerm.masterSheetUrl && (!isZeroShareActive || isChurchOwnerSession)) {
     sheetOverflowItems.push({
       id: 'open_sheet',
-      label: 'Google Sheets 열기',
+      label: 'Google Sheets 원본 열기',
       icon: <ArrowUpRight className="h-4 w-4 text-[#007A52]" />,
       dividerBefore: true,
       onClick: () =>
@@ -394,11 +454,11 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
         </div>
       </ContentZone>
 
-      {/* 2. 클라우드 권한 공유 · 재정 Drive 보안 (google_direct 전용 · 단일 Primary CTA + ⋯ 수납) */}
+      {/* 2. 계정 · 접근 보안 · 재정 Drive 보안 (google_direct 전용 · ⋯ 수납) */}
       {repositoryMode === 'google_direct' && (
         <ContentZone variant="action" className="space-y-3.5">
           <SectionHeader
-            title="권한 공유 · 보안"
+            title="계정 · 접근 보안"
             badge={
               <RolePill
                 label={statusBadge.label}
@@ -431,7 +491,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                 {rootFolderOwnerEmail && (
                   <span className="truncate">
-                    폴더 소유 {rootFolderOwnerEmail}
+                    {isZeroShareActive
+                      ? `보관소 ${rootFolderOwnerEmail}`
+                      : `폴더 소유 ${rootFolderOwnerEmail}`}
                   </span>
                 )}
                 {cloudStatus?.lastSyncedAt && (
@@ -446,30 +508,38 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               </div>
             </div>
 
-            {onShareWorkspaceDriveFolder && (
-              <button
-                type="button"
-                disabled={shareDriveBusy}
-                onClick={async () => {
-                  setShareDriveBusy(true);
-                  try {
-                    await onShareWorkspaceDriveFolder();
-                  } finally {
-                    setShareDriveBusy(false);
-                  }
-                }}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] disabled:opacity-50"
-              >
-                {shareDriveBusy ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                ) : (
-                  <Share2 className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span>리더십 Drive 공유</span>
-                <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums">
-                  {validShareEmailCount}명
-                </span>
-              </button>
+            {isZeroShareActive ? (
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2.5 py-1 text-[11.5px] font-bold text-[#007A52]">
+                <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Drive 비공유 보호</span>
+              </span>
+            ) : (
+              isChurchOwnerSession &&
+              onShareWorkspaceDriveFolder && (
+                <button
+                  type="button"
+                  disabled={shareDriveBusy}
+                  onClick={async () => {
+                    setShareDriveBusy(true);
+                    try {
+                      await onShareWorkspaceDriveFolder();
+                    } finally {
+                      setShareDriveBusy(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] disabled:opacity-50"
+                >
+                  {shareDriveBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <Share2 className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>리더십 Drive 공유</span>
+                  <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums">
+                    {validShareEmailCount}명
+                  </span>
+                </button>
+              )
             )}
           </div>
 
@@ -482,7 +552,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ShieldCheck className="h-4 w-4 shrink-0 text-[#1B64DA]" />
                     <span className="text-[13px] font-bold text-[#191F28]">
-                      재정 전용 보안 폴더
+                      재정 전용 Drive 폴더
                     </span>
                     <RolePill
                       label={financeVaultId ? '연결됨' : '미개설'}
@@ -660,10 +730,10 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           {/* 개인 API 키 + Google OAuth Client ID */}
           <UnifiedApiSettingsCard section="advanced" onToast={onToast} />
 
-          {/* Google Drive 허브 설정 */}
+          {/* 보관소 · 폴더 구조 */}
           <div className="space-y-3 border-t border-[#EFF2F5] pt-4">
             <h4 className="text-[13px] font-bold text-[#191F28]">
-              Google Drive 허브 설정
+              보관소 · 폴더 구조
             </h4>
 
             {repositoryMode === 'google_direct' && (
@@ -777,7 +847,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               </div>
             )}
 
-            {repositoryMode === 'google_direct' && onConnectWorkspaceFolder && (
+            {repositoryMode === 'google_direct' &&
+              onConnectWorkspaceFolder &&
+              (!isZeroShareActive || isChurchOwnerSession) && (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -814,7 +886,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               </form>
             )}
 
-            {repositoryMode === 'google_direct' && onEnsureFinanceVault && (
+            {repositoryMode === 'google_direct' &&
+              canManageFinance &&
+              onEnsureFinanceVault && (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -861,7 +935,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#191F28]">
                 <FolderTree className="h-4 w-4 text-[#3182F6]" />
-                <span>Drive 폴더 구조</span>
+                <span>보관소 폴더 구조</span>
               </span>
               {linkedSubfolderCount > 0 && (
                 <span className="rounded-md bg-[#E6F9F1] px-2 py-0.5 text-[11px] font-bold text-[#007A52] tabular-nums">
@@ -870,19 +944,30 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               )}
             </div>
 
-            {termFolderUrl && (
-              <a
-                href={termFolderUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-[#F7F9FC] px-3 py-2 font-mono text-[11.5px] text-[#333D4B] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
-              >
-                <span className="truncate">
-                  {rootFolderLabel} / {activeTerm.name} /
-                </span>
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-              </a>
-            )}
+            {termFolderUrl &&
+              (!isZeroShareActive || isChurchOwnerSession ? (
+                <a
+                  href={termFolderUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-[#F7F9FC] px-3 py-2 font-mono text-[11.5px] text-[#333D4B] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+                >
+                  <span className="truncate">
+                    {rootFolderLabel} / {activeTerm.name} /
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                </a>
+              ) : (
+                <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-[#F7F9FC] px-3 py-2 font-mono text-[11.5px] text-[#4E5968]">
+                  <span className="truncate">
+                    {rootFolderLabel} / {activeTerm.name} /
+                  </span>
+                  <Lock
+                    className="h-3.5 w-3.5 shrink-0 text-[#007A52]"
+                    aria-hidden="true"
+                  />
+                </div>
+              ))}
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {DRIVE_HIERARCHY_SECTIONS.map((sec) => {
@@ -902,8 +987,32 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     </div>
                   );
                 }
+                if (
+                  !isFinanceRestricted &&
+                  isZeroShareActive &&
+                  !isChurchOwnerSession
+                ) {
+                  const isTfSection = sec.code === '03_행사별_TF';
+                  return (
+                    <div
+                      key={sec.code}
+                      className="flex items-center justify-between gap-1.5 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-2.5 text-[12px] font-bold text-[#333D4B]"
+                    >
+                      <span className="truncate">{sec.title}</span>
+                      {isTfSection ? (
+                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                          TF별 공유
+                        </span>
+                      ) : (
+                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[10.5px] font-bold text-[#007A52]">
+                          앱 전용
+                        </span>
+                      )}
+                    </div>
+                  );
+                }
                 const targetUrl = isFinanceRestricted
-                  ? folderRef?.url
+                  ? financeVaultUrl || folderRef?.url
                   : folderRef?.url || cloudStatus?.rootFolderUrl;
                 return targetUrl ? (
                   <a
