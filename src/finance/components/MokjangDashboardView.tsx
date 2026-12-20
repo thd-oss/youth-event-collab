@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  FileDown,
   Plus,
   Printer,
   Settings2,
@@ -18,6 +19,7 @@ import {
   SectionHeader,
 } from '../../components/UiPrimitives';
 import {
+  BudgetLineItem,
   MokjangExpenseSubType,
   MokjangGroup,
   ProcessedTransaction,
@@ -31,11 +33,13 @@ import {
 import { formatMokjangDisplay } from '../utils/mokjangDisplay';
 import { computeMokjangSummary, MokjangSpendStat } from '../utils/syncManager';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
+import { MokjangBudgetImportModal } from './MokjangBudgetImportModal';
 import { MokjangBudgetMeter } from './MokjangBudgetMeter';
 
 interface MokjangDashboardViewProps {
   yearMonth: string;
   mokjangs: MokjangGroup[];
+  annualBudgetItems?: BudgetLineItem[];
   onUpdateMokjangs: (next: MokjangGroup[]) => void;
   processedTransactions: ProcessedTransaction[];
   onOpenNewMokjangTransaction: (
@@ -53,6 +57,7 @@ const SUBTYPE_SHORT_LABELS: Record<MokjangExpenseSubType, string> = {
 export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
   yearMonth,
   mokjangs,
+  annualBudgetItems = [],
   onUpdateMokjangs,
   processedTransactions,
   onOpenNewMokjangTransaction,
@@ -60,6 +65,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
 }) => {
   const [selectedMokjangId, setSelectedMokjangId] = useState<string>('all');
   const [isEditingSetup, setIsEditingSetup] = useState<boolean>(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
   const [copiedNotice, setCopiedNotice] = useState<string>('');
 
   const summary = useMemo(
@@ -210,6 +216,21 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                   icon: <Settings2 className="h-3.5 w-3.5" />,
                   onClick: () => setIsEditingSetup((v) => !v),
                 },
+                ...(annualBudgetItems.some(
+                  (it) =>
+                    it.entryType !== 'income' &&
+                    !it.isTbd &&
+                    (Number(it.amount) || 0) > 0
+                )
+                  ? [
+                      {
+                        id: 'import-budget',
+                        label: '예산안 불러오기',
+                        icon: <FileDown className="h-3.5 w-3.5" />,
+                        onClick: () => setIsImportModalOpen(true),
+                      },
+                    ]
+                  : []),
                 {
                   id: 'print',
                   label: '인쇄',
@@ -276,6 +297,23 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
               </div>
             }
           />
+          {annualBudgetItems.some(
+            (it) =>
+              it.entryType !== 'income' &&
+              !it.isTbd &&
+              (Number(it.amount) || 0) > 0
+          ) && (
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setIsImportModalOpen(true)}
+                className="h-8 px-3 rounded-xl bg-white ring-1 ring-inset ring-[#DCEBFF] hover:bg-[#EDF4FF] text-[#1B64DA] text-[12px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
+              >
+                <FileDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>예산안 불러오기</span>
+              </button>
+            </div>
+          )}
 
           {/* 모바일(< md): 목장별 카드 편집 리스트 */}
           <div className="md:hidden space-y-t3">
@@ -1019,6 +1057,18 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           </ContentZone>
         </div>
       )}
+
+      <MokjangBudgetImportModal
+        open={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        mokjangs={mokjangs}
+        annualBudgetItems={annualBudgetItems}
+        onApply={(nextMokjangs, summaryText) => {
+          onUpdateMokjangs(nextMokjangs);
+          setCopiedNotice(summaryText);
+          setTimeout(() => setCopiedNotice(''), 3200);
+        }}
+      />
     </div>
   );
 };

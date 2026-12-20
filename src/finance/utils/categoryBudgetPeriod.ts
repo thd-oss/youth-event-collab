@@ -1,9 +1,13 @@
 import {
   AccountType,
+  BudgetDocument,
+  BudgetLineItem,
   CategoryBudgetPeriodMode,
   CategoryBudgetPeriodPlan,
   Transaction,
 } from '../types/finance';
+import { computeAnnualChurchSupportSummary } from './annualBudgetChurchPreset';
+import { formatNumber } from './koreanCurrency';
 import type { CategoryBudgetAllocation } from './syncManager';
 
 const MONTHS_PER_YEAR = 12;
@@ -192,6 +196,741 @@ export function buildDefaultHalfYearBudgets(
 export function buildDefaultMonthlyBudget(annualBudget: number): number {
   const total = toSafeNonNegInt(annualBudget, 0);
   return Math.round(total / MONTHS_PER_YEAR);
+}
+
+/** 두 숫자 배열이 완전히 동일한지 비교 */
+export function isEqualSplitMatch(
+  arr: readonly number[] | undefined,
+  target: readonly number[]
+): boolean {
+  if (!arr || arr.length !== target.length) return false;
+  return arr.every((v, i) => toSafeNonNegInt(v, 0) === toSafeNonNegInt(target[i], 0));
+}
+
+/** 레거시 균등 분할 배열 여부 판별 (모든 구간 동일 또는 합계의 기본 균등 분할과 일치) */
+export function isLegacyUniformArray(
+  arr: readonly number[] | undefined
+): boolean {
+  if (!arr || arr.length < 2) return false;
+  const safe = arr.map((v) => toSafeNonNegInt(v, 0));
+  if (safe.every((v) => v === safe[0])) return true;
+  const sum = safe.reduce((acc, v) => acc + v, 0);
+  if (sum === 0) return true;
+  if (safe.length === QUARTERS_PER_YEAR) {
+    return isEqualSplitMatch(safe, buildDefaultQuarterBudgets(sum));
+  }
+  if (safe.length === HALVES_PER_YEAR) {
+    return isEqualSplitMatch(safe, buildDefaultHalfYearBudgets(sum));
+  }
+  return false;
+}
+
+/** 수동 차등 배분 배열의 비율을 유지한 채 새 연간 예산(오차 0원)으로 비례 재배분 */
+export function scalePeriodBudgetsProportionally(
+  prevBudgets: readonly number[],
+  nextAnnual: number
+): number[] {
+  const len = prevBudgets.length;
+  const target = toSafeNonNegInt(nextAnnual, 0);
+  if (len === 0) return [];
+  if (target === 0) return new Array<number>(len).fill(0);
+
+  const safePrev = prevBudgets.map((v) => toSafeNonNegInt(v, 0));
+  const prevSum = safePrev.reduce((acc, v) => acc + v, 0);
+  if (prevSum <= 0) {
+    if (len === QUARTERS_PER_YEAR) return [...buildDefaultQuarterBudgets(target)];
+    if (len === HALVES_PER_YEAR) return [...buildDefaultHalfYearBudgets(target)];
+    const base = Math.floor(target / len);
+    const rem = target - base * len;
+    return Array.from({ length: len }, (_, i) => base + (i < rem ? 1 : 0));
+  }
+
+  const unit = target >= 1000 && target % 1000 === 0 ? 1000 : 1;
+  const rawShares = safePrev.map((v) => (v / prevSum) * target);
+  const scaled = rawShares.map((v) =>
+    unit === 1000 ? Math.round(v / 1000) * 1000 : Math.round(v)
+  );
+  const diff = target - scaled.reduce((acc, v) => acc + v, 0);
+  if (diff !== 0) {
+    let anchorIdx = 0;
+    let maxVal = -1;
+    for (let i = 0; i < rawShares.length; i += 1) {
+      if (rawShares[i] > maxVal) {
+        maxVal = rawShares[i];
+        anchorIdx = i;
+      }
+    }
+    const candidate = scaled[anchorIdx] + diff;
+    if (candidate >= 0) {
+      scaled[anchorIdx] = candidate;
+    } else {
+      let remaining = diff;
+      for (let i = 0; i < scaled.length && remaining !== 0; i += 1) {
+        const next = Math.max(0, scaled[i] + remaining);
+        remaining -= next - scaled[i];
+        scaled[i] = next;
+      }
+    }
+  }
+  return scaled;
+}
+
+export interface AnnualBudgetPlanTreeDetailNode {
+  planKey: string;
+  label: string;
+  annualBudget: number;
+}
+
+export interface AnnualBudgetPlanTreeSubNode {
+  planKey: string;
+  label: string;
+  annualBudget: number;
+  details: AnnualBudgetPlanTreeDetailNode[];
+}
+
+export interface AnnualBudgetPlanTreeCategoryNode {
+  planKey: string;
+  category: string;
+  annualBudget: number;
+  subItems: AnnualBudgetPlanTreeSubNode[];
+}
+
+interface ItemDerivedKeys {
+  category: string;
+  subLabel: string;
+  detailLabel: string;
+  catKey: string;
+  subKey: string | null;
+  detailKey: string | null;
+  amount: number;
+}
+
+function deriveBudgetItemPlanKeys(items: BudgetLineItem[]): {
+  byItemId: Map<string, ItemDerivedKeys>;
+  totals: Map<string, number>;
+  tree: AnnualBudgetPlanTreeCategoryNode[];
+} {
+  const subItemCounts = new Map<string, number>();
+  for (const item of items) {
+    if (item.entryType === 'income') continue;
+    const cat = item.category.trim();
+    if (!cat) continue;
+    const subLabel =
+      item.subCategory?.trim() ||
+      item.detailCategory?.trim() ||
+      item.itemName.trim();
+    if (!subLabel) continue;
+    const key = `${cat}${BUDGET_PLAN_KEY_SEP}${subLabel}`;
+    subItemCounts.set(key, (subItemCounts.get(key) || 0) + 1);
+  }
+
+  const byItemId = new Map<string, ItemDerivedKeys>();
+  const totals = new Map<string, number>();
+  const catOrder: string[] = [];
+  const catMap = new Map<
+    string,
+    {
+      node: AnnualBudgetPlanTreeCategoryNode;
+      subOrder: string[];
+      subMap: Map<
+        string,
+        {
+          node: AnnualBudgetPlanTreeSubNode;
+          detailOrder: string[];
+          detailMap: Map<string, AnnualBudgetPlanTreeDetailNode>;
+        }
+      >;
+    }
+  >();
+
+  for (const item of items) {
+    if (item.entryType === 'income') continue;
+    const category = item.category.trim();
+    if (!category) continue;
+    const amount = item.isTbd ? 0 : toSafeNonNegInt(item.amount, 0);
+    const catKey = buildCategoryBudgetPlanKey(category);
+
+    let catEntry = catMap.get(category);
+    if (!catEntry) {
+      catOrder.push(category);
+      catEntry = {
+        node: { planKey: catKey, category, annualBudget: 0, subItems: [] },
+        subOrder: [],
+        subMap: new Map(),
+      };
+      catMap.set(category, catEntry);
+    }
+    catEntry.node.annualBudget += amount;
+    totals.set(catKey, (totals.get(catKey) || 0) + amount);
+
+    const subLabel =
+      item.subCategory?.trim() ||
+      item.detailCategory?.trim() ||
+      item.itemName.trim();
+    let subKey: string | null = null;
+    let detailLabel = '';
+    let detailKey: string | null = null;
+
+    if (subLabel) {
+      subKey = buildSubCategoryBudgetPlanKey(category, subLabel);
+      let subEntry = catEntry.subMap.get(subLabel);
+      if (!subEntry) {
+        catEntry.subOrder.push(subLabel);
+        subEntry = {
+          node: { planKey: subKey, label: subLabel, annualBudget: 0, details: [] },
+          detailOrder: [],
+          detailMap: new Map(),
+        };
+        catEntry.subMap.set(subLabel, subEntry);
+      }
+      subEntry.node.annualBudget += amount;
+      totals.set(subKey, (totals.get(subKey) || 0) + amount);
+
+      const subGroupCount = subItemCounts.get(subKey) || 0;
+      const explicitDetail = item.detailCategory?.trim() || '';
+      const fallbackDetail =
+        !explicitDetail &&
+        subGroupCount > 1 &&
+        item.itemName.trim() &&
+        item.itemName.trim() !== subLabel
+          ? item.itemName.trim()
+          : '';
+      detailLabel = explicitDetail || fallbackDetail;
+
+      if (detailLabel) {
+        detailKey = buildDetailCategoryBudgetPlanKey(
+          category,
+          subLabel,
+          detailLabel
+        );
+        let detailNode = subEntry.detailMap.get(detailLabel);
+        if (!detailNode) {
+          subEntry.detailOrder.push(detailLabel);
+          detailNode = {
+            planKey: detailKey,
+            label: detailLabel,
+            annualBudget: 0,
+          };
+          subEntry.detailMap.set(detailLabel, detailNode);
+        }
+        detailNode.annualBudget += amount;
+        totals.set(detailKey, (totals.get(detailKey) || 0) + amount);
+      }
+    }
+
+    if (item.id) {
+      byItemId.set(item.id, {
+        category,
+        subLabel,
+        detailLabel,
+        catKey,
+        subKey,
+        detailKey,
+        amount,
+      });
+    }
+  }
+
+  const tree: AnnualBudgetPlanTreeCategoryNode[] = catOrder.map((cat) => {
+    const catEntry = catMap.get(cat)!;
+    const subItems = catEntry.subOrder.map((sub) => {
+      const subEntry = catEntry.subMap.get(sub)!;
+      const details = subEntry.detailOrder.map(
+        (det) => subEntry.detailMap.get(det)!
+      );
+      return { ...subEntry.node, details };
+    });
+    return { ...catEntry.node, subItems };
+  });
+
+  return { byItemId, totals, tree };
+}
+
+/**
+ * 연간 예산안 지출 항목에서 syncManager.categoryAllocations와 동일한 키 규칙으로
+ * 1~3차 연간 합계 맵과 기간 설정 시트용 트리를 파생한다.
+ */
+export function collectAnnualBudgetPlanTargets(items: BudgetLineItem[]): {
+  totals: Map<string, number>;
+  tree: AnnualBudgetPlanTreeCategoryNode[];
+} {
+  const { totals, tree } = deriveBudgetItemPlanKeys(items);
+  return { totals, tree };
+}
+
+/**
+ * 예산안 항목 변경 시 세부 기간 계획(categoryBudgetPlans)을 구조적으로 자동 조정한다.
+ * - 동일 ID 항목의 3차·2차 분류명 변경 시 키 자동 이전
+ * - 삭제되거나 연간 합계가 0원/추후책정인 키 자동 제거
+ * - 균등 배분(과거 균등·레거시 동일값 배열)은 고정 배열 제거 후 연간 예산 동적 추종
+ * - 수동 차등 배분(구간별 값이 서로 다른 경우)은 덮어쓰지 않고 보존
+ */
+export function reconcileCategoryBudgetPlansWithBudgetItems(
+  prevItems: BudgetLineItem[],
+  nextItems: BudgetLineItem[],
+  prevPlans: Record<string, CategoryBudgetPeriodPlan> | undefined
+): Record<string, CategoryBudgetPeriodPlan> | undefined {
+  if (!prevPlans || Object.keys(prevPlans).length === 0) return undefined;
+
+  const prevDerived = deriveBudgetItemPlanKeys(prevItems);
+  const nextDerived = deriveBudgetItemPlanKeys(nextItems);
+
+  // 1) 동일 ID 항목의 키 변경 추적(2·3차 분류명 변경 자동 이전)
+  const renamedPlans: Record<string, CategoryBudgetPeriodPlan> = {
+    ...prevPlans,
+  };
+  for (const [itemId, nextInfo] of nextDerived.byItemId.entries()) {
+    const prevInfo = prevDerived.byItemId.get(itemId);
+    if (!prevInfo) continue;
+
+    if (
+      prevInfo.detailKey &&
+      nextInfo.detailKey &&
+      prevInfo.detailKey !== nextInfo.detailKey &&
+      renamedPlans[prevInfo.detailKey] &&
+      !nextDerived.totals.has(prevInfo.detailKey) &&
+      !renamedPlans[nextInfo.detailKey]
+    ) {
+      renamedPlans[nextInfo.detailKey] = renamedPlans[prevInfo.detailKey];
+      delete renamedPlans[prevInfo.detailKey];
+    }
+
+    if (
+      prevInfo.subKey &&
+      nextInfo.subKey &&
+      prevInfo.subKey !== nextInfo.subKey &&
+      renamedPlans[prevInfo.subKey] &&
+      !nextDerived.totals.has(prevInfo.subKey) &&
+      !renamedPlans[nextInfo.subKey]
+    ) {
+      renamedPlans[nextInfo.subKey] = renamedPlans[prevInfo.subKey];
+      delete renamedPlans[prevInfo.subKey];
+    }
+  }
+
+  // 2) 키별 0원·고아 정리 및 균등 배분 동적 파생 전환
+  const result: Record<string, CategoryBudgetPeriodPlan> = {};
+  for (const [planKey, rawPlan] of Object.entries(renamedPlans)) {
+    if (!nextDerived.totals.has(planKey)) continue;
+    const nextAnnual = nextDerived.totals.get(planKey) ?? 0;
+    if (nextAnnual <= 0) continue;
+
+    const prevAnnual = prevDerived.totals.get(planKey) ?? 0;
+    const plan = sanitizeCategoryBudgetPeriodPlan(rawPlan);
+    if (plan.mode === 'annual') continue;
+
+    if (plan.mode === 'quarter') {
+      if (plan.quarterBudgets) {
+        const shouldDynamic =
+          isEqualSplitMatch(
+            plan.quarterBudgets,
+            buildDefaultQuarterBudgets(prevAnnual)
+          ) ||
+          isEqualSplitMatch(
+            plan.quarterBudgets,
+            buildDefaultQuarterBudgets(nextAnnual)
+          ) ||
+          isLegacyUniformArray(plan.quarterBudgets);
+        result[planKey] = shouldDynamic
+          ? { mode: 'quarter' }
+          : { mode: 'quarter', quarterBudgets: plan.quarterBudgets };
+      } else {
+        result[planKey] = { mode: 'quarter' };
+      }
+      continue;
+    }
+
+    if (plan.mode === 'half_year') {
+      if (plan.halfYearBudgets) {
+        const shouldDynamic =
+          isEqualSplitMatch(
+            plan.halfYearBudgets,
+            buildDefaultHalfYearBudgets(prevAnnual)
+          ) ||
+          isEqualSplitMatch(
+            plan.halfYearBudgets,
+            buildDefaultHalfYearBudgets(nextAnnual)
+          ) ||
+          isLegacyUniformArray(plan.halfYearBudgets);
+        result[planKey] = shouldDynamic
+          ? { mode: 'half_year' }
+          : { mode: 'half_year', halfYearBudgets: plan.halfYearBudgets };
+      } else {
+        result[planKey] = { mode: 'half_year' };
+      }
+      continue;
+    }
+
+    if (plan.mode === 'monthly') {
+      if (
+        typeof plan.monthlyBudgetOverride === 'number' &&
+        (plan.monthlyBudgetOverride === buildDefaultMonthlyBudget(prevAnnual) ||
+          plan.monthlyBudgetOverride === buildDefaultMonthlyBudget(nextAnnual))
+      ) {
+        result[planKey] = { mode: 'monthly' };
+      } else {
+        result[planKey] = plan;
+      }
+      continue;
+    }
+
+    // custom
+    if (
+      typeof plan.customTargetAmount === 'number' &&
+      plan.customTargetAmount === nextAnnual
+    ) {
+      const { customTargetAmount: _drop, ...rest } = plan;
+      result[planKey] = rest;
+    } else {
+      result[planKey] = plan;
+    }
+  }
+
+  return sanitizeCategoryBudgetPlansMap(result);
+}
+
+export interface BudgetPeriodConsistencyIssue {
+  planKey: string;
+  label: string;
+  mode: CategoryBudgetPeriodMode;
+  annualBudget: number;
+  configuredTotal: number;
+  diff: number;
+  isOrphan: boolean;
+  isLegacyUniform: boolean;
+}
+
+export interface BudgetSupportConsistencyIssue {
+  field: 'retreatSupport' | 'monthlySupport' | 'retreatNote' | 'monthlyNote';
+  label: string;
+  detail: string;
+}
+
+export interface BudgetConsistencyAudit {
+  periodIssues: BudgetPeriodConsistencyIssue[];
+  supportIssues: BudgetSupportConsistencyIssue[];
+  totalIssueCount: number;
+}
+
+function planKeyDisplayLabel(planKey: string): string {
+  const parts = planKey.split(BUDGET_PLAN_KEY_SEP).filter(Boolean);
+  return parts[parts.length - 1] || planKey;
+}
+
+/**
+ * 연간 예산안의 세부 기간 계획(categoryBudgetPlans)과 하단 교회 지원 요청(churchSupportPlan)
+ * 수동 오버라이드가 최신 예산 항목 합계와 어긋나는지 통합 감사한다.
+ */
+export function auditBudgetConsistency(
+  doc: BudgetDocument
+): BudgetConsistencyAudit {
+  const { totals } = collectAnnualBudgetPlanTargets(doc.items);
+  const plans = doc.categoryBudgetPlans || {};
+  const periodIssues: BudgetPeriodConsistencyIssue[] = [];
+
+  for (const [planKey, rawPlan] of Object.entries(plans)) {
+    const plan = sanitizeCategoryBudgetPeriodPlan(rawPlan);
+    if (plan.mode === 'annual') continue;
+
+    const isOrphan = !totals.has(planKey);
+    const annualBudget = isOrphan ? 0 : totals.get(planKey) ?? 0;
+    const label = planKeyDisplayLabel(planKey);
+
+    if (plan.mode === 'quarter') {
+      if (isOrphan || annualBudget <= 0) {
+        const configuredTotal = plan.quarterBudgets
+          ? plan.quarterBudgets.reduce((s, v) => s + v, 0)
+          : 0;
+        periodIssues.push({
+          planKey,
+          label,
+          mode: 'quarter',
+          annualBudget,
+          configuredTotal,
+          diff: configuredTotal - annualBudget,
+          isOrphan,
+          isLegacyUniform: isLegacyUniformArray(plan.quarterBudgets),
+        });
+      } else if (plan.quarterBudgets) {
+        const sum = plan.quarterBudgets.reduce((s, v) => s + v, 0);
+        if (sum !== annualBudget) {
+          periodIssues.push({
+            planKey,
+            label,
+            mode: 'quarter',
+            annualBudget,
+            configuredTotal: sum,
+            diff: sum - annualBudget,
+            isOrphan: false,
+            isLegacyUniform: isLegacyUniformArray(plan.quarterBudgets),
+          });
+        }
+      }
+      continue;
+    }
+
+    if (plan.mode === 'half_year') {
+      if (isOrphan || annualBudget <= 0) {
+        const configuredTotal = plan.halfYearBudgets
+          ? plan.halfYearBudgets.reduce((s, v) => s + v, 0)
+          : 0;
+        periodIssues.push({
+          planKey,
+          label,
+          mode: 'half_year',
+          annualBudget,
+          configuredTotal,
+          diff: configuredTotal - annualBudget,
+          isOrphan,
+          isLegacyUniform: isLegacyUniformArray(plan.halfYearBudgets),
+        });
+      } else if (plan.halfYearBudgets) {
+        const sum = plan.halfYearBudgets.reduce((s, v) => s + v, 0);
+        if (sum !== annualBudget) {
+          periodIssues.push({
+            planKey,
+            label,
+            mode: 'half_year',
+            annualBudget,
+            configuredTotal: sum,
+            diff: sum - annualBudget,
+            isOrphan: false,
+            isLegacyUniform: isLegacyUniformArray(plan.halfYearBudgets),
+          });
+        }
+      }
+      continue;
+    }
+
+    if (plan.mode === 'monthly') {
+      if (isOrphan || annualBudget <= 0) {
+        const configuredTotal =
+          typeof plan.monthlyBudgetOverride === 'number'
+            ? plan.monthlyBudgetOverride * MONTHS_PER_YEAR
+            : 0;
+        periodIssues.push({
+          planKey,
+          label,
+          mode: 'monthly',
+          annualBudget,
+          configuredTotal,
+          diff: configuredTotal - annualBudget,
+          isOrphan,
+          isLegacyUniform: false,
+        });
+      } else if (
+        typeof plan.monthlyBudgetOverride === 'number' &&
+        Math.abs(plan.monthlyBudgetOverride * MONTHS_PER_YEAR - annualBudget) >=
+          MONTHS_PER_YEAR
+      ) {
+        const total = plan.monthlyBudgetOverride * MONTHS_PER_YEAR;
+        periodIssues.push({
+          planKey,
+          label,
+          mode: 'monthly',
+          annualBudget,
+          configuredTotal: total,
+          diff: total - annualBudget,
+          isOrphan: false,
+          isLegacyUniform: false,
+        });
+      }
+      continue;
+    }
+
+    // custom
+    if (isOrphan || annualBudget <= 0) {
+      const configuredTotal =
+        typeof plan.customTargetAmount === 'number'
+          ? plan.customTargetAmount
+          : 0;
+      periodIssues.push({
+        planKey,
+        label,
+        mode: 'custom',
+        annualBudget,
+        configuredTotal,
+        diff: configuredTotal - annualBudget,
+        isOrphan,
+        isLegacyUniform: false,
+      });
+    } else if (
+      typeof plan.customTargetAmount === 'number' &&
+      plan.customTargetAmount !== annualBudget
+    ) {
+      periodIssues.push({
+        planKey,
+        label,
+        mode: 'custom',
+        annualBudget,
+        configuredTotal: plan.customTargetAmount,
+        diff: plan.customTargetAmount - annualBudget,
+        isOrphan: false,
+        isLegacyUniform: false,
+      });
+    }
+  }
+
+  // 하단 교회 지원 요청 금액(churchSupportPlan) 수동 오버라이드 정합성 점검
+  const supportIssues: BudgetSupportConsistencyIssue[] = [];
+  const supportPlan = doc.churchSupportPlan;
+  if (supportPlan) {
+    const summary = computeAnnualChurchSupportSummary(doc);
+    if (
+      typeof supportPlan.retreatSupportOverride === 'number' &&
+      Number.isFinite(supportPlan.retreatSupportOverride) &&
+      Math.round(supportPlan.retreatSupportOverride) !==
+        summary.autoRetreatSupport
+    ) {
+      supportIssues.push({
+        field: 'retreatSupport',
+        label: '수련회 지원 금액',
+        detail: `수동 ${formatNumber(supportPlan.retreatSupportOverride)}원 ≠ 자동 ${formatNumber(summary.autoRetreatSupport)}원`,
+      });
+    }
+
+    if (
+      typeof supportPlan.monthlySupportOverride === 'number' &&
+      Number.isFinite(supportPlan.monthlySupportOverride) &&
+      Math.round(supportPlan.monthlySupportOverride) !==
+        summary.autoMonthlySupport
+    ) {
+      supportIssues.push({
+        field: 'monthlySupport',
+        label: '월별 사역 지원 금액',
+        detail: `수동 ${formatNumber(supportPlan.monthlySupportOverride)}원 ≠ 자동 ${formatNumber(summary.autoMonthlySupport)}원`,
+      });
+    }
+
+    const retreatNote = supportPlan.retreatNoteOverride?.trim() || '';
+    const autoRetreatText = summary.autoRetreatLines.join('\n').trim();
+    if (retreatNote && autoRetreatText && retreatNote !== autoRetreatText) {
+      const hasLatestRetreatSupport = retreatNote.includes(
+        formatNumber(summary.retreatSupport)
+      );
+      const hasLatestRetreatExpense = retreatNote.includes(
+        formatNumber(summary.retreatExpense)
+      );
+      if (!hasLatestRetreatSupport && !hasLatestRetreatExpense) {
+        supportIssues.push({
+          field: 'retreatNote',
+          label: '수련회 지원 본문',
+          detail: '직접 편집 본문에 최신 수련회 금액이 반영되지 않았습니다.',
+        });
+      }
+    }
+
+    const monthlyNote = supportPlan.monthlyNoteOverride?.trim() || '';
+    const autoMonthlyText = summary.autoMonthlyNote.trim();
+    if (monthlyNote && autoMonthlyText && monthlyNote !== autoMonthlyText) {
+      const hasLatestMonthlySupport = monthlyNote.includes(
+        formatNumber(summary.monthlySupport)
+      );
+      const hasLatestTotalExpense = monthlyNote.includes(
+        formatNumber(summary.totalExpense)
+      );
+      if (!hasLatestMonthlySupport || !hasLatestTotalExpense) {
+        supportIssues.push({
+          field: 'monthlyNote',
+          label: '월별 사역 지원 본문',
+          detail: '직접 편집 본문의 총계 또는 지원 금액이 최신 항목과 다릅니다.',
+        });
+      }
+    }
+  }
+
+  return {
+    periodIssues,
+    supportIssues,
+    totalIssueCount: periodIssues.length + supportIssues.length,
+  };
+}
+
+/**
+ * 1클릭 일괄 정리:
+ * - 고아 키 및 0원·추후책정 항목 제거
+ * - 레거시 균등 배열은 동적 균등(연간 연동)으로 전환
+ * - 수동 차등 배분 불일치는 strategy('proportional' | 'equal')에 따라 합계 일치
+ */
+export function fixAutoReconcilablePeriodPlans(
+  doc: BudgetDocument,
+  strategy: 'proportional' | 'equal' = 'proportional'
+): Record<string, CategoryBudgetPeriodPlan> | undefined {
+  const plans = doc.categoryBudgetPlans;
+  if (!plans || Object.keys(plans).length === 0) return undefined;
+
+  const { totals } = collectAnnualBudgetPlanTargets(doc.items);
+  const next: Record<string, CategoryBudgetPeriodPlan> = {};
+
+  for (const [planKey, rawPlan] of Object.entries(plans)) {
+    if (!totals.has(planKey)) continue;
+    const annualBudget = totals.get(planKey) ?? 0;
+    if (annualBudget <= 0) continue;
+
+    const plan = sanitizeCategoryBudgetPeriodPlan(rawPlan);
+    if (plan.mode === 'annual') continue;
+
+    if (plan.mode === 'quarter') {
+      if (!plan.quarterBudgets) {
+        next[planKey] = { mode: 'quarter' };
+      } else {
+        const sum = plan.quarterBudgets.reduce((s, v) => s + v, 0);
+        if (sum === annualBudget && !isLegacyUniformArray(plan.quarterBudgets)) {
+          next[planKey] = plan;
+        } else if (
+          strategy === 'equal' ||
+          isLegacyUniformArray(plan.quarterBudgets)
+        ) {
+          next[planKey] = { mode: 'quarter' };
+        } else {
+          const scaled = scalePeriodBudgetsProportionally(
+            plan.quarterBudgets,
+            annualBudget
+          ) as [number, number, number, number];
+          next[planKey] = isLegacyUniformArray(scaled)
+            ? { mode: 'quarter' }
+            : { mode: 'quarter', quarterBudgets: scaled };
+        }
+      }
+      continue;
+    }
+
+    if (plan.mode === 'half_year') {
+      if (!plan.halfYearBudgets) {
+        next[planKey] = { mode: 'half_year' };
+      } else {
+        const sum = plan.halfYearBudgets.reduce((s, v) => s + v, 0);
+        if (sum === annualBudget && !isLegacyUniformArray(plan.halfYearBudgets)) {
+          next[planKey] = plan;
+        } else if (
+          strategy === 'equal' ||
+          isLegacyUniformArray(plan.halfYearBudgets)
+        ) {
+          next[planKey] = { mode: 'half_year' };
+        } else {
+          const scaled = scalePeriodBudgetsProportionally(
+            plan.halfYearBudgets,
+            annualBudget
+          ) as [number, number];
+          next[planKey] = isLegacyUniformArray(scaled)
+            ? { mode: 'half_year' }
+            : { mode: 'half_year', halfYearBudgets: scaled };
+        }
+      }
+      continue;
+    }
+
+    if (plan.mode === 'monthly') {
+      next[planKey] = { mode: 'monthly' };
+      continue;
+    }
+
+    // custom
+    const { customTargetAmount: _drop, ...rest } = plan;
+    next[planKey] = rest;
+  }
+
+  return sanitizeCategoryBudgetPlansMap(next);
 }
 
 function isValidIsoDate(value?: string): value is string {

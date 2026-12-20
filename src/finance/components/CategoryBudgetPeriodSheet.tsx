@@ -11,10 +11,12 @@ import {
   CATEGORY_BUDGET_PERIOD_MODES,
   getHalfIndexForMonth,
   getQuarterIndexForMonth,
+  isEqualSplitMatch,
   parseYearMonthParts,
   resolveCategoryPeriodWindow,
   sanitizeCategoryBudgetPeriodPlan,
   sanitizeCategoryBudgetPlansMap,
+  scalePeriodBudgetsProportionally,
 } from '../utils/categoryBudgetPeriod';
 import { formatNumber, formatWon } from '../utils/koreanCurrency';
 import { TdsDialog } from './TdsDialog';
@@ -167,22 +169,39 @@ export const CategoryBudgetPeriodSheet: React.FC<
         return { mode: 'annual' };
       }
       if (nextMode === 'quarter') {
-        return {
-          mode: 'quarter',
-          quarterBudgets:
-            prev.quarterBudgets && prev.quarterBudgets.length === 4
-              ? ([...prev.quarterBudgets] as [number, number, number, number])
-              : buildDefaultQuarterBudgets(annualBudget),
-        };
+        if (prev.quarterBudgets && prev.quarterBudgets.length === 4) {
+          const matchesDefault = isEqualSplitMatch(
+            prev.quarterBudgets,
+            buildDefaultQuarterBudgets(annualBudget)
+          );
+          return matchesDefault
+            ? { mode: 'quarter' }
+            : {
+                mode: 'quarter',
+                quarterBudgets: [...prev.quarterBudgets] as [
+                  number,
+                  number,
+                  number,
+                  number,
+                ],
+              };
+        }
+        return { mode: 'quarter' };
       }
       if (nextMode === 'half_year') {
-        return {
-          mode: 'half_year',
-          halfYearBudgets:
-            prev.halfYearBudgets && prev.halfYearBudgets.length === 2
-              ? ([...prev.halfYearBudgets] as [number, number])
-              : buildDefaultHalfYearBudgets(annualBudget),
-        };
+        if (prev.halfYearBudgets && prev.halfYearBudgets.length === 2) {
+          const matchesDefault = isEqualSplitMatch(
+            prev.halfYearBudgets,
+            buildDefaultHalfYearBudgets(annualBudget)
+          );
+          return matchesDefault
+            ? { mode: 'half_year' }
+            : {
+                mode: 'half_year',
+                halfYearBudgets: [...prev.halfYearBudgets] as [number, number],
+              };
+        }
+        return { mode: 'half_year' };
       }
       if (nextMode === 'monthly') {
         return {
@@ -219,7 +238,13 @@ export const CategoryBudgetPeriodSheet: React.FC<
           ? ([...prev.quarterBudgets] as [number, number, number, number])
           : buildDefaultQuarterBudgets(annualBudget);
       base[qIdx] = amount;
-      return { ...prev, mode: 'quarter', quarterBudgets: base };
+      const isDefault = isEqualSplitMatch(
+        base,
+        buildDefaultQuarterBudgets(annualBudget)
+      );
+      return isDefault
+        ? { mode: 'quarter' }
+        : { ...prev, mode: 'quarter', quarterBudgets: base };
     });
   };
 
@@ -236,7 +261,13 @@ export const CategoryBudgetPeriodSheet: React.FC<
           ? ([...prev.halfYearBudgets] as [number, number])
           : buildDefaultHalfYearBudgets(annualBudget);
       base[hIdx] = amount;
-      return { ...prev, mode: 'half_year', halfYearBudgets: base };
+      const isDefault = isEqualSplitMatch(
+        base,
+        buildDefaultHalfYearBudgets(annualBudget)
+      );
+      return isDefault
+        ? { mode: 'half_year' }
+        : { ...prev, mode: 'half_year', halfYearBudgets: base };
     });
   };
 
@@ -306,17 +337,22 @@ export const CategoryBudgetPeriodSheet: React.FC<
         {plan.mode === 'quarter' && (
           <div className="space-y-t2 pt-1">
             <div className="flex items-center justify-between gap-t2">
-              <span className="text-[12px] font-bold text-[#4E5968]">
-                분기별 배정 예산
-              </span>
-              {annualBudget > 0 && (
+              <div className="flex items-center gap-t1 min-w-0">
+                <span className="text-[12px] font-bold text-[#4E5968]">
+                  분기별 배정 예산
+                </span>
+                {!plan.quarterBudgets && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#EDF4FF] text-[#1B64DA] text-[10.5px] font-bold whitespace-nowrap">
+                    연간 연동
+                  </span>
+                )}
+              </div>
+              {annualBudget > 0 && plan.quarterBudgets && (
                 <button
                   type="button"
                   onClick={() =>
-                    updateNodePlan(planKey, (prev) => ({
-                      ...prev,
+                    updateNodePlan(planKey, () => ({
                       mode: 'quarter',
-                      quarterBudgets: buildDefaultQuarterBudgets(annualBudget),
                     }))
                   }
                   className="text-[12px] font-bold text-[#3182F6] hover:text-[#1B64DA] whitespace-nowrap active:scale-[0.97] transition"
@@ -378,9 +414,42 @@ export const CategoryBudgetPeriodSheet: React.FC<
             </div>
 
             {annualBudget > 0 && quarterDiff !== 0 ? (
-              <div className="rounded-lg bg-[#FFF8EB] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#B45309] tabular-nums">
-                분기 합계 {formatWon(quarterSum)} · 연간 예산과{' '}
-                {formatDiffWon(quarterDiff)} 차이
+              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-lg bg-[#FFF8EB] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#B45309] tabular-nums">
+                <span>
+                  분기 합계 {formatWon(quarterSum)} · 연간 예산과{' '}
+                  {formatDiffWon(quarterDiff)} 차이
+                </span>
+                <div className="flex items-center gap-t2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateNodePlan(planKey, () => {
+                        const scaled = scalePeriodBudgetsProportionally(
+                          quarterBudgets,
+                          annualBudget
+                        ) as [number, number, number, number];
+                        return isEqualSplitMatch(
+                          scaled,
+                          buildDefaultQuarterBudgets(annualBudget)
+                        )
+                          ? { mode: 'quarter' }
+                          : { mode: 'quarter', quarterBudgets: scaled };
+                      })
+                    }
+                    className="font-bold text-[#92400E] underline whitespace-nowrap"
+                  >
+                    비례 조정
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateNodePlan(planKey, () => ({ mode: 'quarter' }))
+                    }
+                    className="font-bold text-[#1B64DA] underline whitespace-nowrap"
+                  >
+                    균등 배분
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="flex justify-end text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
@@ -394,18 +463,22 @@ export const CategoryBudgetPeriodSheet: React.FC<
         {plan.mode === 'half_year' && (
           <div className="space-y-t2 pt-1">
             <div className="flex items-center justify-between gap-t2">
-              <span className="text-[12px] font-bold text-[#4E5968]">
-                반기별 배정 예산
-              </span>
-              {annualBudget > 0 && (
+              <div className="flex items-center gap-t1 min-w-0">
+                <span className="text-[12px] font-bold text-[#4E5968]">
+                  반기별 배정 예산
+                </span>
+                {!plan.halfYearBudgets && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#EDF4FF] text-[#1B64DA] text-[10.5px] font-bold whitespace-nowrap">
+                    연간 연동
+                  </span>
+                )}
+              </div>
+              {annualBudget > 0 && plan.halfYearBudgets && (
                 <button
                   type="button"
                   onClick={() =>
-                    updateNodePlan(planKey, (prev) => ({
-                      ...prev,
+                    updateNodePlan(planKey, () => ({
                       mode: 'half_year',
-                      halfYearBudgets:
-                        buildDefaultHalfYearBudgets(annualBudget),
                     }))
                   }
                   className="text-[12px] font-bold text-[#3182F6] hover:text-[#1B64DA] whitespace-nowrap active:scale-[0.97] transition"
@@ -467,9 +540,42 @@ export const CategoryBudgetPeriodSheet: React.FC<
             </div>
 
             {annualBudget > 0 && halfDiff !== 0 ? (
-              <div className="rounded-lg bg-[#FFF8EB] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#B45309] tabular-nums">
-                반기 합계 {formatWon(halfSum)} · 연간 예산과{' '}
-                {formatDiffWon(halfDiff)} 차이
+              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-lg bg-[#FFF8EB] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#B45309] tabular-nums">
+                <span>
+                  반기 합계 {formatWon(halfSum)} · 연간 예산과{' '}
+                  {formatDiffWon(halfDiff)} 차이
+                </span>
+                <div className="flex items-center gap-t2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateNodePlan(planKey, () => {
+                        const scaled = scalePeriodBudgetsProportionally(
+                          halfBudgets,
+                          annualBudget
+                        ) as [number, number];
+                        return isEqualSplitMatch(
+                          scaled,
+                          buildDefaultHalfYearBudgets(annualBudget)
+                        )
+                          ? { mode: 'half_year' }
+                          : { mode: 'half_year', halfYearBudgets: scaled };
+                      })
+                    }
+                    className="font-bold text-[#92400E] underline whitespace-nowrap"
+                  >
+                    비례 조정
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateNodePlan(planKey, () => ({ mode: 'half_year' }))
+                    }
+                    className="font-bold text-[#1B64DA] underline whitespace-nowrap"
+                  >
+                    균등 배분
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="flex justify-end text-[11.5px] font-semibold text-[#6B7684] tabular-nums">

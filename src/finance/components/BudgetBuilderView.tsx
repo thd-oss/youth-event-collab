@@ -56,8 +56,12 @@ import {
   resolveItemCalcSpec,
 } from '../utils/budgetFormulaParser';
 import {
+  auditBudgetConsistency,
+  collectAnnualBudgetPlanTargets,
+  fixAutoReconcilablePeriodPlans,
   migrateCategoryBudgetPlanKeysOnCategoryRename,
   migrateCategoryBudgetPlanKeysOnSubRename,
+  sanitizeCategoryBudgetPlansMap,
 } from '../utils/categoryBudgetPeriod';
 import {
   formatNumber,
@@ -79,10 +83,12 @@ import { A4ScalePreview } from './A4ScalePreview';
 import { AnnualBudgetChurchSheet } from './AnnualBudgetChurchSheet';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { BudgetDocumentImportModal } from './BudgetDocumentImportModal';
+import { CategoryBudgetPeriodSheet } from './CategoryBudgetPeriodSheet';
 import { TdsDialog } from './TdsDialog';
 
 interface BudgetBuilderViewProps {
   fiscalYear: number;
+  yearMonth?: string;
   budgets: BudgetsMap;
   onUpdateBudgets: (nextBudgets: BudgetsMap) => void;
   onFlushSync?: () => void;
@@ -185,6 +191,7 @@ const parseDigits = (raw: string): number => {
 
 export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   fiscalYear,
+  yearMonth,
   budgets,
   onUpdateBudgets,
   onFlushSync,
@@ -268,6 +275,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
   const [screenMode, setScreenMode] =
     useState<BuilderScreenMode>('card_editor');
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [isPeriodSheetOpen, setIsPeriodSheetOpen] = useState(false);
   const [churchPresetConfirmOpen, setChurchPresetConfirmOpen] = useState(false);
   const [lockConfirmMode, setLockConfirmMode] = useState<
     'lock' | 'unlock' | null
@@ -543,6 +551,32 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     () => computeAnnualChurchSupportSummary(doc),
     [doc]
   );
+
+  const budgetAudit = useMemo(
+    () =>
+      activeTemplate === 'annual_budget'
+        ? auditBudgetConsistency(doc)
+        : { periodIssues: [], supportIssues: [], totalIssueCount: 0 },
+    [activeTemplate, doc]
+  );
+
+  const budgetPeriodTree = useMemo(
+    () =>
+      activeTemplate === 'annual_budget'
+        ? collectAnnualBudgetPlanTargets(doc.items).tree
+        : [],
+    [activeTemplate, doc.items]
+  );
+
+  const handleBulkReconcilePeriods = () => {
+    if (isLocked || activeTemplate !== 'annual_budget') return;
+    const nextPlans = fixAutoReconcilablePeriodPlans(doc, 'proportional');
+    onUpdateBudget('annual_budget', {
+      ...doc,
+      categoryBudgetPlans: nextPlans,
+    });
+    showToast('세부 기간별 예산을 최신 항목 금액에 맞춰 정리했습니다.');
+  };
 
   const claimTableCols = useMemo(() => {
     const categories = [
@@ -3001,6 +3035,57 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         </div>
       )}
 
+      {/* 세부 기간 계획 · 교회 지원 요청 불일치 소프트 경고 */}
+      {activeTemplate === 'annual_budget' && budgetAudit.totalIssueCount > 0 && (
+        <div className="no-print px-4 md:px-0">
+          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#FFF8EB] px-4 py-2.5 text-[12.5px] font-semibold text-[#92400E] ring-1 ring-inset ring-[#FDE68A]">
+            <span className="min-w-0 break-words [word-break:keep-all]">
+              불일치 {budgetAudit.totalIssueCount}건:{' '}
+              {[
+                ...budgetAudit.periodIssues.map((it) => it.label),
+                ...budgetAudit.supportIssues.map((it) => it.label),
+              ]
+                .slice(0, 2)
+                .join(', ')}
+              {budgetAudit.totalIssueCount > 2
+                ? ` 외 ${budgetAudit.totalIssueCount - 2}건`
+                : ''}
+            </span>
+            {!isLocked && (
+              <div className="flex flex-wrap items-center gap-t2 shrink-0">
+                {budgetAudit.periodIssues.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleBulkReconcilePeriods}
+                      className="h-8 px-3 rounded-xl bg-white ring-1 ring-inset ring-[#E9C488] hover:bg-[#FEF3C7] text-[#92400E] text-[12px] font-bold whitespace-nowrap transition active:scale-[0.97]"
+                    >
+                      일괄 정리
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsPeriodSheetOpen(true)}
+                      className="h-8 px-3 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] hover:bg-[#F2F4F6] text-[#333D4B] text-[12px] font-bold whitespace-nowrap transition active:scale-[0.97]"
+                    >
+                      기간 설정
+                    </button>
+                  </>
+                )}
+                {budgetAudit.supportIssues.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDocMetaExpanded(true)}
+                    className="h-8 px-3 rounded-xl bg-white ring-1 ring-inset ring-[#E5E8EB] hover:bg-[#F2F4F6] text-[#1B64DA] text-[12px] font-bold whitespace-nowrap transition active:scale-[0.97]"
+                  >
+                    지원금 확인
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* =====================================================================
           모드 A: 계층형 예산 계획 대시보드 & 트리 에디터
          ===================================================================== */}
@@ -4214,6 +4299,23 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 )}
               </div>
 
+              {budgetAudit.supportIssues.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309] ring-1 ring-inset ring-[#FDE68A]">
+                  <span className="min-w-0 break-words [word-break:keep-all]">
+                    {budgetAudit.supportIssues
+                      .map((it) => `${it.label}(${it.detail})`)
+                      .join(' · ')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetSupportPlanOverrides}
+                    className="shrink-0 font-bold text-[#92400E] underline whitespace-nowrap"
+                  >
+                    자동 계산 반영
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-t3">
                 <div>
                   <label className="block text-[11.5px] font-semibold text-[#4E5968] mb-t2">
@@ -4867,7 +4969,9 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         warningLine={
           lockConfirmMode === 'unlock'
             ? '결재 확정된 문서입니다. 잠금을 해제하면 항목과 금액을 다시 수정할 수 있습니다.'
-            : undefined
+            : lockConfirmMode === 'lock' && budgetAudit.totalIssueCount > 0
+              ? `세부 기간 계획 또는 교회지원 요청 금액에 불일치 ${budgetAudit.totalIssueCount}건이 남아 있습니다. 그대로 확정하거나 취소 후 정리할 수 있습니다.`
+              : undefined
         }
         confirmLabel={
           lockConfirmMode === 'lock' ? '결재 확정 · 잠금' : '잠금 해제'
@@ -4906,6 +5010,25 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
           showToast(`"${meta.fileName}" ${meta.count}건 적용됨`);
         }}
       />
+
+      {activeTemplate === 'annual_budget' && (
+        <CategoryBudgetPeriodSheet
+          open={isPeriodSheetOpen}
+          onClose={() => setIsPeriodSheetOpen(false)}
+          yearMonth={yearMonth || `${fiscalYear}-01`}
+          categories={budgetPeriodTree}
+          plans={doc.categoryBudgetPlans || {}}
+          onSave={(nextPlans) => {
+            if (isLocked) return;
+            onUpdateBudget('annual_budget', {
+              ...doc,
+              categoryBudgetPlans: sanitizeCategoryBudgetPlansMap(nextPlans),
+            });
+            showToast('세부 기간별 예산을 저장했습니다.');
+          }}
+          onFlushSync={onFlushSync}
+        />
+      )}
     </div>
   );
 };

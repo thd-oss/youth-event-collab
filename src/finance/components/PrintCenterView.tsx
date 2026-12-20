@@ -27,6 +27,7 @@ import {
   ACCOUNT_LABELS,
   AccountType,
   AppSettings,
+  BudgetDocument,
   CategoryBudgetPeriodPlan,
   MOKJANG_SUBTYPE_LABELS,
   MokjangGroup,
@@ -41,7 +42,10 @@ import {
   SlotSegmentPlacement,
   Transaction,
 } from '../types/finance';
-import { computeCategoryExecutionStats } from '../utils/categoryBudgetPeriod';
+import {
+  auditBudgetConsistency,
+  computeCategoryExecutionStats,
+} from '../utils/categoryBudgetPeriod';
 import { compressReceiptImage } from '../utils/imageCompressor';
 import { computeSettlementTableColumnLayout } from '../utils/printTableColumnSizer';
 import { resolveReceiptDisplayUrl } from '../utils/receiptImageLoader';
@@ -97,6 +101,7 @@ interface PrintCenterViewProps {
   mokjangs: MokjangGroup[];
   categoryAllocations: Record<string, CategoryBudgetAllocation>;
   categoryBudgetPlans?: Record<string, CategoryBudgetPeriodPlan>;
+  annualBudget?: BudgetDocument;
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
   onSelectTransaction: (tx: ProcessedTransaction) => void;
@@ -136,6 +141,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   mokjangs,
   categoryAllocations,
   categoryBudgetPlans = {},
+  annualBudget,
   settings,
   onUpdateSettings,
   onSelectTransaction,
@@ -777,6 +783,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   const yearMonthTitle = formatYearMonthKorean(yearMonth);
   const receiptPageCount = resolvedPages.length;
   const hasAnyReceiptEvidence = allExpenseEvidenceItems.length > 0;
+  const annualBudgetAudit = useMemo(
+    () => (annualBudget ? auditBudgetConsistency(annualBudget) : null),
+    [annualBudget]
+  );
 
   return (
     <div className="space-y-2.5 md:space-y-4 pb-24 sm:pb-12 print:space-y-0 print:pb-0 print-container">
@@ -812,6 +822,16 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           </div>
         }
       />
+
+      {annualBudgetAudit && annualBudgetAudit.totalIssueCount > 0 && (
+        <div className="no-print px-4 md:px-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FFF8EB] px-3.5 py-2.5 text-[12px] font-semibold text-[#92400E] ring-1 ring-inset ring-[#FDE68A]">
+            <span className="min-w-0 break-words [word-break:keep-all]">
+              예산안 세부 기간 계획·지원금 불일치 {annualBudgetAudit.totalIssueCount}건이 있습니다. 예산안에서 확인 후 출력해 주세요.
+            </span>
+          </div>
+        </div>
+      )}
 
       {uploadErrorMsg && (
         <div className="no-print px-4 md:px-0">

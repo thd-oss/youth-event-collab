@@ -59,7 +59,10 @@ import {
   warmGoogleAuthClient,
 } from './utils/googleDirectSync';
 import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
-import { sanitizeCategoryBudgetPlansMap } from './utils/categoryBudgetPeriod';
+import {
+  reconcileCategoryBudgetPlansWithBudgetItems,
+  sanitizeCategoryBudgetPlansMap,
+} from './utils/categoryBudgetPeriod';
 import { formatYearMonthKorean } from './utils/koreanCurrency';
 import { notifyReceiptAuthChanged } from './utils/receiptImageLoader';
 import {
@@ -827,7 +830,23 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleUpdateBudgets = (nextBudgets: BudgetsMap) => {
     const fy = activeFiscalYearRef.current;
     const prevBudgets = budgetsRef.current;
-    const normalized = stampChangedBudgetsMap(prevBudgets, nextBudgets, fy);
+    const annualItemsChanged =
+      prevBudgets.annual_budget.items !== nextBudgets.annual_budget.items;
+    const preparedBudgets: BudgetsMap =
+      annualItemsChanged && nextBudgets.annual_budget.categoryBudgetPlans
+        ? {
+            ...nextBudgets,
+            annual_budget: {
+              ...nextBudgets.annual_budget,
+              categoryBudgetPlans: reconcileCategoryBudgetPlansWithBudgetItems(
+                prevBudgets.annual_budget.items,
+                nextBudgets.annual_budget.items,
+                nextBudgets.annual_budget.categoryBudgetPlans
+              ),
+            },
+          }
+        : nextBudgets;
+    const normalized = stampChangedBudgetsMap(prevBudgets, preparedBudgets, fy);
 
     const prevAnnualCount = prevBudgets.annual_budget.items.length;
     const nextAnnualCount = normalized.annual_budget.items.length;
@@ -4211,6 +4230,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           <MokjangDashboardView
             yearMonth={yearMonth}
             mokjangs={mokjangs}
+            annualBudgetItems={budgets.annual_budget.items}
             onUpdateMokjangs={handleUpdateMokjangs}
             processedTransactions={
               allAccountsMonthlySummary.processedTransactions
@@ -4258,6 +4278,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             categoryBudgetPlans={
               budgets.annual_budget.categoryBudgetPlans || {}
             }
+            annualBudget={budgets.annual_budget}
             settings={settings}
             onUpdateSettings={handleUpdateSettings}
             onSelectTransaction={(tx) => {
@@ -4276,6 +4297,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         {activeView === 'budget_builder' && (
           <BudgetBuilderView
             fiscalYear={activeFiscalYear}
+            yearMonth={yearMonth}
             budgets={budgets}
             onUpdateBudgets={handleUpdateBudgets}
             onFlushSync={flushPendingCloudSync}
