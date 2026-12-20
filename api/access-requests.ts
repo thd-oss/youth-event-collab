@@ -211,11 +211,14 @@ async function checkDriveFolderCapability(
   }
 }
 
-async function readPrivateJsonBlob<T>(pathname: string): Promise<T | null> {
+async function readPrivateJsonBlob<T>(
+  pathname: string,
+  options?: { bypassCache?: boolean }
+): Promise<T | null> {
   try {
     const result = await get(pathname, {
       access: 'private',
-      useCache: false,
+      useCache: options?.bypassCache !== true,
     });
     if (!result || result.statusCode !== 200 || !result.stream) {
       return null;
@@ -241,9 +244,12 @@ async function writePrivateJsonBlob(
   });
 }
 
-async function readRequestsStore(): Promise<RequestsStoreRecord> {
+async function readRequestsStore(options?: {
+  bypassCache?: boolean;
+}): Promise<RequestsStoreRecord> {
   const existing = await readPrivateJsonBlob<Partial<RequestsStoreRecord>>(
-    REQUESTS_BLOB_PATH
+    REQUESTS_BLOB_PATH,
+    options
   );
   const requests = Array.isArray(existing?.requests)
     ? existing.requests.filter(
@@ -548,7 +554,8 @@ export async function PUT(request: Request): Promise<Response> {
       () => false
     );
     const existingMeta = await readPrivateJsonBlob<WorkspaceMetaRecord>(
-      WORKSPACE_META_BLOB_PATH
+      WORKSPACE_META_BLOB_PATH,
+      { bypassCache: true }
     );
 
     let newCap: DriveFolderCapability;
@@ -800,7 +807,7 @@ export async function POST(request: Request): Promise<Response> {
       }
     }
 
-    const store = await readRequestsStore();
+    const store = await readRequestsStore({ bypassCache: true });
     const nowIso = new Date().toISOString();
     const displayName = sanitizeText(body.displayName, MAX_DISPLAY_NAME_LENGTH);
     const note = sanitizeText(body.note, MAX_NOTE_LENGTH);
@@ -945,7 +952,7 @@ export async function PATCH(request: Request): Promise<Response> {
       }
     }
 
-    const store = await readRequestsStore();
+    const store = await readRequestsStore({ bypassCache: true });
     const targetSet = new Set(targetEmails);
     const nowIso = new Date().toISOString();
 

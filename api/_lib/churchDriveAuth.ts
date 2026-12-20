@@ -18,8 +18,8 @@ const AES_GCM_TAG_BITS = AES_GCM_TAG_BYTES * 8;
 const ACCESS_TOKEN_SAFETY_MARGIN_MS = 5 * 60 * 1000;
 const MIN_ACCESS_TOKEN_TTL_MS = 60 * 1000;
 const DEFAULT_TOKEN_EXPIRES_IN_SECONDS = 3500;
-const MASTER_RT_CACHE_TTL_MS = 60 * 1000;
-const FOLDER_IDS_CACHE_TTL_MS = 60 * 1000;
+const MASTER_RT_CACHE_TTL_MS = 30 * 60 * 1000;
+const FOLDER_IDS_CACHE_TTL_MS = 30 * 60 * 1000;
 const DRIVE_FOLDER_ID_PATTERN = /^[a-zA-Z0-9_-]{15,128}$/;
 
 const textEncoder = new TextEncoder();
@@ -232,11 +232,14 @@ async function decryptMasterPayload(
   return null;
 }
 
-async function readPrivateJsonBlob<T>(pathname: string): Promise<T | null> {
+async function readPrivateJsonBlob<T>(
+  pathname: string,
+  options?: { bypassCache?: boolean }
+): Promise<T | null> {
   try {
     const result = await get(pathname, {
       access: 'private',
-      useCache: false,
+      useCache: options?.bypassCache !== true,
     });
     if (!result || result.statusCode !== 200 || !result.stream) {
       return null;
@@ -267,7 +270,8 @@ async function resolveChurchMasterRefreshToken(options?: {
   }
 
   const record = await readPrivateJsonBlob<EncryptedMasterRecord>(
-    CHURCH_MASTER_BLOB_PATH
+    CHURCH_MASTER_BLOB_PATH,
+    { bypassCache: options?.bypassCache === true }
   );
   if (!record || typeof record.encryptedRt !== 'string') {
     cachedMasterRt = { rt: null, fetchedAt: Date.now() };
@@ -361,6 +365,18 @@ export async function getChurchDriveFolderIds(): Promise<ChurchDriveFolderIds> {
   const env = readEnv();
   const envRoot = (env.CHURCH_DRIVE_ROOT_FOLDER_ID || '').trim();
   const envFinance = (env.CHURCH_FINANCE_ROOT_FOLDER_ID || '').trim();
+
+  if (
+    DRIVE_FOLDER_ID_PATTERN.test(envRoot) &&
+    DRIVE_FOLDER_ID_PATTERN.test(envFinance)
+  ) {
+    const ids: ChurchDriveFolderIds = {
+      workspaceRootFolderId: envRoot,
+      financeRootFolderId: envFinance,
+    };
+    cachedFolderIds = { ids, fetchedAt: Date.now() };
+    return ids;
+  }
 
   const meta = await readPrivateJsonBlob<{
     rootFolderId?: string;

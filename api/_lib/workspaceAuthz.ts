@@ -12,7 +12,8 @@ import {
 const SNAPSHOT_FILE_NAME = 'collab_snapshot.json';
 const SNAPSHOT_MIME = 'application/json';
 const REQUESTS_BLOB_PATH = 'queue/requests.json';
-const SNAPSHOT_CACHE_TTL_MS = 3_000;
+const SNAPSHOT_CACHE_TTL_MS = 20_000;
+const ACCESS_QUEUE_CACHE_TTL_MS = 60_000;
 const DRIVE_ALL_DRIVES_PARAMS =
   'supportsAllDrives=true&includeItemsFromAllDrives=true';
 const DRIVE_SUPPORTS_ALL_DRIVES = 'supportsAllDrives=true';
@@ -512,25 +513,41 @@ export function computeMemberServerCapabilities(
   };
 }
 
+let cachedApprovedEmails: { emails: Set<string>; fetchedAt: number } | null = null;
+
 async function isEmailApprovedInAccessQueue(email: string): Promise<boolean> {
+  if (
+    cachedApprovedEmails &&
+    Date.now() - cachedApprovedEmails.fetchedAt < ACCESS_QUEUE_CACHE_TTL_MS
+  ) {
+    return cachedApprovedEmails.emails.has(email);
+  }
   try {
     const result = await get(REQUESTS_BLOB_PATH, {
       access: 'private',
-      useCache: false,
+      useCache: true,
     });
     if (!result || result.statusCode !== 200 || !result.stream) {
+      cachedApprovedEmails = { emails: new Set(), fetchedAt: Date.now() };
       return false;
     }
     const parsed = (await new Response(result.stream).json()) as {
       requests?: Array<{ email?: string; status?: string }>;
     };
-    return Boolean(
-      parsed?.requests?.some(
-        (r) => normalizeEmail(r.email) === email && r.status === 'approved'
-      )
-    );
+    const approved = new Set<string>();
+    for (const r of parsed?.requests || []) {
+      if (r.status === 'approved') {
+        const normalized = normalizeEmail(r.email);
+        if (normalized) approved.add(normalized);
+      }
+    }
+    cachedApprovedEmails = { emails: approved, fetchedAt: Date.now() };
+    return approved.has(email);
   } catch (err) {
-    if (err instanceof BlobNotFoundError) return false;
+    if (err instanceof BlobNotFoundError) {
+      cachedApprovedEmails = { emails: new Set(), fetchedAt: Date.now() };
+      return false;
+    }
     return false;
   }
 }

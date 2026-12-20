@@ -7,11 +7,11 @@
  * - 연속 오류 시 지수 백오프(6s -> 12s -> 24s -> 30s), 성공/온라인 복귀 시 즉시 3초 복구
  */
 
-export const SYNC_ACTIVE_POLL_MS = 3_000;
-export const SYNC_IDLE_POLL_MS = 15_000;
+export const SYNC_ACTIVE_POLL_MS = 30_000;
+export const SYNC_IDLE_POLL_MS = 120_000;
 export const SYNC_IDLE_THRESHOLD_MS = 120_000;
-export const SYNC_FOCUS_THROTTLE_MS = 2_500;
-export const SYNC_MAX_BACKOFF_MS = 30_000;
+export const SYNC_FOCUS_THROTTLE_MS = 10_000;
+export const SYNC_MAX_BACKOFF_MS = 120_000;
 
 export type AdaptivePollOutcome = 'ok' | 'skipped' | 'error';
 

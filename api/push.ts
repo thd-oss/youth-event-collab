@@ -252,11 +252,14 @@ async function checkDriveFolderReadable(
   }
 }
 
-async function readPrivateJsonBlob<T>(pathname: string): Promise<T | null> {
+async function readPrivateJsonBlob<T>(
+  pathname: string,
+  options?: { bypassCache?: boolean }
+): Promise<T | null> {
   try {
     const result = await get(pathname, {
       access: 'private',
-      useCache: false,
+      useCache: options?.bypassCache !== true,
     });
     if (!result || result.statusCode !== 200 || !result.stream) {
       return null;
@@ -317,9 +320,12 @@ async function verifyWorkspaceMember(
   return { user, authorized: canRead };
 }
 
-async function readSubscriptionsStore(): Promise<PushSubscriptionsStore> {
+async function readSubscriptionsStore(options?: {
+  bypassCache?: boolean;
+}): Promise<PushSubscriptionsStore> {
   const existing = await readPrivateJsonBlob<Partial<PushSubscriptionsStore>>(
-    PUSH_SUBSCRIPTIONS_BLOB_PATH
+    PUSH_SUBSCRIPTIONS_BLOB_PATH,
+    options
   );
   const subscriptions = Array.isArray(existing?.subscriptions)
     ? existing.subscriptions.filter(
@@ -757,7 +763,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const nowIso = new Date().toISOString();
-    const store = await readSubscriptionsStore();
+    const store = await readSubscriptionsStore({ bypassCache: true });
     const userAgent = sanitizeText(
       body.userAgent || request.headers.get('user-agent') || '',
       MAX_USER_AGENT_LENGTH
@@ -832,7 +838,7 @@ export async function DELETE(request: Request): Promise<Response> {
       });
     }
 
-    const store = await readSubscriptionsStore();
+    const store = await readSubscriptionsStore({ bypassCache: true });
     const nextList = store.subscriptions.filter(
       (s) => !(s.endpoint === endpoint && s.email === auth.user.email)
     );

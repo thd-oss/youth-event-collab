@@ -243,15 +243,40 @@ function pruneEditors(
   return editors.filter((e) => now - e.lastSeenAt <= EDITOR_TTL_MS);
 }
 
+const LIVE_SESSION_CACHE_TTL_MS = 10_000;
+const liveSessionCache = new Map<
+  string,
+  { session: StoredLiveSession | null; fetchedAt: number }
+>();
+
 async function readSessionBlob(
-  pathname: string
+  pathname: string,
+  options?: { bypassCache?: boolean }
 ): Promise<StoredLiveSession | null> {
+  const bypassCache = options?.bypassCache === true;
+  if (!bypassCache) {
+    const cached = liveSessionCache.get(pathname);
+    if (cached && Date.now() - cached.fetchedAt < LIVE_SESSION_CACHE_TTL_MS) {
+      return cached.session;
+    }
+  }
   try {
-    const res = await get(pathname, { access: 'private', useCache: false });
-    if (!res || res.statusCode !== 200 || !res.stream) return null;
-    return (await new Response(res.stream).json()) as StoredLiveSession;
+    const res = await get(pathname, {
+      access: 'private',
+      useCache: !bypassCache,
+    });
+    if (!res || res.statusCode !== 200 || !res.stream) {
+      liveSessionCache.set(pathname, { session: null, fetchedAt: Date.now() });
+      return null;
+    }
+    const session = (await new Response(res.stream).json()) as StoredLiveSession;
+    liveSessionCache.set(pathname, { session, fetchedAt: Date.now() });
+    return session;
   } catch (err) {
-    if (err instanceof BlobNotFoundError) return null;
+    if (err instanceof BlobNotFoundError) {
+      liveSessionCache.set(pathname, { session: null, fetchedAt: Date.now() });
+      return null;
+    }
     throw err;
   }
 }
@@ -411,7 +436,7 @@ export async function POST(request: Request): Promise<Response> {
   const nowIso = new Date(now).toISOString();
 
   try {
-    const existing = await readSessionBlob(pathname);
+    const existing = await readSessionBlob(pathname, { bypassCache: true });
     const mergedNote = mergeServerLiveNote(
       existing?.note || null,
       body.note as Record<string, unknown>
@@ -438,6 +463,10 @@ export async function POST(request: Request): Promise<Response> {
       addRandomSuffix: false,
       allowOverwrite: true,
       contentType: 'application/json; charset=utf-8',
+    });
+    liveSessionCache.set(pathname, {
+      session: nextSession,
+      fetchedAt: Date.now(),
     });
 
     return jsonRes(request, 200, {
@@ -500,6 +529,8 @@ export async function DELETE(request: Request): Promise<Response> {
     await del(pathname);
   } catch {
     // 이미 삭제되었거나 존재하지 않는 경우 정상 무시
+  } finally {
+    liveSessionCache.delete(pathname);
   }
   return jsonRes(request, 200, { ok: true, deleted: true });
 }

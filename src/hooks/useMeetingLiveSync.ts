@@ -11,9 +11,9 @@ import { mergeMeetingNoteFieldLevel } from '../utils/meetingMergeUtils';
 
 const BROADCAST_CHANNEL_NAME = 'youth-meeting-live-v1';
 const STORAGE_DRAFT_PREFIX = 'youth_meeting_live_draft_v1_';
-const CLOUD_PUSH_DEBOUNCE_MS = 800;
-const CLOUD_ACTIVE_POLL_INTERVAL_MS = 3_000;
-const CLOUD_IDLE_POLL_INTERVAL_MS = 10_000;
+const CLOUD_PUSH_DEBOUNCE_MS = 5_000;
+const CLOUD_ACTIVE_POLL_INTERVAL_MS = 15_000;
+const CLOUD_IDLE_POLL_INTERVAL_MS = 60_000;
 const ACTIVE_WINDOW_MS = 30_000;
 const PEER_STALE_MS = 22_000;
 const SYNC_PULSE_MS = 1400;
