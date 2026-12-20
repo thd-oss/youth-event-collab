@@ -19,7 +19,9 @@ const ACCESS_TOKEN_SAFETY_MARGIN_MS = 5 * 60 * 1000;
 const MIN_ACCESS_TOKEN_TTL_MS = 60 * 1000;
 const DEFAULT_TOKEN_EXPIRES_IN_SECONDS = 3500;
 const MASTER_RT_CACHE_TTL_MS = 30 * 60 * 1000;
+const MASTER_RT_NEGATIVE_CACHE_TTL_MS = 15 * 1000;
 const FOLDER_IDS_CACHE_TTL_MS = 30 * 60 * 1000;
+const BLOB_MUTABLE_MAX_AGE_SECONDS = 60;
 const DRIVE_FOLDER_ID_PATTERN = /^[a-zA-Z0-9_-]{15,128}$/;
 
 const textEncoder = new TextEncoder();
@@ -261,12 +263,13 @@ async function resolveChurchMasterRefreshToken(options?: {
     return envChurchRefreshToken;
   }
 
-  if (
-    !options?.bypassCache &&
-    cachedMasterRt &&
-    Date.now() - cachedMasterRt.fetchedAt < MASTER_RT_CACHE_TTL_MS
-  ) {
-    return cachedMasterRt.rt;
+  if (!options?.bypassCache && cachedMasterRt) {
+    const ttlMs = cachedMasterRt.rt
+      ? MASTER_RT_CACHE_TTL_MS
+      : MASTER_RT_NEGATIVE_CACHE_TTL_MS;
+    if (Date.now() - cachedMasterRt.fetchedAt < ttlMs) {
+      return cachedMasterRt.rt;
+    }
   }
 
   const record = await readPrivateJsonBlob<EncryptedMasterRecord>(
@@ -337,6 +340,7 @@ export async function saveChurchDriveMasterRefreshToken(params: {
   await put(CHURCH_MASTER_BLOB_PATH, JSON.stringify(record), {
     access: 'private',
     allowOverwrite: true,
+    cacheControlMaxAge: BLOB_MUTABLE_MAX_AGE_SECONDS,
     contentType: 'application/json',
   });
 

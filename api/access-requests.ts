@@ -211,14 +211,28 @@ async function checkDriveFolderCapability(
   }
 }
 
+const WRITE_THROUGH_CACHE_TTL_MS = 65 * 1000;
+const BLOB_MUTABLE_MAX_AGE_SECONDS = 60;
+const recentBlobWriteCache = new Map<
+  string,
+  { payload: unknown; writtenAt: number }
+>();
+
 async function readPrivateJsonBlob<T>(
   pathname: string,
   options?: { bypassCache?: boolean }
 ): Promise<T | null> {
+  const bypassCache = options?.bypassCache === true;
+  if (!bypassCache) {
+    const recent = recentBlobWriteCache.get(pathname);
+    if (recent && Date.now() - recent.writtenAt < WRITE_THROUGH_CACHE_TTL_MS) {
+      return structuredClone(recent.payload) as T;
+    }
+  }
   try {
     const result = await get(pathname, {
       access: 'private',
-      useCache: options?.bypassCache !== true,
+      useCache: !bypassCache,
     });
     if (!result || result.statusCode !== 200 || !result.stream) {
       return null;
@@ -241,6 +255,11 @@ async function writePrivateJsonBlob(
     contentType: 'application/json',
     allowOverwrite: true,
     addRandomSuffix: false,
+    cacheControlMaxAge: BLOB_MUTABLE_MAX_AGE_SECONDS,
+  });
+  recentBlobWriteCache.set(pathname, {
+    payload: structuredClone(payload),
+    writtenAt: Date.now(),
   });
 }
 

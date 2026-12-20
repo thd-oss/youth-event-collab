@@ -6,7 +6,7 @@ const LIVE_SESSION_PREFIX = 'meeting-live/';
 const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{3,80}$/;
 const DRIVE_FOLDER_ID_PATTERN = /^[a-zA-Z0-9_-]{15,}$/;
-const EDITOR_TTL_MS = 25_000;
+const EDITOR_TTL_MS = 90_000;
 const MAX_PAYLOAD_BYTES = 512_000;
 
 interface ActiveEditorEntry {
@@ -244,10 +244,25 @@ function pruneEditors(
 }
 
 const LIVE_SESSION_CACHE_TTL_MS = 10_000;
+const MAX_LIVE_CACHE_ENTRIES = 200;
+const BLOB_MUTABLE_MAX_AGE_SECONDS = 60;
 const liveSessionCache = new Map<
   string,
   { session: StoredLiveSession | null; fetchedAt: number }
 >();
+
+function setLiveSessionCache(
+  pathname: string,
+  session: StoredLiveSession | null
+): void {
+  if (
+    !liveSessionCache.has(pathname) &&
+    liveSessionCache.size >= MAX_LIVE_CACHE_ENTRIES
+  ) {
+    liveSessionCache.clear();
+  }
+  liveSessionCache.set(pathname, { session, fetchedAt: Date.now() });
+}
 
 async function readSessionBlob(
   pathname: string,
@@ -266,15 +281,15 @@ async function readSessionBlob(
       useCache: !bypassCache,
     });
     if (!res || res.statusCode !== 200 || !res.stream) {
-      liveSessionCache.set(pathname, { session: null, fetchedAt: Date.now() });
+      setLiveSessionCache(pathname, null);
       return null;
     }
     const session = (await new Response(res.stream).json()) as StoredLiveSession;
-    liveSessionCache.set(pathname, { session, fetchedAt: Date.now() });
+    setLiveSessionCache(pathname, session);
     return session;
   } catch (err) {
     if (err instanceof BlobNotFoundError) {
-      liveSessionCache.set(pathname, { session: null, fetchedAt: Date.now() });
+      setLiveSessionCache(pathname, null);
       return null;
     }
     throw err;
@@ -462,12 +477,10 @@ export async function POST(request: Request): Promise<Response> {
       access: 'private',
       addRandomSuffix: false,
       allowOverwrite: true,
+      cacheControlMaxAge: BLOB_MUTABLE_MAX_AGE_SECONDS,
       contentType: 'application/json; charset=utf-8',
     });
-    liveSessionCache.set(pathname, {
-      session: nextSession,
-      fetchedAt: Date.now(),
-    });
+    setLiveSessionCache(pathname, nextSession);
 
     return jsonRes(request, 200, {
       ok: true,
