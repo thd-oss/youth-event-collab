@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Link2 } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link2, ListChecks, Plus, X } from 'lucide-react';
 import {
   AppSnapshot,
   ColorToken,
@@ -686,16 +686,143 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
   );
 };
 
+export const DEFAULT_TASK_DUE_OFFSET_DAYS = -7;
+
+export interface TaskCreateDraft {
+  phaseId: string;
+  title: string;
+  dueDate: string;
+  linkToEventDate: boolean;
+  assignee: TaskAssigneeValue;
+  description: string;
+  checklistDrafts: string[];
+}
+
+function hasExplicitTaskAssignee(assignee: TaskAssigneeValue): boolean {
+  return (
+    assignee.assigneeMemberIds.length > 0 ||
+    (assignee.ownerKind === 'TF_ROLE' && Boolean(assignee.targetTfRoleId)) ||
+    (assignee.ownerKind === 'STANDING_ROLE' &&
+      Boolean(assignee.targetStandingRoleId))
+  );
+}
+
+export function createDefaultTaskDraft(
+  event: EventItem,
+  phaseId: string
+): TaskCreateDraft {
+  return {
+    phaseId,
+    title: '',
+    dueDate: addDaysIso(event.startDate, DEFAULT_TASK_DUE_OFFSET_DAYS),
+    linkToEventDate: false,
+    assignee: { ownerKind: 'INDIVIDUAL', assigneeMemberIds: [] },
+    description: '',
+    checklistDrafts: [],
+  };
+}
+
+export function isTaskCreateDraftEmpty(draft: TaskCreateDraft | null): boolean {
+  if (!draft) return true;
+  return (
+    !draft.title.trim() &&
+    !draft.description.trim() &&
+    draft.checklistDrafts.length === 0 &&
+    !draft.linkToEventDate &&
+    !hasExplicitTaskAssignee(draft.assignee)
+  );
+}
+
+export function countTaskDraftDetails(draft: TaskCreateDraft | null): number {
+  if (!draft) return 0;
+  let count = 0;
+  if (draft.description.trim()) count += 1;
+  count += draft.checklistDrafts.length;
+  if (draft.linkToEventDate) count += 1;
+  if (hasExplicitTaskAssignee(draft.assignee)) count += 1;
+  return count;
+}
+
+export function buildTaskFromDraft(params: {
+  activeEvent: EventItem;
+  draft: TaskCreateDraft;
+  fallbackPhaseId: string;
+  nextSortOrder: number;
+  extraChecklistText?: string;
+}): TaskItem | null {
+  const {
+    activeEvent,
+    draft,
+    fallbackPhaseId,
+    nextSortOrder,
+    extraChecklistText,
+  } = params;
+  const trimmedTitle = draft.title.trim();
+  if (!trimmedTitle) return null;
+
+  const nowIso = new Date().toISOString();
+  const due =
+    draft.dueDate || addDaysIso(activeEvent.startDate, DEFAULT_TASK_DUE_OFFSET_DAYS);
+  const uniqueAssignees = Array.from(new Set(draft.assignee.assigneeMemberIds));
+  const rawChecklistTexts = [...draft.checklistDrafts];
+  if (extraChecklistText?.trim()) {
+    rawChecklistTexts.push(extraChecklistText.trim());
+  }
+  const checklist = rawChecklistTexts
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .map((text) => ({
+      id: createId('chk'),
+      text,
+      done: false,
+    }));
+
+  return {
+    id: createId('task'),
+    eventId: activeEvent.id,
+    phaseId: draft.phaseId || fallbackPhaseId,
+    title: trimmedTitle,
+    description: draft.description.trim(),
+    ownerKind: draft.assignee.ownerKind,
+    targetStandingRoleId:
+      draft.assignee.ownerKind === 'STANDING_ROLE'
+        ? draft.assignee.targetStandingRoleId
+        : undefined,
+    targetTfRoleId:
+      draft.assignee.ownerKind === 'TF_ROLE'
+        ? draft.assignee.targetTfRoleId
+        : undefined,
+    assigneeMemberIds:
+      uniqueAssignees.length > 0 ? uniqueAssignees : undefined,
+    assigneeMemberId: uniqueAssignees[0] || undefined,
+    ...resolveTaskDueDateFields(
+      activeEvent.startDate,
+      due,
+      draft.linkToEventDate
+    ),
+    status: 'TODO',
+    requiresHandoff: false,
+    handoffStatus: 'NONE',
+    checklist,
+    attachments: [],
+    sortOrder: nextSortOrder,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
 export interface CreateTaskModalProps {
   open: boolean;
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   activeEvent: EventItem | null;
   phases: PhaseDef[];
-  initialPhaseId: string;
+  draft: TaskCreateDraft | null;
   nextSortOrder: number;
+  onChangeDraft: (updater: (prev: TaskCreateDraft) => TaskCreateDraft) => void;
   onClose: () => void;
   onCreateTask: (task: TaskItem) => void;
+  onSubmitted: () => void;
 }
 
 export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
@@ -704,72 +831,95 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   activeTerm,
   activeEvent,
   phases,
-  initialPhaseId,
+  draft,
   nextSortOrder,
+  onChangeDraft,
   onClose,
   onCreateTask,
+  onSubmitted,
 }) => {
   const idPrefix = useId();
   const formId = `${idPrefix}-create-task-form`;
 
-  const [phaseId, setPhaseId] = useState('');
-  const [title, setTitle] = useState('');
-  const [assignee, setAssignee] = useState<TaskAssigneeValue>({
-    ownerKind: 'INDIVIDUAL',
-    assigneeMemberIds: [],
-  });
-  const [dueDate, setDueDate] = useState('');
-  const [linkToEventDate, setLinkToEventDate] = useState(false);
+  const [checklistInput, setChecklistInput] = useState('');
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const descriptionInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const checklistInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open || !activeEvent) return;
-    setPhaseId(initialPhaseId || phases[0]?.id || '');
-    setTitle('');
-    setAssignee({ ownerKind: 'INDIVIDUAL', assigneeMemberIds: [] });
-    setDueDate(addDaysIso(activeEvent.startDate, -14));
-    setLinkToEventDate(false);
-  }, [open, activeEvent, initialPhaseId, phases]);
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
+    setChecklistInput('');
+    const hasTitle = Boolean(draft?.title.trim());
+    requestAnimationFrame(() => {
+      if (hasTitle) {
+        descriptionInputRef.current?.focus();
+      } else {
+        titleInputRef.current?.focus();
+      }
+    });
+  }, [open, draft]);
+
+  const handleAddChecklistDraft = () => {
+    const trimmed = checklistInput.trim();
+    if (!trimmed) return;
+    onChangeDraft((prev) => ({
+      ...prev,
+      checklistDrafts: [...prev.checklistDrafts, trimmed],
+    }));
+    setChecklistInput('');
+    checklistInputRef.current?.focus();
+  };
+
+  const handleRemoveChecklistDraft = (index: number) => {
+    onChangeDraft((prev) => ({
+      ...prev,
+      checklistDrafts: prev.checklistDrafts.filter((_, i) => i !== index),
+    }));
+  };
+
+  const handleChecklistKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      handleAddChecklistDraft();
+    }
+  };
+
+  const handleClose = () => {
+    const pending = checklistInput.trim();
+    if (pending) {
+      onChangeDraft((prev) => ({
+        ...prev,
+        checklistDrafts: [...prev.checklistDrafts, pending],
+      }));
+    }
+    setChecklistInput('');
+    onClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeEvent || !title.trim()) return;
-    const nowIso = new Date().toISOString();
-    const due = dueDate || activeEvent.startDate;
-    const uniqueAssignees = Array.from(new Set(assignee.assigneeMemberIds));
-    const task: TaskItem = {
-      id: createId('task'),
-      eventId: activeEvent.id,
-      phaseId: phaseId || phases[0]?.id || '',
-      title: title.trim(),
-      description: '',
-      ownerKind: assignee.ownerKind,
-      targetStandingRoleId:
-        assignee.ownerKind === 'STANDING_ROLE'
-          ? assignee.targetStandingRoleId
-          : undefined,
-      targetTfRoleId:
-        assignee.ownerKind === 'TF_ROLE' ? assignee.targetTfRoleId : undefined,
-      assigneeMemberIds:
-        uniqueAssignees.length > 0 ? uniqueAssignees : undefined,
-      assigneeMemberId: uniqueAssignees[0] || undefined,
-      ...resolveTaskDueDateFields(activeEvent.startDate, due, linkToEventDate),
-      status: 'TODO',
-      requiresHandoff: false,
-      handoffStatus: 'NONE',
-      checklist: [],
-      attachments: [],
-      sortOrder: nextSortOrder,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
+    if (!activeEvent || !draft) return;
+    const task = buildTaskFromDraft({
+      activeEvent,
+      draft,
+      fallbackPhaseId: phases[0]?.id || '',
+      nextSortOrder,
+      extraChecklistText: checklistInput,
+    });
+    if (!task) return;
     onCreateTask(task);
-    onClose();
+    setChecklistInput('');
+    onSubmitted();
   };
 
   return (
     <TdsModal
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title="새 업무 추가"
       contextMeta={
         activeEvent ? (
@@ -792,96 +942,199 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         />
       }
     >
-      <form id={formId} onSubmit={handleSubmit} className="space-y-t3">
-        <div>
-          <label
-            htmlFor={`${idPrefix}-nt-title`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
-          >
-            업무 제목
-          </label>
-          <input
-            id={`${idPrefix}-nt-title`}
-            type="text"
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="예: 차량 대절 예약"
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-semibold sm:text-[14px]"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-2">
-          <div className="min-w-0">
+      {draft && (
+        <form id={formId} onSubmit={handleSubmit} className="space-y-t3">
+          <div>
             <label
-              htmlFor={`${idPrefix}-nt-phase`}
+              htmlFor={`${idPrefix}-nt-title`}
               className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
             >
-              업무 단계
-            </label>
-            <select
-              id={`${idPrefix}-nt-phase`}
-              value={phaseId}
-              onChange={(e) => setPhaseId(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold sm:text-[13px]"
-            >
-              {phases.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="min-w-0">
-            <label
-              htmlFor={`${idPrefix}-nt-due`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
-            >
-              마감일
+              업무 제목
             </label>
             <input
-              id={`${idPrefix}-nt-due`}
-              type="date"
+              ref={titleInputRef}
+              id={`${idPrefix}-nt-title`}
+              type="text"
               required
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+              value={draft.title}
+              onChange={(e) => {
+                const value = e.target.value;
+                onChangeDraft((prev) => ({ ...prev, title: value }));
+              }}
+              placeholder="예: 차량 대절 예약"
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-semibold sm:text-[14px]"
             />
           </div>
-        </div>
 
-        <TdsSwitch
-          id={`${idPrefix}-nt-link-event`}
-          checked={linkToEventDate}
-          onChange={setLinkToEventDate}
-          label="행사 일정과 연동"
-          meta={
-            linkToEventDate && activeEvent ? (
-              <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
-                <Link2 className="h-3 w-3 shrink-0" />
-                <span>
-                  행사{' '}
-                  {formatRelativeOffset(
-                    diffCalendarDays(
-                      activeEvent.startDate,
-                      dueDate || activeEvent.startDate
-                    )
-                  )}
+          <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-2">
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-nt-phase`}
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                업무 단계
+              </label>
+              <select
+                id={`${idPrefix}-nt-phase`}
+                value={draft.phaseId}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  onChangeDraft((prev) => ({ ...prev, phaseId: value }));
+                }}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold sm:text-[13px]"
+              >
+                {phases.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-nt-due`}
+                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              >
+                마감일
+              </label>
+              <input
+                id={`${idPrefix}-nt-due`}
+                type="date"
+                required
+                value={draft.dueDate}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  onChangeDraft((prev) => ({ ...prev, dueDate: value }));
+                }}
+                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+              />
+            </div>
+          </div>
+
+          <TdsSwitch
+            id={`${idPrefix}-nt-link-event`}
+            checked={draft.linkToEventDate}
+            onChange={(checked) =>
+              onChangeDraft((prev) => ({ ...prev, linkToEventDate: checked }))
+            }
+            label="행사 일정과 연동"
+            meta={
+              draft.linkToEventDate && activeEvent ? (
+                <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                  <Link2 className="h-3 w-3 shrink-0" />
+                  <span>
+                    행사{' '}
+                    {formatRelativeOffset(
+                      diffCalendarDays(
+                        activeEvent.startDate,
+                        draft.dueDate || activeEvent.startDate
+                      )
+                    )}
+                  </span>
                 </span>
-              </span>
-            ) : undefined
-          }
-        />
+              ) : undefined
+            }
+          />
 
-        <TaskAssigneeField
-          snapshot={snapshot}
-          activeTerm={activeTerm}
-          eventId={activeEvent?.id}
-          frameless
-          value={assignee}
-          onChange={setAssignee}
-        />
-      </form>
+          <TaskAssigneeField
+            snapshot={snapshot}
+            activeTerm={activeTerm}
+            eventId={activeEvent?.id}
+            frameless
+            value={draft.assignee}
+            onChange={(assignee) =>
+              onChangeDraft((prev) => ({ ...prev, assignee }))
+            }
+          />
+
+          <div className="border-t border-[#EFF2F5] pt-4">
+            <label
+              htmlFor={`${idPrefix}-nt-desc`}
+              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            >
+              상세 메모
+            </label>
+            <textarea
+              ref={descriptionInputRef}
+              id={`${idPrefix}-nt-desc`}
+              rows={3}
+              value={draft.description}
+              onChange={(e) => {
+                const value = e.target.value;
+                onChangeDraft((prev) => ({ ...prev, description: value }));
+              }}
+              placeholder="메모 입력"
+              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+            />
+          </div>
+
+          <div className="border-t border-[#EFF2F5] pt-4">
+            <div className="mb-t2 flex items-center justify-between gap-t2">
+              <label
+                htmlFor={`${idPrefix}-nt-checklist`}
+                className="inline-flex items-center gap-t1 text-[12px] font-semibold text-[#6B7684]"
+              >
+                <ListChecks className="h-3.5 w-3.5 shrink-0 text-[#4E5968]" />
+                <span>체크리스트</span>
+              </label>
+              {draft.checklistDrafts.length > 0 && (
+                <span className="text-[11px] font-bold text-[#3182F6] tabular-nums">
+                  {draft.checklistDrafts.length}건
+                </span>
+              )}
+            </div>
+
+            {draft.checklistDrafts.length > 0 && (
+              <ul className="mb-t2 space-y-t1">
+                {draft.checklistDrafts.map((itemText, index) => (
+                  <li
+                    key={`${index}-${itemText}`}
+                    className="flex items-center justify-between gap-t2 rounded-xl border border-[#EAEFF4] bg-[#F9FAFB] px-3 py-2"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0 rounded-[4px] border border-[#CBD5E1] bg-white"
+                    />
+                    <span className="min-w-0 flex-1 break-words text-[13px] font-medium text-[#191F28]">
+                      {itemText}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="체크 항목 삭제"
+                      onClick={() => handleRemoveChecklistDraft(index)}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition hover:bg-white hover:text-[#191F28]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex items-center gap-t2">
+              <input
+                ref={checklistInputRef}
+                id={`${idPrefix}-nt-checklist`}
+                type="text"
+                value={checklistInput}
+                onChange={(e) => setChecklistInput(e.target.value)}
+                onKeyDown={handleChecklistKeyDown}
+                placeholder="항목 입력 후 Enter"
+                className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+              />
+              <button
+                type="button"
+                onClick={handleAddChecklistDraft}
+                disabled={!checklistInput.trim()}
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>추가</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
     </TdsModal>
   );
 };
