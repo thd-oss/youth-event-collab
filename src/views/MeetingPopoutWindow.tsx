@@ -3,6 +3,7 @@ import {
   AppSnapshot,
   DriveFileItem,
   FiscalTerm,
+  MeetingAudioAttachment,
   MeetingNote,
   MeetingNoteScope,
   MeetingRoleChecklistItem,
@@ -28,6 +29,13 @@ interface MeetingPopoutWindowProps {
     roleLabel: string;
     item: MeetingRoleChecklistItem;
   }) => string | undefined;
+  onUploadMeetingAudioToDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }) => Promise<MeetingAudioAttachment | null>;
   onUploadAudioToDrive?: (params: {
     eventId: string;
     file: File;
@@ -50,6 +58,7 @@ export const MeetingPopoutWindow: React.FC<MeetingPopoutWindowProps> = ({
   eventId,
   onSaveNote,
   onConvertChecklistToTask,
+  onUploadMeetingAudioToDrive,
   onUploadAudioToDrive,
   onToast,
 }) => {
@@ -126,6 +135,7 @@ export const MeetingPopoutWindow: React.FC<MeetingPopoutWindowProps> = ({
         onSaveNote={onSaveNote}
         onClose={() => window.close()}
         onConvertChecklistToTask={onConvertChecklistToTask}
+        onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
         onUploadAudioToDrive={onUploadAudioToDrive}
         onToast={onToast}
       />

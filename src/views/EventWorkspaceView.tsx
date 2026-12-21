@@ -12,7 +12,9 @@ import {
   EventPlanMeta,
   FiscalTerm,
   MeetingActionItem,
+  MeetingAudioAttachment,
   MeetingNote,
+  MeetingNoteScope,
   MeetingRoleChecklistItem,
   Member,
   PlanUpdatePushPayload,
@@ -122,6 +124,13 @@ interface EventWorkspaceViewProps {
     htmlContent: string,
     fileName: string
   ) => Promise<CreateMeetingDocumentResult | null>;
+  onUploadMeetingAudioToDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }) => Promise<MeetingAudioAttachment | null>;
   onConvertMeetingActionToTask: (
     noteId: string,
     actionItem: MeetingActionItem
@@ -213,6 +222,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onSaveMeetingNote,
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
+  onUploadMeetingAudioToDrive,
   onConvertMeetingActionToTask,
   onConvertRoleChecklistToTask,
   onSendMeetingActionToWorkspace,
@@ -1153,6 +1163,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               onOpenTask={(tId, evtId) =>
                 onFocusTask ? onFocusTask(tId, evtId) : onOpenTask(tId, evtId)
               }
+              onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
               onUploadAudioToDrive={onUploadDriveFile}
               onToast={onToast}
             />

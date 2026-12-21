@@ -58,6 +58,7 @@ import {
 } from './MeetingEventOpinionsEditor';
 import { resolveWorkspaceFileHref } from '../utils/googleAuthSession';
 import { MeetingNoteEditorWorkspace } from './MeetingNoteEditorWorkspace';
+import { MeetingAiRunMode } from '../repositories/MeetingAiAdapter';
 import {
   ActionOverflowMenu,
   ActionOverflowMenuItem,
@@ -108,6 +109,14 @@ interface MeetingNotesPanelProps {
   }) => string | undefined;
   /** 이미 변환된 업무를 바로 열기 */
   onOpenTask?: (taskId: string, eventId?: string) => void;
+  /** 월례회·TF 회의 녹음 파일을 Google Drive(01_월례회_자료 또는 행사 폴더)에 백업할 때 사용 */
+  onUploadMeetingAudioToDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }) => Promise<MeetingAudioAttachment | null>;
   /** TF 회의 녹음 파일을 행사 자료실(Google Drive)에도 함께 보관할 때 사용 */
   onUploadAudioToDrive?: (params: {
     eventId: string;
@@ -404,6 +413,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   onConvertActionToTask,
   onConvertRoleChecklistToTask,
   onOpenTask,
+  onUploadMeetingAudioToDrive,
   onUploadAudioToDrive,
   onCreateMeetingDocOnDrive,
   externalDraftRequest,
@@ -437,6 +447,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const [activeEditorState, setActiveEditorState] = useState<{
     note: MeetingNote;
     initialAudioFiles?: File[];
+    initialRunMode?: MeetingAiRunMode;
   } | null>(null);
 
   useEffect(() => {
@@ -659,7 +670,13 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     });
   };
 
-  const openEditEditor = (note: MeetingNote, initialAudioFiles?: File[]) => {
+  const openEditEditor = (
+    note: MeetingNote,
+    options?: {
+      initialAudioFiles?: File[];
+      initialRunMode?: MeetingAiRunMode;
+    }
+  ) => {
     const hydrated: MeetingNote = {
       ...note,
       eventOpinions:
@@ -676,7 +693,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
           ? buildDefaultTfRoleNotes(snapshot, event)
           : note.roleNotes,
     };
-    setActiveEditorState({ note: hydrated, initialAudioFiles });
+    setActiveEditorState({
+      note: hydrated,
+      initialAudioFiles: options?.initialAudioFiles,
+      initialRunMode: options?.initialRunMode,
+    });
   };
 
   // 외부 초안 요청 수신
@@ -891,6 +912,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         event={event}
         initialNote={activeEditorState.note}
         initialAudioFiles={activeEditorState.initialAudioFiles}
+        initialRunMode={activeEditorState.initialRunMode}
         onSaveNote={(saved) => {
           onSaveNote(saved);
           revealNoteById(saved.id);
@@ -898,6 +920,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         onClose={() => setActiveEditorState(null)}
         onConvertChecklistToTask={onConvertRoleChecklistToTask}
         onOpenTask={onOpenTask}
+        onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
         onUploadAudioToDrive={onUploadAudioToDrive}
         onToast={onToast}
       />
@@ -1024,7 +1047,19 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               roleChecklistStats.done + doneActions;
             const panelId = `${uid}-note-panel-${note.id}`;
 
+            const hasBackedUpAudio = getNoteAudioAttachments(note).some((a) =>
+              Boolean(a.driveFileId?.trim())
+            );
             const noteMenuItems: ActionOverflowMenuItem[] = [];
+            if (canEdit && hasBackedUpAudio) {
+              noteMenuItems.push({
+                id: 'reanalyze_audio',
+                label: '백업 녹음 다시 분석',
+                icon: <Sparkles className="h-4 w-4 text-[#1B64DA]" />,
+                onClick: () =>
+                  openEditEditor(note, { initialRunMode: 'overwrite' }),
+              });
+            }
             if (canEdit) {
               noteMenuItems.push({
                 id: 'export',

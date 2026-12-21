@@ -45,6 +45,7 @@ import {
   EventPlanMeta,
   EventsHubSubTab,
   MeetingActionItem,
+  MeetingAudioAttachment,
   MeetingNote,
   MeetingNoteScope,
   MeetingRoleChecklistItem,
@@ -1102,6 +1103,62 @@ function AppShell() {
         : `"${result.fileItem.name}" 업로드 완료`
     );
     return result.fileItem;
+  };
+
+  const handleUploadMeetingAudioToDrive = async (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }): Promise<MeetingAudioAttachment | null> => {
+    const latest = snapshotRef.current || snapshot;
+    if (!latest || !activeTerm || !currentMember) return null;
+    const event =
+      params.scope === 'EVENT_TF' && params.eventId
+        ? latest.events.find((e) => e.id === params.eventId)
+        : undefined;
+
+    const result = await fileHub.uploadMeetingAudioToDrive({
+      workspaceId: latest.workspace.id,
+      termId: activeTerm.id,
+      termName: activeTerm.name,
+      scope: params.scope,
+      eventId: event?.id,
+      eventTitle: event?.title,
+      rootFolderName:
+        latest.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+      file: params.file,
+      uploadedByMemberId: currentMember.id,
+      onProgress: params.onProgress,
+      signal: params.signal,
+    });
+
+    if (result.driveFileItem || result.rootFolderUrl || result.eventFolderUrl) {
+      commitSnapshot((prev) => ({
+        ...prev,
+        workspace: result.rootFolderUrl
+          ? { ...prev.workspace, driveRootFolderUrl: result.rootFolderUrl }
+          : prev.workspace,
+        events:
+          event && (result.eventFolderUrl || result.eventFolderId)
+            ? prev.events.map((e) =>
+                e.id === event.id
+                  ? {
+                      ...e,
+                      driveFolderId: result.eventFolderId || e.driveFolderId,
+                      driveFolderUrl: result.eventFolderUrl || e.driveFolderUrl,
+                    }
+                  : e
+              )
+            : prev.events,
+        driveFiles: result.driveFileItem
+          ? [result.driveFileItem, ...(prev.driveFiles || [])]
+          : prev.driveFiles,
+      }));
+    }
+
+    return result.attachment;
   };
 
   const handleCreateDriveSubfolder = async (params: {
@@ -4272,6 +4329,7 @@ function AppShell() {
             eventId={popoutEventId}
             onSaveNote={handleSaveMeetingNote}
             onConvertChecklistToTask={handleConvertRoleChecklistToTask}
+            onUploadMeetingAudioToDrive={handleUploadMeetingAudioToDrive}
             onUploadAudioToDrive={handleUploadDriveFile}
             onToast={showToast}
           />
@@ -4963,6 +5021,7 @@ function AppShell() {
               onSaveMeetingNote={handleSaveMeetingNote}
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
+              onUploadMeetingAudioToDrive={handleUploadMeetingAudioToDrive}
               onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
               onConvertRoleChecklistToTask={handleConvertRoleChecklistToTask}
               onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
@@ -5006,6 +5065,7 @@ function AppShell() {
               onSaveMeetingNote={handleSaveMeetingNote}
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
+              onUploadMeetingAudioToDrive={handleUploadMeetingAudioToDrive}
               onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
               onOpenTask={(tId, evtId) =>
                 openTaskInWorkspace(tId, evtId, { openModal: false })

@@ -4,6 +4,8 @@ import {
   DriveFolderAccessRole,
   DriveFolderItem,
   DriveQuotaInfo,
+  MeetingAudioAttachment,
+  MeetingNoteScope,
 } from '../types/domain';
 import { classifyDriveFileCategory } from '../utils/fileFormatters';
 import { createId } from '../utils/scheduleEngine';
@@ -140,9 +142,34 @@ export interface CreateMeetingDocumentResult {
   storageMode: 'google_docs' | 'local_demo';
 }
 
+export interface UploadMeetingAudioParams {
+  workspaceId: string;
+  termId: string;
+  termName: string;
+  scope: MeetingNoteScope;
+  eventId?: string;
+  eventTitle?: string;
+  rootFolderName: string;
+  file: File;
+  uploadedByMemberId: string;
+  onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
+}
+
+export interface UploadMeetingAudioResult {
+  attachment: MeetingAudioAttachment;
+  driveFileItem?: DriveFileItem;
+  eventFolderId?: string;
+  eventFolderUrl?: string;
+  rootFolderUrl?: string;
+}
+
 export interface FileHubAdapter {
   readonly mode: 'google_drive' | 'local_demo';
   uploadFile(params: UploadDriveFileParams): Promise<UploadDriveFileResult>;
+  uploadMeetingAudioToDrive(
+    params: UploadMeetingAudioParams
+  ): Promise<UploadMeetingAudioResult>;
   createSubfolder(params: CreateSubfolderParams): Promise<CreateSubfolderResult>;
   listFolderContents(params: ListFolderContentsParams): Promise<ListFolderContentsResult>;
   syncFolderPermission(
@@ -223,6 +250,17 @@ function triggerBrowserDownload(blob: Blob, fileName: string): void {
   a.click();
   document.body.removeChild(a);
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function readLocalFileHubBlob(
+  driveFileId: string
+): Promise<Blob | null> {
+  if (!driveFileId.trim()) return null;
+  try {
+    return await idbGetBlob(driveFileId.trim());
+  } catch {
+    return null;
+  }
 }
 
 export class LocalDemoFileHubAdapter implements FileHubAdapter {
@@ -425,6 +463,51 @@ export class LocalDemoFileHubAdapter implements FileHubAdapter {
       webViewLink: `https://drive.google.com/file/d/${driveFileId}/view`,
       folderUrl: 'https://drive.google.com/drive/my-drive',
       storageMode: 'local_demo',
+    };
+  }
+
+  async uploadMeetingAudioToDrive(
+    params: UploadMeetingAudioParams
+  ): Promise<UploadMeetingAudioResult> {
+    if (params.scope === 'EVENT_TF' && params.eventId && params.eventTitle) {
+      const uploaded = await this.uploadFile({
+        workspaceId: params.workspaceId,
+        termId: params.termId,
+        termName: params.termName,
+        eventId: params.eventId,
+        eventTitle: params.eventTitle,
+        rootFolderName: params.rootFolderName,
+        file: params.file,
+        sharePublic: false,
+        uploadedByMemberId: params.uploadedByMemberId,
+        onProgress: params.onProgress,
+        signal: params.signal,
+      });
+      return {
+        attachment: {
+          fileName: uploaded.fileItem.name,
+          driveFileId: uploaded.fileItem.driveFileId,
+          fileUrl: uploaded.fileItem.webViewLink,
+          sizeBytes: uploaded.fileItem.sizeBytes,
+        },
+        driveFileItem: uploaded.fileItem,
+        eventFolderId: uploaded.eventFolderId,
+        eventFolderUrl: uploaded.eventFolderUrl,
+        rootFolderUrl: uploaded.rootFolderUrl,
+      };
+    }
+
+    const driveFileId = createId('localfile');
+    params.onProgress?.(50);
+    await idbPutBlob(driveFileId, params.file);
+    params.onProgress?.(100);
+    return {
+      attachment: {
+        fileName: params.file.name,
+        driveFileId,
+        fileUrl: `https://drive.google.com/file/d/${driveFileId}/view`,
+        sizeBytes: params.file.size,
+      },
     };
   }
 }
@@ -939,6 +1022,69 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
       return !error;
     } catch {
       return false;
+    }
+  }
+
+  async uploadMeetingAudioToDrive(
+    params: UploadMeetingAudioParams
+  ): Promise<UploadMeetingAudioResult> {
+    if (params.scope === 'EVENT_TF' && params.eventId && params.eventTitle) {
+      const uploaded = await this.uploadFile({
+        workspaceId: params.workspaceId,
+        termId: params.termId,
+        termName: params.termName,
+        eventId: params.eventId,
+        eventTitle: params.eventTitle,
+        rootFolderName: params.rootFolderName,
+        file: params.file,
+        sharePublic: false,
+        uploadedByMemberId: params.uploadedByMemberId,
+        onProgress: params.onProgress,
+        signal: params.signal,
+      });
+      return {
+        attachment: {
+          fileName: uploaded.fileItem.name,
+          driveFileId: uploaded.fileItem.driveFileId,
+          fileUrl: uploaded.fileItem.webViewLink,
+          sizeBytes: uploaded.fileItem.sizeBytes,
+        },
+        driveFileItem: uploaded.fileItem,
+        eventFolderId: uploaded.eventFolderId,
+        eventFolderUrl: uploaded.eventFolderUrl,
+        rootFolderUrl: uploaded.rootFolderUrl,
+      };
+    }
+
+    try {
+      const uploaded = await this.uploadFile({
+        workspaceId: params.workspaceId,
+        termId: params.termId,
+        termName: params.termName,
+        eventId: params.eventId || 'monthly',
+        eventTitle: '01_월례회_자료',
+        rootFolderName: params.rootFolderName,
+        file: params.file,
+        sharePublic: false,
+        uploadedByMemberId: params.uploadedByMemberId,
+        onProgress: params.onProgress,
+        signal: params.signal,
+      });
+      return {
+        attachment: {
+          fileName: uploaded.fileItem.name,
+          driveFileId: uploaded.fileItem.driveFileId,
+          fileUrl: uploaded.fileItem.webViewLink,
+          sizeBytes: uploaded.fileItem.sizeBytes,
+        },
+      };
+    } catch {
+      return {
+        attachment: {
+          fileName: params.file.name,
+          sizeBytes: params.file.size,
+        },
+      };
     }
   }
 }
@@ -1778,6 +1924,163 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
         `https://docs.google.com/document/d/${docId}/edit`,
       folderUrl: targetFolder.url,
       storageMode: 'google_docs',
+    };
+  }
+
+  async uploadMeetingAudioToDrive(
+    params: UploadMeetingAudioParams
+  ): Promise<UploadMeetingAudioResult> {
+    if (params.scope === 'EVENT_TF' && params.eventId && params.eventTitle) {
+      const uploaded = await this.uploadFile({
+        workspaceId: params.workspaceId,
+        termId: params.termId,
+        termName: params.termName,
+        eventId: params.eventId,
+        eventTitle: params.eventTitle,
+        rootFolderName: params.rootFolderName,
+        file: params.file,
+        sharePublic: false,
+        uploadedByMemberId: params.uploadedByMemberId,
+        onProgress: params.onProgress,
+        signal: params.signal,
+      });
+      return {
+        attachment: {
+          fileName: uploaded.fileItem.name,
+          driveFileId: uploaded.fileItem.driveFileId,
+          fileUrl: uploaded.fileItem.webViewLink,
+          sizeBytes: uploaded.fileItem.sizeBytes,
+        },
+        driveFileItem: uploaded.fileItem,
+        eventFolderId: uploaded.eventFolderId,
+        eventFolderUrl: uploaded.eventFolderUrl,
+        rootFolderUrl: uploaded.rootFolderUrl,
+      };
+    }
+
+    const accessToken = await requireGoogleAccessToken();
+    const mimeType = params.file.type || 'application/octet-stream';
+    const root = await this.resolveRootFolder(accessToken, params.rootFolderName);
+    const termFolder = await findOrCreateDriveFolder(
+      accessToken,
+      params.termName.trim() || '회기 자료',
+      root.id
+    );
+    const monthlyFolder = await findOrCreateDriveFolder(
+      accessToken,
+      '01_월례회_자료',
+      termFolder.id
+    );
+
+    const initRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink,webContentLink&${DRIVE_SUPPORTS_ALL_DRIVES_PARAM}`,
+      accessToken,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': mimeType,
+          'X-Upload-Content-Length': String(params.file.size),
+        },
+        body: JSON.stringify({
+          name: params.file.name,
+          mimeType,
+          parents: [monthlyFolder.id],
+        }),
+      }
+    );
+
+    if (!initRes.ok) {
+      const errText = await initRes.text().catch(() => '');
+      throw new Error(
+        `Google Drive 월례회 녹음 업로드 세션 생성 실패 (HTTP ${initRes.status}): ${errText.slice(0, 120)}`
+      );
+    }
+
+    const uploadUrl =
+      initRes.headers.get('X-Proxy-Location') ||
+      initRes.headers.get('Location') ||
+      initRes.headers.get('location');
+    if (!uploadUrl) {
+      throw new Error('Google Drive 업로드 세션 URL을 받지 못했습니다.');
+    }
+
+    const totalBytes = params.file.size;
+    let uploadedGoogleFile: {
+      id: string;
+      name?: string;
+      size?: string | number;
+      webViewLink?: string;
+    } | null = null;
+
+    if (totalBytes <= RESUMABLE_CHUNK_BYTES) {
+      const res = await uploadChunkWithXhr({
+        uploadUrl,
+        chunk: params.file,
+        mimeType,
+        onChunkProgress: (loaded) => {
+          const pct =
+            totalBytes > 0 ? Math.min(95, Math.round((loaded / totalBytes) * 95)) : 95;
+          params.onProgress?.(pct);
+        },
+        signal: params.signal,
+      });
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error(`월례회 녹음 업로드 실패 (HTTP ${res.status})`);
+      }
+      uploadedGoogleFile = JSON.parse(res.responseText);
+    } else {
+      let offset = 0;
+      while (offset < totalBytes) {
+        const end = Math.min(offset + RESUMABLE_CHUNK_BYTES, totalBytes);
+        const chunk = params.file.slice(offset, end);
+        const contentRange = `bytes ${offset}-${end - 1}/${totalBytes}`;
+        const res = await uploadChunkWithXhr({
+          uploadUrl,
+          chunk,
+          contentRange,
+          mimeType,
+          onChunkProgress: (loaded) => {
+            const pct = Math.min(95, Math.round(((offset + loaded) / totalBytes) * 95));
+            params.onProgress?.(pct);
+          },
+          signal: params.signal,
+        });
+        if (res.status === 308) {
+          offset = end;
+          continue;
+        }
+        if (res.status >= 200 && res.status < 300) {
+          uploadedGoogleFile = JSON.parse(res.responseText);
+          break;
+        }
+        throw new Error(`대용량 청크 업로드 실패 (HTTP ${res.status})`);
+      }
+    }
+
+    if (!uploadedGoogleFile?.id) {
+      throw new Error('Google Drive에서 업로드된 녹음 ID를 받지 못했습니다.');
+    }
+
+    const metaRes = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        uploadedGoogleFile.id
+      )}?fields=id,name,size,webViewLink&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
+      accessToken
+    );
+    const meta = metaRes.ok ? await metaRes.json() : uploadedGoogleFile;
+    params.onProgress?.(100);
+
+    return {
+      attachment: {
+        fileName: String(meta.name || params.file.name),
+        driveFileId: uploadedGoogleFile.id,
+        fileUrl:
+          String(meta.webViewLink || '') ||
+          `https://drive.google.com/file/d/${uploadedGoogleFile.id}/view`,
+        sizeBytes: Number(meta.size ?? params.file.size),
+      },
+      rootFolderUrl: root.webViewLink,
     };
   }
 

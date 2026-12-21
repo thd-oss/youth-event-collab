@@ -12,7 +12,9 @@ import {
   AppSnapshot,
   COLOR_PALETTE,
   FiscalTerm,
+  MeetingAudioAttachment,
   MeetingNote,
+  MeetingNoteScope,
   Member,
   SendMeetingActionToWorkspaceParams,
 } from '../types/domain';
@@ -60,6 +62,13 @@ interface UnifiedMeetingsViewProps {
     htmlContent: string,
     fileName: string
   ) => Promise<CreateMeetingDocumentResult | null>;
+  onUploadMeetingAudioToDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }) => Promise<MeetingAudioAttachment | null>;
   /** 월례회·TF 회의록의 할 일을 작업실 업무 또는 기존 업무 체크목록으로 바로 보내기 */
   onSendMeetingActionToWorkspace?: (
     params: SendMeetingActionToWorkspaceParams
@@ -86,6 +95,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   onSaveMeetingNote,
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
+  onUploadMeetingAudioToDrive,
   onSendMeetingActionToWorkspace,
   onOpenTask,
   onSelectEvent,
@@ -300,6 +310,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             onSaveNote={onSaveMeetingNote}
             onDeleteNote={onDeleteMeetingNote}
             onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
+            onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
             onSendActionToWorkspace={onSendMeetingActionToWorkspace}
             onOpenTask={onOpenTask}
             externalDraftRequest={monthlyDraft}

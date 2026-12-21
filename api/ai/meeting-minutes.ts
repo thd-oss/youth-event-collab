@@ -8,11 +8,15 @@ import {
   extractInteractionOutputText,
   GEMINI_INTERACTIONS_API_REVISION,
   GEMINI_INTERACTIONS_API_URL,
+  GEMINI_TRANSCRIBE_FAILOVER_MODELS,
   GEMINI_TRANSCRIBE_MODEL,
   guardAiPostRequest,
   MEETING_GEMINI_FAILOVER_CHAIN,
   recordAiMetric,
 } from '../_lib/aiCommon.js';
+import { churchDriveFetch } from '../_lib/churchDriveAuth.js';
+import { classifyDriveResourceScope } from '../_lib/driveScopeGuard.js';
+import { resolveCallerWorkspaceContext } from '../_lib/workspaceAuthz.js';
 
 /** 소용량 인라인 오디오 Base64 상한 (~2.7MB 원본 오디오, Vercel 4.5MB 요청 한도 이내) */
 const MAX_INLINE_AUDIO_BASE64_LENGTH = 3_600_000;
@@ -35,8 +39,15 @@ const MAX_CUSTOM_VOCAB_TERMS = 100;
 const MAX_CUSTOM_VOCAB_TERM_LENGTH = 60;
 /** Gemini Helium 권장 최소 출력 토큰 한도 (32K, 추론+출력 공유) */
 const MEETING_MAX_OUTPUT_TOKENS = 32_768;
-/** 원문 녹취록 최대 저장 길이 (스냅샷 폭증 방지용 상한, 약 3시간 이상 분량) */
-const MAX_STORED_TRANSCRIPT_CHARS = 120_000;
+/** 원문 녹취록 최대 저장 길이 (스냅샷 폭증 방지용 상한, 약 4~6시간 원문 대화 보존) */
+const MAX_STORED_TRANSCRIPT_CHARS = 250_000;
+const ALLOWED_AUDIO_DRIVE_SCOPES = new Set([
+  'tf_event_folder',
+  'monthly_meeting_scope',
+  'common_annual_scope',
+]);
+const VERBATIM_TRANSCRIBE_SYSTEM_INSTRUCTION =
+  '당신은 속기사입니다. 절대로 요약·축약·생략·윤문·불릿 정리·재구성을 하지 마세요. 첨부된 녹음에 들리는 모든 발화와 대화를 처음부터 끝까지 말한 그대로 빠짐없이 한국어 원문 텍스트로 기록하세요. 화자가 바뀌거나 문맥이 전환될 때만 줄바꿈으로 구분하세요.';
 
 const CHURCH_MEETING_VOCABULARY = [
   '청년부',
@@ -335,6 +346,7 @@ interface RawAudioItemInput {
   mimeType?: unknown;
   audioBase64?: unknown;
   blobPathname?: unknown;
+  driveFileId?: unknown;
 }
 
 interface NormalizedAudioItem {
@@ -342,6 +354,7 @@ interface NormalizedAudioItem {
   mimeType: string;
   audioBase64: string;
   blobPathname: string;
+  driveFileId: string;
 }
 
 interface PreparedAudioPart {
@@ -362,6 +375,7 @@ interface MeetingMinutesRequestBody {
   audioBase64?: unknown;
   blobPathname?: unknown;
   audioItems?: unknown;
+  transcribeOnly?: unknown;
   transcript?: unknown;
   audioCount?: unknown;
   scope?: unknown;
@@ -839,14 +853,68 @@ function buildCustomVocabulary(params: {
 }
 
 /**
- * 1단계: 전용 음성인식 모델(`gemini-3.5-transcribe`, 스마트 모드 + 청년부 맞춤 어휘)로
- * 단일 오디오 파트의 전체 원문 녹취록을 정밀 전사합니다.
+ * Gemini Transcribe 응답에서 원문 텍스트를 그대로 추출합니다.
+ * 타임스탬프 없는 발화 세그먼트 `word_info` 주석이 원문 전체를 포괄하는 경우에만
+ * 줄바꿈으로 발화 흐름을 살리고, 그렇지 않으면 `output_text`를 손대지 않고 반환합니다.
+ */
+function extractVerbatimTranscriptText(data: unknown): string {
+  const rawText = extractInteractionOutputText(data).trim();
+  const typed = data as {
+    steps?: Array<{
+      type?: unknown;
+      content?: Array<{
+        type?: unknown;
+        annotations?: Array<{
+          type?: unknown;
+          text?: unknown;
+          start_offset?: unknown;
+          end_offset?: unknown;
+        }>;
+      }>;
+    }>;
+  };
+
+  const segments: string[] = [];
+  let hasOffsets = false;
+  for (const step of typed?.steps || []) {
+    if (step?.type !== 'model_output' || !Array.isArray(step.content)) continue;
+    for (const content of step.content) {
+      for (const ann of content?.annotations || []) {
+        if (ann?.type !== 'word_info') continue;
+        if (ann.start_offset || ann.end_offset) {
+          hasOffsets = true;
+        }
+        if (typeof ann.text === 'string' && ann.text.trim()) {
+          segments.push(ann.text.trim());
+        }
+      }
+    }
+  }
+
+  if (segments.length >= 2 && !hasOffsets) {
+    const joinedCompact = segments.join('').replace(/\s+/g, '');
+    const rawCompact = rawText.replace(/\s+/g, '');
+    const avgLen = joinedCompact.length / segments.length;
+    if (
+      avgLen >= 8 &&
+      (rawCompact.length === 0 || joinedCompact.length >= rawCompact.length * 0.95)
+    ) {
+      return segments.join('\n').trim();
+    }
+  }
+
+  return rawText;
+}
+
+/**
+ * 1단계: 전용 음성인식 모델(`gemini-transcribe-1`, 폴백 `gemini-3.5-transcribe`)의
+ * `verbatim` 모드로 단일 오디오 파트의 모든 발화를 요약·생략 없이 그대로 전사합니다.
  */
 async function transcribeSingleAudioPart(params: {
   apiKey: string;
   part: PreparedAudioPart;
   customVocabulary: string[];
-}): Promise<string | null> {
+}): Promise<{ text: string; model: string } | null> {
   if (!params.part.transcribeMimeType) return null;
 
   const audioInput: InteractionInputPart | null = params.part.fileUri
@@ -865,68 +933,85 @@ async function transcribeSingleAudioPart(params: {
 
   if (!audioInput) return null;
 
-  const invokeTranscribe = (withVocabulary: boolean) => {
-    const transcriptionConfig: Record<string, unknown> = {
-      language_codes: ['ko-KR'],
-      mode: 'smart',
+  for (const model of GEMINI_TRANSCRIBE_FAILOVER_MODELS) {
+    const invokeTranscribe = (
+      modePayload: { type: 'verbatim' } | null,
+      withVocabulary: boolean
+    ) => {
+      const transcriptionConfig: Record<string, unknown> = {
+        language_codes: ['ko-KR'],
+      };
+      if (modePayload) {
+        transcriptionConfig.mode = modePayload;
+      }
+      if (withVocabulary && params.customVocabulary.length > 0) {
+        transcriptionConfig.custom_vocabulary = params.customVocabulary;
+      }
+
+      return fetch(GEMINI_INTERACTIONS_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': params.apiKey,
+          'Api-Revision': GEMINI_INTERACTIONS_API_REVISION,
+        },
+        body: JSON.stringify({
+          model,
+          store: false,
+          input: [audioInput],
+          generation_config: {
+            transcription_config: transcriptionConfig,
+          },
+        }),
+      });
     };
-    if (withVocabulary && params.customVocabulary.length > 0) {
-      transcriptionConfig.custom_vocabulary = params.customVocabulary;
+
+    let res = await invokeTranscribe({ type: 'verbatim' }, true);
+
+    if (res.status === 400) {
+      console.warn(
+        `[meeting-minutes] Transcribe HTTP 400 (${model}, verbatim+vocab) on part ${params.part.index + 1}; retrying default verbatim+vocab`
+      );
+      res = await invokeTranscribe(null, true);
+    }
+    if (res.status === 400 && params.customVocabulary.length > 0) {
+      console.warn(
+        `[meeting-minutes] Transcribe HTTP 400 (${model}, default+vocab) on part ${params.part.index + 1}; retrying without custom_vocabulary`
+      );
+      res = await invokeTranscribe(null, false);
+    } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+      await new Promise((resolve) =>
+        globalThis.setTimeout(resolve, TRANSCRIBE_RETRY_DELAY_MS)
+      );
+      res = await invokeTranscribe({ type: 'verbatim' }, true);
     }
 
-    return fetch(GEMINI_INTERACTIONS_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': params.apiKey,
-        'Api-Revision': GEMINI_INTERACTIONS_API_REVISION,
-      },
-      body: JSON.stringify({
-        model: GEMINI_TRANSCRIBE_MODEL,
-        store: false,
-        input: [audioInput],
-        generation_config: {
-          transcription_config: transcriptionConfig,
-        },
-      }),
-    });
-  };
+    if (!res.ok) {
+      const errJson = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      console.warn(
+        `[meeting-minutes] Stage 1 transcribe failed (${model}, HTTP ${res.status}) on part ${params.part.index + 1}:`,
+        errJson?.error?.message || 'unknown'
+      );
+      continue;
+    }
 
-  let res = await invokeTranscribe(true);
-
-  if (res.status === 400 && params.customVocabulary.length > 0) {
-    console.warn(
-      `[meeting-minutes] Transcribe HTTP 400 with custom_vocabulary on part ${params.part.index + 1}; retrying without custom_vocabulary`
-    );
-    res = await invokeTranscribe(false);
-  } else if (res.status === 502 || res.status === 503 || res.status === 504) {
-    await new Promise((resolve) =>
-      globalThis.setTimeout(resolve, TRANSCRIBE_RETRY_DELAY_MS)
-    );
-    res = await invokeTranscribe(true);
+    const data = await res.json();
+    const text = extractVerbatimTranscriptText(data);
+    if (text) {
+      return { text, model };
+    }
   }
 
-  if (!res.ok) {
-    const errJson = (await res.json().catch(() => ({}))) as {
-      error?: { message?: string };
-    };
-    console.warn(
-      `[meeting-minutes] Stage 1 transcribe failed (${res.status}) on part ${params.part.index + 1}:`,
-      errJson?.error?.message || 'unknown'
-    );
-    return null;
-  }
-
-  const data = await res.json();
-  const text = extractInteractionOutputText(data).trim();
-  return text || null;
+  return null;
 }
 
 async function transcribeAllAudioParts(params: {
   apiKey: string;
   parts: PreparedAudioPart[];
   customVocabulary: string[];
-}): Promise<string | null> {
+}): Promise<{ text: string; model: string } | null> {
   if (params.parts.some((p) => !p.transcribeMimeType)) {
     return null;
   }
@@ -947,21 +1032,85 @@ async function transcribeAllAudioParts(params: {
     )
   );
 
-  if (results.some((text) => !text)) {
+  if (results.some((entry) => !entry || !entry.text)) {
     return null;
   }
 
+  const validResults = results as Array<{ text: string; model: string }>;
   const combined =
     params.parts.length === 1
-      ? (results[0] as string)
-      : results
+      ? validResults[0].text
+      : validResults
           .map(
-            (text, idx) =>
-              `[녹음 파트 ${idx + 1}/${params.parts.length} · ${params.parts[idx].fileName}]\n${text}`
+            (entry, idx) =>
+              `[녹음 파트 ${idx + 1}/${params.parts.length} · ${params.parts[idx].fileName}]\n${entry.text}`
           )
           .join('\n\n');
 
-  return combined.slice(0, MAX_STORED_TRANSCRIPT_CHARS).trim();
+  const usedModels = Array.from(new Set(validResults.map((r) => r.model)));
+  return {
+    text: combined.slice(0, MAX_STORED_TRANSCRIPT_CHARS).trim(),
+    model: usedModels.join(' / ') || GEMINI_TRANSCRIBE_MODEL,
+  };
+}
+
+/**
+ * 전용 STT 미지원 코덱 또는 일시 장애 시 일반 멀티모달 모델(`gemini-helium` 등)로
+ * 요약 없이 모든 대화를 그대로 전사하는 폴백 경로.
+ */
+async function transcribePartsWithGeminiMultimodalFallback(params: {
+  apiKey: string;
+  meetingModel: string;
+  parts: PreparedAudioPart[];
+}): Promise<{ text: string; model: string } | null> {
+  const promptText =
+    params.parts.length > 1
+      ? `총 ${params.parts.length}개의 분할 녹음 파일입니다. 어떤 내용도 요약·생략·윤문하지 말고 처음부터 끝까지 들리는 모든 대화를 순서대로 원문 그대로 한국어로 받아 적어 주세요.`
+      : '어떤 내용도 요약·생략·윤문하지 말고 첨부된 녹음의 처음부터 끝까지 들리는 모든 대화를 원문 그대로 한국어로 받아 적어 주세요.';
+
+  const input = buildMultimodalFallbackInput(promptText, params.parts);
+  const { response: upstreamRes, usedModel } =
+    await executeGeminiWithModelCascade({
+      preferredModel: params.meetingModel,
+      feature: 'meeting',
+      failoverChain: MEETING_GEMINI_FAILOVER_CHAIN,
+      maxRounds: 1,
+      perAttemptTimeoutMs: 45_000,
+      maxTotalMs: 75_000,
+      invokeModel: (candidateModel, signal) =>
+        fetch(GEMINI_INTERACTIONS_API_URL, {
+          method: 'POST',
+          signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': params.apiKey,
+            'Api-Revision': GEMINI_INTERACTIONS_API_REVISION,
+          },
+          body: JSON.stringify({
+            model: candidateModel,
+            store: false,
+            system_instruction: VERBATIM_TRANSCRIBE_SYSTEM_INSTRUCTION,
+            input,
+            generation_config: {
+              thinking_level: 'low',
+              max_output_tokens: 65_536,
+            },
+          }),
+        }),
+    });
+
+  if (!upstreamRes.ok) {
+    return null;
+  }
+  const data = await upstreamRes.json();
+  const text = extractInteractionOutputText(data).trim();
+  if (!text) {
+    return null;
+  }
+  return {
+    text: text.slice(0, MAX_STORED_TRANSCRIPT_CHARS).trim(),
+    model: usedModel,
+  };
 }
 
 /**
@@ -1123,9 +1272,13 @@ function normalizeAudioItemsFromBody(
           typeof item.audioBase64 === 'string' ? item.audioBase64.trim() : '';
         const blobPathname =
           typeof item.blobPathname === 'string' ? item.blobPathname.trim() : '';
-        return { fileName, mimeType, audioBase64, blobPathname };
+        const driveFileId =
+          typeof item.driveFileId === 'string' ? item.driveFileId.trim() : '';
+        return { fileName, mimeType, audioBase64, blobPathname, driveFileId };
       })
-      .filter((item) => Boolean(item.audioBase64 || item.blobPathname));
+      .filter((item) =>
+        Boolean(item.audioBase64 || item.blobPathname || item.driveFileId)
+      );
   }
 
   const fileName = sanitizeShortText(body.fileName, 'meeting_audio.m4a');
@@ -1139,7 +1292,7 @@ function normalizeAudioItemsFromBody(
   if (!audioBase64 && !blobPathname) {
     return [];
   }
-  return [{ fileName, mimeType, audioBase64, blobPathname }];
+  return [{ fileName, mimeType, audioBase64, blobPathname, driveFileId: '' }];
 }
 
 const MEETING_CASCADE_MAX_ROUNDS = 2;
@@ -1185,6 +1338,7 @@ async function runDeepMinutesEnrichment(params: {
   metadataPromptLines: string[];
   existingDraft: SanitizedExistingDraft;
   transcriptText: string | null;
+  transcribeModel?: string;
   fallbackAudioParts?: PreparedAudioPart[];
   startedAt: number;
 }): Promise<Response> {
@@ -1335,7 +1489,7 @@ async function runDeepMinutesEnrichment(params: {
   };
 
   const reportedModel = params.transcriptText
-    ? `${GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
+    ? `${params.transcribeModel || GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
     : usedModel;
 
   recordAiMetric('meeting', 'ok_enrich', params.startedAt);
@@ -1354,6 +1508,7 @@ async function runDeepMinutesSynthesis(params: {
   meetingModel: string;
   metadataPromptLines: string[];
   transcriptText: string | null;
+  transcribeModel?: string;
   fallbackAudioParts?: PreparedAudioPart[];
   startedAt: number;
 }): Promise<Response> {
@@ -1468,7 +1623,7 @@ async function runDeepMinutesSynthesis(params: {
   };
 
   const reportedModel = params.transcriptText
-    ? `${GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
+    ? `${params.transcribeModel || GEMINI_TRANSCRIBE_MODEL} + ${usedModel}`
     : usedModel;
 
   recordAiMetric(
@@ -1735,6 +1890,36 @@ export async function POST(request: Request): Promise<Response> {
   const geminiTempFileNames: string[] = [];
 
   try {
+    const hasDriveAudio = audioItems.some((item) => Boolean(item.driveFileId));
+    let driveCallerCtx: Awaited<
+      ReturnType<typeof resolveCallerWorkspaceContext>
+    > | null = null;
+    if (hasDriveAudio) {
+      driveCallerCtx = await resolveCallerWorkspaceContext(request);
+      if (!driveCallerCtx) {
+        return aiJsonResponse(
+          corsOrigin,
+          {
+            ok: false,
+            code: 'ACCESS_CODE_REQUIRED' satisfies AiApiErrorCode,
+            message: '백업된 녹음 파일을 분석하려면 로그인이 필요합니다.',
+          },
+          401
+        );
+      }
+      if (!driveCallerCtx.isApprovedMember) {
+        return aiJsonResponse(
+          corsOrigin,
+          {
+            ok: false,
+            code: 'FORBIDDEN_ORIGIN' satisfies AiApiErrorCode,
+            message: '승인된 리더십 계정만 백업 녹음을 분석할 수 있습니다.',
+          },
+          403
+        );
+      }
+    }
+
     const preparedParts: PreparedAudioPart[] = [];
     let totalUploadedBytes = 0;
 
@@ -1742,7 +1927,129 @@ export async function POST(request: Request): Promise<Response> {
       const item = audioItems[idx];
       const transcribeMimeType = resolveTranscribeAudioMimeType(item.mimeType);
 
-      if (item.blobPathname) {
+      if (item.driveFileId && driveCallerCtx) {
+        const driveScope = await classifyDriveResourceScope(
+          item.driveFileId,
+          driveCallerCtx.authSnap.fileId
+        );
+        if (!ALLOWED_AUDIO_DRIVE_SCOPES.has(driveScope)) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'FORBIDDEN_ORIGIN' satisfies AiApiErrorCode,
+              message:
+                '백업된 드라이브 녹음 파일에 접근할 수 없습니다. 파일을 내려받아 [녹음 올리기]로 첨부해 주세요.',
+            },
+            403
+          );
+        }
+
+        const metaRes = await churchDriveFetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            item.driveFileId
+          )}?fields=id,name,mimeType,size,trashed&supportsAllDrives=true&includeItemsFromAllDrives=true`
+        );
+        if (!metaRes.ok) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+              message:
+                '백업된 녹음 파일이 삭제되었거나 찾을 수 없습니다.',
+            },
+            404
+          );
+        }
+        const meta = (await metaRes.json()) as {
+          id?: string;
+          name?: string;
+          mimeType?: string;
+          size?: string | number;
+          trashed?: boolean;
+        };
+        if (!meta?.id || meta.trashed) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'INVALID_PAYLOAD' satisfies AiApiErrorCode,
+              message:
+                '백업된 녹음 파일이 삭제되었거나 찾을 수 없습니다.',
+            },
+            404
+          );
+        }
+        if (Number(meta.size || 0) > MAX_RESUMABLE_AUDIO_BYTES) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'PAYLOAD_TOO_LARGE' satisfies AiApiErrorCode,
+              message: '첨부된 녹음 파일의 합산 크기는 200MB 이하만 지원됩니다.',
+            },
+            413
+          );
+        }
+
+        const mediaRes = await churchDriveFetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            item.driveFileId
+          )}?alt=media&supportsAllDrives=true`
+        );
+        if (!mediaRes.ok) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
+              message: '백업된 녹음 파일 본문을 불러오지 못했습니다.',
+            },
+            502
+          );
+        }
+
+        const audioBuffer = await mediaRes.arrayBuffer();
+        totalUploadedBytes += audioBuffer.byteLength;
+        if (totalUploadedBytes > MAX_RESUMABLE_AUDIO_BYTES) {
+          return aiJsonResponse(
+            corsOrigin,
+            {
+              ok: false,
+              code: 'PAYLOAD_TOO_LARGE' satisfies AiApiErrorCode,
+              message: '첨부된 녹음 파일의 합산 크기는 200MB 이하만 지원됩니다.',
+            },
+            413
+          );
+        }
+
+        const actualFileName = (meta.name || item.fileName).trim();
+        const actualMimeType = normalizeAudioMimeType(
+          actualFileName,
+          meta.mimeType || item.mimeType
+        );
+        const actualTranscribeMime =
+          resolveTranscribeAudioMimeType(actualMimeType);
+        const uploadedGemini = await uploadBufferToGeminiFilesApi({
+          apiKey,
+          audioBuffer,
+          mimeType: actualTranscribeMime || actualMimeType,
+          displayName: actualFileName,
+        });
+        if (uploadedGemini.fileName) {
+          geminiTempFileNames.push(uploadedGemini.fileName);
+        }
+
+        preparedParts.push({
+          index: idx,
+          total: audioItems.length,
+          fileName: actualFileName,
+          mimeType: actualMimeType,
+          transcribeMimeType: actualTranscribeMime,
+          fileUri: uploadedGemini.fileUri,
+        });
+      } else if (item.blobPathname) {
         let audioBuffer: ArrayBuffer;
         try {
           const blobResult = await get(item.blobPathname, {
@@ -1829,28 +2136,58 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    // Stage 1: 전용 STT 모델(gemini-3.5-transcribe)로 전체 녹취 원문 확보
+    // Stage 1: 전용 STT 모델(gemini-transcribe-1, verbatim 모드)로 모든 대화 원문 그대로 확보
     const customVocabulary = buildCustomVocabulary({
       rosterNames,
       eventTitles,
       eventTitle,
     });
-    const transcriptText = await transcribeAllAudioParts({
+    let transcribeResult = await transcribeAllAudioParts({
       apiKey,
       parts: preparedParts,
       customVocabulary,
     });
 
-    // 체크포인트 모드(`action: 'transcribe'`): 원문 녹취록 확보 즉시 확정 반환 (Stage 2 장애 시에도 전사 보존)
-    if (action === 'transcribe' && transcriptText) {
-      recordAiMetric('meeting', 'transcribe_ok', startedAt);
-      return aiJsonResponse(corsOrigin, {
-        ok: true,
-        stage: 'transcribed',
-        transcript: transcriptText,
-        partCount: preparedParts.length,
-        transcribeModel: GEMINI_TRANSCRIBE_MODEL,
+    if (!transcribeResult) {
+      transcribeResult = await transcribePartsWithGeminiMultimodalFallback({
+        apiKey,
+        meetingModel,
+        parts: preparedParts,
+      }).catch((err) => {
+        console.warn('[meeting-minutes] Multimodal verbatim fallback failed:', err);
+        return null;
       });
+    }
+
+    const transcriptText = transcribeResult?.text || null;
+    const usedTranscribeModel =
+      transcribeResult?.model || GEMINI_TRANSCRIBE_MODEL;
+
+    // 체크포인트 모드(`action: 'transcribe'`): 원문 녹취록 확보 즉시 확정 반환 (Stage 2 장애 시에도 전사 보존)
+    if (action === 'transcribe') {
+      if (transcriptText) {
+        recordAiMetric('meeting', 'transcribe_ok', startedAt);
+        return aiJsonResponse(corsOrigin, {
+          ok: true,
+          stage: 'transcribed',
+          transcript: transcriptText,
+          partCount: preparedParts.length,
+          transcribeModel: usedTranscribeModel,
+        });
+      }
+      if (body.transcribeOnly === true) {
+        recordAiMetric('meeting', 'transcribe_only_failed', startedAt);
+        return aiJsonResponse(
+          corsOrigin,
+          {
+            ok: false,
+            code: 'UPSTREAM_ERROR' satisfies AiApiErrorCode,
+            retryable: true,
+            message: '녹음 원문 전사에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+          },
+          502
+        );
+      }
     }
 
     // Stage 2: 확보된 원문 녹취록(또는 미지원 포맷 시 기 업로드 오디오)으로 심층 회의록 구조화 / 기존 초안 대조 보충
@@ -1863,6 +2200,7 @@ export async function POST(request: Request): Promise<Response> {
         metadataPromptLines,
         existingDraft,
         transcriptText,
+        transcribeModel: usedTranscribeModel,
         fallbackAudioParts: preparedParts,
         startedAt,
       });
@@ -1873,6 +2211,7 @@ export async function POST(request: Request): Promise<Response> {
       meetingModel,
       metadataPromptLines,
       transcriptText,
+      transcribeModel: usedTranscribeModel,
       fallbackAudioParts: preparedParts,
       startedAt,
     });

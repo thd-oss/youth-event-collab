@@ -30,7 +30,9 @@ import {
   EventItem,
   EventPlanMeta,
   FiscalTerm,
+  MeetingAudioAttachment,
   MeetingNote,
+  MeetingNoteScope,
   Member,
   MinistryBudgetPolicy,
   PlanUpdatePushPayload,
@@ -162,6 +164,13 @@ interface AnnualPlanViewProps {
     htmlContent: string,
     fileName: string
   ) => Promise<CreateMeetingDocumentResult | null>;
+  onUploadMeetingAudioToDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }) => Promise<MeetingAudioAttachment | null>;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onToggleOrgChartLock?: (nextLocked: boolean) => void;
@@ -290,6 +299,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onSaveMeetingNote,
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
+  onUploadMeetingAudioToDrive,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
   onToggleOrgChartLock,
@@ -1273,6 +1283,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           onSaveNote={onSaveMeetingNote}
           onDeleteNote={onDeleteMeetingNote}
           onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
+          onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
           onToast={onToast}
         />
       ) : planSection === 'budget' ? (

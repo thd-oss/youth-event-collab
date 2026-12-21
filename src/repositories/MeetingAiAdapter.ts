@@ -3,11 +3,14 @@ import {
   AppSnapshot,
   EventItem,
   FiscalTerm,
+  MeetingAudioAttachment,
   MeetingEventOpinionKind,
   MeetingNoteScope,
 } from '../types/domain';
 import { getSupabaseEnvConfig } from './DataRepository';
+import { readLocalFileHubBlob } from './FileHubAdapter';
 import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
+import { getActiveGoogleAccessToken } from '../utils/googleAuthSession';
 import {
   DEFAULT_UNIFIED_GEMINI_MODEL,
   getEffectiveAiAccessCode,
@@ -200,6 +203,8 @@ export interface MeetingAiDraft {
     | 'local_demo_sim';
 }
 
+export type MeetingAiRunMode = 'overwrite' | 'enrich' | 'transcribe_only';
+
 export interface GenerateMeetingMinutesParams {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
@@ -208,6 +213,10 @@ export interface GenerateMeetingMinutesParams {
   meetingDate: string;
   /** 순서가 정렬된 1~10개의 회의 녹음 파일 목록 */
   audioFiles: File[];
+  /** 이미 Google Drive(또는 로컬 IndexedDB)에 백업된 녹음 파일 목록 (무재업로드 재분석용) */
+  backedUpAudioAttachments?: MeetingAudioAttachment[];
+  /** true이면 요약·구조화 없이 모든 대화 원문 그대로 전사만 수행 */
+  transcribeOnly?: boolean;
   /** 하위 호환용 단일 파일(미지정 시 audioFiles 사용) */
   audioFile?: File;
   driveFileId?: string;
@@ -514,7 +523,7 @@ function buildSimulatedEnrichProposal(
         },
       ],
       attendeeNames: roster.slice(0, 6),
-      transcript: `[녹음 전사 요약 · ${audioLabel}]\n${activeTerm.name} 월례회 녹음에서 기존 초안에 빠진 일정·예산·인력 지원 합의를 추출했습니다.`,
+      transcript: `[녹음 원문 기록 · ${audioLabel}]\n${activeTerm.name} 월례회 녹음의 전체 발화가 원문 그대로 보관됩니다.`,
       modelUsed: `${GEMINI_MEETING_MODEL} (보충 체험)`,
       sourceMode: 'local_demo_sim',
     };
@@ -724,11 +733,34 @@ function buildSimulatedDemoDraft(
 export async function generateMeetingMinutesFromAudio(
   params: GenerateMeetingMinutesParams
 ): Promise<MeetingAiDraft> {
-  const files = resolveAudioFileList(params);
-  if (files.length === 0) {
+  const initialLocalFiles = resolveAudioFileList(params);
+  const rawBackedUp = (params.backedUpAudioAttachments || []).filter((att) =>
+    Boolean(att.driveFileId?.trim())
+  );
+
+  // 로컬 데모 IndexedDB 백업(`localfile*`)은 브라우저에서 File로 복원하고, 실제 Google Drive ID는 서버로 직접 전달
+  const restoredLocalFiles: File[] = [];
+  const driveBackedUpAttachments: MeetingAudioAttachment[] = [];
+  for (const att of rawBackedUp) {
+    const id = att.driveFileId!.trim();
+    if (id.startsWith('localfile')) {
+      const blob = await readLocalFileHubBlob(id);
+      if (blob) {
+        const mimeType = normalizeMeetingAudioMimeType(att.fileName, blob.type);
+        restoredLocalFiles.push(new File([blob], att.fileName, { type: mimeType }));
+      }
+    } else {
+      driveBackedUpAttachments.push(att);
+    }
+  }
+
+  const files = [...initialLocalFiles, ...restoredLocalFiles];
+  const totalAudioCount = files.length + driveBackedUpAttachments.length;
+
+  if (totalAudioCount === 0) {
     throw new Error('회의 녹음 파일(.m4a, .mp3, .wav 등)을 선택해 주세요.');
   }
-  if (files.length > MAX_MEETING_AUDIO_FILES) {
+  if (totalAudioCount > MAX_MEETING_AUDIO_FILES) {
     throw new Error(
       `녹음 파일은 한 번에 최대 ${MAX_MEETING_AUDIO_FILES}개까지 선택할 수 있습니다.`
     );
@@ -740,7 +772,11 @@ export async function generateMeetingMinutesFromAudio(
   }
 
   // 0) 내장 '샘플 녹음으로 체험' 더미 파일 처리
-  if (files.every((file) => file.size <= 64)) {
+  if (
+    driveBackedUpAttachments.length === 0 &&
+    files.length > 0 &&
+    files.every((file) => file.size <= 64)
+  ) {
     params.onStageChange?.('uploading');
     await new Promise((r) => window.setTimeout(r, 300));
     params.onStageChange?.('analyzing');
@@ -748,6 +784,20 @@ export async function generateMeetingMinutesFromAudio(
     params.onStageChange?.('structuring');
     await new Promise((r) => window.setTimeout(r, 300));
     params.onStageChange?.('done');
+    if (params.transcribeOnly) {
+      return {
+        title: '',
+        summary: '',
+        agendaItems: [],
+        decisions: [],
+        body: '',
+        transcript: `[샘플 원문 녹취록 · ${formatAudioFilesSummaryLabel(files)}]\n참석자 전체의 대화가 요약 없이 원문 그대로 기록됩니다.`,
+        attendeeNames: [],
+        actionItems: [],
+        modelUsed: 'gemini-transcribe-1 (체험)',
+        sourceMode: 'local_demo_sim',
+      };
+    }
     if (params.existingDraft) {
       const proposal = buildSimulatedEnrichProposal(params);
       return {
@@ -774,7 +824,7 @@ export async function generateMeetingMinutesFromAudio(
     .map((e) => e.title);
 
   // 1) Supabase Edge Function 모드
-  if (cfg.isConfigured) {
+  if (cfg.isConfigured && files.length > 0) {
     const primaryFile = files[0];
     params.onStageChange?.('uploading');
     const { createClient } = await import('@supabase/supabase-js');
@@ -842,8 +892,18 @@ export async function generateMeetingMinutesFromAudio(
     if (cleanAccessCode) {
       reqHeaders[ACCESS_CODE_HEADER] = cleanAccessCode;
     }
+    const googleToken = getActiveGoogleAccessToken();
+    if (googleToken) {
+      reqHeaders.Authorization = `Bearer ${googleToken}`;
+    }
 
     const endpointUrl = resolveAiEndpoint('/api/ai/meeting-minutes');
+    const fetchCredentials: RequestCredentials =
+      typeof window !== 'undefined' &&
+      endpointUrl.startsWith('http') &&
+      !endpointUrl.startsWith(window.location.origin)
+        ? 'include'
+        : 'same-origin';
     const parseEnrichResponse = (payload: {
       usedModel?: string;
       enrichProposal?: Record<string, unknown>;
@@ -945,9 +1005,12 @@ export async function generateMeetingMinutesFromAudio(
       }
     };
 
-    let confirmedTranscript = params.cachedTranscript?.trim() || '';
+    let confirmedTranscript = params.transcribeOnly
+      ? ''
+      : params.cachedTranscript?.trim() || '';
+    let confirmedTranscribeModel = 'gemini-transcribe-1';
 
-    // Stage 1: 체크포인트 녹취록이 없을 때만 업로드 및 전사 실행
+    // Stage 1: 체크포인트 녹취록이 없을 때만 업로드/백업참조 및 원문 전사 실행
     if (!confirmedTranscript) {
       params.onStageChange?.('uploading');
       const useBlobRelay = totalBytes > SERVER_INLINE_AUDIO_LIMIT_BYTES;
@@ -957,14 +1020,23 @@ export async function generateMeetingMinutesFromAudio(
         mimeType: string;
         audioBase64?: string;
         blobPathname?: string;
-      }> = [];
+        driveFileId?: string;
+      }> = driveBackedUpAttachments.map((att) => ({
+        fileName: att.fileName,
+        mimeType: normalizeMeetingAudioMimeType(att.fileName, ''),
+        driveFileId: att.driveFileId!.trim(),
+      }));
+
+      if (files.length === 0 && driveBackedUpAttachments.length > 0) {
+        params.onProgressDetail?.('백업된 녹음 불러오는 중...');
+      }
 
       for (let idx = 0; idx < files.length; idx++) {
         const file = files[idx];
         const mimeType = normalizeMeetingAudioMimeType(file.name, file.type);
 
         if (useBlobRelay) {
-          if (files.length > 1) {
+          if (totalAudioCount > 1) {
             params.onProgressDetail?.(
               `녹음 업로드 준비 중 (${idx + 1}/${files.length})`
             );
@@ -972,6 +1044,7 @@ export async function generateMeetingMinutesFromAudio(
 
           const initRes = await fetch(endpointUrl, {
             method: 'POST',
+            credentials: fetchCredentials,
             headers: reqHeaders,
             body: JSON.stringify({
               action: 'init_upload',
@@ -1051,16 +1124,18 @@ export async function generateMeetingMinutesFromAudio(
 
       params.onStageChange?.('analyzing');
       params.onProgressDetail?.(
-        files.length > 1
-          ? `${files.length}개 녹음 정밀 전사 중...`
-          : '녹음 정밀 전사 중...'
+        totalAudioCount > 1
+          ? `${totalAudioCount}개 녹음 모든 대화 원문 그대로 전사 중...`
+          : '모든 대화 원문 그대로 전사 중...'
       );
 
       const transcribeRes = await fetch(endpointUrl, {
         method: 'POST',
+        credentials: fetchCredentials,
         headers: reqHeaders,
         body: JSON.stringify({
           action: 'transcribe',
+          transcribeOnly: Boolean(params.transcribeOnly),
           audioItems: preparedAudioItems,
           scope: params.scope,
           termName: params.activeTerm.name,
@@ -1081,20 +1156,21 @@ export async function generateMeetingMinutesFromAudio(
           ok?: boolean;
           stage?: 'transcribed' | 'synthesized' | 'enriched';
           transcript?: string;
+          transcribeModel?: string;
           usedModel?: string;
           draft?: Record<string, unknown>;
           enrichProposal?: Record<string, unknown>;
         };
 
         // 미지원 코덱 등으로 서버가 즉시 직접 멀티모달 보충/생성을 완료한 경우
-        if (trPayload.ok && trPayload.enrichProposal) {
+        if (!params.transcribeOnly && trPayload.ok && trPayload.enrichProposal) {
           params.onStageChange?.('structuring');
           params.onProgressDetail?.(null);
           await new Promise((r) => window.setTimeout(r, 150));
           params.onStageChange?.('done');
           return parseEnrichResponse(trPayload);
         }
-        if (trPayload.ok && trPayload.draft) {
+        if (!params.transcribeOnly && trPayload.ok && trPayload.draft) {
           params.onStageChange?.('structuring');
           params.onProgressDetail?.(null);
           await new Promise((r) => window.setTimeout(r, 150));
@@ -1104,7 +1180,27 @@ export async function generateMeetingMinutesFromAudio(
 
         if (trPayload.ok && trPayload.transcript?.trim()) {
           confirmedTranscript = trPayload.transcript.trim();
+          confirmedTranscribeModel =
+            trPayload.transcribeModel || confirmedTranscribeModel;
           params.onTranscriptReady?.(confirmedTranscript);
+          if (params.transcribeOnly) {
+            params.onProgressDetail?.(null);
+            params.onStageChange?.('done');
+            return {
+              title: '',
+              summary: '',
+              agendaItems: [],
+              decisions: [],
+              body: '',
+              transcript: confirmedTranscript,
+              attendeeNames: [],
+              actionItems: [],
+              modelUsed: confirmedTranscribeModel,
+              sourceMode: 'vercel_shared_gemini',
+            };
+          }
+        } else if (params.transcribeOnly) {
+          throw new Error('녹음 원문 전사에 실패했습니다. 잠시 후 다시 시도해 주세요.');
         }
       } else {
         const canFallback =
@@ -1143,11 +1239,12 @@ export async function generateMeetingMinutesFromAudio(
 
         const synRes = await fetch(endpointUrl, {
           method: 'POST',
+          credentials: fetchCredentials,
           headers: reqHeaders,
           body: JSON.stringify({
             action: 'synthesize',
             transcript: confirmedTranscript,
-            audioCount: files.length,
+            audioCount: totalAudioCount,
             scope: params.scope,
             termName: params.activeTerm.name,
             eventTitle: params.event?.title,
@@ -1230,7 +1327,7 @@ export async function generateMeetingMinutesFromAudio(
   }
 
   // 3) 로컬 개발 환경용 개인 API 키 폴백 (다중 파일 지원)
-  if (resolvedLocalKey) {
+  if (resolvedLocalKey && files.length > 0) {
     const selectedModel =
       unifiedCfg.geminiModel && unifiedCfg.geminiModel !== DEFAULT_UNIFIED_GEMINI_MODEL
         ? unifiedCfg.geminiModel
@@ -1242,8 +1339,21 @@ export async function generateMeetingMinutesFromAudio(
         ? `행사 TF 내부 회의 (${params.event?.title || '청년부 행사'})`
         : '청년부 전체 월례회';
 
-    const isEnrichMode = Boolean(params.existingDraft);
-    const promptText = isEnrichMode
+    const isTranscribeOnly = Boolean(params.transcribeOnly);
+    const isEnrichMode = !isTranscribeOnly && Boolean(params.existingDraft);
+    const promptText = isTranscribeOnly
+      ? [
+          '당신은 속기사입니다. 절대로 요약·축약·생략·윤문·불릿 정리·재구성을 하지 마세요.',
+          '첨부된 녹음에 들리는 모든 발화와 대화를 처음부터 끝까지 말한 그대로 빠짐없이 한국어 원문 텍스트로 기록하세요.',
+          `- 청년부 리더 명단(호명 표기 참고): ${rosterNames.join(', ')}`,
+          `- 주요 행사 목록(명칭 표기 참고): ${eventTitles.join(', ')}`,
+          files.length > 1
+            ? `- 총 ${files.length}개의 분할 녹음이 시간 순서대로 첨부되어 있습니다. 각 파트를 순서대로 빠짐없이 전사하세요.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : isEnrichMode
       ? [
           '당신은 한국 교회 청년부의 전문 서기 검수자입니다. 아래 [기존 회의록 초안]과 첨부된 녹음 파일을 대조해, 기존 초안에 빠진 누락 의견·수치·결정사항·체크리스트·후속 할 일만 항목별로 추출해 JSON으로 반환하세요. 이미 적힌 내용은 중복 출력하지 마세요.',
           `- 회의 구분: ${scopeLabel} / 회기: ${params.activeTerm.name} / 일자: ${params.meetingDate}`,
@@ -1320,12 +1430,19 @@ export async function generateMeetingMinutesFromAudio(
               parts: requestParts,
             },
           ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: isEnrichMode
-              ? MEETING_ENRICH_FALLBACK_SCHEMA
-              : MEETING_MINUTES_JSON_SCHEMA,
-          },
+          generationConfig: isTranscribeOnly
+            ? {
+                ...(selectedModel === 'gemini-helium' ||
+                selectedModel.startsWith('gemini-4-')
+                  ? { thinkingConfig: { thinkingLevel: 'low' } }
+                  : {}),
+              }
+            : {
+                responseMimeType: 'application/json',
+                responseSchema: isEnrichMode
+                  ? MEETING_ENRICH_FALLBACK_SCHEMA
+                  : MEETING_MINUTES_JSON_SCHEMA,
+              },
         }),
       });
 
@@ -1342,6 +1459,26 @@ export async function generateMeetingMinutesFromAudio(
         .reverse()
         .find((p) => !p.thought && typeof p.text === 'string' && p.text.trim());
       const rawText = (nonThoughtPart?.text || parts?.[0]?.text || '').trim();
+
+      if (isTranscribeOnly) {
+        if (!rawText) {
+          throw new Error('녹음 원문 전사 결과가 비어 있습니다.');
+        }
+        params.onTranscriptReady?.(rawText);
+        params.onStageChange?.('done');
+        return {
+          title: '',
+          summary: '',
+          agendaItems: [],
+          decisions: [],
+          body: '',
+          transcript: rawText,
+          attendeeNames: [],
+          actionItems: [],
+          modelUsed: selectedModel,
+          sourceMode: 'direct_test_key',
+        };
+      }
 
       params.onStageChange?.('structuring');
       const text = rawText
@@ -1424,6 +1561,21 @@ export async function generateMeetingMinutesFromAudio(
   params.onStageChange?.('structuring');
   await new Promise((r) => window.setTimeout(r, 380));
   params.onStageChange?.('done');
+
+  if (params.transcribeOnly) {
+    return {
+      title: '',
+      summary: '',
+      agendaItems: [],
+      decisions: [],
+      body: '',
+      transcript: `[녹음 원문 기록 · ${formatAudioFilesSummaryLabel(files)}]\n모든 대화가 요약 없이 원문 그대로 기록됩니다.`,
+      attendeeNames: [],
+      actionItems: [],
+      modelUsed: 'gemini-transcribe-1 (체험)',
+      sourceMode: 'local_demo_sim',
+    };
+  }
 
   if (params.existingDraft) {
     const proposal = buildSimulatedEnrichProposal(params);

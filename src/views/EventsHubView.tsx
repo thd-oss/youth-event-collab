@@ -17,7 +17,9 @@ import {
   EventsHubSubTab,
   FiscalTerm,
   MeetingActionItem,
+  MeetingAudioAttachment,
   MeetingNote,
+  MeetingNoteScope,
   MeetingRoleChecklistItem,
   Member,
   MinistryBudgetPolicy,
@@ -109,6 +111,13 @@ interface EventsHubViewProps {
     htmlContent: string,
     fileName: string
   ) => Promise<CreateMeetingDocumentResult | null>;
+  onUploadMeetingAudioToDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }) => Promise<MeetingAudioAttachment | null>;
   onConvertMeetingActionToTask: (
     noteId: string,
     actionItem: MeetingActionItem
@@ -217,6 +226,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onSaveMeetingNote,
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
+  onUploadMeetingAudioToDrive,
   onConvertMeetingActionToTask,
   onConvertRoleChecklistToTask,
   onSendMeetingActionToWorkspace,
@@ -300,6 +310,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onSaveMeetingNote={onSaveMeetingNote}
         onDeleteMeetingNote={onDeleteMeetingNote}
         onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
+        onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
         onConvertMeetingActionToTask={onConvertMeetingActionToTask}
         onConvertRoleChecklistToTask={onConvertRoleChecklistToTask}
         onSendMeetingActionToWorkspace={onSendMeetingActionToWorkspace}
@@ -453,6 +464,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
           onSaveMeetingNote={onSaveMeetingNote}
           onDeleteMeetingNote={onDeleteMeetingNote}
           onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
+          onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
           onSaveBudgetPolicy={onSaveBudgetPolicy}
           onSaveOrgChartBundle={onSaveOrgChartBundle}
           onToggleOrgChartLock={onToggleOrgChartLock}

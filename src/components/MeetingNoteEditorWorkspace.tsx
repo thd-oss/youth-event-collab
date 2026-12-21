@@ -28,9 +28,11 @@ import {
   MAX_MEETING_AUDIO_FILES,
   MAX_TOTAL_MEETING_AUDIO_BYTES,
   MeetingAiEnrichProposal,
+  MeetingAiRunMode,
   MeetingAiStage,
 } from '../repositories/MeetingAiAdapter';
 import { ReceiptAccessCodeError } from '../finance/utils/receiptAiAnalyzer';
+import { resolveWorkspaceFileHref } from '../utils/googleAuthSession';
 import {
   sanitizeAiAccessCode,
   useUnifiedApiConfig,
@@ -66,6 +68,24 @@ import { TfRoleMeetingBoard } from './TfRoleMeetingBoard';
 
 function getFileSignature(file: File): string {
   return `${file.name}::${file.size}::${file.lastModified}`;
+}
+
+function getBackedUpAttachmentsFromNote(
+  note: MeetingNote
+): MeetingAudioAttachment[] {
+  const raw: MeetingAudioAttachment[] =
+    Array.isArray(note.audioFiles) && note.audioFiles.length > 0
+      ? note.audioFiles
+      : note.audioFileName && note.audioDriveFileId
+        ? [
+            {
+              fileName: note.audioFileName,
+              driveFileId: note.audioDriveFileId,
+              fileUrl: note.audioFileUrl,
+            },
+          ]
+        : [];
+  return raw.filter((att) => Boolean(att.driveFileId?.trim()));
 }
 
 function appendSupplementText(base: string, addition: string): string {
@@ -104,6 +124,8 @@ export interface MeetingNoteEditorWorkspaceProps {
   isPopout?: boolean;
   /** 외부(녹음 바 완료 등)에서 미리 첨부된 오디오 파일 */
   initialAudioFiles?: File[];
+  /** 외부('백업 녹음 다시 분석' 메뉴 등)에서 지정한 초기 AI 실행 모드 */
+  initialRunMode?: MeetingAiRunMode;
   onSaveNote: (note: MeetingNote) => void;
   onClose: () => void;
   onConvertChecklistToTask?: (params: {
@@ -113,6 +135,13 @@ export interface MeetingNoteEditorWorkspaceProps {
     item: MeetingRoleChecklistItem;
   }) => string | undefined;
   onOpenTask?: (taskId: string) => void;
+  onUploadMeetingAudioToDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+    file: File;
+    onProgress: (pct: number) => void;
+    signal: AbortSignal;
+  }) => Promise<MeetingAudioAttachment | null>;
   onUploadAudioToDrive?: (params: {
     eventId: string;
     file: File;
@@ -140,10 +169,12 @@ export const MeetingNoteEditorWorkspace: React.FC<
   initialNote,
   isPopout = false,
   initialAudioFiles,
+  initialRunMode,
   onSaveNote,
   onClose,
   onConvertChecklistToTask,
   onOpenTask,
+  onUploadMeetingAudioToDrive,
   onUploadAudioToDrive,
   onToast,
 }) => {
@@ -188,6 +219,26 @@ export const MeetingNoteEditorWorkspace: React.FC<
   // 하이브리드 오디오 · AI 상태
   const [audioFiles, setAudioFiles] = useState<File[]>(
     () => initialAudioFiles || []
+  );
+  const [backedUpAudioFiles, setBackedUpAudioFiles] = useState<
+    MeetingAudioAttachment[]
+  >(() => getBackedUpAttachmentsFromNote(initialNote));
+  const [aiRunMode, setAiRunMode] = useState<MeetingAiRunMode>(() => {
+    if (initialRunMode) return initialRunMode;
+    const hasInitialDraft = hasSubstantiveMeetingDraft({
+      summary: initialNote.summary,
+      body: initialNote.body,
+      etcNotes: initialNote.etcNotes,
+      agendaItems: initialNote.agendaItems,
+      decisions: initialNote.decisions,
+      eventOpinions: initialNote.eventOpinions,
+      roleNotes: initialNote.roleNotes,
+      actionItems: initialNote.actionItems,
+    });
+    return hasInitialDraft ? 'enrich' : 'overwrite';
+  });
+  const [transcriptSectionOpen, setTranscriptSectionOpen] = useState(
+    () => initialRunMode === 'transcribe_only'
   );
   const [aiRunning, setAiRunning] = useState(false);
   const [aiStage, setAiStage] = useState<MeetingAiStage | null>(null);
@@ -302,10 +353,13 @@ export const MeetingNoteEditorWorkspace: React.FC<
     [snapshot.memberStandingRoles, activeTerm.id]
   );
 
-  const currentFilesKey = useMemo(
-    () => audioFiles.map(getFileSignature).join('|'),
-    [audioFiles]
-  );
+  const currentFilesKey = useMemo(() => {
+    const localKey = audioFiles.map(getFileSignature).join('|');
+    const backedKey = backedUpAudioFiles
+      .map((a) => `drv:${a.driveFileId || a.fileName}`)
+      .join('|');
+    return [backedKey, localKey].filter(Boolean).join('||');
+  }, [audioFiles, backedUpAudioFiles]);
 
   const activeCheckpointTranscript =
     transcriptCheckpoint &&
@@ -372,6 +426,10 @@ export const MeetingNoteEditorWorkspace: React.FC<
     });
   };
 
+  const handleRemoveBackedUpFile = (idx: number) => {
+    setBackedUpAudioFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleAddSampleFile = () => {
     const fileName =
       scope === 'EVENT_TF' && event
@@ -409,20 +467,29 @@ export const MeetingNoteEditorWorkspace: React.FC<
   });
 
   const handleRunHybridAi = async (accessCodeOverride?: string) => {
-    if (audioFiles.length === 0) return;
+    if (audioFiles.length === 0 && backedUpAudioFiles.length === 0) return;
     if (accessCodeOverride) {
       updateUnifiedApi({ aiAccessCode: sanitizeAiAccessCode(accessCodeOverride) });
     }
 
+    const effectiveRunMode: MeetingAiRunMode =
+      !hasDraftContent && aiRunMode === 'enrich' ? 'overwrite' : aiRunMode;
+    const isTranscribeOnly = effectiveRunMode === 'transcribe_only';
+    const isEnrichMode = effectiveRunMode === 'enrich' && hasDraftContent;
+
     setAiRunning(true);
     setAiError(null);
-    setAiStage(activeCheckpointTranscript ? 'structuring' : 'uploading');
+    setAiStage(
+      !isTranscribeOnly && activeCheckpointTranscript
+        ? 'structuring'
+        : 'uploading'
+    );
     setAiProgressDetail(null);
 
     const filesKeyForRun = currentFilesKey;
     const currentSnap = buildSnapshotNote();
 
-    const existingDraft: ExistingMeetingDraftContext | undefined = hasDraftContent
+    const existingDraft: ExistingMeetingDraftContext | undefined = isEnrichMode
       ? {
           title: currentSnap.title,
           summary: currentSnap.summary,
@@ -451,36 +518,54 @@ export const MeetingNoteEditorWorkspace: React.FC<
       : undefined;
 
     try {
-      // TF 회의록이고 Drive 업로드가 가능하면 녹음 백업 병행
+      // 새로 첨부한 로컬 녹음 파일만 드라이브 백업 (이미 백업된 파일 중복 업로드 방지)
       const uploadedAttachments: MeetingAudioAttachment[] = [];
       for (let i = 0; i < audioFiles.length; i++) {
         const f = audioFiles[i];
-        let driveItem: DriveFileItem | null = null;
-        if (
-          scope === 'EVENT_TF' &&
-          event &&
-          onUploadAudioToDrive &&
-          f.size > 64
-        ) {
-          try {
-            const ctrl = new AbortController();
-            driveItem = await onUploadAudioToDrive({
-              eventId: event.id,
-              file: f,
-              sharePublic: false,
-              onProgress: () => undefined,
-              signal: ctrl.signal,
-            });
-          } catch {
-            // Drive 백업 실패해도 AI 분석 계속 진행
+        let backedAttachment: MeetingAudioAttachment | null = null;
+        if (f.size > 64) {
+          if (onUploadMeetingAudioToDrive) {
+            try {
+              const ctrl = new AbortController();
+              backedAttachment = await onUploadMeetingAudioToDrive({
+                scope,
+                eventId: event?.id,
+                file: f,
+                onProgress: () => undefined,
+                signal: ctrl.signal,
+              });
+            } catch {
+              // Drive 백업 실패해도 AI 분석 계속 진행
+            }
+          } else if (scope === 'EVENT_TF' && event && onUploadAudioToDrive) {
+            try {
+              const ctrl = new AbortController();
+              const driveItem = await onUploadAudioToDrive({
+                eventId: event.id,
+                file: f,
+                sharePublic: false,
+                onProgress: () => undefined,
+                signal: ctrl.signal,
+              });
+              if (driveItem) {
+                backedAttachment = {
+                  fileName: driveItem.name || f.name,
+                  driveFileId: driveItem.driveFileId,
+                  fileUrl: driveItem.webViewLink,
+                  sizeBytes: driveItem.sizeBytes ?? f.size,
+                };
+              }
+            } catch {
+              // Drive 백업 실패해도 AI 분석 계속 진행
+            }
           }
         }
-        uploadedAttachments.push({
-          fileName: f.name,
-          driveFileId: driveItem?.driveFileId,
-          fileUrl: driveItem?.webViewLink,
-          sizeBytes: f.size,
-        });
+        uploadedAttachments.push(
+          backedAttachment || {
+            fileName: f.name,
+            sizeBytes: f.size,
+          }
+        );
       }
 
       const result = await generateMeetingMinutesFromAudio({
@@ -490,10 +575,16 @@ export const MeetingNoteEditorWorkspace: React.FC<
         event,
         meetingDate: currentSnap.meetingDate,
         audioFiles,
-        driveFileId: uploadedAttachments[0]?.driveFileId,
+        backedUpAudioAttachments: backedUpAudioFiles,
+        transcribeOnly: isTranscribeOnly,
+        driveFileId:
+          backedUpAudioFiles[0]?.driveFileId ||
+          uploadedAttachments[0]?.driveFileId,
         existingDraft,
         accessCodeOverride,
-        cachedTranscript: activeCheckpointTranscript,
+        cachedTranscript: isTranscribeOnly
+          ? undefined
+          : activeCheckpointTranscript,
         onTranscriptReady: (transcript) => {
           setTranscriptCheckpoint({ filesKey: filesKeyForRun, transcript });
         },
@@ -506,31 +597,66 @@ export const MeetingNoteEditorWorkspace: React.FC<
         ...uploadedAttachments.filter(
           (u) =>
             !(currentSnap.audioFiles || []).some(
-              (ex) => ex.fileName === u.fileName && ex.sizeBytes === u.sizeBytes
+              (ex) =>
+                (u.driveFileId && ex.driveFileId === u.driveFileId) ||
+                (ex.fileName === u.fileName && ex.sizeBytes === u.sizeBytes)
             )
         ),
       ];
+      const audioSummaryMeta = {
+        audioFiles: mergedAttachments,
+        audioFileName:
+          mergedAttachments.length > 1
+            ? `${mergedAttachments[0].fileName} 외 ${mergedAttachments.length - 1}개`
+            : mergedAttachments[0]?.fileName || currentSnap.audioFileName,
+        audioDriveFileId:
+          mergedAttachments.find((a) => a.driveFileId)?.driveFileId ||
+          currentSnap.audioDriveFileId,
+        audioFileUrl:
+          mergedAttachments.find((a) => a.fileUrl)?.fileUrl ||
+          currentSnap.audioFileUrl,
+      };
 
-      if (result.enrichProposal) {
+      // 방금 백업 성공한 로컬 파일은 backedUpAudioFiles로 승격해 동일 세션 재분석 시 중복 업로드 차단
+      const newlyBackedUp = uploadedAttachments.filter((u) =>
+        Boolean(u.driveFileId)
+      );
+      if (newlyBackedUp.length > 0) {
+        setBackedUpAudioFiles((prev) => [
+          ...prev,
+          ...newlyBackedUp.filter(
+            (u) => !prev.some((ex) => ex.driveFileId === u.driveFileId)
+          ),
+        ]);
+        const uploadedNames = new Set(newlyBackedUp.map((u) => u.fileName));
+        setAudioFiles((prev) =>
+          prev.filter((f) => !uploadedNames.has(f.name))
+        );
+      }
+
+      if (isTranscribeOnly) {
+        updateNoteAndBroadcast((prev) => ({
+          ...prev,
+          transcript: result.transcript || prev.transcript,
+          ...audioSummaryMeta,
+          aiModelUsed: result.modelUsed,
+        }));
+        setTranscriptSectionOpen(true);
+        setNeedsAccessCode(false);
+        onToast('녹음의 모든 대화를 원문 그대로 다시 전사했습니다.');
+      } else if (result.enrichProposal) {
         // 하이브리드 대조 보충 모드: 원문 녹취·오디오 메타만 보관하고, 보충 제안은 사용자 확인 바에 노출
         updateNoteAndBroadcast((prev) => ({
           ...prev,
           transcript: result.transcript || prev.transcript,
-          audioFiles: mergedAttachments,
-          audioFileName:
-            mergedAttachments.length > 1
-              ? `${mergedAttachments[0].fileName} 외 ${mergedAttachments.length - 1}개`
-              : mergedAttachments[0]?.fileName || prev.audioFileName,
-          audioDriveFileId:
-            mergedAttachments[0]?.driveFileId || prev.audioDriveFileId,
-          audioFileUrl: mergedAttachments[0]?.fileUrl || prev.audioFileUrl,
+          ...audioSummaryMeta,
           aiModelUsed: result.modelUsed,
         }));
         setEnrichProposal(result.enrichProposal);
         setNeedsAccessCode(false);
         onToast('녹음 대조가 완료되었습니다. 보충할 항목을 확인해 반영하세요.');
       } else {
-        // 백지 초안 모드: 초안 전체를 채우고 원문 녹취록 보관
+        // 전체 생성 / 전체 다시 분석 모드 (작업실 연동 actionItems는 보존)
         const matchedAttendees = matchMemberIdsByNames(
           snapshot.members,
           result.attendeeNames
@@ -554,36 +680,44 @@ export const MeetingNoteEditorWorkspace: React.FC<
 
         setAgendaText(result.agendaItems.join('\n'));
         setDecisionsText(result.decisions.join('\n'));
-        updateNoteAndBroadcast((prev) => ({
-          ...prev,
-          title: result.title || prev.title,
-          summary: result.summary || prev.summary,
-          agendaItems: result.agendaItems,
-          decisions: result.decisions,
-          body: result.body || prev.body,
-          etcNotes:
-            scope === 'MONTHLY'
-              ? appendSupplementText(prev.etcNotes || '', result.body)
-              : prev.etcNotes,
-          transcript: result.transcript || prev.transcript,
-          attendeeMemberIds:
-            matchedAttendees.length > 0
-              ? Array.from(new Set([...prev.attendeeMemberIds, ...matchedAttendees]))
-              : prev.attendeeMemberIds,
-          actionItems: [...prev.actionItems, ...mappedActions],
-          audioFiles: mergedAttachments,
-          audioFileName:
-            mergedAttachments.length > 1
-              ? `${mergedAttachments[0].fileName} 외 ${mergedAttachments.length - 1}개`
-              : mergedAttachments[0]?.fileName || prev.audioFileName,
-          audioDriveFileId:
-            mergedAttachments[0]?.driveFileId || prev.audioDriveFileId,
-          audioFileUrl: mergedAttachments[0]?.fileUrl || prev.audioFileUrl,
-          generatedByAi: true,
-          aiModelUsed: result.modelUsed,
-        }));
+        updateNoteAndBroadcast((prev) => {
+          const linkedActions = prev.actionItems.filter((a) =>
+            Boolean(a.convertedTaskId)
+          );
+          const linkedTextSet = new Set(
+            linkedActions.map((a) => a.text.replace(/\s+/g, '').trim())
+          );
+          const dedupedNewActions = mappedActions.filter(
+            (a) => !linkedTextSet.has(a.text.replace(/\s+/g, '').trim())
+          );
+          return {
+            ...prev,
+            title: result.title || prev.title,
+            summary: result.summary || prev.summary,
+            agendaItems: result.agendaItems,
+            decisions: result.decisions,
+            body: result.body || prev.body,
+            etcNotes: scope === 'MONTHLY' ? result.body || prev.etcNotes : prev.etcNotes,
+            transcript: result.transcript || prev.transcript,
+            attendeeMemberIds:
+              matchedAttendees.length > 0
+                ? Array.from(
+                    new Set([...prev.attendeeMemberIds, ...matchedAttendees])
+                  )
+                : prev.attendeeMemberIds,
+            actionItems: [...linkedActions, ...dedupedNewActions],
+            ...audioSummaryMeta,
+            generatedByAi: true,
+            aiModelUsed: result.modelUsed,
+          };
+        });
+        setEnrichProposal(null);
         setNeedsAccessCode(false);
-        onToast('AI 회의록 초안을 채웠습니다.');
+        onToast(
+          hasDraftContent
+            ? '녹음 파일로 회의록을 다시 분석했습니다.'
+            : 'AI 회의록 초안을 채웠습니다.'
+        );
       }
     } catch (err) {
       if (err instanceof ReceiptAccessCodeError) {
@@ -998,6 +1132,16 @@ export const MeetingNoteEditorWorkspace: React.FC<
             location: note.location || '청년부실',
           }}
           audioFiles={audioFiles}
+          backedUpAudioFiles={backedUpAudioFiles}
+          resolveBackedUpFileHref={(att) =>
+            resolveWorkspaceFileHref(
+              att.driveFileId,
+              att.fileUrl,
+              scope === 'EVENT_TF'
+            )
+          }
+          runMode={aiRunMode}
+          onChangeRunMode={setAiRunMode}
           hasExistingDraft={hasDraftContent}
           running={aiRunning}
           stage={aiStage}
@@ -1008,6 +1152,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
           onChangeAccessCodeDraft={setAccessCodeDraft}
           onAddFiles={handleAddAudioFiles}
           onRemoveFile={handleRemoveAudioFile}
+          onRemoveBackedUpFile={handleRemoveBackedUpFile}
           onAddSampleFile={handleAddSampleFile}
           onRunAi={(code) => void handleRunHybridAi(code)}
           onToast={onToast}
@@ -1329,7 +1474,11 @@ export const MeetingNoteEditorWorkspace: React.FC<
         </details>
 
         {/* 보조 항목 3: 자유 기록 · 원문 녹취록 */}
-        <details className="tds-details">
+        <details
+          className="tds-details"
+          open={transcriptSectionOpen}
+          onToggle={(e) => setTranscriptSectionOpen(e.currentTarget.open)}
+        >
           <summary>
             <span className="inline-flex items-center gap-t2">
               <FileAudio className="h-3.5 w-3.5 text-[#6B7684]" />

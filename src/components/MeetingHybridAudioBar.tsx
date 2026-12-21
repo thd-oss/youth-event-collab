@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
   Check,
+  Cloud,
   FileAudio,
   KeyRound,
   Loader2,
@@ -15,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MeetingAudioAttachment } from '../types/domain';
 import {
   clearRecordingBackup,
   formatRecordingDuration,
@@ -29,6 +32,7 @@ import {
 import {
   MAX_MEETING_AUDIO_FILES,
   MAX_TOTAL_MEETING_AUDIO_BYTES,
+  MeetingAiRunMode,
   MeetingAiStage,
 } from '../repositories/MeetingAiAdapter';
 import { IS_PRODUCTION_EDITION } from '../utils/appEdition';
@@ -38,6 +42,10 @@ import { ConfirmActionModal } from './ConfirmActionModal';
 interface MeetingHybridAudioBarProps {
   context: MeetingRecordingContext;
   audioFiles: File[];
+  backedUpAudioFiles?: MeetingAudioAttachment[];
+  resolveBackedUpFileHref?: (att: MeetingAudioAttachment) => string | undefined;
+  runMode?: MeetingAiRunMode;
+  onChangeRunMode?: (mode: MeetingAiRunMode) => void;
   hasExistingDraft: boolean;
   running: boolean;
   stage: MeetingAiStage | null;
@@ -48,6 +56,7 @@ interface MeetingHybridAudioBarProps {
   onChangeAccessCodeDraft: (val: string) => void;
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
+  onRemoveBackedUpFile?: (index: number) => void;
   onAddSampleFile?: () => void;
   onRunAi: (accessCodeOverride?: string) => void;
   onToast: (message: string) => void;
@@ -67,6 +76,10 @@ const STAGE_LABEL: Record<MeetingAiStage, string> = {
 export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
   context,
   audioFiles,
+  backedUpAudioFiles = [],
+  resolveBackedUpFileHref,
+  runMode = 'overwrite',
+  onChangeRunMode,
   hasExistingDraft,
   running,
   stage,
@@ -77,6 +90,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
   onChangeAccessCodeDraft,
   onAddFiles,
   onRemoveFile,
+  onRemoveBackedUpFile,
   onAddSampleFile,
   onRunAi,
   onToast,
@@ -189,8 +203,19 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
   };
 
   const totalBytes = audioFiles.reduce((s, f) => s + f.size, 0);
+  const hasAnyAudio = audioFiles.length > 0 || backedUpAudioFiles.length > 0;
+  const effectiveRunMode: MeetingAiRunMode =
+    !hasExistingDraft && runMode === 'enrich' ? 'overwrite' : runMode;
+  const actionLabel =
+    effectiveRunMode === 'transcribe_only'
+      ? '전체 전사'
+      : effectiveRunMode === 'enrich'
+        ? '빠진 내용 보충'
+        : hasExistingDraft
+          ? '다시 분석'
+          : 'AI 초안 채우기';
   const overLimit =
-    audioFiles.length > MAX_MEETING_AUDIO_FILES ||
+    audioFiles.length + backedUpAudioFiles.length > MAX_MEETING_AUDIO_FILES ||
     totalBytes > MAX_TOTAL_MEETING_AUDIO_BYTES;
 
   return (
@@ -314,7 +339,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" />
               <span>녹음 올리기</span>
             </button>
-            {!IS_PRODUCTION_EDITION && onAddSampleFile && audioFiles.length === 0 && (
+            {!IS_PRODUCTION_EDITION && onAddSampleFile && !hasAnyAudio && (
               <button
                 type="button"
                 disabled={running}
@@ -328,30 +353,48 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
           </div>
         )}
 
-        {/* 우측: 파일이 첨부되었을 때만 활성화되는 단일 AI 보충/초안 버튼 */}
-        {audioFiles.length > 0 && !isRecActive && (
-          <button
-            type="button"
-            disabled={running || overLimit}
-            onClick={() => onRunAi()}
-            className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
-          >
-            {running ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                <span>
-                  {progressDetail || (stage ? STAGE_LABEL[stage] : '분석 중...')}
-                </span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
-                <span>
-                  {hasExistingDraft ? '빠진 내용 보충' : 'AI 초안 채우기'}
-                </span>
-              </>
+        {/* 우측: 녹음(로컬 또는 백업)이 있을 때만 활성화되는 분석 방식 선택 + 단일 실행 버튼 */}
+        {hasAnyAudio && !isRecActive && (
+          <div className="flex flex-wrap items-center gap-t2">
+            {onChangeRunMode && !running && (
+              <select
+                aria-label="분석 방식"
+                value={effectiveRunMode}
+                onChange={(e) =>
+                  onChangeRunMode(e.target.value as MeetingAiRunMode)
+                }
+                className="h-8 rounded-xl border border-[#E5E8EB] bg-white px-2.5 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
+              >
+                <option value="overwrite">
+                  {hasExistingDraft ? '전체 다시 분석' : '초안 채우기'}
+                </option>
+                {hasExistingDraft && (
+                  <option value="enrich">빠진 내용 보충</option>
+                )}
+                <option value="transcribe_only">전사만 다시 하기</option>
+              </select>
             )}
-          </button>
+            <button
+              type="button"
+              disabled={running || overLimit}
+              onClick={() => onRunAi()}
+              className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+            >
+              {running ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span>
+                    {progressDetail || (stage ? STAGE_LABEL[stage] : '분석 중...')}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                  <span>{actionLabel}</span>
+                </>
+              )}
+            </button>
+          </div>
         )}
       </div>
 
@@ -387,9 +430,48 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
         </div>
       )}
 
-      {/* 첨부된 녹음 파일 칩 목록 */}
-      {audioFiles.length > 0 && (
+      {/* 첨부된 녹음 파일 칩 목록 (백업 녹음 + 신규 로컬 파일) */}
+      {hasAnyAudio && (
         <div className="flex flex-wrap items-center gap-t2">
+          {backedUpAudioFiles.map((att, idx) => {
+            const href = resolveBackedUpFileHref?.(att);
+            return (
+              <span
+                key={`backup-${att.driveFileId || att.fileName}-${idx}`}
+                className="inline-flex max-w-full items-center gap-t1 rounded-lg border border-[#CFE2FF] bg-[#F5F9FF] px-2 py-1 text-[11.5px] font-semibold text-[#1B64DA]"
+              >
+                <Cloud className="h-3.5 w-3.5 shrink-0" />
+                {href ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-w-0 items-center gap-t1 hover:underline"
+                  >
+                    <span className="max-w-[180px] truncate">{att.fileName}</span>
+                    <ArrowUpRight className="h-3 w-3 shrink-0" />
+                  </a>
+                ) : (
+                  <span className="max-w-[180px] truncate">{att.fileName}</span>
+                )}
+                {typeof att.sizeBytes === 'number' && att.sizeBytes > 0 && (
+                  <span className="shrink-0 text-[10.5px] text-[#4E7CC9] tabular-nums">
+                    {formatFileSize(att.sizeBytes)}
+                  </span>
+                )}
+                {!running && onRemoveBackedUpFile && (
+                  <button
+                    type="button"
+                    aria-label={`${att.fileName} 분석 대상에서 제외`}
+                    onClick={() => onRemoveBackedUpFile(idx)}
+                    className="ui-target-btn flex h-5 w-5 items-center justify-center rounded text-[#4E7CC9] hover:bg-white hover:text-[#191F28]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </span>
+            );
+          })}
           {audioFiles.map((file, idx) => (
             <span
               key={`${file.name}-${file.size}-${idx}`}

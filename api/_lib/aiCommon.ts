@@ -15,7 +15,11 @@ export const SERVER_GEMINI_FAILOVER_CHAIN = [
 export const GEMINI_INTERACTIONS_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/interactions';
 export const GEMINI_INTERACTIONS_API_REVISION = '2026-05-20';
-export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
+export const GEMINI_TRANSCRIBE_MODEL = 'gemini-transcribe-1';
+export const GEMINI_TRANSCRIBE_FAILOVER_MODELS = [
+  'gemini-transcribe-1',
+  'gemini-3.5-transcribe',
+] as const;
 export const DEFAULT_MEETING_GEMINI_MODEL = 'gemini-helium';
 export const MEETING_GEMINI_FAILOVER_CHAIN = [
   'gemini-helium',
@@ -132,11 +136,13 @@ export function buildAiCorsHeaders(
   const headers: Record<string, string> = {
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-App-Access-Code',
+    'Access-Control-Allow-Headers':
+      'Content-Type, X-App-Access-Code, Authorization',
     'Access-Control-Max-Age': '86400',
   };
   if (corsOrigin) {
     headers['Access-Control-Allow-Origin'] = corsOrigin;
+    headers['Access-Control-Allow-Credentials'] = 'true';
     headers['Vary'] = 'Origin';
   }
   return headers;
