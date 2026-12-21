@@ -27,6 +27,7 @@ interface StoredUnifiedApiConfig {
   aiAccessCode: string;
   geminiApiKey: string;
   geminiModel: string;
+  geminiModelDefaultAnchor?: string;
   availableGeminiModels: UnifiedGeminiModelOption[];
   googleClientIdOverride: string;
   googleClientIdBuiltinAnchor: string;
@@ -37,25 +38,32 @@ interface LegacyStoredUnifiedApiConfig extends Partial<StoredUnifiedApiConfig> {
   googleClientId?: string;
 }
 
-export const DEFAULT_UNIFIED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_UNIFIED_GEMINI_MODEL = 'gemini-helium';
+const PREVIOUS_DEFAULT_GEMINI_MODELS = new Set([
+  'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
+]);
 export const AI_ACCESS_CODE_QUERY_PARAM = 'code';
 
 const LEGACY_GEMINI_MODEL_UPGRADE_MAP: Record<string, string> = {
-  'gemini-flash-latest': 'gemini-3.5-flash-lite',
+  'gemini-4-helium': 'gemini-helium',
+  'gemini-4.0-helium': 'gemini-helium',
+  'gemini-4-argon': 'gemini-4-carbon',
+  'gemini-flash-latest': 'gemini-helium',
   'gemini-flash-lite-latest': 'gemini-3.5-flash-lite',
-  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-helium',
   'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
-  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.0-flash': 'gemini-helium',
   'gemini-2.0-flash-lite': 'gemini-3.5-flash-lite',
-  'gemini-1.5-flash': 'gemini-3.5-flash-lite',
-  'gemini-1.5-pro': 'gemini-4-hydrogen',
-  'gemini-2.5-pro': 'gemini-4-hydrogen',
-  'gemini-3-flash-preview': 'gemini-3.5-flash-lite',
+  'gemini-1.5-flash': 'gemini-helium',
+  'gemini-1.5-pro': 'gemini-helium',
+  'gemini-2.5-pro': 'gemini-helium',
+  'gemini-3-flash-preview': 'gemini-helium',
   'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
-  'gemini-3.5-flash': 'gemini-4-hydrogen',
-  'gemini-3.7-flash': 'gemini-4-hydrogen',
-  'gemini-3-pro-preview': 'gemini-4-hydrogen',
-  'gemini-3.1-pro-preview': 'gemini-4-hydrogen',
+  'gemini-3.5-flash': 'gemini-helium',
+  'gemini-3.7-flash': 'gemini-helium',
+  'gemini-3-pro-preview': 'gemini-helium',
+  'gemini-3.1-pro-preview': 'gemini-helium',
 };
 
 export function normalizeActiveGeminiModelId(raw?: string | null): string {
@@ -271,15 +279,43 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
   const geminiApiKey = parsedUnified
     ? sanitizeUnifiedApiKey(parsedUnified.geminiApiKey || '')
     : legacy.geminiApiKey;
-  const geminiModel = normalizeActiveGeminiModelId(
+  const rawNormalizedModel = normalizeActiveGeminiModelId(
     parsedUnified ? parsedUnified.geminiModel : legacy.geminiModel
   );
-  const availableGeminiModels = parsedUnified
+  const hasCurrentModelAnchor =
+    parsedUnified?.geminiModelDefaultAnchor === DEFAULT_UNIFIED_GEMINI_MODEL;
+  const shouldUpgradeStoredDefault =
+    !hasCurrentModelAnchor &&
+    PREVIOUS_DEFAULT_GEMINI_MODELS.has(rawNormalizedModel);
+  const geminiModel = shouldUpgradeStoredDefault
+    ? DEFAULT_UNIFIED_GEMINI_MODEL
+    : rawNormalizedModel;
+  const rawAvailableModels = parsedUnified
     ? Array.isArray(parsedUnified.availableGeminiModels)
       ? parsedUnified.availableGeminiModels
       : []
     : legacy.availableGeminiModels;
+  const availableGeminiModels =
+    shouldUpgradeStoredDefault &&
+    !rawAvailableModels.some((m) => m.id === DEFAULT_UNIFIED_GEMINI_MODEL)
+      ? []
+      : rawAvailableModels;
   const updatedAt = parsedUnified?.updatedAt;
+
+  if (shouldUpgradeStoredDefault && rawFinance && typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(
+        FINANCE_SETTINGS_STORAGE_KEY,
+        JSON.stringify({
+          ...rawFinance,
+          geminiModel,
+          availableGeminiModels,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }
 
   if (BUILTIN_UNIFIED_GOOGLE_CLIENT_ID) {
     if (parsedUnified) {
@@ -302,6 +338,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
           aiAccessCode,
           geminiApiKey,
           geminiModel,
+          geminiModelDefaultAnchor: DEFAULT_UNIFIED_GEMINI_MODEL,
           availableGeminiModels,
           googleClientIdOverride: '',
           googleClientIdBuiltinAnchor: BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
@@ -337,6 +374,8 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
       );
 
       if (
+        shouldUpgradeStoredDefault ||
+        !hasCurrentModelAnchor ||
         hasLegacyUnifiedField ||
         parsedUnified.googleClientIdOverride !== validOverride
       ) {
@@ -344,6 +383,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
           aiAccessCode,
           geminiApiKey,
           geminiModel,
+          geminiModelDefaultAnchor: DEFAULT_UNIFIED_GEMINI_MODEL,
           availableGeminiModels,
           googleClientIdOverride: validOverride,
           googleClientIdBuiltinAnchor: BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
@@ -376,6 +416,7 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         aiAccessCode,
         geminiApiKey,
         geminiModel,
+        geminiModelDefaultAnchor: DEFAULT_UNIFIED_GEMINI_MODEL,
         availableGeminiModels,
         googleClientIdOverride: '',
         googleClientIdBuiltinAnchor: BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
@@ -403,6 +444,19 @@ export function loadUnifiedApiConfig(): UnifiedApiConfig {
         ''
       ).trim()
     : legacy.googleClientId;
+
+  if (parsedUnified && (shouldUpgradeStoredDefault || !hasCurrentModelAnchor)) {
+    writeStoredUnifiedConfig({
+      aiAccessCode,
+      geminiApiKey,
+      geminiModel,
+      geminiModelDefaultAnchor: DEFAULT_UNIFIED_GEMINI_MODEL,
+      availableGeminiModels,
+      googleClientIdOverride: localOverride,
+      googleClientIdBuiltinAnchor: BUILTIN_UNIFIED_GOOGLE_CLIENT_ID,
+      updatedAt,
+    });
+  }
 
   return buildResolvedConfig({
     aiAccessCode,
@@ -441,8 +495,9 @@ export function saveUnifiedApiConfig(
         : current.geminiApiKey,
     geminiModel:
       patch.geminiModel !== undefined
-        ? patch.geminiModel.trim() || DEFAULT_UNIFIED_GEMINI_MODEL
+        ? normalizeActiveGeminiModelId(patch.geminiModel)
         : current.geminiModel,
+    geminiModelDefaultAnchor: DEFAULT_UNIFIED_GEMINI_MODEL,
     availableGeminiModels:
       patch.availableGeminiModels !== undefined
         ? patch.availableGeminiModels

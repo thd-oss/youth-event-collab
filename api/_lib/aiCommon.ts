@@ -4,49 +4,59 @@ declare const process: {
   env: Record<string, string | undefined>;
 };
 
-export const DEFAULT_SERVER_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_SERVER_GEMINI_MODEL = 'gemini-helium';
 export const SERVER_GEMINI_FAILOVER_CHAIN = [
+  'gemini-helium',
+  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
-  'gemini-4-hydrogen',
 ] as const;
 
 export const GEMINI_INTERACTIONS_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/interactions';
 export const GEMINI_INTERACTIONS_API_REVISION = '2026-05-20';
 export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
-export const DEFAULT_MEETING_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_MEETING_GEMINI_MODEL = 'gemini-helium';
 export const MEETING_GEMINI_FAILOVER_CHAIN = [
+  'gemini-helium',
   'gemini-4-hydrogen',
   'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
 ] as const;
 
 const SECOND_ROUND_STABLE_POOL = [
+  'gemini-helium',
+  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
-  'gemini-4-hydrogen',
 ] as const;
 
 const LEGACY_TO_CURRENT_MODEL_MAP: Record<string, string> = {
-  'gemini-flash-latest': 'gemini-3.5-flash-lite',
+  'gemini-4-helium': 'gemini-helium',
+  'gemini-4.0-helium': 'gemini-helium',
+  'gemini-4-argon': 'gemini-4-carbon',
+  'gemini-flash-latest': 'gemini-helium',
   'gemini-flash-lite-latest': 'gemini-3.5-flash-lite',
-  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-helium',
   'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
-  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.0-flash': 'gemini-helium',
   'gemini-2.0-flash-lite': 'gemini-3.5-flash-lite',
-  'gemini-1.5-flash': 'gemini-3.5-flash-lite',
-  'gemini-1.5-pro': 'gemini-4-hydrogen',
-  'gemini-2.5-pro': 'gemini-4-hydrogen',
-  'gemini-3-flash-preview': 'gemini-3.5-flash-lite',
+  'gemini-1.5-flash': 'gemini-helium',
+  'gemini-1.5-pro': 'gemini-helium',
+  'gemini-2.5-pro': 'gemini-helium',
+  'gemini-3-flash-preview': 'gemini-helium',
   'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
-  'gemini-3.5-flash': 'gemini-4-hydrogen',
-  'gemini-3.7-flash': 'gemini-4-hydrogen',
-  'gemini-3-pro-preview': 'gemini-4-hydrogen',
-  'gemini-3.1-pro-preview': 'gemini-4-hydrogen',
+  'gemini-3.5-flash': 'gemini-helium',
+  'gemini-3.7-flash': 'gemini-helium',
+  'gemini-3-pro-preview': 'gemini-helium',
+  'gemini-3.1-pro-preview': 'gemini-helium',
 };
+
+export function supportsGemini4ThinkingConfig(modelId: string): boolean {
+  const lower = modelId.replace(/^models\//, '').trim().toLowerCase();
+  return lower === 'gemini-helium' || lower.startsWith('gemini-4-');
+}
 
 export function normalizeServerGeminiModel(raw?: string | null): string {
   const cleaned = (raw || '').replace(/^models\//, '').trim();

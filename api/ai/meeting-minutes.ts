@@ -33,7 +33,7 @@ const FILE_POLL_MAX_ATTEMPTS = 24;
 const TRANSCRIBE_RETRY_DELAY_MS = 600;
 const MAX_CUSTOM_VOCAB_TERMS = 100;
 const MAX_CUSTOM_VOCAB_TERM_LENGTH = 60;
-/** Gemini 4 Hydrogen 권장 최소 출력 토큰 한도 (32K, 추론+출력 공유) */
+/** Gemini Helium 권장 최소 출력 토큰 한도 (32K, 추론+출력 공유) */
 const MEETING_MAX_OUTPUT_TOKENS = 32_768;
 /** 원문 녹취록 최대 저장 길이 (스냅샷 폭증 방지용 상한, 약 3시간 이상 분량) */
 const MAX_STORED_TRANSCRIPT_CHARS = 120_000;
@@ -965,7 +965,7 @@ async function transcribeAllAudioParts(params: {
 }
 
 /**
- * 2단계: Interactions API (`gemini-4-hydrogen` 주력 + 자동 페일오버, `thinking_level: medium`, `max_output_tokens: 32768`)로
+ * 2단계: Interactions API (`gemini-helium` 주력 + 자동 페일오버, `thinking_level: medium`, `max_output_tokens: 32768`)로
  * 안건별 상세 논의 구조와 구체적 수치를 빠짐없이 보존한 공식 회의록 JSON을 생성합니다.
  */
 async function callGeminiDeepMeetingMinutes(params: {

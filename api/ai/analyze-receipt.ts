@@ -9,6 +9,7 @@ import {
   guardAiPostRequest,
   recordAiMetric,
   sanitizeAccessCode,
+  supportsGemini4ThinkingConfig,
   verifyAccessCodeConstantTime,
 } from '../_lib/aiCommon.js';
 
@@ -131,6 +132,9 @@ async function callGeminiReceiptVision(params: {
         },
       ],
       generationConfig: {
+        ...(supportsGemini4ThinkingConfig(params.model)
+          ? { thinkingConfig: { thinkingLevel: 'low' } }
+          : {}),
         responseMimeType: 'application/json',
         responseSchema: {
           type: 'OBJECT',
@@ -219,7 +223,7 @@ export async function GET(request: Request): Promise<Response> {
 
 /**
  * POST /api/ai/analyze-receipt
- * 부서 접근 코드를 검증한 뒤 서버의 청년부 GEMINI_API_KEY(`gemini-3.5-flash-lite` 주력 + 자동 페일오버)로 영수증을 분석합니다.
+ * 부서 접근 코드를 검증한 뒤 서버의 청년부 GEMINI_API_KEY(`gemini-helium` 주력 + 자동 페일오버)로 영수증을 분석합니다.
  */
 export async function POST(request: Request): Promise<Response> {
   const startedAt = performance.now();

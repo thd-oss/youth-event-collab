@@ -21,7 +21,7 @@ import {
   ReceiptAccessCodeError,
 } from '../finance/utils/receiptAiAnalyzer';
 
-export const GEMINI_MEETING_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_MEETING_MODEL = 'gemini-helium';
 export const MAX_MEETING_AUDIO_FILES = 10;
 export const MAX_TOTAL_MEETING_AUDIO_BYTES = 200 * 1024 * 1024;
 
@@ -715,7 +715,7 @@ function buildSimulatedDemoDraft(
 }
 
 /**
- * 단일 또는 다중 녹음 파일 업로드 → Gemini API(`gemini-3.5-flash-lite` 주력 + 자동 페일오버) 통합 분석 → 구조화 회의록 초안 생성.
+ * 단일 또는 다중 녹음 파일 업로드 → Gemini API(`gemini-helium` 주력 + 자동 페일오버) 통합 분석 → 구조화 회의록 초안 생성.
  * 0) 내장 샘플 버튼(`<= 64B` 더미 Blob)일 경우 즉시 시뮬레이션 초안 제공
  * 1) Supabase Edge Function 설정 시 호출
  * 2) Vercel 공용 AI 게이트웨이(`/api/ai/meeting-minutes` + 부서 접근 코드) 우선 호출

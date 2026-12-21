@@ -61,21 +61,35 @@ const DEFAULT_FALLBACK_HEIGHT_PX = 550;
 export const FALLBACK_GEMINI_MODELS: GeminiModelOption[] = [
   {
     id: DEFAULT_GEMINI_MODEL,
-    displayName: 'Gemini 3.5 Flash-Lite (최신 초고속 가성비 · 권장)',
-  },
-  {
-    id: 'gemini-3.1-flash-lite',
-    displayName: 'Gemini 3.1 Flash-Lite (초경량 보조 풀)',
+    displayName: 'Gemini 4 Helium (최신 4세대 고속·고지능 · 권장)',
   },
   {
     id: 'gemini-4-hydrogen',
-    displayName: 'Gemini 4 Hydrogen (최신 4세대 고성능 고속)',
+    displayName: 'Gemini 4 Hydrogen (4세대 고속 보조)',
   },
   {
-    id: 'gemini-4-argon',
-    displayName: 'Gemini 4 Argon (4세대 심층 추론)',
+    id: 'gemini-3.5-flash-lite',
+    displayName: 'Gemini 3.5 Flash-Lite (초경량 초고속)',
+  },
+  {
+    id: 'gemini-4-neon',
+    displayName: 'Gemini 4 Neon (4세대 심층·고성능)',
   },
 ];
+
+function buildDirectThinkingConfig(
+  modelId: string,
+  preferred: 'minimal' | 'low'
+): Record<string, unknown> {
+  const lower = modelId.replace(/^models\//, '').trim().toLowerCase();
+  if (lower === 'gemini-helium') {
+    return { thinkingConfig: { thinkingLevel: preferred } };
+  }
+  if (lower.startsWith('gemini-4-')) {
+    return { thinkingConfig: { thinkingLevel: 'low' } };
+  }
+  return {};
+}
 
 export function sanitizeGeminiApiKey(rawKey: string): string {
   return (rawKey || '').replace(/[\s"'`]/g, '').trim();
@@ -165,13 +179,18 @@ export async function verifyServerAccessCode(
 }
 
 function scoreModelPriority(modelId: string): number {
-  if (modelId === DEFAULT_GEMINI_MODEL) return 600;
+  if (modelId === DEFAULT_GEMINI_MODEL || modelId === 'gemini-helium') {
+    return 600;
+  }
   if (modelId === 'gemini-4-hydrogen') return 550;
-  if (modelId === 'gemini-3.1-flash-lite') return 520;
+  if (modelId === 'gemini-4-neon') return 530;
+  if (modelId === 'gemini-3.5-flash-lite') return 510;
+  if (modelId === 'gemini-3.1-flash-lite') return 490;
 
   let score = 0;
-  if (modelId.startsWith('gemini-4')) score += 400;
-  else if (modelId.startsWith('gemini-3.8')) score += 320;
+  if (modelId.includes('helium') || modelId.startsWith('gemini-4')) {
+    score += 400;
+  } else if (modelId.startsWith('gemini-3.8')) score += 320;
   else if (modelId.startsWith('gemini-3')) score += 280;
 
   if (modelId.includes('flash-lite')) score += 45;
@@ -316,6 +335,7 @@ export async function testGeminiConnection(
       targetModel
     )}:generateContent`;
 
+    const thinkingGenConfig = buildDirectThinkingConfig(targetModel, 'minimal');
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -328,6 +348,9 @@ export async function testGeminiConnection(
             parts: [{ text: '연결 확인 테스트입니다. OK 라고만 답하세요.' }],
           },
         ],
+        ...(Object.keys(thinkingGenConfig).length > 0
+          ? { generationConfig: thinkingGenConfig }
+          : {}),
       }),
     });
 
@@ -602,6 +625,7 @@ async function analyzeWithLocalApiKeyFallback(params: {
         },
       ],
       generationConfig: {
+        ...buildDirectThinkingConfig(model, 'low'),
         responseMimeType: 'application/json',
       },
     }),

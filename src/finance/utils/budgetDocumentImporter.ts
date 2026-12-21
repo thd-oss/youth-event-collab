@@ -245,7 +245,7 @@ export async function analyzeBudgetDocumentFile(
 
   return {
     docFormat: payload.docFormat || 'pdf',
-    usedModel: payload.usedModel || 'gemini-4-hydrogen',
+    usedModel: payload.usedModel || 'gemini-helium',
     extractedTableCount: payload.extractedTableCount || 0,
     draft: payload.draft,
     summary: payload.summary,

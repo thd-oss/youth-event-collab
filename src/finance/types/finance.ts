@@ -261,11 +261,11 @@ export interface BudgetDocument {
   updatedAt?: string;
 }
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
 
 export interface GeminiModelOption {
-  id: string; // 예: 'gemini-3.5-flash-lite'
-  displayName: string; // 예: 'Gemini 3.5 Flash-Lite'
+  id: string; // 예: 'gemini-helium'
+  displayName: string; // 예: 'Gemini 4 Helium'
   description?: string;
 }
 
