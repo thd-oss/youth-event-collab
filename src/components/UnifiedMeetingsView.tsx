@@ -18,7 +18,10 @@ import {
   Member,
   SendMeetingActionToWorkspaceParams,
 } from '../types/domain';
-import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
+import {
+  CreateMeetingDocumentResult,
+  DriveBackedMeetingAudioItem,
+} from '../repositories/FileHubAdapter';
 import { canEditMonthlyMeetings } from '../utils/permissions';
 import { getEventColorToken } from '../utils/planTagEngine';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
@@ -69,6 +72,10 @@ interface UnifiedMeetingsViewProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<MeetingAudioAttachment | null>;
+  onListMeetingAudioFromDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+  }) => Promise<DriveBackedMeetingAudioItem[]>;
   /** 월례회·TF 회의록의 할 일을 작업실 업무 또는 기존 업무 체크목록으로 바로 보내기 */
   onSendMeetingActionToWorkspace?: (
     params: SendMeetingActionToWorkspaceParams
@@ -96,6 +103,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
   onUploadMeetingAudioToDrive,
+  onListMeetingAudioFromDrive,
   onSendMeetingActionToWorkspace,
   onOpenTask,
   onSelectEvent,
@@ -311,6 +319,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             onDeleteNote={onDeleteMeetingNote}
             onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
             onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
+            onListMeetingAudioFromDrive={onListMeetingAudioFromDrive}
             onSendActionToWorkspace={onSendMeetingActionToWorkspace}
             onOpenTask={onOpenTask}
             externalDraftRequest={monthlyDraft}

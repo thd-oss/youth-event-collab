@@ -46,7 +46,10 @@ import {
   ManualReminderPayload,
 } from '../components/ManualReminderModal';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
-import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
+import {
+  CreateMeetingDocumentResult,
+  DriveBackedMeetingAudioItem,
+} from '../repositories/FileHubAdapter';
 import {
   WorkspaceCompactHeader,
   WorkspaceSubTab,
@@ -131,6 +134,10 @@ interface EventWorkspaceViewProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<MeetingAudioAttachment | null>;
+  onListMeetingAudioFromDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+  }) => Promise<DriveBackedMeetingAudioItem[]>;
   onConvertMeetingActionToTask: (
     noteId: string,
     actionItem: MeetingActionItem
@@ -223,6 +230,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
   onUploadMeetingAudioToDrive,
+  onListMeetingAudioFromDrive,
   onConvertMeetingActionToTask,
   onConvertRoleChecklistToTask,
   onSendMeetingActionToWorkspace,
@@ -1164,6 +1172,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 onFocusTask ? onFocusTask(tId, evtId) : onOpenTask(tId, evtId)
               }
               onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
+              onListMeetingAudioFromDrive={onListMeetingAudioFromDrive}
               onUploadAudioToDrive={onUploadDriveFile}
               onToast={onToast}
             />

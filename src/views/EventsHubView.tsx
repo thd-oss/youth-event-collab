@@ -31,7 +31,10 @@ import {
   TfAssignmentMode,
   WorkspaceReturnOrigin,
 } from '../types/domain';
-import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
+import {
+  CreateMeetingDocumentResult,
+  DriveBackedMeetingAudioItem,
+} from '../repositories/FileHubAdapter';
 import { OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { ManualReminderPayload } from '../components/ManualReminderModal';
 import { WorkspaceSubTab } from '../components/WorkspaceCompactHeader';
@@ -118,6 +121,10 @@ interface EventsHubViewProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<MeetingAudioAttachment | null>;
+  onListMeetingAudioFromDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+  }) => Promise<DriveBackedMeetingAudioItem[]>;
   onConvertMeetingActionToTask: (
     noteId: string,
     actionItem: MeetingActionItem
@@ -227,6 +234,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
   onUploadMeetingAudioToDrive,
+  onListMeetingAudioFromDrive,
   onConvertMeetingActionToTask,
   onConvertRoleChecklistToTask,
   onSendMeetingActionToWorkspace,
@@ -311,6 +319,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onDeleteMeetingNote={onDeleteMeetingNote}
         onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
         onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
+        onListMeetingAudioFromDrive={onListMeetingAudioFromDrive}
         onConvertMeetingActionToTask={onConvertMeetingActionToTask}
         onConvertRoleChecklistToTask={onConvertRoleChecklistToTask}
         onSendMeetingActionToWorkspace={onSendMeetingActionToWorkspace}
@@ -465,6 +474,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
           onDeleteMeetingNote={onDeleteMeetingNote}
           onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
           onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
+          onListMeetingAudioFromDrive={onListMeetingAudioFromDrive}
           onSaveBudgetPolicy={onSaveBudgetPolicy}
           onSaveOrgChartBundle={onSaveOrgChartBundle}
           onToggleOrgChartLock={onToggleOrgChartLock}

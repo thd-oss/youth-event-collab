@@ -43,7 +43,10 @@ import {
 } from '../types/domain';
 import { createId } from '../utils/scheduleEngine';
 import { compareIsoDates, todayPlainDateIso } from '../utils/temporalBridge';
-import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
+import {
+  CreateMeetingDocumentResult,
+  DriveBackedMeetingAudioItem,
+} from '../repositories/FileHubAdapter';
 import {
   buildMeetingNoteDocFileName,
   buildMeetingNoteDocumentHtml,
@@ -117,6 +120,11 @@ interface MeetingNotesPanelProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<MeetingAudioAttachment | null>;
+  /** 월례회·TF 회의 녹음 폴더에 이미 백업된 녹음 파일 목록 조회 */
+  onListMeetingAudioFromDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+  }) => Promise<DriveBackedMeetingAudioItem[]>;
   /** TF 회의 녹음 파일을 행사 자료실(Google Drive)에도 함께 보관할 때 사용 */
   onUploadAudioToDrive?: (params: {
     eventId: string;
@@ -414,6 +422,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   onConvertRoleChecklistToTask,
   onOpenTask,
   onUploadMeetingAudioToDrive,
+  onListMeetingAudioFromDrive,
   onUploadAudioToDrive,
   onCreateMeetingDocOnDrive,
   externalDraftRequest,
@@ -921,6 +930,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         onConvertChecklistToTask={onConvertRoleChecklistToTask}
         onOpenTask={onOpenTask}
         onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
+        onListMeetingAudioFromDrive={onListMeetingAudioFromDrive}
         onUploadAudioToDrive={onUploadAudioToDrive}
         onToast={onToast}
       />
@@ -1047,14 +1057,16 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               roleChecklistStats.done + doneActions;
             const panelId = `${uid}-note-panel-${note.id}`;
 
-            const hasBackedUpAudio = getNoteAudioAttachments(note).some((a) =>
-              Boolean(a.driveFileId?.trim())
-            );
+            const noteAudioAttachments = getNoteAudioAttachments(note);
             const noteMenuItems: ActionOverflowMenuItem[] = [];
-            if (canEdit && hasBackedUpAudio) {
+            if (
+              canEdit &&
+              (noteAudioAttachments.length > 0 ||
+                Boolean(onListMeetingAudioFromDrive))
+            ) {
               noteMenuItems.push({
                 id: 'reanalyze_audio',
-                label: '백업 녹음 다시 분석',
+                label: '녹음 다시 분석',
                 icon: <Sparkles className="h-4 w-4 text-[#1B64DA]" />,
                 onClick: () =>
                   openEditEditor(note, { initialRunMode: 'overwrite' }),
@@ -1241,6 +1253,23 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                 </span>
                               );
                             })}
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openEditEditor(note, {
+                                    initialRunMode: 'overwrite',
+                                  })
+                                }
+                                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border border-[#3182F6]/30 bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] shadow-2xs transition hover:bg-[#EEF5FF]"
+                              >
+                                <Sparkles
+                                  className="h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>녹음 다시 분석</span>
+                              </button>
+                            )}
                           </div>
                         );
                       })()}

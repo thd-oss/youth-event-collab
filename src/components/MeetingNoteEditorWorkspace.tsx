@@ -22,6 +22,7 @@ import {
   MeetingRoleNote,
   Member,
 } from '../types/domain';
+import { DriveBackedMeetingAudioItem } from '../repositories/FileHubAdapter';
 import {
   ExistingMeetingDraftContext,
   generateMeetingMinutesFromAudio,
@@ -44,6 +45,7 @@ import {
   COMMON_TF_ROLE_KEY,
   createRoleNoteId,
   hasSubstantiveMeetingDraft,
+  mergeMeetingAudioAttachments,
 } from '../utils/meetingMergeUtils';
 import {
   meetingRecorderController,
@@ -70,22 +72,30 @@ function getFileSignature(file: File): string {
   return `${file.name}::${file.size}::${file.lastModified}`;
 }
 
+function getRawAttachmentsFromNote(
+  note: MeetingNote
+): MeetingAudioAttachment[] {
+  if (Array.isArray(note.audioFiles) && note.audioFiles.length > 0) {
+    return note.audioFiles;
+  }
+  if (note.audioFileName) {
+    return [
+      {
+        fileName: note.audioFileName,
+        driveFileId: note.audioDriveFileId,
+        fileUrl: note.audioFileUrl,
+      },
+    ];
+  }
+  return [];
+}
+
 function getBackedUpAttachmentsFromNote(
   note: MeetingNote
 ): MeetingAudioAttachment[] {
-  const raw: MeetingAudioAttachment[] =
-    Array.isArray(note.audioFiles) && note.audioFiles.length > 0
-      ? note.audioFiles
-      : note.audioFileName && note.audioDriveFileId
-        ? [
-            {
-              fileName: note.audioFileName,
-              driveFileId: note.audioDriveFileId,
-              fileUrl: note.audioFileUrl,
-            },
-          ]
-        : [];
-  return raw.filter((att) => Boolean(att.driveFileId?.trim()));
+  return getRawAttachmentsFromNote(note).filter((att) =>
+    Boolean(att.driveFileId?.trim())
+  );
 }
 
 function appendSupplementText(base: string, addition: string): string {
@@ -142,6 +152,10 @@ export interface MeetingNoteEditorWorkspaceProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<MeetingAudioAttachment | null>;
+  onListMeetingAudioFromDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+  }) => Promise<DriveBackedMeetingAudioItem[]>;
   onUploadAudioToDrive?: (params: {
     eventId: string;
     file: File;
@@ -175,6 +189,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
   onConvertChecklistToTask,
   onOpenTask,
   onUploadMeetingAudioToDrive,
+  onListMeetingAudioFromDrive,
   onUploadAudioToDrive,
   onToast,
 }) => {
@@ -223,6 +238,20 @@ export const MeetingNoteEditorWorkspace: React.FC<
   const [backedUpAudioFiles, setBackedUpAudioFiles] = useState<
     MeetingAudioAttachment[]
   >(() => getBackedUpAttachmentsFromNote(initialNote));
+  const [driveAudioList, setDriveAudioList] = useState<
+    DriveBackedMeetingAudioItem[] | null
+  >(null);
+  const [driveAudioLoading, setDriveAudioLoading] = useState(false);
+  const [driveAudioAutoMatching, setDriveAudioAutoMatching] = useState(false);
+  const [driveAudioError, setDriveAudioError] = useState<string | null>(null);
+  const initialRawAudioAttachments = useMemo(
+    () => getRawAttachmentsFromNote(initialNote),
+    [initialNote]
+  );
+  const hasUnlinkedInitialAudio = useMemo(
+    () => initialRawAudioAttachments.some((att) => !att.driveFileId?.trim()),
+    [initialRawAudioAttachments]
+  );
   const [aiRunMode, setAiRunMode] = useState<MeetingAiRunMode>(() => {
     if (initialRunMode) return initialRunMode;
     const hasInitialDraft = hasSubstantiveMeetingDraft({
@@ -430,6 +459,154 @@ export const MeetingNoteEditorWorkspace: React.FC<
     setBackedUpAudioFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const handleLoadDriveAudioList = useCallback(
+    async (forceRefresh = false) => {
+      if (!onListMeetingAudioFromDrive) return;
+      if (driveAudioList !== null && !forceRefresh) return;
+      setDriveAudioLoading(true);
+      setDriveAudioError(null);
+      try {
+        const items = await onListMeetingAudioFromDrive({
+          scope,
+          eventId: event?.id,
+        });
+        setDriveAudioList(items);
+      } catch (err) {
+        setDriveAudioError(
+          err instanceof Error
+            ? err.message
+            : '드라이브 백업 녹음을 불러오지 못했습니다.'
+        );
+      } finally {
+        setDriveAudioLoading(false);
+      }
+    },
+    [onListMeetingAudioFromDrive, driveAudioList, scope, event?.id]
+  );
+
+  const handleToggleDriveAudio = useCallback(
+    (item: DriveBackedMeetingAudioItem) => {
+      setBackedUpAudioFiles((prev) => {
+        const exists = prev.some((att) => att.driveFileId === item.driveFileId);
+        if (exists) {
+          return prev.filter((att) => att.driveFileId !== item.driveFileId);
+        }
+        if (prev.length + audioFiles.length >= MAX_MEETING_AUDIO_FILES) {
+          setAiError(
+            `녹음 파일은 최대 ${MAX_MEETING_AUDIO_FILES}개까지 첨부할 수 있습니다.`
+          );
+          return prev;
+        }
+        setAiError(null);
+        return mergeMeetingAudioAttachments(prev, [
+          {
+            fileName: item.fileName,
+            driveFileId: item.driveFileId,
+            fileUrl: item.fileUrl,
+            sizeBytes: item.sizeBytes,
+          },
+        ]);
+      });
+    },
+    [audioFiles.length]
+  );
+
+  // 기존 회의록에 driveFileId가 누락된 녹음이 있거나 재분석으로 진입한 경우 드라이브 폴더 자동 매칭
+  useEffect(() => {
+    if (!onListMeetingAudioFromDrive) return;
+    const shouldAutoLookup =
+      hasUnlinkedInitialAudio ||
+      (Boolean(initialRunMode) && backedUpAudioFiles.length === 0);
+    if (!shouldAutoLookup) return;
+
+    let cancelled = false;
+    setDriveAudioAutoMatching(true);
+    setDriveAudioError(null);
+    void onListMeetingAudioFromDrive({
+      scope,
+      eventId: event?.id,
+    })
+      .then((items) => {
+        if (cancelled) return;
+        setDriveAudioList(items);
+        if (!hasUnlinkedInitialAudio || items.length === 0) return;
+
+        const matched: MeetingAudioAttachment[] = [];
+        for (const att of initialRawAudioAttachments) {
+          if (att.driveFileId?.trim()) {
+            matched.push(att);
+            continue;
+          }
+          const normName = att.fileName.trim().toLowerCase();
+          const exactHit =
+            typeof att.sizeBytes === 'number' && att.sizeBytes > 0
+              ? items.find(
+                  (d) =>
+                    d.fileName.trim().toLowerCase() === normName &&
+                    d.sizeBytes === att.sizeBytes
+                )
+              : undefined;
+          const nameHit =
+            exactHit ||
+            items.find((d) => d.fileName.trim().toLowerCase() === normName);
+          if (nameHit) {
+            matched.push({
+              ...att,
+              driveFileId: nameHit.driveFileId,
+              fileUrl: nameHit.fileUrl,
+              sizeBytes: nameHit.sizeBytes ?? att.sizeBytes,
+            });
+          }
+        }
+        if (matched.length > 0) {
+          setBackedUpAudioFiles((prev) =>
+            mergeMeetingAudioAttachments(matched, prev)
+          );
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setDriveAudioError(
+            err instanceof Error
+              ? err.message
+              : '드라이브 백업 녹음을 확인하지 못했습니다.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDriveAudioAutoMatching(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    onListMeetingAudioFromDrive,
+    hasUnlinkedInitialAudio,
+    initialRawAudioAttachments,
+    initialRunMode,
+    scope,
+    event?.id,
+  ]);
+
+  const unlinkedAudioCount = useMemo(() => {
+    if (driveAudioList === null || driveAudioAutoMatching) return 0;
+    return initialRawAudioAttachments.filter((att) => {
+      if (att.driveFileId?.trim()) return false;
+      const normName = att.fileName.trim().toLowerCase();
+      return !backedUpAudioFiles.some(
+        (b) =>
+          b.fileName.trim().toLowerCase() === normName &&
+          Boolean(b.driveFileId?.trim())
+      );
+    }).length;
+  }, [
+    driveAudioList,
+    driveAudioAutoMatching,
+    initialRawAudioAttachments,
+    backedUpAudioFiles,
+  ]);
+
   const handleAddSampleFile = () => {
     const fileName =
       scope === 'EVENT_TF' && event
@@ -443,28 +620,42 @@ export const MeetingNoteEditorWorkspace: React.FC<
     handleAddAudioFiles([sampleFile]);
   };
 
-  const buildSnapshotNote = (): MeetingNote => ({
-    ...noteRef.current,
-    title: noteRef.current.title.trim() || `${noteRef.current.meetingDate} 회의록`,
-    location: noteRef.current.location?.trim() || undefined,
-    monthKey:
-      scope === 'MONTHLY' ? noteRef.current.meetingDate.slice(0, 7) : undefined,
-    agendaItems: agendaText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean),
-    decisions: decisionsText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean),
-    summary: noteRef.current.summary.trim(),
-    body: noteRef.current.body.trim(),
-    etcNotes:
-      scope === 'MONTHLY' && noteRef.current.etcNotes?.trim()
-        ? noteRef.current.etcNotes.trim()
-        : undefined,
-    updatedAt: new Date().toISOString(),
-  });
+  const buildSnapshotNote = (): MeetingNote => {
+    const mergedAudio =
+      backedUpAudioFiles.length > 0
+        ? mergeMeetingAudioAttachments(
+            noteRef.current.audioFiles,
+            backedUpAudioFiles
+          )
+        : noteRef.current.audioFiles;
+    const firstBacked = mergedAudio?.find((a) => Boolean(a.driveFileId?.trim()));
+    return {
+      ...noteRef.current,
+      title: noteRef.current.title.trim() || `${noteRef.current.meetingDate} 회의록`,
+      location: noteRef.current.location?.trim() || undefined,
+      monthKey:
+        scope === 'MONTHLY' ? noteRef.current.meetingDate.slice(0, 7) : undefined,
+      agendaItems: agendaText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      decisions: decisionsText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      summary: noteRef.current.summary.trim(),
+      body: noteRef.current.body.trim(),
+      etcNotes:
+        scope === 'MONTHLY' && noteRef.current.etcNotes?.trim()
+          ? noteRef.current.etcNotes.trim()
+          : undefined,
+      audioFiles: mergedAudio,
+      audioDriveFileId:
+        firstBacked?.driveFileId || noteRef.current.audioDriveFileId,
+      audioFileUrl: firstBacked?.fileUrl || noteRef.current.audioFileUrl,
+      updatedAt: new Date().toISOString(),
+    };
+  };
 
   const handleRunHybridAi = async (accessCodeOverride?: string) => {
     if (audioFiles.length === 0 && backedUpAudioFiles.length === 0) return;
@@ -592,17 +783,14 @@ export const MeetingNoteEditorWorkspace: React.FC<
         onProgressDetail: setAiProgressDetail,
       });
 
-      const mergedAttachments: MeetingAudioAttachment[] = [
-        ...(currentSnap.audioFiles || []),
-        ...uploadedAttachments.filter(
-          (u) =>
-            !(currentSnap.audioFiles || []).some(
-              (ex) =>
-                (u.driveFileId && ex.driveFileId === u.driveFileId) ||
-                (ex.fileName === u.fileName && ex.sizeBytes === u.sizeBytes)
-            )
-        ),
-      ];
+      const mergedAttachments: MeetingAudioAttachment[] =
+        mergeMeetingAudioAttachments(
+          mergeMeetingAudioAttachments(
+            currentSnap.audioFiles,
+            backedUpAudioFiles
+          ),
+          uploadedAttachments
+        );
       const audioSummaryMeta = {
         audioFiles: mergedAttachments,
         audioFileName:
@@ -1154,6 +1342,14 @@ export const MeetingNoteEditorWorkspace: React.FC<
           onRemoveFile={handleRemoveAudioFile}
           onRemoveBackedUpFile={handleRemoveBackedUpFile}
           onAddSampleFile={handleAddSampleFile}
+          driveAudioSupported={Boolean(onListMeetingAudioFromDrive)}
+          driveAudioList={driveAudioList}
+          driveAudioLoading={driveAudioLoading}
+          driveAudioAutoMatching={driveAudioAutoMatching}
+          driveAudioError={driveAudioError}
+          unlinkedAudioCount={unlinkedAudioCount}
+          onLoadDriveAudioList={(force) => void handleLoadDriveAudioList(force)}
+          onToggleDriveAudio={handleToggleDriveAudio}
           onRunAi={(code) => void handleRunHybridAi(code)}
           onToast={onToast}
         />

@@ -97,7 +97,11 @@ import {
   GoogleDirectRepository,
 } from './repositories/GoogleDirectRepository';
 import { SupabaseRepository } from './repositories/SupabaseRepository';
-import { createFileHubAdapter, FileHubAdapter } from './repositories/FileHubAdapter';
+import {
+  createFileHubAdapter,
+  DriveBackedMeetingAudioItem,
+  FileHubAdapter,
+} from './repositories/FileHubAdapter';
 import {
   isChurchDriveProxyReady,
   warmGoogleAuthClient,
@@ -1160,6 +1164,29 @@ function AppShell() {
 
     return result.attachment;
   };
+
+  const handleListMeetingAudioFromDrive = useCallback(
+    async (params: {
+      scope: MeetingNoteScope;
+      eventId?: string;
+    }): Promise<DriveBackedMeetingAudioItem[]> => {
+      const latest = snapshotRef.current || snapshot;
+      if (!latest || !activeTerm || !fileHub.listMeetingAudioFromDrive) return [];
+      const event =
+        params.scope === 'EVENT_TF' && params.eventId
+          ? latest.events.find((e) => e.id === params.eventId)
+          : undefined;
+      return fileHub.listMeetingAudioFromDrive({
+        termName: activeTerm.name,
+        scope: params.scope,
+        eventTitle: event?.title,
+        eventDriveFolderId: event?.driveFolderId,
+        rootFolderName:
+          latest.workspace.driveRootFolderName || '등주교회 청년부 행사 허브',
+      });
+    },
+    [snapshot, activeTerm, fileHub]
+  );
 
   const handleCreateDriveSubfolder = async (params: {
     eventId: string;
@@ -4330,6 +4357,7 @@ function AppShell() {
             onSaveNote={handleSaveMeetingNote}
             onConvertChecklistToTask={handleConvertRoleChecklistToTask}
             onUploadMeetingAudioToDrive={handleUploadMeetingAudioToDrive}
+            onListMeetingAudioFromDrive={handleListMeetingAudioFromDrive}
             onUploadAudioToDrive={handleUploadDriveFile}
             onToast={showToast}
           />
@@ -5022,6 +5050,7 @@ function AppShell() {
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onUploadMeetingAudioToDrive={handleUploadMeetingAudioToDrive}
+              onListMeetingAudioFromDrive={handleListMeetingAudioFromDrive}
               onConvertMeetingActionToTask={handleConvertMeetingActionToTask}
               onConvertRoleChecklistToTask={handleConvertRoleChecklistToTask}
               onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
@@ -5066,6 +5095,7 @@ function AppShell() {
               onDeleteMeetingNote={handleDeleteMeetingNote}
               onCreateMeetingDocOnDrive={handleCreateMeetingDocOnDrive}
               onUploadMeetingAudioToDrive={handleUploadMeetingAudioToDrive}
+              onListMeetingAudioFromDrive={handleListMeetingAudioFromDrive}
               onSendMeetingActionToWorkspace={handleSendMeetingActionToWorkspace}
               onOpenTask={(tId, evtId) =>
                 openTaskInWorkspace(tId, evtId, { openModal: false })

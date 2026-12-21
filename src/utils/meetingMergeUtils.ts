@@ -2,6 +2,7 @@ import {
   AppSnapshot,
   EventItem,
   MeetingActionItem,
+  MeetingAudioAttachment,
   MeetingEventOpinion,
   MeetingNote,
   MeetingRoleChecklistItem,
@@ -445,6 +446,67 @@ function mergeActionItemsFieldLevel(
 }
 
 /**
+ * 녹음 파일 첨부 목록을 `driveFileId` 우선으로 보존·승격하며 병합한다.
+ * - 동일 파일(`driveFileId` 일치, 또는 이름 일치 + 크기 호환)이 양쪽에 있으면
+ *   어느 한쪽이 가진 `driveFileId`/`fileUrl`/`sizeBytes`를 잃지 않고 채워 넣는다.
+ */
+export function mergeMeetingAudioAttachments(
+  primary?: MeetingAudioAttachment[],
+  secondary?: MeetingAudioAttachment[]
+): MeetingAudioAttachment[] {
+  const safePrimary = Array.isArray(primary) ? primary : [];
+  const safeSecondary = Array.isArray(secondary) ? secondary : [];
+  const result: MeetingAudioAttachment[] = [];
+
+  const isSameAttachment = (
+    a: MeetingAudioAttachment,
+    b: MeetingAudioAttachment
+  ): boolean => {
+    const aId = a.driveFileId?.trim();
+    const bId = b.driveFileId?.trim();
+    if (aId && bId) return aId === bId;
+    const aName = a.fileName.trim().toLowerCase();
+    const bName = b.fileName.trim().toLowerCase();
+    if (!aName || aName !== bName) return false;
+    if (
+      typeof a.sizeBytes === 'number' &&
+      a.sizeBytes > 0 &&
+      typeof b.sizeBytes === 'number' &&
+      b.sizeBytes > 0
+    ) {
+      return a.sizeBytes === b.sizeBytes;
+    }
+    return true;
+  };
+
+  const upsert = (incoming: MeetingAudioAttachment) => {
+    if (!incoming?.fileName?.trim()) return;
+    const idx = result.findIndex((existing) =>
+      isSameAttachment(existing, incoming)
+    );
+    if (idx < 0) {
+      result.push({ ...incoming });
+      return;
+    }
+    const existing = result[idx];
+    result[idx] = {
+      ...existing,
+      fileName: existing.fileName || incoming.fileName,
+      driveFileId: existing.driveFileId?.trim() || incoming.driveFileId?.trim() || undefined,
+      fileUrl: existing.fileUrl?.trim() || incoming.fileUrl?.trim() || undefined,
+      sizeBytes:
+        typeof existing.sizeBytes === 'number' && existing.sizeBytes > 0
+          ? existing.sizeBytes
+          : incoming.sizeBytes,
+    };
+  };
+
+  for (const item of safePrimary) upsert(item);
+  for (const item of safeSecondary) upsert(item);
+  return result;
+}
+
+/**
  * 동일 ID의 MeetingNote를 필드·역할·체크리스트·행사 의견 단위로 세밀하게 3-Way 병합한다.
  * - snapshotMergeEngine 및 실시간 라이브 동기화 훅 양측에서 단일 병합 규칙으로 공유한다.
  */
@@ -498,6 +560,14 @@ export function mergeMeetingNoteFieldLevel(
     ])
   );
 
+  const mergedAudioFiles = mergeMeetingAudioAttachments(
+    local.audioFiles,
+    remote.audioFiles
+  );
+  const firstBackedAudio = mergedAudioFiles.find((a) =>
+    Boolean(a.driveFileId?.trim())
+  );
+
   return {
     ...local,
     title: pickScalar('title'),
@@ -513,13 +583,14 @@ export function mergeMeetingNoteFieldLevel(
     eventOpinions: mergedEventOpinions,
     roleNotes: mergedRoleNotes,
     actionItems: mergedActionItems,
-    audioFiles:
-      (local.audioFiles?.length || 0) >= (remote.audioFiles?.length || 0)
-        ? local.audioFiles
-        : remote.audioFiles,
+    audioFiles: mergedAudioFiles.length > 0 ? mergedAudioFiles : undefined,
     audioFileName: local.audioFileName || remote.audioFileName,
-    audioDriveFileId: local.audioDriveFileId || remote.audioDriveFileId,
-    audioFileUrl: local.audioFileUrl || remote.audioFileUrl,
+    audioDriveFileId:
+      local.audioDriveFileId ||
+      remote.audioDriveFileId ||
+      firstBackedAudio?.driveFileId,
+    audioFileUrl:
+      local.audioFileUrl || remote.audioFileUrl || firstBackedAudio?.fileUrl,
     documentDriveFileId: local.documentDriveFileId || remote.documentDriveFileId,
     documentFileName: local.documentFileName || remote.documentFileName,
     documentFileUrl: local.documentFileUrl || remote.documentFileUrl,

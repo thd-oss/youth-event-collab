@@ -89,7 +89,10 @@ import { EventPrepPostFields } from '../components/EventPrepPostFields';
 import { MemberMultiSelectPicker } from '../components/MemberMultiSelectPicker';
 import { EventAssigneesModal } from '../components/workspace/EventAssigneesModal';
 import { MeetingNotesPanel } from '../components/MeetingNotesPanel';
-import { CreateMeetingDocumentResult } from '../repositories/FileHubAdapter';
+import {
+  CreateMeetingDocumentResult,
+  DriveBackedMeetingAudioItem,
+} from '../repositories/FileHubAdapter';
 import { MinistryBudgetStatusPanel } from '../components/MinistryBudgetStatusPanel';
 import { OrgChartPanel, OrgChartSaveBundle } from '../components/OrgChartPanel';
 import { RotationSchedulePanel } from '../components/RotationSchedulePanel';
@@ -171,6 +174,10 @@ interface AnnualPlanViewProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<MeetingAudioAttachment | null>;
+  onListMeetingAudioFromDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+  }) => Promise<DriveBackedMeetingAudioItem[]>;
   onSaveBudgetPolicy: (policy: MinistryBudgetPolicy) => void;
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onToggleOrgChartLock?: (nextLocked: boolean) => void;
@@ -300,6 +307,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
   onDeleteMeetingNote,
   onCreateMeetingDocOnDrive,
   onUploadMeetingAudioToDrive,
+  onListMeetingAudioFromDrive,
   onSaveBudgetPolicy,
   onSaveOrgChartBundle,
   onToggleOrgChartLock,
@@ -1284,6 +1292,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           onDeleteNote={onDeleteMeetingNote}
           onCreateMeetingDocOnDrive={onCreateMeetingDocOnDrive}
           onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
+          onListMeetingAudioFromDrive={onListMeetingAudioFromDrive}
           onToast={onToast}
         />
       ) : planSection === 'budget' ? (

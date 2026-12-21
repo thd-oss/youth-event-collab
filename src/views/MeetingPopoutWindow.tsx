@@ -13,6 +13,7 @@ import { createId } from '../utils/scheduleEngine';
 import { todayPlainDateIso } from '../utils/temporalBridge';
 import { buildDefaultTfRoleNotes } from '../utils/meetingMergeUtils';
 import { buildDefaultMonthlyEventOpinions } from '../components/MeetingEventOpinionsEditor';
+import { DriveBackedMeetingAudioItem } from '../repositories/FileHubAdapter';
 import { MeetingNoteEditorWorkspace } from '../components/MeetingNoteEditorWorkspace';
 
 interface MeetingPopoutWindowProps {
@@ -36,6 +37,10 @@ interface MeetingPopoutWindowProps {
     onProgress: (pct: number) => void;
     signal: AbortSignal;
   }) => Promise<MeetingAudioAttachment | null>;
+  onListMeetingAudioFromDrive?: (params: {
+    scope: MeetingNoteScope;
+    eventId?: string;
+  }) => Promise<DriveBackedMeetingAudioItem[]>;
   onUploadAudioToDrive?: (params: {
     eventId: string;
     file: File;
@@ -59,6 +64,7 @@ export const MeetingPopoutWindow: React.FC<MeetingPopoutWindowProps> = ({
   onSaveNote,
   onConvertChecklistToTask,
   onUploadMeetingAudioToDrive,
+  onListMeetingAudioFromDrive,
   onUploadAudioToDrive,
   onToast,
 }) => {
@@ -136,6 +142,7 @@ export const MeetingPopoutWindow: React.FC<MeetingPopoutWindowProps> = ({
         onClose={() => window.close()}
         onConvertChecklistToTask={onConvertChecklistToTask}
         onUploadMeetingAudioToDrive={onUploadMeetingAudioToDrive}
+        onListMeetingAudioFromDrive={onListMeetingAudioFromDrive}
         onUploadAudioToDrive={onUploadAudioToDrive}
         onToast={onToast}
       />

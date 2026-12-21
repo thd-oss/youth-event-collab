@@ -334,7 +334,7 @@ async function handleProxyRequest(request: Request): Promise<Response> {
         return jsonError(authz.status || 403, authz.error || '접근 권한이 없습니다.');
       }
 
-      const forwardHeaders = buildForwardHeaders(request);
+      const forwardHeaders = buildForwardHeaders(request, targetUrl);
       const upstream = await churchDriveFetch(targetUrl.toString(), {
         method,
         headers: forwardHeaders,
@@ -448,7 +448,7 @@ async function handleProxyRequest(request: Request): Promise<Response> {
         return jsonError(authz.status || 403, authz.error || '생성 권한이 없습니다.');
       }
 
-      const forwardHeaders = buildForwardHeaders(request);
+      const forwardHeaders = buildForwardHeaders(request, targetUrl);
       const upstream = await churchDriveFetch(targetUrl.toString(), {
         method: 'POST',
         headers: forwardHeaders,
@@ -474,7 +474,7 @@ async function handleProxyRequest(request: Request): Promise<Response> {
   }
 }
 
-function buildForwardHeaders(request: Request): Headers {
+function buildForwardHeaders(request: Request, targetUrl?: URL): Headers {
   const out = new Headers();
   const passthrough = [
     'content-type',
@@ -485,6 +485,10 @@ function buildForwardHeaders(request: Request): Headers {
   for (const key of passthrough) {
     const val = request.headers.get(key);
     if (val) out.set(key, val);
+  }
+  if (targetUrl?.pathname.startsWith('/upload/drive/v3/files')) {
+    const origin = request.headers.get('origin');
+    if (origin) out.set('origin', origin);
   }
   return out;
 }

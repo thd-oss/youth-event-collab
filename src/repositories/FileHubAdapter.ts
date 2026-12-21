@@ -164,12 +164,29 @@ export interface UploadMeetingAudioResult {
   rootFolderUrl?: string;
 }
 
+export interface ListMeetingAudioParams {
+  termName: string;
+  scope: MeetingNoteScope;
+  eventTitle?: string;
+  eventDriveFolderId?: string;
+  rootFolderName: string;
+}
+
+export interface DriveBackedMeetingAudioItem extends MeetingAudioAttachment {
+  driveFileId: string;
+  mimeType?: string;
+  modifiedTime?: string;
+}
+
 export interface FileHubAdapter {
   readonly mode: 'google_drive' | 'local_demo';
   uploadFile(params: UploadDriveFileParams): Promise<UploadDriveFileResult>;
   uploadMeetingAudioToDrive(
     params: UploadMeetingAudioParams
   ): Promise<UploadMeetingAudioResult>;
+  listMeetingAudioFromDrive?(
+    params: ListMeetingAudioParams
+  ): Promise<DriveBackedMeetingAudioItem[]>;
   createSubfolder(params: CreateSubfolderParams): Promise<CreateSubfolderResult>;
   listFolderContents(params: ListFolderContentsParams): Promise<ListFolderContentsResult>;
   syncFolderPermission(
@@ -509,6 +526,10 @@ export class LocalDemoFileHubAdapter implements FileHubAdapter {
         sizeBytes: params.file.size,
       },
     };
+  }
+
+  async listMeetingAudioFromDrive(): Promise<DriveBackedMeetingAudioItem[]> {
+    return [];
   }
 }
 
@@ -1086,6 +1107,10 @@ export class SupabaseDriveHubAdapter implements FileHubAdapter {
         },
       };
     }
+  }
+
+  async listMeetingAudioFromDrive(): Promise<DriveBackedMeetingAudioItem[]> {
+    return [];
   }
 }
 
@@ -2082,6 +2107,144 @@ export class GoogleDirectFileHubAdapter implements FileHubAdapter {
       },
       rootFolderUrl: root.webViewLink,
     };
+  }
+
+  private async findDriveSubfolderByName(
+    accessToken: string,
+    folderName: string,
+    parentId: string
+  ): Promise<string | null> {
+    const cleanName = folderName.trim();
+    const cleanParent = parentId.trim();
+    if (!cleanName || !cleanParent) return null;
+    const q = `'${escapeDriveQueryLiteral(
+      cleanParent
+    )}' in parents and name = '${escapeDriveQueryLiteral(
+      cleanName
+    )}' and mimeType = '${DRIVE_FOLDER_MIME}' and trashed = false`;
+    const res = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+        q
+      )}&fields=files(id,name)&pageSize=5&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
+      accessToken
+    );
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as {
+      files?: Array<{ id?: string; name?: string }>;
+    } | null;
+    return json?.files?.[0]?.id?.trim() || null;
+  }
+
+  async listMeetingAudioFromDrive(
+    params: ListMeetingAudioParams
+  ): Promise<DriveBackedMeetingAudioItem[]> {
+    const accessToken = await requireGoogleAccessToken();
+    let targetFolderId: string | null = null;
+
+    if (params.scope === 'EVENT_TF') {
+      const explicitFolderId = params.eventDriveFolderId?.trim();
+      if (explicitFolderId) {
+        targetFolderId = explicitFolderId;
+      } else {
+        const eventTitle = params.eventTitle?.trim();
+        if (!eventTitle) return [];
+        const root = await this.resolveRootFolder(
+          accessToken,
+          params.rootFolderName
+        );
+        const termFolderId = await this.findDriveSubfolderByName(
+          accessToken,
+          params.termName.trim() || '회기 자료',
+          root.id
+        );
+        if (!termFolderId) return [];
+        const sectionFolderId = await this.findDriveSubfolderByName(
+          accessToken,
+          EVENT_TF_SECTION_FOLDER_CODE,
+          termFolderId
+        );
+        if (!sectionFolderId) return [];
+        targetFolderId = await this.findDriveSubfolderByName(
+          accessToken,
+          eventTitle,
+          sectionFolderId
+        );
+      }
+    } else {
+      const root = await this.resolveRootFolder(
+        accessToken,
+        params.rootFolderName
+      );
+      const termFolderId = await this.findDriveSubfolderByName(
+        accessToken,
+        params.termName.trim() || '회기 자료',
+        root.id
+      );
+      if (!termFolderId) return [];
+      targetFolderId = await this.findDriveSubfolderByName(
+        accessToken,
+        '01_월례회_자료',
+        termFolderId
+      );
+    }
+
+    if (!targetFolderId) return [];
+
+    const q = `'${escapeDriveQueryLiteral(
+      targetFolderId
+    )}' in parents and trashed = false and mimeType != '${DRIVE_FOLDER_MIME}'`;
+    const res = await googleAuthorizedFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+        q
+      )}&orderBy=modifiedTime%20desc&pageSize=60&fields=files(id,name,mimeType,size,webViewLink,modifiedTime)&${DRIVE_ALL_DRIVES_LIST_PARAMS}`,
+      accessToken
+    );
+    if (!res.ok) return [];
+
+    const json = (await res.json().catch(() => null)) as {
+      files?: Array<{
+        id?: string;
+        name?: string;
+        mimeType?: string;
+        size?: string | number;
+        webViewLink?: string;
+        modifiedTime?: string;
+      }>;
+    } | null;
+
+    const audioExtPattern =
+      /\.(m4a|mp3|wav|webm|ogg|oga|opus|aac|flac|amr|3gp|3ga)$/i;
+    const seenKeys = new Set<string>();
+    const items: DriveBackedMeetingAudioItem[] = [];
+
+    for (const file of json?.files || []) {
+      const id = file.id?.trim();
+      const name = file.name?.trim();
+      if (!id || !name) continue;
+      const mimeType = (file.mimeType || '').trim();
+      const isAudio =
+        mimeType.toLowerCase().startsWith('audio/') ||
+        audioExtPattern.test(name);
+      if (!isAudio) continue;
+      const sizeNum = Number(file.size ?? 0);
+      const sizeBytes = Number.isFinite(sizeNum) && sizeNum > 0 ? sizeNum : undefined;
+      const dedupeKey = `${name.toLowerCase()}::${sizeBytes ?? ''}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      items.push({
+        fileName: name,
+        driveFileId: id,
+        fileUrl:
+          file.webViewLink?.trim() ||
+          `https://drive.google.com/file/d/${id}/view`,
+        sizeBytes,
+        mimeType: mimeType || undefined,
+        modifiedTime: file.modifiedTime?.trim() || undefined,
+      });
+    }
+
+    return items;
   }
 
   /**

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { MeetingAudioAttachment } from '../types/domain';
+import { DriveBackedMeetingAudioItem } from '../repositories/FileHubAdapter';
 import {
   clearRecordingBackup,
   formatRecordingDuration,
@@ -58,8 +59,27 @@ interface MeetingHybridAudioBarProps {
   onRemoveFile: (index: number) => void;
   onRemoveBackedUpFile?: (index: number) => void;
   onAddSampleFile?: () => void;
+  driveAudioSupported?: boolean;
+  driveAudioList?: DriveBackedMeetingAudioItem[] | null;
+  driveAudioLoading?: boolean;
+  driveAudioAutoMatching?: boolean;
+  driveAudioError?: string | null;
+  unlinkedAudioCount?: number;
+  onLoadDriveAudioList?: (forceRefresh?: boolean) => void;
+  onToggleDriveAudio?: (item: DriveBackedMeetingAudioItem) => void;
   onRunAi: (accessCodeOverride?: string) => void;
   onToast: (message: string) => void;
+}
+
+function formatShortModifiedTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}.${dd} ${hh}:${mi}`;
 }
 
 const STAGE_LABEL: Record<MeetingAiStage, string> = {
@@ -92,10 +112,19 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
   onRemoveFile,
   onRemoveBackedUpFile,
   onAddSampleFile,
+  driveAudioSupported = false,
+  driveAudioList = null,
+  driveAudioLoading = false,
+  driveAudioAutoMatching = false,
+  driveAudioError = null,
+  unlinkedAudioCount = 0,
+  onLoadDriveAudioList,
+  onToggleDriveAudio,
   onRunAi,
   onToast,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [drivePickerOpen, setDrivePickerOpen] = useState(false);
   const [recState, setRecState] = useState<MeetingRecorderState>(() =>
     meetingRecorderController.getState()
   );
@@ -339,6 +368,31 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" />
               <span>녹음 올리기</span>
             </button>
+            {driveAudioSupported && (
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => {
+                  const next = !drivePickerOpen;
+                  setDrivePickerOpen(next);
+                  if (next) onLoadDriveAudioList?.();
+                }}
+                className={`inline-flex h-8 items-center gap-t1 whitespace-nowrap rounded-xl border px-2.5 text-[12px] font-bold transition disabled:opacity-50 ${
+                  drivePickerOpen
+                    ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
+                    : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
+                }`}
+              >
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                <span>드라이브 백업</span>
+              </button>
+            )}
+            {driveAudioAutoMatching && (
+              <span className="inline-flex h-8 items-center gap-t1 whitespace-nowrap px-1 text-[11.5px] font-semibold text-[#6B7684]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#3182F6]" />
+                <span>백업 녹음 확인 중...</span>
+              </span>
+            )}
             {!IS_PRODUCTION_EDITION && onAddSampleFile && !hasAnyAudio && (
               <button
                 type="button"
@@ -429,6 +483,126 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
           </div>
         </div>
       )}
+
+      {/* 드라이브 백업 녹음 인라인 선택기 */}
+      {drivePickerOpen && !isRecActive && (
+        <div className="space-y-t2 rounded-xl border border-[#DCE5F2] bg-white px-2.5 py-2">
+          <div className="flex items-center justify-between gap-t2">
+            <span className="text-[11.5px] font-bold text-[#333D4B]">
+              드라이브 백업 녹음
+            </span>
+            <div className="flex items-center gap-t1">
+              <button
+                type="button"
+                disabled={driveAudioLoading}
+                onClick={() => onLoadDriveAudioList?.(true)}
+                aria-label="드라이브 백업 녹음 새로고침"
+                className="ui-target-btn flex h-6 w-6 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28] disabled:opacity-40"
+              >
+                <RotateCcw
+                  className={`h-3 w-3 ${driveAudioLoading ? 'animate-spin' : ''}`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrivePickerOpen(false)}
+                aria-label="드라이브 백업 목록 닫기"
+                className="ui-target-btn flex h-6 w-6 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {driveAudioLoading ? (
+            <div className="flex items-center gap-t1 py-2 text-[11.5px] font-semibold text-[#6B7684]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#3182F6]" />
+              <span>불러오는 중...</span>
+            </div>
+          ) : driveAudioError ? (
+            <p className="text-ko-wrap rounded-lg bg-[#FFF0F1] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#C81E2B]">
+              {driveAudioError}
+            </p>
+          ) : driveAudioList && driveAudioList.length > 0 ? (
+            <div className="max-h-52 space-y-t1 overflow-y-auto">
+              {driveAudioList.map((item) => {
+                const selected = backedUpAudioFiles.some(
+                  (b) => b.driveFileId === item.driveFileId
+                );
+                const shortTime = formatShortModifiedTime(item.modifiedTime);
+                return (
+                  <button
+                    key={item.driveFileId}
+                    type="button"
+                    disabled={running}
+                    onClick={() => onToggleDriveAudio?.(item)}
+                    className={`flex w-full items-center gap-t2 rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] transition disabled:opacity-50 ${
+                      selected
+                        ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
+                        : 'border-[#E5E8EB] bg-[#FAFBFD] text-[#333D4B] hover:bg-[#F2F4F6]'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        selected
+                          ? 'border-[#3182F6] bg-[#3182F6] text-white'
+                          : 'border-[#C9CFD6] bg-white'
+                      }`}
+                    >
+                      {selected && <Check className="h-3 w-3" />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-semibold">
+                      {item.fileName}
+                    </span>
+                    {typeof item.sizeBytes === 'number' && item.sizeBytes > 0 && (
+                      <span className="shrink-0 text-[10.5px] text-[#6B7684] tabular-nums">
+                        {formatFileSize(item.sizeBytes)}
+                      </span>
+                    )}
+                    {shortTime && (
+                      <span className="shrink-0 text-[10.5px] text-[#8B95A1] tabular-nums">
+                        {shortTime}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-t2 py-1 text-[11.5px] text-[#6B7684]">
+              <span>이 폴더에 백업된 녹음이 없습니다.</span>
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => fileInputRef.current?.click()}
+                className="shrink-0 rounded-lg border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1 text-[11px] font-bold text-[#333D4B] hover:bg-[#F2F4F6]"
+              >
+                녹음 올리기
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 기존 녹음이 드라이브에 없을 때 1줄 행동 안내 */}
+      {!drivePickerOpen &&
+        !hasAnyAudio &&
+        !driveAudioAutoMatching &&
+        unlinkedAudioCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-[#F5F9FF] px-2.5 py-2 text-[11.5px] font-semibold text-[#1B64DA]">
+            <span className="text-ko-wrap">
+              드라이브에 백업되지 않은 기존 녹음입니다. [녹음 올리기]로 파일을 첨부해 다시 분석하세요.
+            </span>
+            <button
+              type="button"
+              disabled={running}
+              onClick={() => fileInputRef.current?.click()}
+              className="shrink-0 rounded-lg bg-[#3182F6] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#1B64DA]"
+            >
+              녹음 올리기
+            </button>
+          </div>
+        )}
 
       {/* 첨부된 녹음 파일 칩 목록 (백업 녹음 + 신규 로컬 파일) */}
       {hasAnyAudio && (
