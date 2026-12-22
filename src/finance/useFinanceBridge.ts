@@ -18,6 +18,10 @@ import {
   Transaction,
 } from './types/finance';
 import {
+  isPresidentRoleName,
+  isSystemChurchStandingRole,
+} from '../utils/orgChartDisplay';
+import {
   computeMokjangSummary,
   DEFAULT_FISCAL_YEAR,
   enrichAllTransactionsWithEvidence,
@@ -103,9 +107,13 @@ export function deriveFinanceWorkspaceDefaults(
       : `청년부 ${financeRole.name}`
     : '청년부 회계';
 
+  const nonChurchTermRoles = termRoles.filter(
+    (r) => !isSystemChurchStandingRole(r)
+  );
   const presidentRole =
-    termRoles.find((r) => r.capabilities.isPrimaryTfContact) ||
-    termRoles.find((r) => r.name.includes('회장'));
+    nonChurchTermRoles.find((r) => isPresidentRoleName(r.name)) ||
+    nonChurchTermRoles.find((r) => r.capabilities.isPrimaryTfContact) ||
+    nonChurchTermRoles[0];
 
   const slot0 = financeRole ? `담당(${financeRole.name})` : '담당(회계)';
   const slot1 = presidentRole?.name || '회장';

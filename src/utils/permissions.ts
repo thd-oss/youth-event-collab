@@ -10,6 +10,7 @@ import {
   TfRoleDef,
 } from '../types/domain';
 import type { MokjangGroup } from '../finance/types/finance';
+import { resolveOrgChartPresidentRole } from './orgChartDisplay';
 
 export interface MemberPermissionSummary extends StandingRoleCapabilities {
   standingRoles: StandingRoleDef[];
@@ -34,19 +35,14 @@ export function getMemberStandingRoles(
 }
 
 /**
- * 해당 회기의 TF–임원 대표 소통 창구 직책(기본: 회장)을 SSOT 규칙으로 조회한다.
- * - isPrimaryTfContact === true 인 직책을 최우선으로 반환하고, 미설정 구 스냅샷은 sortOrder 1번 직책으로 폴백한다.
+ * 해당 회기의 TF–임원 대표 소통 창구 직책(기본: 회장)을 조직도 SSOT 규칙으로 조회한다.
+ * - 조직도 임원단 중 '회장'('부회장' 제외)을 최우선으로 반환하고, 미존재 시 isPrimaryTfContact · 임원단 첫 직책 순으로 폴백한다.
  */
 export function getPrimaryTfContactStandingRole(
   snapshot: AppSnapshot,
   termId: string
 ): StandingRoleDef | undefined {
-  const termRoles = snapshot.standingRoles
-    .filter((r) => r.termId === termId)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
-  return (
-    termRoles.find((r) => r.capabilities.isPrimaryTfContact) || termRoles[0]
-  );
+  return resolveOrgChartPresidentRole(snapshot, termId);
 }
 
 /**

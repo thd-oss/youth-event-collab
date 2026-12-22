@@ -23,6 +23,7 @@ import {
   TfAssignmentMode,
 } from '../types/domain';
 import { getEventColorToken } from '../utils/planTagEngine';
+import { isSystemChurchMember } from '../utils/orgChartDisplay';
 import {
   canEditMonthlyMeetings,
   canManageEventTasks,
@@ -472,12 +473,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
   const eventCandidateMembers = useMemo(() => {
     if (eventCandidateScope.eventOwnerIds.length === 0) {
-      return snapshot.members;
+      return snapshot.members.filter((m) => !isSystemChurchMember(m));
     }
     const byId = new Map(snapshot.members.map((m) => [m.id, m]));
     return eventCandidateScope.candidateIds
       .map((id) => byId.get(id))
-      .filter((m): m is Member => Boolean(m));
+      .filter((m): m is Member => Boolean(m) && !isSystemChurchMember(m));
   }, [
     snapshot.members,
     eventCandidateScope.eventOwnerIds.length,
@@ -1226,7 +1227,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             : activeEvent?.title
         }
         titlePrefix={activeEvent ? `[${activeEvent.title}]` : undefined}
-        allowGroups={false}
+        allowGroups
         allowedMemberIds={eventCandidateScope.candidateIds}
         presidentMemberIds={eventCandidateScope.presidentIds}
         initialTargetMode="MEMBERS"

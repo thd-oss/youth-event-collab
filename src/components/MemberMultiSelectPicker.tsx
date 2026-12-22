@@ -1,7 +1,11 @@
 import React, { useId, useMemo, useState } from 'react';
 import { BellRing, Check, Search, X } from 'lucide-react';
 import { AppSnapshot, FiscalTerm } from '../types/domain';
-import { getMemberStandingRoles } from '../utils/permissions';
+import {
+  getMemberOrgRoleLabels,
+  isSystemChurchMember,
+  resolveOrgChartGroups,
+} from '../utils/orgChartDisplay';
 import { MemberAvatar, MemberIdentityRow } from './UiPrimitives';
 
 export interface MemberMultiSelectPreset {
@@ -66,15 +70,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
   }, [snapshot.tfAssignments, eventId]);
 
   const standingMemberIds = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          snapshot.memberStandingRoles
-            .filter((msr) => msr.termId === activeTerm.id)
-            .map((msr) => msr.memberId)
-        )
-      ),
-    [snapshot.memberStandingRoles, activeTerm.id]
+    () => resolveOrgChartGroups(snapshot, activeTerm.id).executiveIds,
+    [snapshot, activeTerm.id]
   );
 
   const isScoped = allowedMemberIds !== undefined;
@@ -95,22 +92,25 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     const tfRoleMap = new Map(snapshot.tfRoles.map((r) => [r.id, r.name]));
     const memberById = new Map(snapshot.members.map((m) => [m.id, m]));
 
-    let sourceMembers = snapshot.members;
+    let sourceMembers = snapshot.members.filter(
+      (m) => !isSystemChurchMember(m) || selectedSet.has(m.id)
+    );
     if (isScoped) {
       const orderedIds = Array.from(
         new Set([...(allowedMemberIds || []), ...selectedMemberIds])
       );
       sourceMembers = orderedIds
         .map((id) => memberById.get(id))
-        .filter((m): m is (typeof snapshot.members)[number] => Boolean(m));
+        .filter((m): m is (typeof snapshot.members)[number] => Boolean(m))
+        .filter((m) => !isSystemChurchMember(m) || selectedSet.has(m.id));
     }
 
     return sourceMembers.map((member) => {
-      const standingNames = getMemberStandingRoles(
+      const orgRoleLabels = getMemberOrgRoleLabels(
         snapshot,
         activeTerm.id,
         member.id
-      ).map((r) => r.name);
+      );
       const tfAssign = eventId
         ? snapshot.tfAssignments.find(
             (a) => a.eventId === eventId && a.memberId === member.id
@@ -120,7 +120,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
         ? tfAssign.customRoleLabel?.trim() || tfRoleMap.get(tfAssign.tfRoleId)
         : undefined;
       const roleSummary = [
-        ...standingNames,
+        ...orgRoleLabels,
         ...(tfRoleName ? [`TF ${tfRoleName}`] : []),
       ].join(' · ');
 
@@ -138,6 +138,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
     isScoped,
     allowedMemberIds,
     selectedMemberIds,
+    selectedSet,
     presidentSet,
   ]);
 

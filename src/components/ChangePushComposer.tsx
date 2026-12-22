@@ -47,10 +47,18 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
 
   const visibleOptions = useMemo(
     () =>
-      hideEventTf
-        ? PUSH_AUDIENCE_OPTIONS.filter((opt) => opt.group !== 'EVENT_TF')
-        : PUSH_AUDIENCE_OPTIONS,
-    [hideEventTf]
+      PUSH_AUDIENCE_OPTIONS.filter((opt) => {
+        if (hideEventTf && opt.group === 'EVENT_TF') return false;
+        if (
+          opt.hideWhenEmpty &&
+          !selectedGroups.includes(opt.group) &&
+          resolved.allCountsByGroup[opt.group] === 0
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [hideEventTf, selectedGroups, resolved.allCountsByGroup]
   );
 
   const toggleGroup = (group: PushAudienceGroup) => {
@@ -62,6 +70,7 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
   };
 
   const hasRecipients = resolved.memberIds.length > 0;
+  const onlySelfExcluded = !hasRecipients && Boolean(resolved.excludedSelfMember);
 
   return (
     <div className="@container space-y-t2">
@@ -73,6 +82,8 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
           className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums ${
             hasRecipients
               ? 'bg-[#EEF5FF] text-[#1B64DA]'
+              : onlySelfExcluded
+              ? 'bg-[#F2F4F6] text-[#4E5968]'
               : 'bg-[#FFF0F1] text-[#C81E2B]'
           }`}
         >
@@ -80,6 +91,8 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
           <span>
             {hasRecipients
               ? `${resolved.memberIds.length}명 수신`
+              : onlySelfExcluded
+              ? '본인 제외 · 0명'
               : '대상 선택 필요'}
           </span>
         </span>
@@ -88,7 +101,7 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-t2">
         {visibleOptions.map((opt) => {
           const active = selectedGroups.includes(opt.group);
-          const count = resolved.countsByGroup[opt.group];
+          const count = resolved.allCountsByGroup[opt.group];
           return (
             <button
               key={opt.group}
@@ -128,7 +141,7 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
         })}
       </div>
 
-      {resolved.members.length > 0 && (
+      {(resolved.members.length > 0 || resolved.excludedSelfMember) && (
         <div className="flex flex-wrap items-center gap-t1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[0.6875rem] text-[#4E5968] ring-1 ring-[#E5E8EB]">
           <span className="shrink-0 whitespace-nowrap font-semibold text-[#8B95A1]">
             발송 대상:
@@ -144,6 +157,11 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
           {resolved.members.length > 7 && (
             <span className="shrink-0 whitespace-nowrap text-[0.6875rem] font-semibold text-[#6B7684] tabular-nums">
               외 {resolved.members.length - 7}명
+            </span>
+          )}
+          {resolved.excludedSelfMember && (
+            <span className="shrink-0 whitespace-nowrap rounded border border-dashed border-[#CBD2D9] bg-[#F9FAFB] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684]">
+              {resolved.excludedSelfMember.name} (본인 제외)
             </span>
           )}
         </div>

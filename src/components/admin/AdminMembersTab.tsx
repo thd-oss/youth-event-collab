@@ -713,11 +713,26 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
             const exists = prev.standingRoles.some(
               (r) => r.id === savedRole.id
             );
-            const nextRoles = exists
+            const rawNextRoles = exists
               ? prev.standingRoles.map((r) =>
                   r.id === savedRole.id ? savedRole : r
                 )
               : [...prev.standingRoles, savedRole];
+            const nextRoles = savedRole.capabilities.isPrimaryTfContact
+              ? rawNextRoles.map((r) =>
+                  r.termId === activeTerm.id &&
+                  r.id !== savedRole.id &&
+                  r.capabilities.isPrimaryTfContact
+                    ? {
+                        ...r,
+                        capabilities: {
+                          ...r.capabilities,
+                          isPrimaryTfContact: false,
+                        },
+                      }
+                    : r
+                )
+              : rawNextRoles;
             const preservedMsr = prev.memberStandingRoles.filter(
               (msr) =>
                 !(

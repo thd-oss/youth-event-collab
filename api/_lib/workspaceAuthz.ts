@@ -402,8 +402,18 @@ export function computeMemberServerCapabilities(
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const roles = termRoles.filter((r) => roleIds.has(r.id));
 
+  const nonChurchRoles = termRoles.filter((r) => {
+    const norm = (r.name || '').trim().toLowerCase().replace(/\s+/g, '');
+    return !norm.includes('교회계정');
+  });
   const primaryContactRole =
-    termRoles.find((r) => r.capabilities?.isPrimaryTfContact) || termRoles[0];
+    nonChurchRoles.find((r) => {
+      const norm = (r.name || '').trim().toLowerCase().replace(/\s+/g, '');
+      return norm === '회장' || /(^|[^부])회장/.test(norm);
+    }) ||
+    nonChurchRoles.find((r) => r.capabilities?.isPrimaryTfContact) ||
+    nonChurchRoles[0] ||
+    termRoles[0];
   const hasExplicitOrgLockConfig = termRoles.some(
     (r) => typeof r.capabilities?.canAccessLockedOrgChart === 'boolean'
   );

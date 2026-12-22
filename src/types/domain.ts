@@ -386,6 +386,9 @@ export type PushAudienceGroup =
   | 'PRESIDENT'
   | 'EXECUTIVES'
   | 'PASTOR'
+  | 'DIRECTOR_DEACON'
+  | 'FUNCTIONAL_TEAMS'
+  | 'MOKJANG_LEADERS'
   | 'ALL_LEADERSHIP';
 
 export interface PlanUpdatePushPayload {

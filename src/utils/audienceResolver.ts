@@ -6,12 +6,17 @@ import {
   Member,
   PushAudienceGroup,
 } from '../types/domain';
-import { getPrimaryTfContactStandingRole } from './permissions';
+import {
+  isSystemChurchMember,
+  resolveOrgChartGroups,
+} from './orgChartDisplay';
 
 export interface PushAudienceOptionMeta {
   group: PushAudienceGroup;
   label: string;
   shortDesc: string;
+  /** 조직도에 해당 멤버가 0명일 때 칩 목록에서 자동 숨김 */
+  hideWhenEmpty?: boolean;
 }
 
 export const PUSH_AUDIENCE_OPTIONS: PushAudienceOptionMeta[] = [
@@ -22,13 +27,13 @@ export const PUSH_AUDIENCE_OPTIONS: PushAudienceOptionMeta[] = [
   },
   {
     group: 'PRESIDENT',
-    label: '회장(대표 창구)',
-    shortDesc: 'TF–임원 공식 소통 창구',
+    label: '회장',
+    shortDesc: '조직도 회장 직책',
   },
   {
     group: 'EXECUTIVES',
     label: '임원 전체',
-    shortDesc: '회기 임원단 전체',
+    shortDesc: '조직도 회장·임원단 전원',
   },
   {
     group: 'PASTOR',
@@ -36,9 +41,27 @@ export const PUSH_AUDIENCE_OPTIONS: PushAudienceOptionMeta[] = [
     shortDesc: '조직도 담당 교역자',
   },
   {
+    group: 'DIRECTOR_DEACON',
+    label: '부장',
+    shortDesc: '조직도 부장집사',
+    hideWhenEmpty: true,
+  },
+  {
+    group: 'FUNCTIONAL_TEAMS',
+    label: '기능팀장',
+    shortDesc: '조직도 기능팀 팀장·부팀장',
+    hideWhenEmpty: true,
+  },
+  {
+    group: 'MOKJANG_LEADERS',
+    label: '목자·부목자',
+    shortDesc: '조직도 목양팀 목자·부목자',
+    hideWhenEmpty: true,
+  },
+  {
     group: 'ALL_LEADERSHIP',
     label: '리더십 전체',
-    shortDesc: '임원·교역자·목자·팀장 전원',
+    shortDesc: '조직도 등록 리더십 전원',
   },
 ];
 
@@ -47,12 +70,19 @@ export interface ResolvedPushAudience {
   members: Member[];
   countsByGroup: Record<PushAudienceGroup, number>;
   groupMemberIds: Record<PushAudienceGroup, string[]>;
+  /** 발송자 본인 제외 전, 조직도 실제 구성원 전체 ID 목록 */
+  groupAllMemberIds: Record<PushAudienceGroup, string[]>;
+  /** 발송자 본인 제외 전, 조직도 실제 인원수 */
+  allCountsByGroup: Record<PushAudienceGroup, number>;
+  /** 선택된 그룹에 발송자 본인이 포함되어 제외된 경우 해당 멤버 */
+  excludedSelfMember: Member | null;
 }
 
 /**
- * 조직도·임원 직책·행사 TF 배정 SSOT를 기준으로 푸시 알림 수신 대상을 산출한다.
+ * 청년부 조직도·임원 직책·행사 TF 배정 SSOT를 기준으로 푸시 알림 수신 대상을 산출한다.
+ * - 시스템 공용 계정(교회계정)은 모든 그룹에서 자동 제외한다.
  * - 복수 그룹 선택 시 합집합(Set)으로 중복을 자동 제거한다.
- * - 발송자 본인(excludeMemberId)은 불필요한 자기 알림을 방지하기 위해 기본 제외할 수 있다.
+ * - 발송자 본인(excludeMemberId)은 실제 발송 대상에서 제외하되, UI 확인용으로 `excludedSelfMember`와 `allCountsByGroup`을 함께 반환한다.
  */
 export function resolvePushAudienceMembers(
   snapshot: AppSnapshot,
@@ -66,80 +96,91 @@ export function resolvePushAudienceMembers(
   const memberById = new Map(snapshot.members.map((m) => [m.id, m]));
   const excludeId = options?.excludeMemberId;
 
-  const filterExisting = (ids: Iterable<string>): string[] => {
+  const filterMembers = (
+    ids: Iterable<string>,
+    applyExcludeSelf: boolean
+  ): string[] => {
     const out = new Set<string>();
     for (const id of ids) {
-      if (!memberById.has(id)) continue;
-      if (excludeId && id === excludeId) continue;
+      const member = memberById.get(id);
+      if (!member || isSystemChurchMember(member)) continue;
+      if (applyExcludeSelf && excludeId && id === excludeId) continue;
       out.add(id);
     }
     return Array.from(out);
   };
 
-  // 1) 이 행사 TF팀
+  // 1) 이 행사 TF팀 (시스템 계정 제외)
   const eventTfRaw = options?.eventId
     ? snapshot.tfAssignments
         .filter((a) => a.eventId === options.eventId)
         .map((a) => a.memberId)
     : [];
-  const eventTfIds = filterExisting(eventTfRaw);
 
-  // 2) 회장 (TF–임원 공식 대표 소통 창구)
-  const primaryContactRole = getPrimaryTfContactStandingRole(snapshot, termId);
-  const presidentRaw = primaryContactRole
-    ? snapshot.memberStandingRoles
-        .filter(
-          (msr) =>
-            msr.termId === termId && msr.standingRoleId === primaryContactRole.id
-        )
-        .map((msr) => msr.memberId)
-    : [];
-  const presidentIds = filterExisting(presidentRaw);
+  // 2~8) 청년부 조직도 SSOT 기반 그룹
+  const orgGroups = resolveOrgChartGroups(snapshot, termId);
 
-  // 3) 임원단 전체 (현재 회기 상시 직책 보유자)
-  const execRaw = snapshot.memberStandingRoles
-    .filter((msr) => msr.termId === termId)
-    .map((msr) => msr.memberId);
-  const execIds = filterExisting(execRaw);
+  const rawByGroup: Record<PushAudienceGroup, string[]> = {
+    EVENT_TF: eventTfRaw,
+    PRESIDENT: orgGroups.presidentIds,
+    EXECUTIVES: orgGroups.executiveIds,
+    PASTOR: orgGroups.pastorIds,
+    DIRECTOR_DEACON: orgGroups.directorDeaconIds,
+    FUNCTIONAL_TEAMS: orgGroups.functionalTeamLeadIds,
+    MOKJANG_LEADERS: orgGroups.mokjangLeaderIds,
+    ALL_LEADERSHIP: orgGroups.allLeadershipIds,
+  };
 
-  // 4) 교역자 (조직도 pastor.memberId 우선, 미지정 시 이름에 '목사'/'전도사'/'교역자' 포함 멤버 폴백)
-  const pastorRaw: string[] = [];
-  const pastorNode = snapshot.orgChart?.pastor;
-  if (pastorNode?.memberId && memberById.has(pastorNode.memberId)) {
-    pastorRaw.push(pastorNode.memberId);
-  } else {
-    snapshot.members.forEach((m) => {
-      if (
-        (pastorNode?.name && m.name === pastorNode.name) ||
-        /목사|전도사|교역자/.test(m.name)
-      ) {
-        pastorRaw.push(m.id);
-      }
-    });
-  }
-  const pastorIds = filterExisting(pastorRaw);
-
-  // 5) 리더십 전체
-  const allLeadershipIds = filterExisting(snapshot.members.map((m) => m.id));
+  const groupAllMemberIds: Record<PushAudienceGroup, string[]> = {
+    EVENT_TF: filterMembers(rawByGroup.EVENT_TF, false),
+    PRESIDENT: filterMembers(rawByGroup.PRESIDENT, false),
+    EXECUTIVES: filterMembers(rawByGroup.EXECUTIVES, false),
+    PASTOR: filterMembers(rawByGroup.PASTOR, false),
+    DIRECTOR_DEACON: filterMembers(rawByGroup.DIRECTOR_DEACON, false),
+    FUNCTIONAL_TEAMS: filterMembers(rawByGroup.FUNCTIONAL_TEAMS, false),
+    MOKJANG_LEADERS: filterMembers(rawByGroup.MOKJANG_LEADERS, false),
+    ALL_LEADERSHIP: filterMembers(rawByGroup.ALL_LEADERSHIP, false),
+  };
 
   const groupMemberIds: Record<PushAudienceGroup, string[]> = {
-    EVENT_TF: eventTfIds,
-    PRESIDENT: presidentIds,
-    EXECUTIVES: execIds,
-    PASTOR: pastorIds,
-    ALL_LEADERSHIP: allLeadershipIds,
+    EVENT_TF: filterMembers(rawByGroup.EVENT_TF, true),
+    PRESIDENT: filterMembers(rawByGroup.PRESIDENT, true),
+    EXECUTIVES: filterMembers(rawByGroup.EXECUTIVES, true),
+    PASTOR: filterMembers(rawByGroup.PASTOR, true),
+    DIRECTOR_DEACON: filterMembers(rawByGroup.DIRECTOR_DEACON, true),
+    FUNCTIONAL_TEAMS: filterMembers(rawByGroup.FUNCTIONAL_TEAMS, true),
+    MOKJANG_LEADERS: filterMembers(rawByGroup.MOKJANG_LEADERS, true),
+    ALL_LEADERSHIP: filterMembers(rawByGroup.ALL_LEADERSHIP, true),
+  };
+
+  const allCountsByGroup: Record<PushAudienceGroup, number> = {
+    EVENT_TF: groupAllMemberIds.EVENT_TF.length,
+    PRESIDENT: groupAllMemberIds.PRESIDENT.length,
+    EXECUTIVES: groupAllMemberIds.EXECUTIVES.length,
+    PASTOR: groupAllMemberIds.PASTOR.length,
+    DIRECTOR_DEACON: groupAllMemberIds.DIRECTOR_DEACON.length,
+    FUNCTIONAL_TEAMS: groupAllMemberIds.FUNCTIONAL_TEAMS.length,
+    MOKJANG_LEADERS: groupAllMemberIds.MOKJANG_LEADERS.length,
+    ALL_LEADERSHIP: groupAllMemberIds.ALL_LEADERSHIP.length,
   };
 
   const countsByGroup: Record<PushAudienceGroup, number> = {
-    EVENT_TF: eventTfIds.length,
-    PRESIDENT: presidentIds.length,
-    EXECUTIVES: execIds.length,
-    PASTOR: pastorIds.length,
-    ALL_LEADERSHIP: allLeadershipIds.length,
+    EVENT_TF: groupMemberIds.EVENT_TF.length,
+    PRESIDENT: groupMemberIds.PRESIDENT.length,
+    EXECUTIVES: groupMemberIds.EXECUTIVES.length,
+    PASTOR: groupMemberIds.PASTOR.length,
+    DIRECTOR_DEACON: groupMemberIds.DIRECTOR_DEACON.length,
+    FUNCTIONAL_TEAMS: groupMemberIds.FUNCTIONAL_TEAMS.length,
+    MOKJANG_LEADERS: groupMemberIds.MOKJANG_LEADERS.length,
+    ALL_LEADERSHIP: groupMemberIds.ALL_LEADERSHIP.length,
   };
 
   const union = new Set<string>();
+  let selfIncludedInSelected = false;
   selectedGroups.forEach((grp) => {
+    if (excludeId && groupAllMemberIds[grp].includes(excludeId)) {
+      selfIncludedInSelected = true;
+    }
     groupMemberIds[grp].forEach((id) => union.add(id));
   });
 
@@ -147,12 +188,19 @@ export function resolvePushAudienceMembers(
   const members = memberIds
     .map((id) => memberById.get(id))
     .filter((m): m is Member => Boolean(m));
+  const excludedSelfMember =
+    selfIncludedInSelected && excludeId
+      ? memberById.get(excludeId) || null
+      : null;
 
   return {
     memberIds,
     members,
     countsByGroup,
     groupMemberIds,
+    groupAllMemberIds,
+    allCountsByGroup,
+    excludedSelfMember,
   };
 }
 

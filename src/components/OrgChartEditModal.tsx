@@ -16,7 +16,13 @@ import {
   buildPlaceholderMemberEmail,
   wouldLeaveZeroTermAdmins,
 } from '../utils/permissions';
-import { parseMemberNamesText } from '../utils/orgChartDisplay';
+import {
+  isDirectorDeaconRoleName,
+  isPastorRoleName,
+  isPresidentRoleName,
+  isSystemChurchStandingRole,
+  parseMemberNamesText,
+} from '../utils/orgChartDisplay';
 import { createId } from '../utils/scheduleEngine';
 import { ORG_VISIBILITY_TERMS } from '../constants/terminology';
 import { ModalActionBar, TdsModal } from './TdsModal';
@@ -253,14 +259,62 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
       (msr) => msr.termId !== activeTerm.id
     );
 
-    const nextStandingRoles = [
-      ...otherTermRoles,
-      ...dStandingRoles.map((r, idx) => ({ ...r, sortOrder: idx + 1 })),
-    ];
-    const nextMemberStandingRoles = [
-      ...otherTermMsr,
-      ...dMemberStandingRoles.filter((msr) => validRoleIds.has(msr.standingRoleId)),
-    ];
+    const nextTermRolesBase = dStandingRoles.map((r, idx) => ({
+      ...r,
+      sortOrder: idx + 1,
+      capabilities: { ...r.capabilities },
+    }));
+    const presidentRoleInDraft = nextTermRolesBase.find(
+      (r) => !isSystemChurchStandingRole(r) && isPresidentRoleName(r.name)
+    );
+    const nextTermRoles = presidentRoleInDraft
+      ? nextTermRolesBase.map((r) => ({
+          ...r,
+          capabilities: {
+            ...r.capabilities,
+            isPrimaryTfContact: r.id === presidentRoleInDraft.id,
+          },
+        }))
+      : nextTermRolesBase;
+
+    const syncedTermMsr = dMemberStandingRoles.filter((msr) =>
+      validRoleIds.has(msr.standingRoleId)
+    );
+    const syncTier0RoleAssignment = (
+      matchFn: (name: string) => boolean,
+      memberId: string,
+      prevMemberId?: string
+    ) => {
+      if (memberId === (prevMemberId || '')) return;
+      const targetRole = nextTermRoles.find((r) => matchFn(r.name));
+      if (!targetRole) return;
+      for (let i = syncedTermMsr.length - 1; i >= 0; i -= 1) {
+        if (syncedTermMsr[i].standingRoleId === targetRole.id) {
+          syncedTermMsr.splice(i, 1);
+        }
+      }
+      if (memberId) {
+        syncedTermMsr.push({
+          id: createId('msr'),
+          termId: activeTerm.id,
+          memberId,
+          standingRoleId: targetRole.id,
+        });
+      }
+    };
+    syncTier0RoleAssignment(
+      (name) => isPastorRoleName(name, orgChart),
+      dPastorMemberId,
+      orgChart.pastor.memberId
+    );
+    syncTier0RoleAssignment(
+      (name) => isDirectorDeaconRoleName(name, orgChart),
+      dDeaconMemberId,
+      orgChart.directorDeacon.memberId
+    );
+
+    const nextStandingRoles = [...otherTermRoles, ...nextTermRoles];
+    const nextMemberStandingRoles = [...otherTermMsr, ...syncedTermMsr];
 
     if (
       wouldLeaveZeroTermAdmins(

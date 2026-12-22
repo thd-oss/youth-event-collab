@@ -10,6 +10,7 @@ import {
   getEventScopedCandidateMemberIds,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
+import { isSystemChurchStandingRole } from '../utils/orgChartDisplay';
 import { getPrimaryTfContactStandingRole } from '../utils/permissions';
 import { MemberMultiSelectPicker } from './MemberMultiSelectPicker';
 import { RolePill } from './UiPrimitives';
@@ -65,9 +66,14 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
   const standingRoles = useMemo(
     () =>
       snapshot.standingRoles
-        .filter((r) => r.termId === activeTerm.id)
+        .filter(
+          (r) =>
+            r.termId === activeTerm.id &&
+            (!isSystemChurchStandingRole(r) ||
+              r.id === value.targetStandingRoleId)
+        )
         .sort((a, b) => a.sortOrder - b.sortOrder),
-    [snapshot.standingRoles, activeTerm.id]
+    [snapshot.standingRoles, activeTerm.id, value.targetStandingRoleId]
   );
 
   const eventCandidateScope = useMemo(

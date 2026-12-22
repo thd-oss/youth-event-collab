@@ -16,6 +16,7 @@ import {
   TaskStatus,
 } from '../types/domain';
 import { REMINDER_RECIPIENT_MODE_LABELS } from '../constants/terminology';
+import { isSystemChurchStandingRole } from '../utils/orgChartDisplay';
 import { canManageEventTasks } from '../utils/permissions';
 import {
   createId,
@@ -110,10 +111,23 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const standingRoles = useMemo(
     () =>
       snapshot.standingRoles
-        .filter((r) => r.termId === activeTerm.id)
+        .filter((r) => r.termId === activeTerm.id && !isSystemChurchStandingRole(r))
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [snapshot.standingRoles, activeTerm.id]
   );
+
+  const memberNameById = useMemo(
+    () => new Map(snapshot.members.map((m) => [m.id, m.name])),
+    [snapshot.members]
+  );
+
+  const getStandingHolderSuffix = (roleId: string): string => {
+    const names = snapshot.memberStandingRoles
+      .filter((msr) => msr.termId === activeTerm.id && msr.standingRoleId === roleId)
+      .map((msr) => memberNameById.get(msr.memberId))
+      .filter((name): name is string => Boolean(name));
+    return names.length > 0 ? ` (${names.join('·')})` : '';
+  };
 
   if (!activeTask || !event) return null;
   const resolvedTask = activeTask;
@@ -605,8 +619,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         {standingRoles.map((sr) => (
                           <option key={sr.id} value={sr.id}>
                             {sr.name}
+                            {getStandingHolderSuffix(sr.id)}
                           </option>
                         ))}
+                        {rule.customStandingRoleId &&
+                          !standingRoles.some(
+                            (sr) => sr.id === rule.customStandingRoleId
+                          ) && (
+                            <option value={rule.customStandingRoleId}>
+                              {snapshot.standingRoles.find(
+                                (r) => r.id === rule.customStandingRoleId
+                              )?.name || '지정 직책'}
+                            </option>
+                          )}
                       </select>
                     )}
 
