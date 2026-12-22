@@ -48,7 +48,12 @@ import {
   ensureStandardDriveHierarchy,
   escapeDriveQueryLiteral,
 } from '../utils/driveHierarchyProvisioner';
-import { getMemberEffectiveCapabilities } from '../utils/permissions';
+import { isSystemChurchMember } from '../utils/orgChartDisplay';
+import {
+  getMemberEffectiveCapabilities,
+  isPlaceholderMemberEmail,
+  normalizePersonNameForMatch,
+} from '../utils/permissions';
 import { normalizeLegacyExecEvents } from '../utils/planTagEngine';
 import { createId } from '../utils/scheduleEngine';
 import { mergeSnapshotsThreeWay } from '../utils/snapshotMergeEngine';
@@ -1799,6 +1804,14 @@ export class GoogleDirectRepository implements DataRepository {
       this.pendingAccessState = {
         email: activeGoogleSession.email,
         name: submitRes.request?.name || activeGoogleSession.name,
+        googleName:
+          submitRes.request?.googleName ||
+          accessStatus.myRequest?.googleName ||
+          activeGoogleSession.name,
+        customNameProvided: Boolean(
+          submitRes.request?.customNameProvided ??
+            accessStatus.myRequest?.customNameProvided
+        ),
         picture: submitRes.request?.picture || activeGoogleSession.picture,
         status:
           submitRes.request?.status ||
@@ -2185,6 +2198,46 @@ export class GoogleDirectRepository implements DataRepository {
     return res.requests;
   }
 
+  async updatePendingAccessName(
+    displayName: string
+  ): Promise<PendingAccessState | null> {
+    const cleanName = displayName.trim().slice(0, 40);
+    if (!cleanName) {
+      throw new Error('청년부 실명을 입력해 주세요.');
+    }
+    const googleSession = await this.ensureActiveGoogleSession();
+    if (!googleSession) {
+      throw new Error('구글 로그인 후 실명을 저장할 수 있습니다.');
+    }
+    const submitRes = await submitMyAccessRequest(googleSession.accessToken, {
+      displayName: cleanName,
+      customName: true,
+    });
+    if (!submitRes.available || !submitRes.ok || !submitRes.request) {
+      throw new Error(submitRes.error || '청년부 실명을 저장하지 못했습니다.');
+    }
+    const nextPending: PendingAccessState = {
+      email: submitRes.request.email || googleSession.email,
+      name: submitRes.request.name || cleanName,
+      googleName:
+        submitRes.request.googleName ||
+        this.pendingAccessState?.googleName ||
+        googleSession.name,
+      customNameProvided: true,
+      picture: submitRes.request.picture || this.pendingAccessState?.picture,
+      status: submitRes.request.status || this.pendingAccessState?.status || 'pending',
+      requestedAt:
+        submitRes.request.requestedAt ||
+        this.pendingAccessState?.requestedAt ||
+        new Date().toISOString(),
+      lastSeenAt: submitRes.request.lastSeenAt || new Date().toISOString(),
+      note: submitRes.request.note || this.pendingAccessState?.note,
+    };
+    this.pendingAccessState = nextPending;
+    this.notifyStatusChanged();
+    return nextPending;
+  }
+
   async approveAccessRequests(
     items: ApproveAccessRequestInput[]
   ): Promise<ApproveAccessRequestsResult> {
@@ -2195,7 +2248,13 @@ export class GoogleDirectRepository implements DataRepository {
 
     const normalizedMap = new Map<
       string,
-      { email: string; name?: string; standingRoleIds: string[]; termId?: string }
+      {
+        email: string;
+        name?: string;
+        linkMemberId?: string;
+        standingRoleIds: string[];
+        termId?: string;
+      }
     >();
     for (const item of items) {
       const cleanEmail = (item.email || '').trim().toLowerCase();
@@ -2203,6 +2262,7 @@ export class GoogleDirectRepository implements DataRepository {
       normalizedMap.set(cleanEmail, {
         email: cleanEmail,
         name: item.name?.trim() || undefined,
+        linkMemberId: item.linkMemberId?.trim() || undefined,
         standingRoleIds: Array.isArray(item.standingRoleIds)
           ? Array.from(new Set(item.standingRoleIds.filter(Boolean)))
           : [],
@@ -2247,17 +2307,47 @@ export class GoogleDirectRepository implements DataRepository {
     const nowIso = new Date().toISOString();
     const nextMembers = [...snapshot.members];
     const nextStandingRoles = [...snapshot.memberStandingRoles];
+    const usedLinkMemberIds = new Set<string>();
+    let nextOrgChart = snapshot.orgChart;
     let snapshotChanged = false;
 
     for (const item of approvedItems) {
       let member = nextMembers.find(
         (m) => m.email.trim().toLowerCase() === item.email
       );
+
+      // 조직도 미가입(@youth.church) 기존 멤버와 연동 승인: memberId · 정본 이름 유지 + 이메일 교체
+      if (
+        !member &&
+        item.linkMemberId &&
+        !usedLinkMemberIds.has(item.linkMemberId)
+      ) {
+        const linkIdx = nextMembers.findIndex(
+          (m) => m.id === item.linkMemberId
+        );
+        if (linkIdx >= 0) {
+          const target = nextMembers[linkIdx];
+          if (
+            !isSystemChurchMember(target) &&
+            isPlaceholderMemberEmail(target.email)
+          ) {
+            member = {
+              ...target,
+              email: item.email,
+              name: item.name?.trim() || target.name,
+            };
+            nextMembers[linkIdx] = member;
+            usedLinkMemberIds.add(target.id);
+            snapshotChanged = true;
+          }
+        }
+      }
+
       if (!member) {
         member = {
           id: createId('mem'),
           workspaceId: snapshot.workspace.id,
-          name: item.name || item.email.split('@')[0] || '새 리더',
+          name: item.name?.trim() || item.email.split('@')[0] || '새 리더',
           email: item.email,
           avatarColor: COLOR_TOKENS[nextMembers.length % COLOR_TOKENS.length],
           icalToken: `ical_${createId('tok')}`,
@@ -2266,6 +2356,40 @@ export class GoogleDirectRepository implements DataRepository {
         };
         nextMembers.push(member);
         snapshotChanged = true;
+      }
+
+      // 조직도 Tier 0(담당 교역자 · 부장집사)에 이름이 일치하고 미연결 상태면 자동 연결
+      if (nextOrgChart && member) {
+        const memberNameNorm = normalizePersonNameForMatch(member.name);
+        if (memberNameNorm) {
+          if (
+            !nextOrgChart.pastor.memberId &&
+            normalizePersonNameForMatch(nextOrgChart.pastor.name) ===
+              memberNameNorm
+          ) {
+            nextOrgChart = {
+              ...nextOrgChart,
+              pastor: { ...nextOrgChart.pastor, memberId: member.id },
+              updatedAt: nowIso,
+            };
+            snapshotChanged = true;
+          }
+          if (
+            !nextOrgChart.directorDeacon.memberId &&
+            normalizePersonNameForMatch(nextOrgChart.directorDeacon.name) ===
+              memberNameNorm
+          ) {
+            nextOrgChart = {
+              ...nextOrgChart,
+              directorDeacon: {
+                ...nextOrgChart.directorDeacon,
+                memberId: member.id,
+              },
+              updatedAt: nowIso,
+            };
+            snapshotChanged = true;
+          }
+        }
       }
 
       const targetTerm =
@@ -2305,6 +2429,7 @@ export class GoogleDirectRepository implements DataRepository {
         ...snapshot,
         members: nextMembers,
         memberStandingRoles: nextStandingRoles,
+        ...(nextOrgChart !== snapshot.orgChart ? { orgChart: nextOrgChart } : {}),
       };
       await this.saveSnapshot(finalSnapshot);
     }

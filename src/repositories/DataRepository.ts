@@ -104,6 +104,8 @@ export type AccessRequestStatus = 'pending' | 'approved' | 'rejected';
 export interface AccessRequestItem {
   email: string;
   name: string;
+  googleName?: string;
+  customNameProvided?: boolean;
   picture?: string;
   status: AccessRequestStatus;
   requestedAt: string;
@@ -116,6 +118,8 @@ export interface AccessRequestItem {
 export interface PendingAccessState {
   email: string;
   name: string;
+  googleName?: string;
+  customNameProvided?: boolean;
   picture?: string;
   status: AccessRequestStatus;
   requestedAt: string;
@@ -126,6 +130,8 @@ export interface PendingAccessState {
 export interface ApproveAccessRequestInput {
   email: string;
   name?: string;
+  /** 기존 조직도 미가입(@youth.church) 멤버 ID에 연결할 때 전달 */
+  linkMemberId?: string;
   standingRoleIds?: string[];
   termId?: string;
 }
@@ -258,6 +264,7 @@ export interface DataRepository {
   getPendingAccessState?(): PendingAccessState | null;
   getPendingAccessCount?(): number;
   refreshAccessStatus?(): Promise<RefreshAccessStatusResult>;
+  updatePendingAccessName?(displayName: string): Promise<PendingAccessState | null>;
   listAccessRequests?(): Promise<AccessRequestItem[]>;
   approveAccessRequests?(
     items: ApproveAccessRequestInput[]

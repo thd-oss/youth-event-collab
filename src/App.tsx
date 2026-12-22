@@ -1902,6 +1902,27 @@ function AppShell() {
     ]
   );
 
+  const handleUpdatePendingAccessName = useCallback(
+    async (displayName: string) => {
+      if (!repo.updatePendingAccessName) return;
+      try {
+        const updated = await enqueueRepoOperation(() =>
+          repo.updatePendingAccessName!(displayName)
+        );
+        if (updated) {
+          setPendingAccessState(updated);
+        }
+        showToast('청년부 실명을 저장했습니다.');
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : '실명 저장에 실패했습니다.'
+        );
+        throw err;
+      }
+    },
+    [repo, enqueueRepoOperation, showToast]
+  );
+
   const handleRefreshAccessStatus = useCallback(async () => {
     if (!repo.refreshAccessStatus) return;
     setIsSyncingCloud(true);
@@ -4319,6 +4340,11 @@ function AppShell() {
             onRefreshAccessStatus={
               repo.mode === 'google_direct'
                 ? handleRefreshAccessStatus
+                : undefined
+            }
+            onUpdatePendingAccessName={
+              repo.updatePendingAccessName
+                ? handleUpdatePendingAccessName
                 : undefined
             }
             onSignOutGoogle={

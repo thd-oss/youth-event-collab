@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckSquare,
   Edit3,
+  Link2,
   Loader2,
   RefreshCw,
   Square,
@@ -9,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AppSnapshot,
   Member,
   MemberStandingRole,
   StandingRoleDef,
@@ -17,6 +19,14 @@ import {
   AccessRequestItem,
   ApproveAccessRequestInput,
 } from '../../repositories/DataRepository';
+import {
+  getMemberOrgRoleLabels,
+  isSystemChurchMember,
+} from '../../utils/orgChartDisplay';
+import {
+  isPlaceholderMemberEmail,
+  matchUnjoinedOrgMember,
+} from '../../utils/permissions';
 import { StandingRoleTagPicker } from '../StandingRoleTagPicker';
 import { ContentZone, MemberAvatar, RolePill } from '../UiPrimitives';
 
@@ -33,6 +43,7 @@ function formatCompactRequestTime(iso?: string): string {
 }
 
 export interface AccessApprovalQueueCardProps {
+  snapshot?: AppSnapshot;
   activeTermId: string;
   requests: AccessRequestItem[];
   pendingCount: number;
@@ -53,6 +64,7 @@ export interface AccessApprovalQueueCardProps {
  * - 대기자 >= 1명일 때만 일괄 선택·직책 태그 지정·승인/거절 영역을 펼친다.
  */
 export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = ({
+  snapshot,
   activeTermId,
   requests,
   pendingCount,
@@ -89,10 +101,40 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
     [standingRoles]
   );
 
+  // 조직도에 @youth.church 임시 이메일로 선등록된 미가입 멤버 목록 (직책 보유 우선 · 가나다순)
+  const unjoinedOrgMembers = useMemo(() => {
+    return members
+      .filter((m) => isPlaceholderMemberEmail(m.email) && !isSystemChurchMember(m))
+      .map((member) => ({
+        member,
+        orgRoleLabel: snapshot
+          ? getMemberOrgRoleLabels(snapshot, activeTermId, member.id).join(' · ')
+          : '',
+      }))
+      .sort((a, b) => {
+        const aHasRole = a.orgRoleLabel ? 0 : 1;
+        const bHasRole = b.orgRoleLabel ? 0 : 1;
+        if (aHasRole !== bHasRole) return aHasRole - bHasRole;
+        return a.member.name.localeCompare(b.member.name, 'ko');
+      });
+  }, [members, snapshot, activeTermId]);
+
+  const unjoinedById = useMemo(
+    () => new Map(unjoinedOrgMembers.map((x) => [x.member.id, x])),
+    [unjoinedOrgMembers]
+  );
+
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
   const [roleIdsByEmail, setRoleIdsByEmail] = useState<
     Record<string, string[]>
   >({});
+  const [linkMemberIdByEmail, setLinkMemberIdByEmail] = useState<
+    Record<string, string>
+  >({});
+  const [displayNameByEmail, setDisplayNameByEmail] = useState<
+    Record<string, string>
+  >({});
+  const manualLinkTouchedRef = useRef<Set<string>>(new Set());
   const [approveBusy, setApproveBusy] = useState(false);
   const [rejectBusy, setRejectBusy] = useState(false);
   const [removingEmail, setRemovingEmail] = useState<string | null>(null);
@@ -100,7 +142,64 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
   useEffect(() => {
     const validSet = new Set(pendingRequests.map((r) => r.email));
     setSelectedEmails((prev) => prev.filter((email) => validSet.has(email)));
+    for (const email of Array.from(manualLinkTouchedRef.current)) {
+      if (!validSet.has(email)) manualLinkTouchedRef.current.delete(email);
+    }
   }, [pendingRequests]);
+
+  // 대기 요청의 실명·구글 이름을 조직도 미가입 명단과 자동 매칭 (수동 선택 항목은 보호)
+  useEffect(() => {
+    if (pendingRequests.length === 0) return;
+    const candidateMembers = unjoinedOrgMembers.map((x) => x.member);
+    setLinkMemberIdByEmail((prev) => {
+      const next: Record<string, string> = {};
+      const usedIds = new Set<string>();
+      const validPendingEmails = new Set(pendingRequests.map((r) => r.email));
+
+      // 1) 수동 선택한 유효 매핑을 우선 고정
+      for (const email of Array.from(validPendingEmails)) {
+        const chosen = prev[email];
+        if (
+          manualLinkTouchedRef.current.has(email) &&
+          chosen &&
+          unjoinedById.has(chosen) &&
+          !usedIds.has(chosen)
+        ) {
+          next[email] = chosen;
+          usedIds.add(chosen);
+        } else if (manualLinkTouchedRef.current.has(email)) {
+          next[email] = '';
+        }
+      }
+
+      // 2) 나머지 대기 요청 자동 매칭
+      for (const req of pendingRequests) {
+        if (manualLinkTouchedRef.current.has(req.email)) continue;
+        const matched = matchUnjoinedOrgMember(
+          candidateMembers,
+          req.name,
+          req.googleName,
+          usedIds
+        );
+        if (matched) {
+          next[req.email] = matched.id;
+          usedIds.add(matched.id);
+        } else {
+          next[req.email] = '';
+        }
+      }
+
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(next);
+      if (
+        prevKeys.length === nextKeys.length &&
+        nextKeys.every((k) => prev[k] === next[k])
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [pendingRequests, unjoinedOrgMembers, unjoinedById]);
 
   useEffect(() => {
     const validRoleIds = new Set(standingRoles.map((r) => r.id));
@@ -140,12 +239,28 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
     const selectedSet = new Set(selectedEmails);
     const items: ApproveAccessRequestInput[] = pendingRequests
       .filter((r) => selectedSet.has(r.email))
-      .map((r) => ({
-        email: r.email,
-        name: r.name,
-        standingRoleIds: roleIdsByEmail[r.email] || [],
-        termId: activeTermId,
-      }));
+      .map((r) => {
+        const linkedId = linkMemberIdByEmail[r.email]?.trim() || '';
+        const linkedMember = linkedId ? unjoinedById.get(linkedId)?.member : undefined;
+        const customDisplayName = (
+          displayNameByEmail[r.email] ??
+          r.name ??
+          ''
+        ).trim();
+        return {
+          email: r.email,
+          ...(linkedMember
+            ? {
+                linkMemberId: linkedMember.id,
+                name: linkedMember.name,
+              }
+            : {
+                name: customDisplayName || r.name,
+              }),
+          standingRoleIds: roleIdsByEmail[r.email] || [],
+          termId: activeTermId,
+        };
+      });
     if (items.length === 0) return;
 
     setApproveBusy(true);
@@ -153,6 +268,19 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
       await onApprove(items);
       setSelectedEmails([]);
       setRoleIdsByEmail((prev) => {
+        const next = { ...prev };
+        for (const item of items) delete next[item.email];
+        return next;
+      });
+      setLinkMemberIdByEmail((prev) => {
+        const next = { ...prev };
+        for (const item of items) {
+          delete next[item.email];
+          manualLinkTouchedRef.current.delete(item.email);
+        }
+        return next;
+      });
+      setDisplayNameByEmail((prev) => {
         const next = { ...prev };
         for (const item of items) delete next[item.email];
         return next;
@@ -242,6 +370,18 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
               const checked = selectedEmails.includes(req.email);
               const displayName = req.name?.trim() || req.email.split('@')[0];
               const reqTime = formatCompactRequestTime(req.requestedAt);
+              const linkedMemberId = linkMemberIdByEmail[req.email] || '';
+              const linkedEntry = linkedMemberId
+                ? unjoinedById.get(linkedMemberId)
+                : undefined;
+              const otherSelectedIds = new Set(
+                Object.entries(linkMemberIdByEmail)
+                  .filter(([email, id]) => email !== req.email && Boolean(id))
+                  .map(([, id]) => id)
+              );
+              const showGoogleDiff =
+                Boolean(req.googleName?.trim()) &&
+                req.googleName!.trim() !== displayName;
 
               return (
                 <div
@@ -277,6 +417,11 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                         <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
                           {displayName}
                         </span>
+                        {showGoogleDiff && (
+                          <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#6B7684]">
+                            Google: {req.googleName}
+                          </span>
+                        )}
                         {reqTime && (
                           <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
                             {reqTime}
@@ -292,7 +437,59 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                     </div>
                   </label>
 
-                  <div className="pl-6">
+                  <div className="space-y-t2 pl-6">
+                    <div className="flex flex-wrap items-center gap-t2">
+                      {unjoinedOrgMembers.length > 0 && (
+                        <select
+                          aria-label={`${displayName} 조직도 명단 연결`}
+                          value={linkedMemberId}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            manualLinkTouchedRef.current.add(req.email);
+                            setLinkMemberIdByEmail((prev) => ({
+                              ...prev,
+                              [req.email]: nextId,
+                            }));
+                          }}
+                          className="h-8 min-w-0 max-w-full rounded-xl border border-[#E5E8EB] bg-white px-2.5 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
+                        >
+                          <option value="">새 리더로 등록</option>
+                          {unjoinedOrgMembers.map(({ member, orgRoleLabel }) => (
+                            <option
+                              key={member.id}
+                              value={member.id}
+                              disabled={otherSelectedIds.has(member.id)}
+                            >
+                              {member.name}
+                              {orgRoleLabel ? ` · ${orgRoleLabel}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {linkedEntry ? (
+                        <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#E6F9F1] px-2 py-1 text-[11px] font-bold text-[#007A52]">
+                          <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>조직도 &apos;{linkedEntry.member.name}&apos; 연동</span>
+                        </span>
+                      ) : (
+                        <input
+                          type="text"
+                          aria-label={`${displayName} 앱 표시 이름`}
+                          maxLength={40}
+                          value={displayNameByEmail[req.email] ?? displayName}
+                          onChange={(e) =>
+                            setDisplayNameByEmail((prev) => ({
+                              ...prev,
+                              [req.email]: e.target.value,
+                            }))
+                          }
+                          placeholder="표시할 실명"
+                          className="h-8 w-36 min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12px]"
+                        />
+                      )}
+                    </div>
+
                     <StandingRoleTagPicker
                       compact
                       standingRoles={standingRoles}

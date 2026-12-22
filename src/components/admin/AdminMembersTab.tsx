@@ -228,6 +228,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
       {/* 1. 접근 승인 대기 (단일 정본) */}
       {repositoryMode === 'google_direct' && (
         <AccessApprovalQueueCard
+          snapshot={snapshot}
           activeTermId={activeTerm.id}
           requests={accessRequests}
           pendingCount={effectivePendingAccessCount}

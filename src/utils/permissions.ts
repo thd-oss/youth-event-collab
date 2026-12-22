@@ -558,3 +558,65 @@ export function buildPlaceholderMemberEmail(seed: string): string {
   const prefix = normalized || `leader${Date.now().toString(36)}`;
   return `${prefix}@youth.church`;
 }
+
+/**
+ * 조직도 선등록 미가입 임시 이메일(`@youth.church`) 여부 판별.
+ */
+export function isPlaceholderMemberEmail(email?: string): boolean {
+  const clean = (email || '').trim().toLowerCase();
+  return !clean || clean.endsWith('@youth.church');
+}
+
+/**
+ * 사람 이름 매칭용 정규화 (괄호 부가 표기 제거 + 공백 제거 + 소문자화).
+ */
+export function normalizePersonNameForMatch(raw?: string): string {
+  return (raw || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\s+/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * 승인 대기 요청의 실명/구글 이름과 조직도 미가입(@youth.church) 명단을 안전하게 자동 매칭한다.
+ * - 오매칭을 막기 위해 정확 일치 또는 2자 이상 포함 결과가 유일(1명)할 때만 반환한다.
+ */
+export function matchUnjoinedOrgMember(
+  candidates: ReadonlyArray<Member>,
+  requestName?: string,
+  googleName?: string,
+  excludeIds?: ReadonlySet<string>
+): Member | null {
+  const pool = excludeIds
+    ? candidates.filter((m) => !excludeIds.has(m.id))
+    : candidates;
+  if (pool.length === 0) return null;
+
+  const findUniqueExact = (targetRaw?: string): Member | null => {
+    const target = normalizePersonNameForMatch(targetRaw);
+    if (!target) return null;
+    const hits = pool.filter(
+      (m) => normalizePersonNameForMatch(m.name) === target
+    );
+    return hits.length === 1 ? hits[0] : null;
+  };
+
+  const exactByReq = findUniqueExact(requestName);
+  if (exactByReq) return exactByReq;
+
+  const exactByGoogle = findUniqueExact(googleName);
+  if (exactByGoogle) return exactByGoogle;
+
+  const normReq = normalizePersonNameForMatch(requestName);
+  if (normReq.length >= 2) {
+    const includedHits = pool.filter((m) => {
+      const mNorm = normalizePersonNameForMatch(m.name);
+      return mNorm.length >= 2 && normReq.includes(mNorm);
+    });
+    if (includedHits.length === 1) return includedHits[0];
+  }
+
+  return null;
+}

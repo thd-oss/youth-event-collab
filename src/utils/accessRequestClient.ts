@@ -27,6 +27,8 @@ export interface WorkspaceMetaInfo {
 export interface AccessRequestRecord {
   email: string;
   name: string;
+  googleName?: string;
+  customNameProvided?: boolean;
   picture?: string;
   status: AccessRequestStatus;
   requestedAt: string;
@@ -279,7 +281,7 @@ export async function fetchMyAccessStatus(
 
 export async function submitMyAccessRequest(
   accessToken: string,
-  payload?: { displayName?: string; note?: string }
+  payload?: { displayName?: string; customName?: boolean; note?: string }
 ): Promise<SubmitAccessRequestResponse> {
   const res = await callAccessRequestsApi<{
     ok?: boolean;

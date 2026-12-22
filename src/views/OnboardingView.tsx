@@ -44,6 +44,7 @@ interface OnboardingViewProps {
     email: string;
   }) => Promise<{ ok: boolean; error?: string }>;
   onRefreshAccessStatus?: () => Promise<void>;
+  onUpdatePendingAccessName?: (displayName: string) => Promise<void>;
   onSignOutGoogle?: () => Promise<void>;
   onDemoEnterAsMember?: (memberId: string) => Promise<void>;
 }
@@ -78,6 +79,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   onContinueOffline,
   onJoinInvite,
   onRefreshAccessStatus,
+  onUpdatePendingAccessName,
   onSignOutGoogle,
   onDemoEnterAsMember,
 }) => {
@@ -98,6 +100,10 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   const [clientIdDraft, setClientIdDraft] = useState(effectiveGoogleClientId);
   const [originCopied, setOriginCopied] = useState(false);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const [realNameDraft, setRealNameDraft] = useState(
+    pendingAccessState?.name || ''
+  );
+  const [savingRealName, setSavingRealName] = useState(false);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [retryingBoot, setRetryingBoot] = useState(false);
@@ -113,6 +119,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     if (pendingAccessState) {
       setEmail(pendingAccessState.email);
       setName((prev) => prev.trim() || pendingAccessState.name || '');
+      setRealNameDraft(pendingAccessState.name || '');
       setAvatarLoadError(false);
     } else if (pendingGoogleProfile) {
       setEmail(pendingGoogleProfile.email);
@@ -174,6 +181,27 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       );
     } finally {
       setRetryingBoot(false);
+    }
+  };
+
+  const handleSaveRealName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdatePendingAccessName) return;
+    const trimmed = realNameDraft.trim();
+    if (!trimmed) {
+      setError('청년부 실명을 입력해 주세요.');
+      return;
+    }
+    setError(null);
+    setSavingRealName(true);
+    try {
+      await onUpdatePendingAccessName(trimmed);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : '실명 저장에 실패했습니다.'
+      );
+    } finally {
+      setSavingRealName(false);
     }
   };
 
@@ -408,6 +436,51 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     </p>
                   </div>
                 </div>
+
+                {pendingAccessState.status === 'pending' &&
+                  onUpdatePendingAccessName && (
+                    <form
+                      onSubmit={(e) => void handleSaveRealName(e)}
+                      className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
+                    >
+                      <div className="flex items-center justify-between gap-t2">
+                        <label
+                          htmlFor="pending-real-name-input"
+                          className="text-[12px] font-bold text-[#333D4B]"
+                        >
+                          청년부 실명
+                        </label>
+                        {pendingAccessState.customNameProvided && (
+                          <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[10.5px] font-bold text-[#007A52]">
+                            저장됨
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-t2">
+                        <input
+                          id="pending-real-name-input"
+                          type="text"
+                          maxLength={40}
+                          value={realNameDraft}
+                          onChange={(e) => setRealNameDraft(e.target.value)}
+                          placeholder="본명 입력 (예: 홍길동)"
+                          className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:text-[13px]"
+                        />
+                        <button
+                          type="submit"
+                          disabled={
+                            savingRealName ||
+                            !realNameDraft.trim() ||
+                            realNameDraft.trim() ===
+                              (pendingAccessState.name || '').trim()
+                          }
+                          className="min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border border-[#D1D6DB] bg-white px-3.5 py-1.5 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F2F4F6] disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          {savingRealName ? '저장 중...' : '저장'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
 
                 {error && (
                   <p

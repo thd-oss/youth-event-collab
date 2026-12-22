@@ -34,6 +34,8 @@ export interface WorkspaceMetaRecord {
 export interface AccessRequestRecord {
   email: string;
   name: string;
+  googleName?: string;
+  customNameProvided?: boolean;
   picture?: string;
   status: AccessRequestStatus;
   requestedAt: string;
@@ -774,6 +776,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const body = await parseJsonBody<{
       displayName?: unknown;
+      customName?: unknown;
       note?: unknown;
     }>(request);
 
@@ -829,18 +832,33 @@ export async function POST(request: Request): Promise<Response> {
     const store = await readRequestsStore({ bypassCache: true });
     const nowIso = new Date().toISOString();
     const displayName = sanitizeText(body.displayName, MAX_DISPLAY_NAME_LENGTH);
+    const isCustomName = body.customName === true;
     const note = sanitizeText(body.note, MAX_NOTE_LENGTH);
 
     const existingIdx = store.requests.findIndex(
       (r) => normalizeEmail(r.email) === user.email
     );
     const existing = existingIdx >= 0 ? store.requests[existingIdx] : null;
+    const resolvedGoogleName = user.name || existing?.googleName || undefined;
+    const customNameProvided = Boolean(
+      (isCustomName && displayName) || existing?.customNameProvided
+    );
+    const resolvedName =
+      isCustomName && displayName
+        ? displayName
+        : existing?.customNameProvided && existing.name
+        ? existing.name
+        : displayName || user.name || existing?.name || user.email;
+    const resolvedStatus: AccessRequestStatus =
+      isCustomName && existing?.status === 'rejected' ? 'rejected' : 'pending';
 
     const upserted: AccessRequestRecord = {
       email: user.email,
-      name: displayName || user.name || existing?.name || user.email,
+      name: resolvedName,
+      ...(resolvedGoogleName ? { googleName: resolvedGoogleName } : {}),
+      ...(customNameProvided ? { customNameProvided: true } : {}),
       picture: user.picture || existing?.picture,
-      status: 'pending',
+      status: resolvedStatus,
       requestedAt: existing?.requestedAt || nowIso,
       lastSeenAt: nowIso,
       ...(note ? { note } : existing?.note ? { note: existing.note } : {}),
