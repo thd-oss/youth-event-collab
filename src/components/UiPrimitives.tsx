@@ -69,23 +69,23 @@ export const HandoffStatusBadge: React.FC<HandoffStatusBadgeProps> = ({
     DRAFT: {
       label: '대기',
       shortLabel: '대기',
-      bg: '#F2F4F6',
-      text: '#4E5968',
-      dot: '#8B95A1',
+      bg: '#EFE7DE',
+      text: '#44403C',
+      dot: '#8F857C',
     },
     REQUESTED: {
       label: '요청됨',
       shortLabel: '요청됨',
-      bg: '#EDF4FF',
-      text: '#1B64DA',
-      dot: '#3182F6',
+      bg: '#F7EAEB',
+      text: '#661926',
+      dot: '#661926',
     },
     REVISION_NEEDED: {
       label: '보완',
       shortLabel: '보완',
-      bg: '#FFF0F1',
-      text: '#C81E2B',
-      dot: '#F04452',
+      bg: '#FEF2F2',
+      text: '#DC2626',
+      dot: '#EF4444',
     },
     COMPLETED: {
       label: '완료',
@@ -173,9 +173,9 @@ export const ColorTokenPicker: React.FC<ColorTokenPickerProps> = ({
             aria-checked={selected}
             aria-label={p.label}
             onClick={() => onChange(token)}
-            className={`ui-target-btn flex h-7 w-7 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${
+            className={`ui-target-btn flex h-7 w-7 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary ${
               selected
-                ? 'scale-105 ring-2 ring-[#191F28] ring-offset-2'
+                ? 'scale-105 ring-2 ring-ink-primary ring-offset-2'
                 : 'opacity-80 hover:opacity-100'
             }`}
             style={{ backgroundColor: p.bg }}
@@ -215,18 +215,18 @@ export const TdsSwitch: React.FC<TdsSwitchProps> = ({
   return (
     <label
       htmlFor={id}
-      className={`flex items-center justify-between gap-t3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3 transition ${
+      className={`flex items-center justify-between gap-t3 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3 transition ${
         disabled
           ? 'cursor-not-allowed opacity-50'
-          : 'cursor-pointer hover:bg-[#F2F4F6]/70'
+          : 'cursor-pointer hover:bg-surface-recessed/70'
       } ${className}`}
     >
       <div className="min-w-0 flex-1">
-        <div className="text-ko-wrap text-[14px] font-semibold leading-snug text-[#191F28]">
+        <div className="text-ko-wrap text-[14px] font-semibold leading-snug text-ink-primary">
           {label}
         </div>
         {meta && (
-          <div className="mt-t1 flex min-w-0 flex-wrap items-center gap-t2 text-[11.5px] font-medium text-[#6B7684]">
+          <div className="mt-t1 flex min-w-0 flex-wrap items-center gap-t2 text-[11.5px] font-medium text-ink-muted">
             {meta}
           </div>
         )}
@@ -263,7 +263,7 @@ export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
   className = '',
 }) => (
   <div
-    className={`@container flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D8DDE3] bg-[#FAFBFD] text-center ${
+    className={`@container flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D8DDE3] bg-surface-subtle text-center ${
       compact
         ? 'px-4 py-5'
         : 'px-4 py-7 @min-[360px]:px-6 @min-[360px]:py-9'
@@ -272,12 +272,12 @@ export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
     {icon && (
       <div
         aria-hidden="true"
-        className="mb-t3 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#6B7684] ring-1 ring-[#E5E8EB]"
+        className="mb-t3 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-ink-muted ring-1 ring-line"
       >
         {icon}
       </div>
     )}
-    <p className="text-ko-wrap text-[14.5px] font-semibold text-[#333D4B]">
+    <p className="text-ko-wrap text-[14.5px] font-semibold text-ink-secondary">
       {title}
     </p>
     {(action || secondaryAction) && (
@@ -317,14 +317,14 @@ export const KpiTile: React.FC<KpiTileProps> = ({
     { num: string; dot: string | null; activeSurface: string }
   > = {
     default: {
-      num: 'text-[#191F28]',
+      num: 'text-ink-primary',
       dot: null,
-      activeSurface: 'border-[#191F28] bg-[#FAFBFD] ring-1 ring-[#191F28]/10',
+      activeSurface: 'border-ink-primary bg-surface-subtle ring-1 ring-ink-primary/10',
     },
     blue: {
-      num: 'text-[#1B64DA]',
-      dot: '#3182F6',
-      activeSurface: 'border-[#3182F6] bg-[#F5F9FF] ring-1 ring-[#3182F6]/15',
+      num: 'text-brand-primary',
+      dot: '#661926',
+      activeSurface: 'border-brand-primary bg-brand-soft ring-1 ring-brand-primary/15',
     },
     violet: {
       num: 'text-[#6D28D9]',
@@ -351,12 +351,12 @@ export const KpiTile: React.FC<KpiTileProps> = ({
   const baseClass = `@container flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition @min-[160px]:px-3.5 @min-[160px]:py-3 @min-[210px]:px-4 @min-[210px]:py-3.5 ${
     active
       ? st.activeSurface
-      : 'border-[#E5E8EB] bg-white hover:border-[#C9CFD6]'
+      : 'border-line bg-white hover:border-line-strong'
   } ${className}`;
 
   const content = (
     <>
-      <span className="flex min-w-0 items-center gap-t2 text-[11.5px] font-medium leading-snug text-[#6B7684] @min-[165px]:text-[12px]">
+      <span className="flex min-w-0 items-center gap-t2 text-[11.5px] font-medium leading-snug text-ink-muted @min-[165px]:text-[12px]">
         {st.dot && (
           <span
             aria-hidden="true"
@@ -374,7 +374,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
         </span>
       </div>
       {sublabel && (
-        <span className="text-ko-wrap mt-t1 text-[11px] font-medium leading-snug text-[#8B95A1] tabular-nums @min-[165px]:text-[11.5px]">
+        <span className="text-ko-wrap mt-t1 text-[11px] font-medium leading-snug text-ink-subtle tabular-nums @min-[165px]:text-[11.5px]">
           {sublabel}
         </span>
       )}
@@ -505,8 +505,8 @@ export const ContentZone: React.FC<ContentZoneProps> = ({
   const Tag = as;
   const surfaceClass =
     variant === 'reference'
-      ? 'border-y border-[#E4E9F0] bg-[#F6F8FB] md:rounded-3xl md:border md:border-[#E4E9F0]'
-      : 'border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]';
+      ? 'border-y border-line bg-surface-subtle md:rounded-3xl md:border md:border-line'
+      : 'border-y border-line bg-white md:rounded-3xl md:border md:border-line md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]';
 
   const paddingClass =
     padding === 'none'
@@ -534,8 +534,8 @@ const SUBGROUP_TONE_MAP: Record<
   NonNullable<SubGroupHeaderProps['tone']>,
   { text: string; pill: string }
 > = {
-  default: { text: 'text-[#4E5968]', pill: 'bg-[#F2F4F6] text-[#6B7684]' },
-  blue: { text: 'text-[#1B64DA]', pill: 'bg-[#EDF4FF] text-[#1B64DA]' },
+  default: { text: 'text-ink-secondary', pill: 'bg-surface-canvas text-ink-muted' },
+  blue: { text: 'text-brand-primary', pill: 'bg-brand-soft text-brand-primary' },
   emerald: { text: 'text-[#007A52]', pill: 'bg-[#E9F9F1] text-[#007A52]' },
   amber: { text: 'text-[#B45309]', pill: 'bg-[#FEF3C7] text-[#B45309]' },
   rose: { text: 'text-[#C81E2B]', pill: 'bg-[#FFF0F1] text-[#C81E2B]' },
@@ -642,16 +642,16 @@ export function ResponsiveTabStrip<T extends string>({
 
   const wrapperTrackClass =
     variant === 'underline'
-      ? 'border-b border-[#E5E8EB] bg-white'
+      ? 'border-b border-line bg-white'
       : variant === 'segment'
-      ? 'rounded-2xl bg-[#E6EAF0]/90 p-1 ring-1 ring-inset ring-[#DCE2EA]/70'
+      ? 'rounded-2xl bg-line/90 p-1 ring-1 ring-inset ring-line-strong/70'
       : '';
 
   const fadeFromClass =
     variant === 'segment'
-      ? 'from-[#E6EAF0]'
+      ? 'from-line'
       : surface === 'canvas'
-      ? 'from-[#F2F4F6]'
+      ? 'from-surface-canvas'
       : 'from-white';
   const fadeRadiusLeft = variant === 'segment' ? 'rounded-l-2xl' : '';
   const fadeRadiusRight = variant === 'segment' ? 'rounded-r-2xl' : '';
@@ -685,33 +685,33 @@ export function ResponsiveTabStrip<T extends string>({
             variant === 'underline'
               ? `min-h-[44px] border-b-2 px-3 text-[13.5px] ${
                   active
-                    ? 'border-[#191F28] font-bold text-[#191F28]'
-                    : 'border-transparent font-medium text-[#8B95A1] hover:text-[#4E5968]'
+                    ? 'border-ink-primary font-bold text-ink-primary'
+                    : 'border-transparent font-medium text-ink-subtle hover:text-ink-secondary'
                 }`
               : variant === 'segment'
               ? `min-h-[36px] rounded-xl px-3 py-1.5 text-[12.5px] font-bold ${
                   active
-                    ? 'bg-white text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-white text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`
               : `min-h-[34px] rounded-full px-3 py-1.5 text-[12.5px] font-bold ${
                   active
-                    ? 'bg-[#191F28] text-white shadow-2xs'
-                    : 'bg-white/90 text-[#4E5968] ring-1 ring-inset ring-[#DCE2EA] hover:bg-white hover:text-[#191F28]'
+                    ? 'bg-ink-primary text-white shadow-2xs'
+                    : 'bg-white/90 text-ink-secondary ring-1 ring-inset ring-line-strong hover:bg-white hover:text-ink-primary'
                 }`;
 
           const countClass =
             variant === 'pill'
               ? active
                 ? 'text-white/80'
-                : 'text-[#8B95A1]'
+                : 'text-ink-subtle'
               : variant === 'underline'
               ? active
-                ? 'rounded-full bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#191F28]'
-                : 'text-[11.5px] font-semibold text-[#8B95A1]'
+                ? 'rounded-full bg-surface-canvas px-1.5 py-0.5 text-[11px] font-bold text-ink-primary'
+                : 'text-[11.5px] font-semibold text-ink-subtle'
               : active
-              ? 'text-[#4E5968]'
-              : 'text-[#8B95A1]';
+              ? 'text-ink-secondary'
+              : 'text-ink-subtle';
 
           return (
             <button
@@ -791,7 +791,7 @@ export const MemberIdentityRow: React.FC<MemberIdentityRowProps> = ({
       {leading && <div className="shrink-0">{leading}</div>}
       <div className="flex min-w-0 flex-1 flex-col @min-[220px]:flex-row @min-[220px]:items-center @min-[220px]:gap-t2">
         <div className="flex min-w-0 items-center gap-t2">
-          <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold leading-snug text-[#191F28]">
+          <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold leading-snug text-ink-primary">
             {name}
           </span>
           {badge && (
@@ -801,7 +801,7 @@ export const MemberIdentityRow: React.FC<MemberIdentityRowProps> = ({
         {roleSummary && (
           <span
             title={roleSummary}
-            className="min-w-0 truncate text-[12px] font-medium leading-snug text-[#6B7684]"
+            className="min-w-0 truncate text-[12px] font-medium leading-snug text-ink-muted"
           >
             {roleSummary}
           </span>
@@ -855,7 +855,7 @@ export const FilenameTruncate: React.FC<FilenameTruncateProps> = ({
       <span className="min-w-0 truncate">{stem}</span>
       {ext && <span className="shrink-0 whitespace-nowrap">{ext}</span>}
       {sizeText && (
-        <span className="ml-1 shrink-0 whitespace-nowrap text-[0.88em] font-medium text-[#8B95A1] tabular-nums">
+        <span className="ml-1 shrink-0 whitespace-nowrap text-[0.88em] font-medium text-ink-subtle tabular-nums">
           {sizeText}
         </span>
       )}
@@ -882,7 +882,7 @@ const BUDGET_TONE_STYLES: Record<
   BudgetGaugeTone,
   { dot: string; text: string; accent: string }
 > = {
-  blue: { dot: '#3182F6', text: 'text-[#1B64DA]', accent: '#3182F6' },
+  blue: { dot: '#661926', text: 'text-brand-primary', accent: '#661926' },
   violet: { dot: '#7C3AED', text: 'text-[#6D28D9]', accent: '#7C3AED' },
   emerald: { dot: '#00A870', text: 'text-[#007A52]', accent: '#00A870' },
   amber: { dot: '#F59E0B', text: 'text-[#B45309]', accent: '#F59E0B' },
@@ -906,7 +906,7 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
   return (
     <div className={`@container w-full min-w-0 ${className}`}>
       <div
-        className={`grid grid-cols-1 divide-y divide-[#EFF2F5] ${
+        className={`grid grid-cols-1 divide-y divide-surface-recessed ${
           items.length > 1
             ? '@min-[340px]:grid-cols-2 @min-[340px]:divide-x @min-[340px]:divide-y-0'
             : ''
@@ -938,7 +938,7 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
                     className="h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: isOver ? '#F04452' : tone.dot }}
                   />
-                  <span className="text-ko-wrap min-w-0 text-[12px] font-semibold text-[#4E5968]">
+                  <span className="text-ko-wrap min-w-0 text-[12px] font-semibold text-ink-secondary">
                     {item.label}
                   </span>
                 </span>
@@ -965,10 +965,10 @@ export const BudgetGaugePair: React.FC<BudgetGaugePairProps> = ({
               />
 
               <div className="mt-t2 flex flex-wrap items-baseline justify-between gap-x-t2 gap-y-0.5 text-[12px] tabular-nums">
-                <span className="whitespace-nowrap font-bold text-[#191F28]">
+                <span className="whitespace-nowrap font-bold text-ink-primary">
                   {fmt(item.spent)}
                 </span>
-                <span className="whitespace-nowrap font-medium text-[#8B95A1]">
+                <span className="whitespace-nowrap font-medium text-ink-subtle">
                   / {fmt(item.budget)}
                 </span>
               </div>
@@ -1024,8 +1024,8 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
           <span
             className={`truncate text-[15.5px] font-extrabold tracking-tight leading-snug transition-colors ${
               isDone
-                ? 'text-[#6B7684] group-hover:text-[#1B64DA]'
-                : 'text-[#191F28] group-hover:text-[#1B64DA]'
+                ? 'text-ink-muted group-hover:text-brand-primary'
+                : 'text-ink-primary group-hover:text-brand-primary'
             }`}
           >
             {title}
@@ -1040,21 +1040,21 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
           {progressPercent !== undefined && (
             <span
               className={`text-[12px] font-bold tabular-nums ${
-                isDone ? 'text-[#007A52]' : 'text-[#6B7684]'
+                isDone ? 'text-[#007A52]' : 'text-ink-muted'
               }`}
             >
               {isDone ? '완료' : `${progressPercent}%`}
             </span>
           )}
           {dDayLabel && (
-            <span className="text-[12px] font-semibold text-[#6B7684] tabular-nums">
+            <span className="text-[12px] font-semibold text-ink-muted tabular-nums">
               {dDayLabel}
             </span>
           )}
           {onClick && (
             <ChevronRight
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-[#9CA3AF] transition-colors group-hover:text-[#3182F6]"
+              className="h-4 w-4 shrink-0 text-[#9CA3AF] transition-colors group-hover:text-brand-primary"
             />
           )}
         </div>
@@ -1075,7 +1075,7 @@ export const EventGroupHeader: React.FC<EventGroupHeaderProps> = ({
   );
 
   const baseClass = `group -mx-2 block w-[calc(100%+1rem)] rounded-xl px-2 py-1.5 text-left transition-colors duration-150 ${
-    onClick ? 'hover:bg-[#F6F8FB] touch-manipulation' : ''
+    onClick ? 'hover:bg-surface-subtle touch-manipulation' : ''
   } ${className}`;
 
   if (onClick) {
@@ -1106,7 +1106,7 @@ export const EventGroupBlock: React.FC<EventGroupBlockProps> = ({
     <EventGroupHeader {...headerProps} />
     {children && (
       <div className="mt-t1 ml-[4.5px] border-l-[1.5px] border-[#E5E9F0] pl-4">
-        <div className="divide-y divide-[#F2F4F6]">{children}</div>
+        <div className="divide-y divide-surface-canvas">{children}</div>
       </div>
     )}
   </div>
@@ -1138,8 +1138,8 @@ const CHIP_TONE_CLASS: Record<
   NonNullable<ExpandableMemberChipItem['tone']>,
   string
 > = {
-  default: 'bg-[#F2F4F6] text-[#333D4B]',
-  lead: 'bg-[#EDF4FF] text-[#1B64DA]',
+  default: 'bg-surface-canvas text-ink-secondary',
+  lead: 'bg-brand-soft text-brand-primary',
   me: 'bg-[#E9F9F1] text-[#007A52]',
 };
 
@@ -1167,7 +1167,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
 
   if (resolvedItems.length === 0) {
     return (
-      <span className={`type-meta text-[#8B95A1] ${className}`}>{emptyText}</span>
+      <span className={`type-meta text-ink-subtle ${className}`}>{emptyText}</span>
     );
   }
 
@@ -1177,10 +1177,10 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
       : 'px-2.5 py-0.5 text-[12px] leading-[19px]';
   const peekHeightClass = size === 'xs' ? 'h-[20px]' : 'h-[22px]';
   const ringClass =
-    surface === 'tinted' ? 'ring-[1.5px] ring-[#F6F8FB]' : 'ring-[1.5px] ring-white';
+    surface === 'tinted' ? 'ring-[1.5px] ring-surface-subtle' : 'ring-[1.5px] ring-white';
   const defaultChipBg =
     surface === 'tinted'
-      ? 'bg-white text-[#333D4B] shadow-[0_1px_1px_rgba(15,23,42,0.04)]'
+      ? 'bg-white text-ink-secondary shadow-[0_1px_1px_rgba(15,23,42,0.04)]'
       : CHIP_TONE_CLASS.default;
   const peek1Bg = surface === 'tinted' ? 'bg-[#E2E7F0]' : 'bg-[#E3E8EF]';
   const peek2Bg = surface === 'tinted' ? 'bg-[#EBEFF5]' : 'bg-[#ECEFF4]';
@@ -1252,7 +1252,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
               aria-expanded={false}
               aria-label={`참여 인원 ${resolvedItems.length}명 전체 보기`}
               onClick={() => setExpanded(true)}
-              className="attendee-stack-trigger inline-flex items-center rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6]"
+              className="attendee-stack-trigger inline-flex items-center rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
             >
               <span
                 aria-hidden="true"
@@ -1264,7 +1264,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
                   className={`attendee-stack-peek attendee-stack-peek-2 relative z-0 -ml-4.5 inline-block ${peekHeightClass} w-6 shrink-0 rounded-full ${peek2Bg} ${ringClass}`}
                 />
               )}
-              <span className="ml-1.5 shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
+              <span className="ml-1.5 shrink-0 whitespace-nowrap text-[12px] font-medium text-ink-subtle tabular-nums">
                 외 {extraCount}인
               </span>
             </button>
@@ -1279,7 +1279,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
         aria-expanded={false}
         aria-label={`인원 ${resolvedItems.length}명 전체 보기`}
         onClick={() => setExpanded(true)}
-        className={`attendee-stack-trigger attendee-stack-enter inline-flex flex-wrap items-center gap-t1 rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3182F6] ${className}`}
+        className={`attendee-stack-trigger attendee-stack-enter inline-flex flex-wrap items-center gap-t1 rounded-full py-0.5 text-left touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary ${className}`}
       >
         {renderChip(resolvedItems[0], '', undefined, false)}
 
@@ -1303,7 +1303,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
           )}
         </span>
 
-        <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
+        <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-ink-subtle tabular-nums">
           외 {extraCount}인
         </span>
       </button>
@@ -1330,7 +1330,7 @@ export const ExpandableAttendeeChips: React.FC<ExpandableAttendeeChipsProps> = (
         aria-expanded={true}
         aria-label="인원 목록 접기"
         onClick={() => setExpanded(false)}
-        className="attendee-chip-enter inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium text-[#8B95A1] transition-colors hover:bg-[#F2F4F6] hover:text-[#4E5968] touch-manipulation select-none"
+        className="attendee-chip-enter inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium text-ink-subtle transition-colors hover:bg-surface-canvas hover:text-ink-secondary touch-manipulation select-none"
         style={{ animationDelay: `${Math.min(extraCount, 5) * 28}ms` }}
       >
         접기
@@ -1538,14 +1538,14 @@ export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
                 ? 'top left'
                 : 'top right',
             }}
-            className="z-[90] max-h-[min(22rem,70dvh)] min-w-[176px] max-w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-[0_12px_32px_rgba(25,31,40,0.16)]"
+            className="z-[90] max-h-[min(22rem,70dvh)] min-w-[176px] max-w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white p-1.5 shadow-[0_12px_32px_rgba(25,31,40,0.16)]"
           >
             {items.map((item) => (
               <React.Fragment key={item.id}>
                 {item.dividerBefore && (
                   <div
                     role="separator"
-                    className="my-1 h-px bg-[#EFF2F5]"
+                    className="my-1 h-px bg-surface-recessed"
                   />
                 )}
                 <button
@@ -1560,13 +1560,13 @@ export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
                   className={`flex min-h-[38px] w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[13px] font-semibold whitespace-nowrap touch-manipulation transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
                     item.tone === 'danger'
                       ? 'text-[#C81E2B] hover:bg-[#FFF0F1] active:bg-[#FFE4E6]'
-                      : 'text-[#333D4B] hover:bg-[#F2F4F6] active:bg-[#E8ECEF]'
+                      : 'text-ink-secondary hover:bg-surface-canvas active:bg-line'
                   }`}
                 >
                   {item.icon && (
                     <span
                       className={`inline-flex shrink-0 items-center ${
-                        item.tone === 'danger' ? 'text-[#F04452]' : 'text-[#6B7684]'
+                        item.tone === 'danger' ? 'text-[#F04452]' : 'text-ink-muted'
                       }`}
                       aria-hidden="true"
                     >
@@ -1597,11 +1597,11 @@ export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
         className={`ui-target-btn inline-flex items-center justify-center rounded-xl touch-manipulation select-none transition-colors duration-150 active:scale-[0.96] ${
           compact
             ? open
-              ? 'h-8 w-8 bg-[#EEF5FF] text-[#1B64DA]'
-              : 'h-8 w-8 text-[#6B7684] hover:bg-[#F2F4F6] hover:text-[#191F28]'
+              ? 'h-8 w-8 bg-brand-soft text-brand-primary'
+              : 'h-8 w-8 text-ink-muted hover:bg-surface-canvas hover:text-ink-primary'
             : open
-            ? 'h-9 w-9 border border-[#BFD8FF] bg-[#EEF5FF] text-[#1B64DA]'
-            : 'h-9 w-9 border border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6] hover:text-[#191F28]'
+            ? 'h-9 w-9 border border-[#BFD8FF] bg-brand-soft text-brand-primary'
+            : 'h-9 w-9 border border-line bg-white text-ink-secondary hover:bg-surface-canvas hover:text-ink-primary'
         } ${buttonClassName}`}
       >
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />

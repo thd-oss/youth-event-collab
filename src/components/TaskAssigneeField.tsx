@@ -207,14 +207,14 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
     <section
       className={
         frameless
-          ? 'space-y-t3 border-t border-[#EFF2F5] pt-4'
-          : 'space-y-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3'
+          ? 'space-y-t3 border-t border-surface-recessed pt-4'
+          : 'space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3'
       }
     >
       {/* 1. 현재 배정된 담당자 요약 */}
       <div className="flex flex-wrap items-center justify-between gap-t2">
         <div className="flex min-w-0 flex-wrap items-center gap-t2">
-          <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
+          <span className="text-[13px] font-bold text-ink-primary tabular-nums">
             담당자 ({resolvedOwners.length}명)
           </span>
           {resolvedOwners.length === 0 ? (
@@ -231,7 +231,7 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
           <button
             type="button"
             onClick={() => setShowAllLeaders((v) => !v)}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 text-[11px] font-bold text-[#1B64DA] touch-manipulation transition hover:bg-[#DCEBFF]"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-brand-soft px-2 py-1 text-[11px] font-bold text-brand-primary touch-manipulation transition hover:bg-brand-border"
           >
             {showAllLeaders ? '행사 담당만 보기' : '+ 전체 리더 보기'}
           </button>
@@ -259,11 +259,11 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
       />
 
       {/* 3. 선택적 보조 영역: 역할 연동 단일 드롭다운 1개 */}
-      <div className="space-y-t3 border-t border-[#ECEFF2] pt-3">
+      <div className="space-y-t3 border-t border-surface-recessed pt-3">
         <div className="space-y-t1">
           <label
             htmlFor={roleSelectId}
-            className="block text-[12px] font-semibold text-[#6B7684]"
+            className="block text-[12px] font-semibold text-ink-muted"
           >
             역할 연동 (선택)
           </label>
@@ -273,7 +273,7 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
               disabled={disabled}
               value={roleSelectValue}
               onChange={(e) => handleRoleLinkChange(e.target.value)}
-              className="min-h-[42px] w-full appearance-none rounded-xl border border-[#E5E8EB] bg-white py-2 pl-3 pr-9 text-[16px] font-semibold text-[#191F28] outline-none transition-colors duration-150 focus:border-[#3182F6] disabled:bg-[#F2F4F6] disabled:text-[#8B95A1] sm:text-[13px]"
+              className="min-h-[42px] w-full appearance-none rounded-xl border border-line bg-white py-2 pl-3 pr-9 text-[16px] font-semibold text-ink-primary outline-none transition-colors duration-150 focus:border-brand-primary disabled:bg-surface-canvas disabled:text-ink-subtle sm:text-[13px]"
             >
               <option value="none">선택 안 함</option>
               {tfRoles.length > 0 && (
@@ -299,7 +299,7 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
             </select>
             <ChevronDown
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#6B7684]"
+              className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-ink-muted"
             />
           </div>
         </div>

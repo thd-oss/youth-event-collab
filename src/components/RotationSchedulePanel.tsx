@@ -456,7 +456,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
       onClose={() => setCreateOpen(false)}
       title="새 순번표 만들기"
       contextMeta={
-        <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+        <span className="whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-bold text-ink-secondary">
           {activeTerm.name}
         </span>
       }
@@ -466,7 +466,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             <button
               type="submit"
               form={createFormId}
-              className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+              className="whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover"
             >
               순번표 생성
             </button>
@@ -492,7 +492,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-new-title`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-ink-muted"
           >
             순번표 이름
           </label>
@@ -503,12 +503,12 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="예: 월말 기도회 / 주일 대표기도"
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] font-bold text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
           />
         </div>
 
         <div>
-          <span className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+          <span className="mb-t2 block text-[12px] font-semibold text-ink-muted">
             반복 주기
           </span>
           <div className="grid grid-cols-1 gap-t2 @min-[300px]:grid-cols-3">
@@ -525,8 +525,8 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 onClick={() => setNewCadence(c.key)}
                 className={`flex flex-col items-center justify-center rounded-xl border px-2.5 py-2 transition ${
                   newCadence === c.key
-                    ? 'border-[#3182F6] bg-[#F4F8FF] text-[#1B64DA]'
-                    : 'border-[#E5E8EB] bg-white text-[#4E5968]'
+                    ? 'border-brand-primary bg-[#F4F8FF] text-brand-primary'
+                    : 'border-line bg-white text-ink-secondary'
                 }`}
               >
                 <span className="whitespace-nowrap text-[13px] font-bold">
@@ -543,7 +543,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-new-desc`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-ink-muted"
           >
             메모 (선택)
           </label>
@@ -553,12 +553,12 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             value={newDesc}
             onChange={(e) => setNewDesc(e.target.value)}
             placeholder="간단한 메모"
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[13px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
           />
         </div>
 
         <div>
-          <span className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+          <span className="mb-t2 block text-[12px] font-semibold text-ink-muted">
             강조 색상
           </span>
           <ColorTokenPicker value={newColor} onChange={setNewColor} />
@@ -581,7 +581,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
   if (schedules.length === 0) {
     return (
       <div className="@container">
-        <section className="space-y-t4 border-y border-[#E8ECEF] bg-white px-4 py-5 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4">
+        <section className="space-y-t4 border-y border-line bg-white px-4 py-5 md:rounded-3xl md:border md:border-line md:p-t4">
           <div className="flex flex-wrap items-center justify-between gap-t2">
             <h3 className="type-zone-title text-ko-wrap">순번표 추가</h3>
             {canEdit && (
@@ -594,7 +594,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   setNewColor('blue');
                   setCreateOpen(true);
                 }}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-1.5 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-surface-canvas px-3 py-1.5 text-[12.5px] font-bold text-ink-secondary transition hover:bg-line"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>직접 만들기</span>
@@ -609,12 +609,12 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => createSchedule(preset)}
-                className="group flex min-w-0 items-center justify-between gap-t2 rounded-2xl bg-[#F6F8FB] px-4 py-3.5 text-left transition hover:bg-[#EDF4FF] disabled:opacity-50"
+                className="group flex min-w-0 items-center justify-between gap-t2 rounded-2xl bg-surface-subtle px-4 py-3.5 text-left transition hover:bg-brand-soft disabled:opacity-50"
               >
-                <span className="text-ko-wrap text-[14.5px] font-bold text-[#191F28] group-hover:text-[#1B64DA]">
+                <span className="text-ko-wrap text-[14.5px] font-bold text-ink-primary group-hover:text-brand-primary">
                   {preset.title}
                 </span>
-                <Plus className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                <Plus className="h-4 w-4 shrink-0 text-brand-primary" />
               </button>
             ))}
           </div>
@@ -666,7 +666,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
               setNewColor('emerald');
               setCreateOpen(true);
             }}
-            className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+            className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" />
             <span>추가</span>
@@ -676,7 +676,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
 
       {/* 선택된 순번표 본문 */}
       {activeSchedule && (
-        <section className="space-y-t4 border-y border-[#E8ECEF] bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4 md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+        <section className="space-y-t4 border-y border-line bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4 md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
           {/* 상단 제목 + 다음 차례 공통 요약 + 액션 */}
           <div className="space-y-t2">
             <div className="flex flex-wrap items-center justify-between gap-t2">
@@ -707,7 +707,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 <button
                   type="button"
                   onClick={openUpcomingNotifyModal}
-                  className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EDF4FF] px-3 py-1.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DFEBFB]"
+                  className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12.5px] font-bold text-brand-primary transition hover:bg-[#DFEBFB]"
                 >
                   <Bell className="h-3.5 w-3.5 shrink-0" />
                   <span>알림</span>
@@ -734,14 +734,14 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                     aria-label="순번표 추가 작업"
                     aria-expanded={moreMenuOpen}
                     onClick={() => setMoreMenuOpen((v) => !v)}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink-secondary transition hover:bg-surface-canvas"
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </button>
                   {moreMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute top-full right-0 z-30 mt-t2 w-48 rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-lg"
+                      className="absolute top-full right-0 z-30 mt-t2 w-48 rounded-2xl border border-line bg-white p-1.5 shadow-lg"
                     >
                       {onSyncRotationSheet && (
                         <>
@@ -753,7 +753,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                               setMoreMenuOpen(false);
                               void handleSyncSheetClick('pull');
                             }}
-                            className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                            className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-ink-primary hover:bg-surface-canvas"
                           >
                             <Download className="h-3.5 w-3.5 text-[#007A52]" />
                             <span>시트 변경 불러오기</span>
@@ -766,9 +766,9 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                               setMoreMenuOpen(false);
                               void handleSyncSheetClick('push');
                             }}
-                            className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                            className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-ink-primary hover:bg-surface-canvas"
                           >
-                            <Upload className="h-3.5 w-3.5 text-[#3182F6]" />
+                            <Upload className="h-3.5 w-3.5 text-brand-primary" />
                             <span>시트로 내보내기</span>
                           </button>
                         </>
@@ -784,9 +784,9 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                           setBulkTab('paste');
                           setBulkOpen(true);
                         }}
-                        className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                        className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-ink-primary hover:bg-surface-canvas"
                       >
-                        <ListPlus className="h-3.5 w-3.5 text-[#4E5968]" />
+                        <ListPlus className="h-3.5 w-3.5 text-ink-secondary" />
                         <span>빠른 채우기</span>
                       </button>
                       <button
@@ -822,16 +822,16 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
 
             {nextUpcomingSlot && (
               <div className="flex flex-wrap items-center gap-t2 text-[13px] tabular-nums">
-                <span className="rounded-md bg-[#EDF4FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA]">
+                <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-bold text-brand-primary">
                   다음
                 </span>
-                <span className="font-bold text-[#191F28]">
+                <span className="font-bold text-ink-primary">
                   {!nextUpcomingResolved || nextUpcomingResolved.isEmpty
                     ? '미배정'
                     : nextUpcomingResolved.displayName}
                 </span>
-                <span className="text-[#D1D6DB]">·</span>
-                <span className="font-medium text-[#6B7684]">
+                <span className="text-line-strong">·</span>
+                <span className="font-medium text-ink-muted">
                   {nextUpcomingSlot.dateIso
                     ? `${formatKoreanShortDate(nextUpcomingSlot.dateIso)} · ${formatDDayLabel(
                         nextUpcomingSlot.dateIso,
@@ -870,7 +870,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
           )}
 
           {/* 분기 필터 + 검색 */}
-          <div className="flex flex-col gap-t2 border-t border-[#F2F4F6] pt-3 @min-[520px]:flex-row @min-[520px]:items-center @min-[520px]:justify-between">
+          <div className="flex flex-col gap-t2 border-t border-surface-canvas pt-3 @min-[520px]:flex-row @min-[520px]:items-center @min-[520px]:justify-between">
             <div className="min-w-0 @min-[520px]:flex-1">
               <ResponsiveTabStrip
                 variant="pill"
@@ -888,14 +888,14 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             </div>
 
             <div className="relative w-full @min-[520px]:w-44 @min-[520px]:shrink-0">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
               <input
                 type="text"
                 aria-label="순번 검색"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="검색"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-1.5 pr-3 pl-8 text-[12.5px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle py-1.5 pr-3 pl-8 text-[12.5px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
               />
             </div>
           </div>
@@ -921,27 +921,27 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   onClick={() => openSlotEditor(slot)}
                   className={`flex min-w-0 flex-col justify-between rounded-2xl p-3 text-left transition ${
                     resolved.isEmpty
-                      ? 'border border-dashed border-[#D8DEE6] bg-[#FAFBFD] hover:border-[#3182F6] hover:bg-white'
+                      ? 'border border-dashed border-[#D8DEE6] bg-surface-subtle hover:border-brand-primary hover:bg-white'
                       : isNextUp
-                      ? 'bg-[#EDF4FF] ring-1 ring-[#3182F6]/30 hover:bg-[#E2EEFF]'
+                      ? 'bg-brand-soft ring-1 ring-brand-primary/30 hover:bg-[#E2EEFF]'
                       : isMissingLeader
                       ? 'bg-[#FFF5F6] ring-1 ring-[#FECACA] hover:ring-[#F04452]'
                       : 'bg-[#F8FAFC] hover:bg-[#EFF4FA]'
                   }`}
                 >
                   <div className="flex w-full min-w-0 items-center justify-between gap-t1">
-                    <span className="min-w-0 truncate whitespace-nowrap text-[11.5px] font-semibold tabular-nums text-[#6B7684]">
+                    <span className="min-w-0 truncate whitespace-nowrap text-[11.5px] font-semibold tabular-nums text-ink-muted">
                       {slot.label}
                     </span>
                     {isNextUp && (
-                      <span className="shrink-0 whitespace-nowrap rounded-md bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
                         다음
                       </span>
                     )}
                   </div>
 
                   {resolved.isEmpty ? (
-                    <span className="mt-t2 inline-flex items-center gap-t1 whitespace-nowrap text-[12.5px] font-semibold text-[#8B95A1]">
+                    <span className="mt-t2 inline-flex items-center gap-t1 whitespace-nowrap text-[12.5px] font-semibold text-ink-subtle">
                       <Plus className="h-3.5 w-3.5 shrink-0" />
                       <span>배정</span>
                     </span>
@@ -950,7 +950,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                       <p
                         title={resolved.displayName}
                         className={`mt-t2 truncate text-[14.5px] font-extrabold ${
-                          resolved.isSkipped ? 'text-[#B0B8C1]' : 'text-[#191F28]'
+                          resolved.isSkipped ? 'text-ink-subtle' : 'text-ink-primary'
                         }`}
                       >
                         {resolved.displayName}
@@ -974,7 +974,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                       {slot.note && (
                         <p
                           title={slot.note}
-                          className="mt-0.5 truncate text-[10.5px] font-medium text-[#6B7684]"
+                          className="mt-0.5 truncate text-[10.5px] font-medium text-ink-muted"
                         >
                           {slot.note}
                         </p>
@@ -987,7 +987,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
           </div>
 
           {canEdit && (
-            <div className="flex justify-end border-t border-[#F2F4F6] pt-3">
+            <div className="flex justify-end border-t border-surface-canvas pt-3">
               <button
                 type="button"
                 onClick={() => {
@@ -1006,7 +1006,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   }));
                   onToast('새 순번 칸을 추가했습니다.');
                 }}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-1.5 text-[12px] font-bold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-surface-canvas px-3 py-1.5 text-[12px] font-bold text-ink-secondary transition hover:bg-line"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>칸 추가</span>
@@ -1026,7 +1026,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
         title={editingSlot ? `${editingSlot.label} 담당` : '순번 담당'}
         contextMeta={
           activeSchedule ? (
-            <span className="truncate font-semibold text-[#4E5968]">
+            <span className="truncate font-semibold text-ink-secondary">
               {activeSchedule.title}
             </span>
           ) : undefined
@@ -1043,7 +1043,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                         editingSlotPreview.draftSlot,
                       ]);
                     }}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#E8F3FF] px-3.5 py-2 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#D6E8FF]"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3.5 py-2 text-[12.5px] font-bold text-brand-primary transition hover:bg-[#D6E8FF]"
                   >
                     <Send className="h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -1059,7 +1059,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   <button
                     type="submit"
                     form={slotFormId}
-                    className="min-h-[40px] whitespace-nowrap rounded-xl bg-[#191F28] px-5 py-2 text-[13.5px] font-bold text-white transition hover:bg-[#333D4B]"
+                    className="min-h-[40px] whitespace-nowrap rounded-xl bg-ink-primary px-5 py-2 text-[13.5px] font-bold text-white transition hover:bg-ink-secondary"
                   >
                     순번 저장
                   </button>
@@ -1091,7 +1091,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
               <div className="space-y-t2">
                 <label
                   htmlFor={`${idPrefix}-slot-member`}
-                  className="block text-[12px] font-semibold text-[#6B7684]"
+                  className="block text-[12px] font-semibold text-ink-muted"
                 >
                   담당 리더
                 </label>
@@ -1100,7 +1100,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   disabled={!canEdit}
                   value={slotMemberId}
                   onChange={(e) => setSlotMemberId(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13.5px] font-bold text-[#191F28]"
+                  className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[13.5px] font-bold text-ink-primary"
                 >
                   {snapshot.members.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -1115,7 +1115,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
               <div className="space-y-t3 rounded-2xl border border-[#FDE68A] bg-[#FFFDF5] p-t3">
                 {/* 시각적 알림 전달 경로 칩 */}
                 <div className="flex flex-wrap items-center gap-t2 text-[11.5px] font-bold">
-                  <span className="whitespace-nowrap rounded-lg bg-white px-2 py-0.5 text-[#191F28] ring-1 ring-[#FDE68A]">
+                  <span className="whitespace-nowrap rounded-lg bg-white px-2 py-0.5 text-ink-primary ring-1 ring-[#FDE68A]">
                     {slotExternalName.trim() || '목원'}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
@@ -1132,7 +1132,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 <div>
                   <label
                     htmlFor={`${idPrefix}-ext-name`}
-                    className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                    className="mb-t2 block text-[12px] font-semibold text-ink-muted"
                   >
                     목원 이름
                   </label>
@@ -1144,7 +1144,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                     value={slotExternalName}
                     onChange={(e) => setSlotExternalName(e.target.value)}
                     placeholder="예: 채율"
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2.5 text-[14px] font-bold text-[#191F28] outline-none focus:border-[#3182F6]"
+                    className="w-full min-w-0 rounded-xl border border-line bg-white px-3.5 py-2.5 text-[14px] font-bold text-ink-primary outline-none focus:border-brand-primary"
                   />
                 </div>
                 <div>
@@ -1159,7 +1159,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                     disabled={!canEdit}
                     value={slotNotifyLeaderId}
                     onChange={(e) => setSlotNotifyLeaderId(e.target.value)}
-                    className="w-full min-w-0 rounded-xl border border-[#F59E0B]/50 bg-white px-3 py-2.5 text-[13.5px] font-bold text-[#191F28]"
+                    className="w-full min-w-0 rounded-xl border border-[#F59E0B]/50 bg-white px-3 py-2.5 text-[13.5px] font-bold text-ink-primary"
                   >
                     <option value="">미지정</option>
                     {snapshot.members.map((m) => (
@@ -1176,7 +1176,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
               <div className="min-w-0">
                 <label
                   htmlFor={`${idPrefix}-slot-label`}
-                  className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[12px] font-semibold text-ink-muted"
                 >
                   시기 표기
                 </label>
@@ -1186,13 +1186,13 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   disabled={!canEdit}
                   value={slotLabel}
                   onChange={(e) => setSlotLabel(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold text-[#191F28]"
+                  className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold text-ink-primary"
                 />
               </div>
               <div className="min-w-0">
                 <label
                   htmlFor={`${idPrefix}-slot-date`}
-                  className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[12px] font-semibold text-ink-muted"
                 >
                   기준 날짜 (선택)
                 </label>
@@ -1202,7 +1202,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   disabled={!canEdit}
                   value={slotDateIso}
                   onChange={(e) => setSlotDateIso(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums text-[#191F28]"
+                  className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold tabular-nums text-ink-primary"
                 />
               </div>
             </div>
@@ -1210,7 +1210,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             <div>
               <label
                 htmlFor={`${idPrefix}-slot-note`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 메모 (선택)
               </label>
@@ -1221,7 +1221,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 value={slotNote}
                 onChange={(e) => setSlotNote(e.target.value)}
                 placeholder="예: 순서 교체"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] text-[#191F28]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] text-ink-primary"
               />
             </div>
           </form>
@@ -1235,7 +1235,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
         title="빠른 채우기"
         contextMeta={
           activeSchedule ? (
-            <span className="truncate font-semibold text-[#4E5968] tabular-nums">
+            <span className="truncate font-semibold text-ink-secondary tabular-nums">
               {activeSchedule.title} · {activeSchedule.slots.length}칸
             </span>
           ) : undefined
@@ -1267,7 +1267,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                         `리더 ${res.matchedLeaderCount}건 · 목원 ${res.externalMemberCount}건 반영했습니다.`
                       );
                     }}
-                    className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-40"
+                    className="whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover disabled:opacity-40"
                   >
                     명단 적용
                   </button>
@@ -1292,7 +1292,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                       setBulkOpen(false);
                       onToast(`${ordered.length}명으로 순환 배정했습니다.`);
                     }}
-                    className="inline-flex items-center justify-center gap-t1 whitespace-nowrap rounded-2xl bg-[#191F28] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
+                    className="inline-flex items-center justify-center gap-t1 whitespace-nowrap rounded-2xl bg-ink-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-40"
                   >
                     <RefreshCw className="h-4 w-4 shrink-0" />
                     <span>순환 배정 적용</span>
@@ -1323,15 +1323,15 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   <div className="mb-t2 flex flex-wrap items-center justify-between gap-t2">
                     <label
                       htmlFor={`${idPrefix}-bulk-text`}
-                      className="text-[12px] font-semibold text-[#6B7684]"
+                      className="text-[12px] font-semibold text-ink-muted"
                     >
                       명단 입력
                     </label>
-                    <div className="flex flex-wrap items-center gap-t1 text-[10.5px] font-semibold text-[#6B7684]">
-                      <span className="whitespace-nowrap rounded bg-[#F2F4F6] px-1.5 py-0.5">
+                    <div className="flex flex-wrap items-center gap-t1 text-[10.5px] font-semibold text-ink-muted">
+                      <span className="whitespace-nowrap rounded bg-surface-canvas px-1.5 py-0.5">
                         쉼표·줄바꿈
                       </span>
-                      <span className="whitespace-nowrap rounded bg-[#F2F4F6] px-1.5 py-0.5">
+                      <span className="whitespace-nowrap rounded bg-surface-canvas px-1.5 py-0.5">
                         휴회 -
                       </span>
                     </div>
@@ -1342,13 +1342,13 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                     value={bulkText}
                     onChange={(e) => setBulkText(e.target.value)}
                     placeholder="예: 송연, 종균, 주향, -, 예은"
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                    className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
                   />
 
                   {/* 실시간 매칭 미리보기 칩 */}
                   {bulkLivePreview && (
                     <div className="mt-t2 flex flex-wrap items-center gap-t2 text-[11.5px] font-bold tabular-nums">
-                      <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-0.5 text-[#1B64DA]">
+                      <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-brand-soft px-2 py-0.5 text-brand-primary">
                         <UserCheck className="h-3 w-3 shrink-0" />
                         <span>리더 {bulkLivePreview.matchedLeaderCount}명</span>
                       </span>
@@ -1363,7 +1363,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 <div>
                   <label
                     htmlFor={`${idPrefix}-bulk-leader`}
-                    className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                    className="mb-t2 block text-[12px] font-semibold text-ink-muted"
                   >
                     기본 전달 목자 (선택)
                   </label>
@@ -1371,7 +1371,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                     id={`${idPrefix}-bulk-leader`}
                     value={bulkFallbackLeaderId}
                     onChange={(e) => setBulkFallbackLeaderId(e.target.value)}
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold text-[#191F28]"
+                    className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold text-ink-primary"
                   >
                     <option value="">미지정</option>
                     {snapshot.members.map((m) => (
@@ -1385,14 +1385,14 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             ) : (
               <div className="space-y-t3">
                 <div className="flex items-center justify-between gap-t2">
-                  <span className="text-[12px] font-semibold text-[#6B7684]">
+                  <span className="text-[12px] font-semibold text-ink-muted">
                     대상 리더
                   </span>
-                  <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+                  <span className="whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
                     {roundRobinMemberIds.length}명
                   </span>
                 </div>
-                <div className="scrollable-panel flex max-h-48 flex-wrap gap-t2 overflow-y-auto rounded-2xl bg-[#F7F8FA] p-t3">
+                <div className="scrollable-panel flex max-h-48 flex-wrap gap-t2 overflow-y-auto rounded-2xl bg-surface-subtle p-t3">
                   {snapshot.members.map((m) => {
                     const active = roundRobinMemberIds.includes(m.id);
                     return (
@@ -1408,8 +1408,8 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                         }
                         className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold transition ${
                           active
-                            ? 'bg-[#191F28] text-white'
-                            : 'border border-[#E5E8EB] bg-white text-[#6B7684]'
+                            ? 'bg-ink-primary text-white'
+                            : 'border border-line bg-white text-ink-muted'
                         }`}
                       >
                         {active && <Check className="h-3 w-3 shrink-0" />}
@@ -1430,7 +1430,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
         onClose={() => setNotifyPreviewOpen(false)}
         title="순번 알림 발송"
         contextMeta={
-          <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+          <span className="whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
             대상 {notifyTargetSlots.length}건
           </span>
         }
@@ -1450,7 +1450,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                       setSendingNotify(false);
                     }
                   }}
-                  className="inline-flex items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover disabled:opacity-50"
                 >
                   <Send className="h-4 w-4 shrink-0" />
                   <span>알림 발송</span>
@@ -1461,7 +1461,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
         }
       >
         {activeSchedule && (
-          <div className="divide-y divide-[#F2F4F6] rounded-2xl border border-[#E5E8EB] bg-white">
+          <div className="divide-y divide-surface-canvas rounded-2xl border border-line bg-white">
             {notifyTargetSlots.map((slot) => {
               const resolved = resolveRotationSlot(snapshot.members, slot);
               return (
@@ -1470,10 +1470,10 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   className="flex items-center justify-between gap-t2 px-3.5 py-3"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-ko-wrap text-[13px] font-bold text-[#191F28] tabular-nums">
+                    <p className="text-ko-wrap text-[13px] font-bold text-ink-primary tabular-nums">
                       {slot.label} · {resolved.displayName}
                     </p>
-                    <p className="text-ko-wrap text-[11.5px] text-[#6B7684]">
+                    <p className="text-ko-wrap text-[11.5px] text-ink-muted">
                       {resolved.viaLeaderRelay && resolved.notifyLeader
                         ? `${resolved.notifyLeader.name} 목자 전달`
                         : resolved.directMember
@@ -1486,7 +1486,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                       resolved.viaLeaderRelay
                         ? 'bg-[#FFF7ED] text-[#C2410C]'
                         : resolved.directMember
-                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                        ? 'bg-brand-soft text-brand-primary'
                         : 'bg-[#FFEBEE] text-[#C81E2B]'
                     }`}
                   >

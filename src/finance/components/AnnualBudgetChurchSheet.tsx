@@ -295,7 +295,7 @@ export const AnnualBudgetChurchSheet: React.FC<
                 <button
                   type="button"
                   onClick={effectiveAddBlankExpenseRow}
-                  className="px-2.5 py-1 rounded-full bg-[#E8F3FF] hover:bg-[#DCEBFF] text-[#1B64DA] text-[11.5px] font-semibold inline-flex items-center gap-1"
+                  className="px-2.5 py-1 rounded-full bg-brand-soft hover:bg-brand-border/60 text-brand-primary text-[11.5px] font-semibold inline-flex items-center gap-1"
                 >
                   <Plus className="w-3 h-3" />
                   <span>행 추가</span>
@@ -559,7 +559,7 @@ export const AnnualBudgetChurchSheet: React.FC<
                 <button
                   type="button"
                   onClick={effectiveOpenSupportConfig}
-                  className="no-print absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full bg-white/90 hover:bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA] ring-1 ring-inset ring-[#1B64DA]/25 transition-colors"
+                  className="no-print absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full bg-white/90 hover:bg-white px-2 py-0.5 text-[10.5px] font-bold text-brand-primary ring-1 ring-inset ring-brand-primary/25 transition-colors"
                 >
                   <Pencil className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>편집</span>
@@ -585,7 +585,7 @@ export const AnnualBudgetChurchSheet: React.FC<
               {effectiveOpenSupportConfig && (
                 <Pencil
                   aria-hidden="true"
-                  className="no-print pointer-events-none absolute right-1.5 top-1.5 w-3 h-3 text-[#8B95A1]/70 group-hover:text-[#1B64DA] transition-colors"
+                  className="no-print pointer-events-none absolute right-1.5 top-1.5 w-3 h-3 text-ink-subtle/70 group-hover:text-brand-primary transition-colors"
                 />
               )}
             </td>
@@ -616,7 +616,7 @@ export const AnnualBudgetChurchSheet: React.FC<
               {effectiveOpenSupportConfig && (
                 <Pencil
                   aria-hidden="true"
-                  className="no-print pointer-events-none absolute right-1.5 top-1.5 w-3 h-3 text-[#8B95A1]/70 group-hover:text-[#1B64DA] transition-colors"
+                  className="no-print pointer-events-none absolute right-1.5 top-1.5 w-3 h-3 text-ink-subtle/70 group-hover:text-brand-primary transition-colors"
                 />
               )}
             </td>

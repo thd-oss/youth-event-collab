@@ -316,12 +316,12 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
               effectivePending > 0
                 ? 'bg-[#FEF3C7] text-[#B45309]'
-                : 'bg-white text-[#6B7684] ring-1 ring-[#E5E8EB]'
+                : 'bg-white text-ink-muted ring-1 ring-line'
             }`}
           >
             <UserCheck className="h-4 w-4" />
           </div>
-          <h3 className="text-ko-wrap text-[14.5px] font-bold text-[#191F28]">
+          <h3 className="text-ko-wrap text-[14.5px] font-bold text-ink-primary">
             접근 승인 대기
           </h3>
           <RolePill
@@ -336,12 +336,12 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
             <button
               type="button"
               onClick={toggleAll}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-secondary transition hover:bg-surface-canvas"
             >
               {allSelected ? (
-                <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                <CheckSquare className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
               ) : (
-                <Square className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
+                <Square className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
               )}
               <span>{allSelected ? '선택 해제' : '전체 선택'}</span>
             </button>
@@ -352,7 +352,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
               disabled={loading}
               onClick={() => void onRefresh()}
               aria-label="접근 요청 새로고침"
-              className="ui-target-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+              className="ui-target-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink-secondary transition hover:bg-surface-canvas disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
@@ -365,7 +365,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
       {/* 대기자 리스트 */}
       {pendingRequests.length > 0 && (
         <div className="space-y-t3">
-          <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#E5E8EB] bg-white">
+          <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-line bg-white">
             {pendingRequests.map((req) => {
               const checked = selectedEmails.includes(req.email);
               const displayName = req.name?.trim() || req.email.split('@')[0];
@@ -387,7 +387,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                 <div
                   key={req.email}
                   className={`space-y-t3 px-3 py-3 transition sm:px-3.5 ${
-                    checked ? 'bg-[#F5F9FF]' : 'bg-white'
+                    checked ? 'bg-brand-soft' : 'bg-white'
                   }`}
                 >
                   <label className="flex min-w-0 cursor-pointer items-center gap-t2">
@@ -396,14 +396,14 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                       checked={checked}
                       onChange={() => toggleEmail(req.email)}
                       aria-label={`${displayName} 접근 승인 선택`}
-                      className="h-4 w-4 shrink-0 rounded accent-[#3182F6]"
+                      className="h-4 w-4 shrink-0 rounded accent-brand-primary"
                     />
                     {req.picture ? (
                       <img
                         src={req.picture}
                         alt=""
                         referrerPolicy="no-referrer"
-                        className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-[#E5E8EB]"
+                        className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-line"
                       />
                     ) : (
                       <MemberAvatar
@@ -414,23 +414,23 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-0.5">
-                        <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
+                        <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-ink-primary">
                           {displayName}
                         </span>
                         {showGoogleDiff && (
-                          <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#6B7684]">
+                          <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-canvas px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted">
                             Google: {req.googleName}
                           </span>
                         )}
                         {reqTime && (
-                          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-ink-subtle tabular-nums">
                             {reqTime}
                           </span>
                         )}
                       </div>
                       <p
                         title={req.email}
-                        className="truncate text-[12px] text-[#6B7684]"
+                        className="truncate text-[12px] text-ink-muted"
                       >
                         {req.email}
                       </p>
@@ -451,7 +451,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                               [req.email]: nextId,
                             }));
                           }}
-                          className="h-8 min-w-0 max-w-full rounded-xl border border-[#E5E8EB] bg-white px-2.5 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
+                          className="h-8 min-w-0 max-w-full rounded-xl border border-line bg-white px-2.5 text-[12px] font-semibold text-ink-secondary outline-none focus:border-brand-primary"
                         >
                           <option value="">새 리더로 등록</option>
                           {unjoinedOrgMembers.map(({ member, orgRoleLabel }) => (
@@ -485,7 +485,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                             }))
                           }
                           placeholder="표시할 실명"
-                          className="h-8 w-36 min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12px]"
+                          className="h-8 w-36 min-w-0 rounded-xl border border-line bg-surface-subtle px-2.5 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[12px]"
                         />
                       )}
                     </div>
@@ -516,7 +516,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                   selectedEmails.length === 0 || approveBusy || rejectBusy
                 }
                 onClick={() => void handleApproveSelected()}
-                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white tabular-nums transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1] sm:flex-none"
+                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[13px] font-bold text-white tabular-nums transition hover:bg-brand-primary-hover disabled:cursor-not-allowed disabled:bg-ink-subtle sm:flex-none"
               >
                 {approveBusy ? (
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -548,10 +548,10 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
       {/* 처리 이력 */}
       {historyRequests.length > 0 && (
         <details className="tds-details tds-details-flat">
-          <summary className="text-[12px] font-semibold text-[#6B7684] tabular-nums">
+          <summary className="text-[12px] font-semibold text-ink-muted tabular-nums">
             처리 이력 {historyRequests.length}건
           </summary>
-          <div className="mt-t2 divide-y divide-[#E5E8EB]/60 rounded-2xl border border-[#E5E8EB] bg-white px-3 py-1">
+          <div className="mt-t2 divide-y divide-line/60 rounded-2xl border border-line bg-white px-3 py-1">
             {historyRequests.map((req) => {
               const displayName = req.name?.trim() || req.email.split('@')[0];
               const reviewedTime = formatCompactRequestTime(
@@ -585,7 +585,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                         req.status === 'approved' ? 'emerald' : 'rose'
                       }
                     />
-                    <span className="shrink-0 whitespace-nowrap text-[12.5px] font-bold text-[#191F28]">
+                    <span className="shrink-0 whitespace-nowrap text-[12.5px] font-bold text-ink-primary">
                       {matchedMember?.name || displayName}
                     </span>
                     {matchedMember &&
@@ -603,12 +603,12 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                       ))}
                     <span
                       title={req.email}
-                      className="min-w-0 truncate text-[11.5px] text-[#6B7684]"
+                      className="min-w-0 truncate text-[11.5px] text-ink-muted"
                     >
                       {req.email}
                     </span>
                     {reviewedTime && (
-                      <span className="shrink-0 whitespace-nowrap text-[11px] text-[#8B95A1] tabular-nums">
+                      <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-subtle tabular-nums">
                         {reviewedTime}
                       </span>
                     )}
@@ -619,7 +619,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                         type="button"
                         onClick={() => onEditMember(matchedMember)}
                         aria-label={`${matchedMember.name} 직책 및 정보 편집`}
-                        className="ui-target-btn shrink-0 rounded-lg p-1 text-[#6B7684] transition hover:bg-[#E5E8EB] hover:text-[#191F28]"
+                        className="ui-target-btn shrink-0 rounded-lg p-1 text-ink-muted transition hover:bg-line hover:text-ink-primary"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
@@ -637,7 +637,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
                           }
                         }}
                         aria-label={`${displayName} 처리 이력 삭제`}
-                        className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] transition hover:bg-[#FFEBEE] hover:text-[#C81E2B] disabled:opacity-40"
+                        className="ui-target-btn shrink-0 rounded-lg p-1 text-ink-subtle transition hover:bg-[#FFEBEE] hover:text-[#C81E2B] disabled:opacity-40"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>

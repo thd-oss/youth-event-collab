@@ -34,7 +34,7 @@ const IOS_INSTALL_STEPS = [
   {
     step: '3',
     icon: Smartphone,
-    text: '홈 화면에 생긴 청년부TF 아이콘으로 열어 알림을 켜 주세요.',
+    text: '홈 화면에 생긴 빵빵한 청년부 아이콘으로 열어 알림을 켜 주세요.',
   },
 ] as const;
 
@@ -111,7 +111,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
+            className="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-brand-primary px-4 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover"
           >
             확인했어요
           </button>
@@ -124,7 +124,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
             type="button"
             disabled={pushDevice.pushBusy || rechecking}
             onClick={handleClose}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-3.5 py-2 text-[13.5px] font-semibold text-[#6B7684] touch-manipulation select-none transition-colors duration-150 hover:bg-[#F2F4F6] hover:text-[#333D4B] disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-3.5 py-2 text-[13.5px] font-semibold text-ink-muted touch-manipulation select-none transition-colors duration-150 hover:bg-surface-canvas hover:text-ink-secondary disabled:opacity-50"
           >
             나중에 하기
           </button>
@@ -135,7 +135,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
               type="button"
               disabled={rechecking}
               onClick={() => void handleRecheckClick()}
-              className="inline-flex min-h-[46px] items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA] disabled:opacity-60"
+              className="inline-flex min-h-[46px] items-center justify-center gap-t2 rounded-xl bg-brand-primary px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover disabled:opacity-60"
             >
               <RefreshCw
                 className={`h-4 w-4 shrink-0 ${rechecking ? 'animate-spin' : ''}`}
@@ -147,7 +147,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
               type="button"
               disabled={pushDevice.pushBusy}
               onClick={() => void handleEnableClick()}
-              className="inline-flex min-h-[46px] items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA] disabled:opacity-60"
+              className="inline-flex min-h-[46px] items-center justify-center gap-t2 rounded-xl bg-brand-primary px-5 py-2.5 text-[14px] font-semibold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover disabled:opacity-60"
             >
               <BellRing className="h-4 w-4 shrink-0" />
               <span>
@@ -179,7 +179,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
               variant === 'denied'
                 ? 'bg-[#FFF0F1] text-[#F04452]'
-                : 'bg-[#EEF5FF] text-[#3182F6]'
+                : 'bg-brand-soft text-brand-primary'
             }`}
           >
             {variant === 'denied' ? (
@@ -190,7 +190,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
               <BellRing className="h-5 w-5" />
             )}
           </div>
-          <p className="text-ko-wrap min-w-0 flex-1 pt-0.5 text-[14px] font-medium leading-[1.65] text-[#333D4B]">
+          <p className="text-ko-wrap min-w-0 flex-1 pt-0.5 text-[14px] font-medium leading-[1.65] text-ink-secondary">
             {variant === 'ios_install'
               ? '아이폰은 홈 화면에 앱을 추가해야 일정·담당 업무 푸시 알림을 받을 수 있어요.'
               : variant === 'denied'
@@ -200,15 +200,15 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
         </div>
 
         {variant === 'ios_install' && (
-          <ol className="space-y-t3 rounded-2xl bg-[#F7F8FA] p-t3">
+          <ol className="space-y-t3 rounded-2xl bg-surface-subtle p-t3">
             {IOS_INSTALL_STEPS.map(({ step, icon: Icon, text }) => (
               <li key={step} className="flex items-start gap-t3">
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-bold text-[#3182F6] tabular-nums ring-1 ring-[#E5E8EB]">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-bold text-brand-primary tabular-nums ring-1 ring-line">
                   {step}
                 </span>
                 <div className="flex min-w-0 flex-1 items-start gap-t2 pt-0.5">
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#4E5968]" />
-                  <span className="text-ko-wrap min-w-0 text-[13.5px] font-medium leading-snug text-[#191F28]">
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-ink-secondary" />
+                  <span className="text-ko-wrap min-w-0 text-[13.5px] font-medium leading-snug text-ink-primary">
                     {text}
                   </span>
                 </div>
@@ -219,7 +219,7 @@ export const PushOnboardingModal: React.FC<PushOnboardingModalProps> = ({
 
         {variant === 'denied' && (
           <div className="rounded-2xl bg-[#FFF8EB] px-3.5 py-3 text-[13px] font-medium leading-relaxed text-[#92400E]">
-            주소창 왼쪽 사이트 설정(또는 기기 설정 → 알림 → 청년부TF)에서 알림을{' '}
+            주소창 왼쪽 사이트 설정(또는 기기 설정 → 알림 → 빵빵한 청년부)에서 알림을{' '}
             <strong className="font-bold">허용</strong>으로 바꾼 뒤 아래{' '}
             <strong className="font-bold">권한 다시 확인</strong>을 눌러 주세요.
           </div>

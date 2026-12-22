@@ -264,18 +264,18 @@ export const TdsModal: React.FC<TdsModalProps> = ({
       <div className="@container/modal flex max-h-[92dvh] flex-col overflow-x-hidden bg-white md:max-h-[88dvh]">
         <div
           aria-hidden="true"
-          className="mx-auto mt-t2 h-1 w-9 shrink-0 rounded-full bg-[#D1D6DB] md:hidden"
+          className="mx-auto mt-t2 h-1 w-9 shrink-0 rounded-full bg-line-strong md:hidden"
         />
-        <header className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-t3 border-b border-[#F2F4F6] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6 sm:py-4">
+        <header className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-t3 border-b border-surface-canvas bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
             <h2
               id={titleId}
-              className="text-ko-wrap text-[17px] font-bold leading-snug tracking-tight text-[#191F28] sm:text-[18px]"
+              className="text-ko-wrap text-[17px] font-bold leading-snug tracking-tight text-ink-primary sm:text-[18px]"
             >
               {title}
             </h2>
             {contextMeta && (
-              <div className="mt-t1 flex min-w-0 flex-wrap items-center gap-t2 text-[12px] font-medium leading-snug text-[#6B7684]">
+              <div className="mt-t1 flex min-w-0 flex-wrap items-center gap-t2 text-[12px] font-medium leading-snug text-ink-muted">
                 {contextMeta}
               </div>
             )}
@@ -286,7 +286,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
               type="button"
               onClick={() => startAnimatedClose(true)}
               aria-label="닫기"
-              className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2F4F6] text-[#4E5968] touch-manipulation transition-colors duration-150 hover:bg-[#E5E8EB] active:scale-[0.96]"
+              className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-canvas text-ink-secondary touch-manipulation transition-colors duration-150 hover:bg-line active:scale-[0.96]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -298,7 +298,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
         </div>
 
         {footer && (
-          <footer className="@container sticky bottom-0 z-10 shrink-0 border-t border-[#F2F4F6] bg-white px-4 py-2.5 safe-area-bottom sm:px-6 sm:py-3.5">
+          <footer className="@container sticky bottom-0 z-10 shrink-0 border-t border-surface-canvas bg-white px-4 py-2.5 safe-area-bottom sm:px-6 sm:py-3.5">
             {footer}
           </footer>
         )}

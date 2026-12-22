@@ -204,7 +204,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setComposeOpen(true)}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover"
               >
                 <Send className="h-3.5 w-3.5 shrink-0" />
                 <span>알림 작성</span>
@@ -214,7 +214,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
           {recentBroadcasts.length === 0 ? (
             <EmptyStateCard
               compact
-              icon={<Send className="h-5 w-5 text-[#8B95A1]" />}
+              icon={<Send className="h-5 w-5 text-ink-subtle" />}
               title="발송 이력이 없어요"
             />
           ) : (
@@ -225,10 +225,10 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                   className="py-3 first:pt-1 last:pb-0.5"
                 >
                   <div className="flex items-center justify-between gap-t2">
-                    <p className="truncate text-[13.5px] font-semibold text-[#191F28]">
+                    <p className="truncate text-[13.5px] font-semibold text-ink-primary">
                       {item.title}
                     </p>
-                    <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F9FAFB] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] tabular-nums">
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-subtle px-2 py-0.5 text-[11px] font-bold text-brand-primary ring-1 ring-[#D6E4FF] tabular-nums">
                       {item.recipientCount}명 발송
                     </span>
                   </div>

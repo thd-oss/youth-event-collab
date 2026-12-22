@@ -193,11 +193,11 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
       contextMeta={
         <>
           {contextLabel && (
-            <span className="truncate font-semibold text-[#4E5968]">
+            <span className="truncate font-semibold text-ink-secondary">
               {contextLabel}
             </span>
           )}
-          <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+          <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
             수신 {resolvedRecipients.length}명
           </span>
         </>
@@ -209,7 +209,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
               type="submit"
               form={formId}
               disabled={sending || resolvedRecipients.length === 0}
-              className="inline-flex items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:cursor-not-allowed disabled:bg-[#B0B8C1]"
+              className="inline-flex items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover disabled:cursor-not-allowed disabled:bg-ink-subtle"
             >
               <Send className="h-4 w-4 shrink-0" />
               <span className="tabular-nums">
@@ -256,7 +256,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             searchLabel="알림 받을 회원 검색"
           />
         ) : (
-          <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
+          <div className="rounded-2xl border border-line bg-surface-subtle p-t3">
             <AudienceGroupSelector
               snapshot={snapshot}
               termId={activeTerm.id}
@@ -272,7 +272,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-title`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-ink-muted"
           >
             알림 제목
           </label>
@@ -283,14 +283,14 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="예: 예산 산출표 확인 요청"
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] outline-none focus:border-[#3182F6] focus:bg-white"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] outline-none focus:border-brand-primary focus:bg-white"
           />
         </div>
 
         <div>
           <label
             htmlFor={`${idPrefix}-body`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-ink-muted"
           >
             내용
           </label>
@@ -301,7 +301,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="전달할 내용 입력"
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[13px] outline-none focus:border-brand-primary focus:bg-white"
           />
         </div>
       </form>

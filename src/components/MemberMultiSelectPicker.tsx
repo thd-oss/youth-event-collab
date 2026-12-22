@@ -228,7 +228,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
       className={`@container ${
         frameless
           ? 'space-y-t2'
-          : `rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] ${
+          : `rounded-2xl border border-line bg-surface-subtle ${
               compact ? 'space-y-t2 p-t3' : 'space-y-t3 p-t3'
             }`
       } ${disabled ? 'opacity-70' : ''}`}
@@ -241,7 +241,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
           </label>
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+            className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
           />
           <input
             id={searchInputId}
@@ -250,14 +250,14 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="이름, 이메일, 직책 검색"
-            className="w-full rounded-xl border border-[#E5E8EB] bg-white py-2 pr-9 pl-8 text-[16px] text-[#191F28] focus:border-[#3182F6] disabled:cursor-not-allowed sm:text-[0.8125rem]"
+            className="w-full rounded-xl border border-line bg-white py-2 pr-9 pl-8 text-[16px] text-ink-primary focus:border-brand-primary disabled:cursor-not-allowed sm:text-[0.8125rem]"
           />
           {query && !disabled && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="검색어 지우기"
-              className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] transition hover:bg-[#F2F4F6] hover:text-[#4E5968]"
+              className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-ink-subtle transition hover:bg-surface-canvas hover:text-ink-secondary"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -276,8 +276,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               onClick={() => onChangeSelectedIds(extraPresetIds)}
               className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
                 isExtraPresetSelected
-                  ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                  : 'border-[#BFDBFE] bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                  ? 'border-brand-primary bg-brand-primary text-white'
+                  : 'border-brand-border bg-brand-soft text-brand-primary hover:bg-brand-border'
               }`}
             >
               {extraPreset.label} ({extraPresetIds.length})
@@ -291,8 +291,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               onClick={() => onChangeSelectedIds(eventTfMemberIds)}
               className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
                 isEventTfSelected
-                  ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                  : 'border-[#BFDBFE] bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                  ? 'border-brand-primary bg-brand-primary text-white'
+                  : 'border-brand-border bg-brand-soft text-brand-primary hover:bg-brand-border'
               }`}
             >
               이 행사 TF ({eventTfMemberIds.length})
@@ -306,8 +306,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               onClick={togglePresidents}
               className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold transition disabled:cursor-not-allowed ${
                 isPresidentIncluded
-                  ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                  : 'border-[#CFE2FF] bg-white text-[#1B64DA] hover:bg-[#EEF5FF]'
+                  ? 'border-brand-primary bg-brand-primary text-white'
+                  : 'border-brand-border bg-white text-brand-primary hover:bg-brand-soft'
               }`}
             >
               회장 {isPresidentIncluded ? '✓' : '+'}
@@ -321,8 +321,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               onClick={() => onChangeSelectedIds(standingMemberIds)}
               className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
                 isStandingSelected
-                  ? 'border-[#191F28] bg-[#191F28] text-white'
-                  : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
+                  ? 'border-ink-primary bg-ink-primary text-white'
+                  : 'border-line bg-white text-ink-secondary hover:bg-surface-canvas'
               }`}
             >
               임원단 ({standingMemberIds.length})
@@ -336,8 +336,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
               onClick={() => onChangeSelectedIds(allCandidateIds)}
               className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.71875rem] font-semibold tabular-nums transition disabled:cursor-not-allowed ${
                 isAllSelected
-                  ? 'border-[#191F28] bg-[#191F28] text-white'
-                  : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
+                  ? 'border-ink-primary bg-ink-primary text-white'
+                  : 'border-line bg-white text-ink-secondary hover:bg-surface-canvas'
               }`}
             >
               전체 ({allCandidateIds.length})
@@ -349,8 +349,8 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
           <span
             className={`whitespace-nowrap rounded-full px-2 py-0.5 font-bold tabular-nums ${
               selectedMemberIds.length > 0
-                ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                : 'bg-[#F2F4F6] text-[#8B95A1]'
+                ? 'bg-brand-soft text-brand-primary'
+                : 'bg-surface-canvas text-ink-subtle'
             }`}
           >
             {selectedMemberIds.length}명 선택
@@ -359,7 +359,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
             <button
               type="button"
               onClick={() => onChangeSelectedIds([])}
-              className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 font-semibold text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
+              className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 font-semibold text-ink-muted transition hover:bg-surface-canvas hover:text-ink-primary"
             >
               해제
             </button>
@@ -369,20 +369,20 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
 
       {/* 멤버 다중 체크 리스트 (네이티브 체크박스 + 이름 보호 MemberIdentityRow) */}
       <div
-        className={`scrollable-panel divide-y divide-[#F2F4F6] overflow-y-auto rounded-xl border border-[#E5E8EB] bg-white ${
+        className={`scrollable-panel divide-y divide-surface-canvas overflow-y-auto rounded-xl border border-line bg-white ${
           compact ? 'max-h-[min(11.5rem,30dvh)]' : 'max-h-[min(15rem,40dvh)]'
         }`}
       >
         {filteredList.length === 0 ? (
           <div className="flex flex-col items-center gap-t2 py-5 text-center">
-            <p className="text-[0.78125rem] font-medium text-[#8B95A1]">
+            <p className="text-[0.78125rem] font-medium text-ink-subtle">
               일치하는 멤버가 없습니다
             </p>
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[0.71875rem] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                className="whitespace-nowrap rounded-lg bg-surface-canvas px-2.5 py-1 text-[0.71875rem] font-semibold text-ink-secondary transition hover:bg-line"
               >
                 검색 초기화
               </button>
@@ -399,7 +399,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                 className={`block w-full px-3 transition ${
                   compact ? 'py-2' : 'py-2.5'
                 } ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${
-                  checked ? 'bg-[#F5F9FF]' : 'hover:bg-[#FAFBFD]'
+                  checked ? 'bg-brand-soft' : 'hover:bg-surface-subtle'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-t2">
@@ -414,10 +414,10 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                     />
                     <span
                       aria-hidden="true"
-                      className={`flex h-4.5 w-4.5 items-center justify-center rounded-md border transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#3182F6] ${
+                      className={`flex h-4.5 w-4.5 items-center justify-center rounded-md border transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-primary ${
                         checked
-                          ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                          : 'border-[#D1D6DB] bg-white'
+                          ? 'border-brand-primary bg-brand-primary text-white'
+                          : 'border-line-strong bg-white'
                       }`}
                     >
                       {checked && <Check className="h-3 w-3 stroke-[3]" />}
@@ -451,7 +451,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
                       }
                     />
                     {!compact && (
-                      <p className="truncate pl-8 text-[0.6875rem] text-[#8B95A1]">
+                      <p className="truncate pl-8 text-[0.6875rem] text-ink-subtle">
                         {member.email}
                       </p>
                     )}

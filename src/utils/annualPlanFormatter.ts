@@ -544,7 +544,7 @@ export function buildPrintableAnnualPlanHtml(
       font-size: 12px;
       cursor: pointer;
     }
-    .btn-print { background: #3182F6; color: #FFFFFF; }
+    .btn-print { background: #661926; color: #FFFFFF; }
     .btn-close { background: rgba(255,255,255,0.14); color: #FFFFFF; margin-left: 6px; }
     .sheet {
       max-width: 1120px;
@@ -565,7 +565,7 @@ export function buildPrintableAnnualPlanHtml(
       break-inside: avoid;
       page-break-inside: avoid;
     }
-    .doc-kicker { font-size: var(--print-font-body); font-weight: 700; color: #3182F6; }
+    .doc-kicker { font-size: var(--print-font-body); font-weight: 700; color: #661926; }
     .doc-title { margin: 4px 0 0; font-size: var(--print-font-title); font-weight: 800; letter-spacing: -0.02em; line-height: 1.24; }
     .doc-theme { margin: 6px 0 0; font-size: var(--print-font-subhead); font-weight: 700; color: #333D4B; }
     .doc-goal { margin: 2px 0 0; font-size: var(--print-font-body); color: #4E5968; }
@@ -648,7 +648,7 @@ export function buildPrintableAnnualPlanHtml(
       font-weight: 700;
       font-size: var(--print-font-body);
     }
-    .badge-tf { background: #E8F3FF; color: #1B64DA; }
+    .badge-tf { background: #F7EAEB; color: #661926; }
     .badge-exec { background: #F3E8FF; color: #6D28D9; }
     .tag-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
     .tag {

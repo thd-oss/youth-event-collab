@@ -247,7 +247,7 @@ export async function triggerLocalTestNotification(): Promise<boolean> {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
-        await reg.showNotification('청년부 행사 TF 테스트 알림', {
+        await reg.showNotification('빵빵한 청년부 테스트 알림', {
           body: '이 기기에서 알림 배너가 정상 표시되고 있습니다.',
           icon: './icon-192.png',
           badge: './icon-192.png',
@@ -256,7 +256,7 @@ export async function triggerLocalTestNotification(): Promise<boolean> {
         return true;
       }
     }
-    new window.Notification('청년부 행사 TF 테스트 알림', {
+    new window.Notification('빵빵한 청년부 테스트 알림', {
       body: '이 기기에서 알림 배너가 정상 표시되고 있습니다.',
       icon: './icon-192.png',
     });

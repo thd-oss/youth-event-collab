@@ -104,7 +104,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
       onClose={onClose}
       title="새 행사 만들기"
       contextMeta={
-        <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+        <span className="whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-bold text-ink-secondary">
           {activeTerm.name}
         </span>
       }
@@ -114,7 +114,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
             <button
               type="submit"
               form={formId}
-              className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+              className="whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover"
             >
               행사 생성
             </button>
@@ -162,7 +162,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-title`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               행사 이름
             </label>
@@ -173,13 +173,13 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="예: 여름 수련회"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-semibold outline-none focus:border-[#3182F6] focus:bg-white sm:text-[14px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] font-semibold outline-none focus:border-brand-primary focus:bg-white sm:text-[14px]"
             />
           </div>
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-cat`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               행사 분류
             </label>
@@ -187,7 +187,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
               id={`${idPrefix}-new-evt-cat`}
               value={category}
               onChange={(e) => setCategory(e.target.value as EventCategory)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
             >
               {EVENT_CATEGORY_LIST.map((cat) => (
                 <option key={cat} value={cat}>
@@ -202,7 +202,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-start`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               시작일 (D-Day)
             </label>
@@ -222,13 +222,13 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                   setEndDate(nextStart);
                 }
               }}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
             />
           </div>
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-new-evt-end`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               종료일
             </label>
@@ -238,7 +238,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
               required
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
             />
           </div>
         </div>
@@ -255,7 +255,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
         <div>
           <label
             htmlFor={`${idPrefix}-new-evt-loc`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-ink-muted"
           >
             장소 (선택)
           </label>
@@ -265,14 +265,14 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="예: 본당 3층"
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] sm:text-[13px]"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[16px] sm:text-[13px]"
           />
         </div>
 
         <div>
           <label
             htmlFor={`${idPrefix}-new-evt-tpl`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-ink-muted"
           >
             행사 템플릿
           </label>
@@ -280,7 +280,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
             id={`${idPrefix}-new-evt-tpl`}
             value={templateId}
             onChange={(e) => setTemplateId(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
           >
             <option value="">빈 행사로 시작</option>
             {templates.map((tpl) => (
@@ -293,7 +293,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
 
         {snapshot && (
           <div className="space-y-t2">
-            <label className="block text-[12px] font-semibold text-[#6B7684]">
+            <label className="block text-[12px] font-semibold text-ink-muted">
               담당자 배정 (선택)
             </label>
             <MemberMultiSelectPicker
@@ -420,8 +420,8 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
                 form={formId}
                 className={`whitespace-nowrap rounded-2xl px-5 py-3 text-[14px] font-bold text-white transition ${
                   pushEnabled
-                    ? 'bg-[#3182F6] hover:bg-[#1B64DA]'
-                    : 'bg-[#191F28] hover:bg-[#333D4B]'
+                    ? 'bg-brand-primary hover:bg-brand-primary-hover'
+                    : 'bg-ink-primary hover:bg-ink-secondary'
                 }`}
               >
                 {pushEnabled ? '저장 후 푸시 발송' : '변경 저장'}
@@ -511,7 +511,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-title`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 행사 이름
               </label>
@@ -520,13 +520,13 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold sm:text-[14px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] font-bold sm:text-[14px]"
               />
             </div>
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-cat`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 행사 분류
               </label>
@@ -534,7 +534,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
                 id={`${idPrefix}-edit-evt-cat`}
                 value={category}
                 onChange={(e) => setCategory(e.target.value as EventCategory)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[16px] font-semibold sm:text-[13px]"
               >
                 {EVENT_CATEGORY_LIST.map((cat) => (
                   <option key={cat} value={cat}>
@@ -549,7 +549,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-start`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 시작일 (D-Day)
               </label>
@@ -558,13 +558,13 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
               />
             </div>
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-edit-evt-end`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 종료일
               </label>
@@ -573,7 +573,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
               />
             </div>
           </div>
@@ -590,7 +590,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
           <div>
             <label
               htmlFor={`${idPrefix}-edit-evt-loc`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               장소
             </label>
@@ -599,7 +599,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] sm:text-[13px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[16px] sm:text-[13px]"
             />
           </div>
 
@@ -612,17 +612,17 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
               meta={
                 isStartDateChanged ? (
                   <>
-                    <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+                    <span className="whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
                       연동 {linkedTaskCounts.linked}건
                     </span>
                     {linkedTaskCounts.independent > 0 && (
-                      <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
+                      <span className="whitespace-nowrap rounded-md bg-surface-canvas px-1.5 py-0.5 text-[11px] font-semibold text-ink-secondary tabular-nums">
                         독립 {linkedTaskCounts.independent}건
                       </span>
                     )}
                   </>
                 ) : (
-                  <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                  <span className="whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
                     연동 {linkedTaskCounts.linked}건
                   </span>
                 )
@@ -639,7 +639,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
             />
             {(recruit || suggestedRolesText.trim().length > 0) && (
               <div className="min-w-0">
-                <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+                <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                   모집 역할 추천 (쉼표 구분)
                 </label>
                 <input
@@ -647,7 +647,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
                   value={suggestedRolesText}
                   onChange={(e) => setSuggestedRolesText(e.target.value)}
                   placeholder="예: TF장, 프로그램, 차량·음향, 홍보·디자인"
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[12.5px]"
+                  className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[16px] focus:border-brand-primary focus:bg-white focus:outline-none sm:text-[12.5px]"
                 />
               </div>
             )}
@@ -923,7 +923,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       title="새 업무 추가"
       contextMeta={
         activeEvent ? (
-          <span className="truncate font-semibold text-[#4E5968]">
+          <span className="truncate font-semibold text-ink-secondary">
             {activeEvent.title}
           </span>
         ) : undefined
@@ -934,7 +934,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             <button
               type="submit"
               form={formId}
-              className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+              className="whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover"
             >
               업무 등록
             </button>
@@ -947,7 +947,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
           <div>
             <label
               htmlFor={`${idPrefix}-nt-title`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               업무 제목
             </label>
@@ -962,7 +962,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 onChangeDraft((prev) => ({ ...prev, title: value }));
               }}
               placeholder="예: 차량 대절 예약"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-semibold sm:text-[14px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] font-semibold sm:text-[14px]"
             />
           </div>
 
@@ -970,7 +970,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-nt-phase`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 업무 단계
               </label>
@@ -981,7 +981,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                   const value = e.target.value;
                   onChangeDraft((prev) => ({ ...prev, phaseId: value }));
                 }}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold sm:text-[13px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-semibold sm:text-[13px]"
               >
                 {phases.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -993,7 +993,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             <div className="min-w-0">
               <label
                 htmlFor={`${idPrefix}-nt-due`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 마감일
               </label>
@@ -1006,7 +1006,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                   const value = e.target.value;
                   onChangeDraft((prev) => ({ ...prev, dueDate: value }));
                 }}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-semibold tabular-nums sm:text-[13px]"
               />
             </div>
           </div>
@@ -1020,7 +1020,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             label="행사 일정과 연동"
             meta={
               draft.linkToEventDate && activeEvent ? (
-                <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
                   <Link2 className="h-3 w-3 shrink-0" />
                   <span>
                     행사{' '}
@@ -1047,10 +1047,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             }
           />
 
-          <div className="border-t border-[#EFF2F5] pt-4">
+          <div className="border-t border-surface-recessed pt-4">
             <label
               htmlFor={`${idPrefix}-nt-desc`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               상세 메모
             </label>
@@ -1064,21 +1064,21 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 onChangeDraft((prev) => ({ ...prev, description: value }));
               }}
               placeholder="메모 입력"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
             />
           </div>
 
-          <div className="border-t border-[#EFF2F5] pt-4">
+          <div className="border-t border-surface-recessed pt-4">
             <div className="mb-t2 flex items-center justify-between gap-t2">
               <label
                 htmlFor={`${idPrefix}-nt-checklist`}
-                className="inline-flex items-center gap-t1 text-[12px] font-semibold text-[#6B7684]"
+                className="inline-flex items-center gap-t1 text-[12px] font-semibold text-ink-muted"
               >
-                <ListChecks className="h-3.5 w-3.5 shrink-0 text-[#4E5968]" />
+                <ListChecks className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
                 <span>체크리스트</span>
               </label>
               {draft.checklistDrafts.length > 0 && (
-                <span className="text-[11px] font-bold text-[#3182F6] tabular-nums">
+                <span className="text-[11px] font-bold text-brand-primary tabular-nums">
                   {draft.checklistDrafts.length}건
                 </span>
               )}
@@ -1089,20 +1089,20 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 {draft.checklistDrafts.map((itemText, index) => (
                   <li
                     key={`${index}-${itemText}`}
-                    className="flex items-center justify-between gap-t2 rounded-xl border border-[#EAEFF4] bg-[#F9FAFB] px-3 py-2"
+                    className="flex items-center justify-between gap-t2 rounded-xl border border-[#EAEFF4] bg-surface-subtle px-3 py-2"
                   >
                     <span
                       aria-hidden="true"
                       className="h-3.5 w-3.5 shrink-0 rounded-[4px] border border-[#CBD5E1] bg-white"
                     />
-                    <span className="min-w-0 flex-1 break-words text-[13px] font-medium text-[#191F28]">
+                    <span className="min-w-0 flex-1 break-words text-[13px] font-medium text-ink-primary">
                       {itemText}
                     </span>
                     <button
                       type="button"
                       aria-label="체크 항목 삭제"
                       onClick={() => handleRemoveChecklistDraft(index)}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition hover:bg-white hover:text-[#191F28]"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-white hover:text-ink-primary"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1120,13 +1120,13 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 onChange={(e) => setChecklistInput(e.target.value)}
                 onKeyDown={handleChecklistKeyDown}
                 placeholder="항목 입력 후 Enter"
-                className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+                className="min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
               />
               <button
                 type="button"
                 onClick={handleAddChecklistDraft}
                 disabled={!checklistInput.trim()}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-2 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>추가</span>

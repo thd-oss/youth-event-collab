@@ -97,7 +97,7 @@ export const MeetingRecorderBar: React.FC<MeetingRecorderBarProps> = ({
       aria-label="회의 녹음 상태"
       className="no-print fixed right-3 bottom-20 left-3 z-40 mx-auto max-w-[440px] sm:bottom-5"
     >
-      <div className="flex items-center justify-between gap-t2 rounded-2xl border border-[#191F28]/10 bg-[#191F28]/95 px-3.5 py-2.5 text-white shadow-xl backdrop-blur-md">
+      <div className="flex items-center justify-between gap-t2 rounded-2xl border border-ink-primary/10 bg-ink-primary/95 px-3.5 py-2.5 text-white shadow-xl backdrop-blur-md">
         {/* 좌측: 상태 점 + 타이머 + 레벨 바 */}
         <div className="flex min-w-0 items-center gap-t2">
           <span
@@ -198,7 +198,7 @@ export const MeetingRecorderBar: React.FC<MeetingRecorderBarProps> = ({
             type="button"
             disabled={finishing}
             onClick={() => void handleFinish()}
-            className="inline-flex h-8 items-center gap-t1 rounded-xl bg-[#3182F6] px-3 text-[12px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-t1 rounded-xl bg-brand-primary px-3 text-[12px] font-bold text-white transition hover:bg-brand-primary-hover disabled:opacity-50"
           >
             {isInterrupted ? (
               <Check className="h-3.5 w-3.5" />

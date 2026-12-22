@@ -62,7 +62,7 @@ const CLAUSE_STYLE: Record<
   MinistryBudgetClauseCategory,
   { bg: string; text: string }
 > = {
-  심방비: { bg: '#E8F3FF', text: '#1B64DA' },
+  심방비: { bg: '#FAF1E4', text: '#8A531C' },
   '회식·모임비': { bg: '#E6F9F1', text: '#007A52' },
   '증빙·정산': { bg: '#FEF3C7', text: '#B45309' },
   '공통 원칙': { bg: '#F2F4F6', text: '#4E5968' },
@@ -251,9 +251,9 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-t2 gap-y-t1">
                 <BookOpenCheck
                   aria-hidden="true"
-                  className="h-4 w-4 shrink-0 text-[#4E5968]"
+                  className="h-4 w-4 shrink-0 text-ink-secondary"
                 />
-                <span className="whitespace-nowrap text-[13.5px] font-bold text-[#333D4B]">
+                <span className="whitespace-nowrap text-[13.5px] font-bold text-ink-secondary">
                   집행규정
                 </span>
                 <span className="shrink-0 whitespace-nowrap rounded-md bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-[#FDE68A] tabular-nums">
@@ -265,11 +265,11 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               </span>
             </summary>
 
-            <div className="space-y-t3 border-t border-[#E2E7EE] pt-3 pb-2">
+            <div className="space-y-t3 border-t border-line pt-3 pb-2">
               {policy.summary &&
                 policy.summary !==
                   '목장 사역비는 목원 심방과 소그룹 교제를 위해 목장별로 배정되는 예산입니다.' && (
-                  <p className="type-prose text-ko-wrap text-[12.5px] text-[#6B7684]">
+                  <p className="type-prose text-ko-wrap text-[12.5px] text-ink-muted">
                     {policy.summary}
                   </p>
                 )}
@@ -290,7 +290,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                         >
                           {clause.category}
                         </span>
-                        <h4 className="text-ko-wrap min-w-0 text-[13.5px] font-bold text-[#191F28]">
+                        <h4 className="text-ko-wrap min-w-0 text-[13.5px] font-bold text-ink-primary">
                           {clause.title}
                         </h4>
                       </div>
@@ -309,7 +309,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               type="button"
               onClick={openPolicyModal}
               aria-label="집행규정 편집"
-              className="ui-target-btn mt-t1 inline-flex shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#333D4B] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
+              className="ui-target-btn mt-t1 inline-flex shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-ink-secondary ring-1 ring-line transition hover:bg-surface-canvas"
             >
               <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden @min-[420px]:inline">편집</span>
@@ -327,10 +327,10 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             title="사역비"
             badge={
               !access.canViewAll && access.accessibleMokjangs.length > 0 ? (
-                <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+                <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-bold text-ink-secondary">
                   <ShieldCheck
                     aria-hidden="true"
-                    className="h-3 w-3 shrink-0 text-[#3182F6]"
+                    className="h-3 w-3 shrink-0 text-brand-primary"
                   />
                   <span>담당</span>
                 </span>
@@ -343,7 +343,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             <div
               role="group"
               aria-label="집계 기간 전환"
-              className="inline-flex shrink-0 rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-bold"
+              className="inline-flex shrink-0 rounded-xl bg-surface-recessed p-0.5 text-[12px] font-bold"
             >
               <button
                 type="button"
@@ -351,8 +351,8 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                 onClick={() => setPeriodMode('monthly')}
                 className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
                   periodMode === 'monthly'
-                    ? 'bg-white text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-white text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 월별
@@ -363,8 +363,8 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                 onClick={() => setPeriodMode('annual')}
                 className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
                   periodMode === 'annual'
-                    ? 'bg-white text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-white text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 연간
@@ -372,23 +372,23 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             </div>
 
             {periodMode === 'monthly' && (
-              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-[#E5E8EB] bg-[#F7F9FC] px-1 py-0.5">
+              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-line bg-surface-subtle px-1 py-0.5">
                 <button
                   type="button"
                   onClick={() => setSelectedMonth((m) => (m <= 1 ? 12 : m - 1))}
                   aria-label="이전 달"
-                  className="ui-target-btn flex items-center justify-center rounded-lg p-1 text-[#4E5968] hover:bg-white"
+                  className="ui-target-btn flex items-center justify-center rounded-lg p-1 text-ink-secondary hover:bg-white"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <span className="whitespace-nowrap px-1.5 text-[12px] font-bold text-[#191F28] tabular-nums">
+                <span className="whitespace-nowrap px-1.5 text-[12px] font-bold text-ink-primary tabular-nums">
                   {formatYearMonthKorean(yearMonth)}
                 </span>
                 <button
                   type="button"
                   onClick={() => setSelectedMonth((m) => (m >= 12 ? 1 : m + 1))}
                   aria-label="다음 달"
-                  className="ui-target-btn flex items-center justify-center rounded-lg p-1 text-[#4E5968] hover:bg-white"
+                  className="ui-target-btn flex items-center justify-center rounded-lg p-1 text-ink-secondary hover:bg-white"
                 >
                   <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -399,7 +399,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               <button
                 type="button"
                 onClick={onOpenFinanceMode}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-brand-primary-hover"
               >
                 <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>회계 모드</span>
@@ -418,8 +418,8 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                 onClick={() => setSelectedMokjangId('all')}
                 className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[0.75rem] font-bold tabular-nums transition focus-visible:outline-offset-[-2px] ${
                   effectiveMokjangId === 'all'
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                    ? 'bg-ink-primary text-white'
+                    : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                 }`}
               >
                 전체 ({access.accessibleMokjangs.length})
@@ -435,8 +435,8 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                   onClick={() => setSelectedMokjangId(mj.id)}
                   className={`max-w-[11rem] shrink-0 truncate whitespace-nowrap rounded-full px-3 py-1.5 text-[0.75rem] font-semibold transition focus-visible:outline-offset-[-2px] ${
                     active
-                      ? 'bg-[#3182F6] text-white'
-                      : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                      ? 'bg-brand-primary text-white'
+                      : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                   }`}
                 >
                   {formatMokjangDisplay(mj).title}
@@ -467,20 +467,20 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                     key={st.mokjang.id}
                     className={`@container min-w-0 space-y-t4 ${
                       isSingle
-                        ? 'border-t border-[#EFF2F5] pt-4'
+                        ? 'border-t border-surface-recessed pt-4'
                         : 'rounded-2xl bg-[#F8FAFC] p-t3'
                     }`}
                   >
                     <div className="flex flex-wrap items-end justify-between gap-t3">
                       <div className="min-w-[min(100%,11rem)] flex-1">
                         <div className="flex flex-wrap items-center gap-t2">
-                          <h4 className="text-ko-wrap text-[15px] font-bold tracking-tight text-[#191F28]">
+                          <h4 className="text-ko-wrap text-[15px] font-bold tracking-tight text-ink-primary">
                             {display.title}
                           </h4>
                           <button
                             type="button"
                             onClick={() => void handleCopyMokjangSummary(st.mokjang.id)}
-                            className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2 py-1 text-[11px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB]"
+                            className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-surface-canvas px-2 py-1 text-[11px] font-semibold text-ink-secondary transition hover:bg-line"
                           >
                             <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>복사</span>
@@ -494,12 +494,12 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       </div>
 
                       <div className="text-left @min-[420px]:text-right">
-                        <p className="text-[11px] font-semibold text-[#6B7684]">
+                        <p className="text-[11px] font-semibold text-ink-muted">
                           잔액 · {st.totalRate}%
                         </p>
                         <p
                           className={`type-kpi-value mt-0.5 whitespace-nowrap ${
-                            st.totalRemaining < 0 ? 'text-[#C81E2B]' : 'text-[#191F28]'
+                            st.totalRemaining < 0 ? 'text-[#C81E2B]' : 'text-ink-primary'
                           }`}
                         >
                           {formatWon(st.totalRemaining)}
@@ -508,7 +508,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                     </div>
 
                     {/* 공용 @container 기반 심방비 / 회식·모임비 헤어라인 분할 게이지 */}
-                    <div className="border-t border-[#EFF2F5] pt-3.5">
+                    <div className="border-t border-surface-recessed pt-3.5">
                       <BudgetGaugePair
                         items={[
                           {
@@ -534,7 +534,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             </div>
 
             {/* 세부 집행내역 */}
-            <div className="space-y-t3 border-t border-[#EFF2F5] pt-5">
+            <div className="space-y-t3 border-t border-surface-recessed pt-5">
               <SubGroupHeader
                 label="집행내역"
                 count={`${visibleTransactions.length}건`}
@@ -557,7 +557,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       <button
                         type="button"
                         onClick={() => setPeriodMode('annual')}
-                        className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2 text-[12px] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
+                        className="whitespace-nowrap rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] font-bold text-ink-primary transition hover:bg-surface-subtle"
                       >
                         연간 보기
                       </button>
@@ -565,7 +565,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                   }
                 />
               ) : (
-                <div className="divide-y divide-[#EFF2F5]">
+                <div className="divide-y divide-surface-recessed">
                   {visibleTransactions.map(({ tx, mokjangName }) => {
                     const isVisitation =
                       tx.mokjangSubType === 'visitation' ||
@@ -583,13 +583,13 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-t2">
-                            <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-bold text-[#6B7684] tabular-nums">
+                            <span className="shrink-0 whitespace-nowrap text-[0.71875rem] font-bold text-ink-muted tabular-nums">
                               {formatShortDate(tx.date)}
                             </span>
                             <span
                               className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.6875rem] font-bold ${
                                 isVisitation
-                                  ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                                  ? 'bg-brand-soft text-brand-primary'
                                   : 'bg-[#E6F9F1] text-[#007A52]'
                               }`}
                             >
@@ -598,12 +598,12 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                             {visibleStats.length > 1 && (
                               <span
                                 title={mokjangName}
-                                className="max-w-[9rem] shrink-0 truncate whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#4E5968]"
+                                className="max-w-[9rem] shrink-0 truncate whitespace-nowrap rounded-md bg-surface-canvas px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink-secondary"
                               >
                                 {mokjangName}
                               </span>
                             )}
-                            <span className="shrink-0 whitespace-nowrap text-[0.6875rem] text-[#8B95A1]">
+                            <span className="shrink-0 whitespace-nowrap text-[0.6875rem] text-ink-subtle">
                               {tx.paymentMethod}
                             </span>
                             {tx.receiptImage ? (
@@ -616,18 +616,18 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                               </span>
                             )}
                           </div>
-                          <p className="text-ko-wrap text-[0.84375rem] font-bold text-[#191F28]">
+                          <p className="text-ko-wrap text-[0.84375rem] font-bold text-ink-primary">
                             {tx.title}
                           </p>
                           {tx.memo && (
-                            <p className="text-ko-wrap text-[0.75rem] text-[#6B7684]">
+                            <p className="text-ko-wrap text-[0.75rem] text-ink-muted">
                               {tx.memo}
                             </p>
                           )}
                         </div>
 
                         <div className="shrink-0 text-right">
-                          <span className="whitespace-nowrap text-[0.90625rem] font-extrabold text-[#191F28] tabular-nums">
+                          <span className="whitespace-nowrap text-[0.90625rem] font-extrabold text-ink-primary tabular-nums">
                             {formatWon(tx.amount)}
                           </span>
                         </div>
@@ -647,7 +647,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
         onClose={() => setPolicyModalOpen(false)}
         title="집행규정 편집"
         contextMeta={
-          <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[0.6875rem] font-bold text-[#4E5968]">
+          <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[0.6875rem] font-bold text-ink-secondary">
             {activeTerm.name}
           </span>
         }
@@ -658,7 +658,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               <button
                 type="button"
                 onClick={() => setPolicyModalOpen(false)}
-                className="rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+                className="rounded-xl border border-line bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-ink-secondary transition hover:bg-surface-subtle"
               >
                 취소
               </button>
@@ -667,7 +667,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
               <button
                 type="submit"
                 form={policyFormId}
-                className="rounded-xl bg-[#3182F6] px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="rounded-xl bg-brand-primary px-5 py-2.5 text-[0.875rem] font-bold text-white transition hover:bg-brand-primary-hover"
               >
                 집행규정 저장
               </button>
@@ -680,7 +680,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             <div className="min-w-0">
               <label
                 htmlFor={summaryInputId}
-                className="mb-t2 block text-[0.75rem] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[0.75rem] font-semibold text-ink-muted"
               >
                 규정 메모 (선택)
               </label>
@@ -690,13 +690,13 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                 value={draftSummary}
                 onChange={(e) => setDraftSummary(e.target.value)}
                 placeholder="공통 안내가 필요할 때만 입력"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] focus:border-[#3182F6] focus:bg-white"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[0.8125rem] focus:border-brand-primary focus:bg-white"
               />
             </div>
             <div className="min-w-0">
               <label
                 htmlFor={deadlineInputId}
-                className="mb-t2 block text-[0.75rem] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[0.75rem] font-semibold text-ink-muted"
               >
                 증빙 기한 (일)
               </label>
@@ -707,14 +707,14 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                 max={31}
                 value={draftDeadline}
                 onChange={(e) => setDraftDeadline(Number(e.target.value))}
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] font-bold tabular-nums focus:border-[#3182F6] focus:bg-white"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[0.8125rem] font-bold tabular-nums focus:border-brand-primary focus:bg-white"
               />
             </div>
           </div>
 
           <div className="space-y-t3">
             <div className="flex flex-wrap items-center justify-between gap-t2">
-              <span className="text-[0.78125rem] font-bold text-[#191F28] tabular-nums">
+              <span className="text-[0.78125rem] font-bold text-ink-primary tabular-nums">
                 세부 조항 ({draftClauses.length})
               </span>
               <button
@@ -730,7 +730,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                     },
                   ])
                 }
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2.5 py-1.5 text-[0.71875rem] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-brand-soft px-2.5 py-1.5 text-[0.71875rem] font-bold text-brand-primary transition hover:bg-brand-border"
               >
                 <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>조항 추가</span>
@@ -740,7 +740,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             {draftClauses.map((clause, idx) => (
               <div
                 key={clause.id}
-                className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
+                className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
               >
                 <div className="flex flex-wrap items-center gap-t2">
                   <select
@@ -758,7 +758,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                         )
                       )
                     }
-                    className="shrink-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1.5 text-[0.75rem] font-bold"
+                    className="shrink-0 rounded-lg border border-line bg-white px-2 py-1.5 text-[0.75rem] font-bold"
                   >
                     {CLAUSE_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -778,7 +778,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       )
                     }
                     placeholder="조항 제목"
-                    className="min-w-[min(100%,10rem)] flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[0.8125rem] font-bold focus:border-[#3182F6]"
+                    className="min-w-[min(100%,10rem)] flex-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[0.8125rem] font-bold focus:border-brand-primary"
                   />
                   <button
                     type="button"
@@ -786,7 +786,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                       setDraftClauses((prev) => prev.filter((_, i) => i !== idx))
                     }
                     aria-label={`조항 ${idx + 1} 삭제`}
-                    className="ui-target-btn flex shrink-0 items-center justify-center rounded-lg p-1 text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                    className="ui-target-btn flex shrink-0 items-center justify-center rounded-lg p-1 text-ink-subtle transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -803,7 +803,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                     )
                   }
                   placeholder="세부 집행 기준"
-                  className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[0.78125rem] focus:border-[#3182F6]"
+                  className="w-full rounded-xl border border-line bg-white px-3 py-2 text-[0.78125rem] focus:border-brand-primary"
                 />
               </div>
             ))}

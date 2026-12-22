@@ -129,7 +129,7 @@ export const MeetingPopoutWindow: React.FC<MeetingPopoutWindowProps> = ({
   }, [snapshot, activeTerm, currentMember.id, noteId, scope, targetEvent, today]);
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA]">
+    <div className="min-h-screen bg-surface-subtle">
       <MeetingNoteEditorWorkspace
         snapshot={snapshot}
         activeTerm={activeTerm}

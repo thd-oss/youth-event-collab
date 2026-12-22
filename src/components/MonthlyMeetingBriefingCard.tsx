@@ -138,10 +138,10 @@ export const MonthlyMeetingBriefingCard: React.FC<
         key={evt.id}
         type="button"
         onClick={() => onSelectEvent(evt.id)}
-        className="group flex w-full min-w-0 items-center justify-between gap-t2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.035)] transition hover:ring-1 hover:ring-[#3182F6]/45"
+        className="group flex w-full min-w-0 items-center justify-between gap-t2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.035)] transition hover:ring-1 hover:ring-brand-primary/45"
       >
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold text-[#191F28] group-hover:text-[#1B64DA]">
+          <p className="truncate text-[13px] font-semibold text-ink-primary group-hover:text-brand-primary">
             {evt.title}
           </p>
           <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-t2 text-[11px]">
@@ -152,7 +152,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
                 TF {tfCnt}명
               </span>
             )}
-            <span className="font-semibold text-[#333D4B]">
+            <span className="font-semibold text-ink-secondary">
               {prog.percent}%
             </span>
           </div>
@@ -169,7 +169,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
           ) : (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00875A]" />
           )}
-          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8B95A1] group-hover:text-[#3182F6]" />
+          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle group-hover:text-brand-primary" />
         </div>
       </button>
     );
@@ -183,7 +183,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             type="button"
             onClick={() => setCursor((c) => shiftYearMonth(c.year, c.month, -1))}
             aria-label="이전 달 월례회"
-            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-ink-secondary ring-1 ring-line transition hover:bg-surface-canvas"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -196,7 +196,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             type="button"
             onClick={() => setCursor((c) => shiftYearMonth(c.year, c.month, 1))}
             aria-label="다음 달 월례회"
-            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#4E5968] ring-1 ring-[#E2E7EE] transition hover:bg-[#F2F4F6]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-ink-secondary ring-1 ring-line transition hover:bg-surface-canvas"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -207,7 +207,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             <button
               type="button"
               onClick={handleCreateDraft}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] ring-1 ring-[#D6E4FF] transition hover:bg-[#EDF4FF]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-brand-primary ring-1 ring-[#D6E4FF] transition hover:bg-brand-soft"
             >
               <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
               <span>초안 작성</span>
@@ -217,7 +217,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             type="button"
             onClick={() => setMobileExpanded((prev) => !prev)}
             aria-expanded={mobileExpanded}
-            className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] ring-1 ring-[#E2E7EE] md:hidden"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1.5 text-[12px] font-semibold text-ink-secondary ring-1 ring-line md:hidden"
           >
             <span>
               피드백 {prevMonthEvents.length} · 예정 {upcomingTwoMonthsEvents.length}
@@ -244,7 +244,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             tone="emerald"
           />
           {prevMonthEvents.length === 0 ? (
-            <p className="py-2.5 text-[12px] font-medium text-[#8B95A1]">없음</p>
+            <p className="py-2.5 text-[12px] font-medium text-ink-subtle">없음</p>
           ) : (
             <div className="space-y-t2">
               {prevMonthEvents.map((e) => renderEventRow(e, 'feedback'))}
@@ -259,7 +259,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
             tone="blue"
           />
           {upcomingTwoMonthsEvents.length === 0 ? (
-            <p className="py-2.5 text-[12px] font-medium text-[#6B7684]">없음</p>
+            <p className="py-2.5 text-[12px] font-medium text-ink-muted">없음</p>
           ) : (
             <div className="space-y-t2">
               {upcomingTwoMonthsEvents.map((e) => renderEventRow(e, 'briefing'))}

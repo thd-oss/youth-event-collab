@@ -248,7 +248,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
     totalBytes > MAX_TOTAL_MEETING_AUDIO_BYTES;
 
   return (
-    <div className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2.5">
+    <div className="space-y-t2 rounded-2xl border border-line bg-surface-subtle px-3 py-2.5">
       <input
         ref={fileInputRef}
         type="file"
@@ -268,7 +268,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                   ? 'bg-[#FEF3C7] text-[#B45309]'
                   : isRecording
                     ? 'bg-[#FFF0F1] text-[#C81E2B]'
-                    : 'bg-[#F2F4F6] text-[#4E5968]'
+                    : 'bg-surface-canvas text-ink-secondary'
               }`}
             >
               {isInterrupted ? (
@@ -277,7 +277,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                 <span
                   aria-hidden="true"
                   className={`h-2 w-2 rounded-full ${
-                    isRecording ? 'animate-pulse bg-[#F04452]' : 'bg-[#8B95A1]'
+                    isRecording ? 'animate-pulse bg-[#F04452]' : 'bg-ink-subtle'
                   }`}
                 />
               )}
@@ -294,7 +294,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                 type="button"
                 disabled={recBusy}
                 onClick={() => void handleResumeInterrupted()}
-                className="inline-flex h-8 items-center gap-t1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 text-[12px] font-bold text-[#191F28] transition hover:bg-[#F2F4F6]"
+                className="inline-flex h-8 items-center gap-t1 rounded-xl border border-line bg-white px-2.5 text-[12px] font-bold text-ink-primary transition hover:bg-surface-canvas"
               >
                 <Play className="h-3 w-3 text-[#F04452]" />
                 <span>이어 녹음</span>
@@ -307,7 +307,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                     ? meetingRecorderController.pause()
                     : meetingRecorderController.resume()
                 }
-                className="inline-flex h-8 items-center gap-t1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 text-[12px] font-bold text-[#333D4B] transition hover:bg-[#F2F4F6]"
+                className="inline-flex h-8 items-center gap-t1 rounded-xl border border-line bg-white px-2.5 text-[12px] font-bold text-ink-secondary transition hover:bg-surface-canvas"
               >
                 {isRecording ? (
                   <>
@@ -327,7 +327,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               type="button"
               disabled={recBusy}
               onClick={() => void handleFinishRec()}
-              className="inline-flex h-8 items-center gap-t1 rounded-xl bg-[#191F28] px-3 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-t1 rounded-xl bg-ink-primary px-3 text-[12px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-50"
             >
               {isInterrupted ? (
                 <Check className="h-3.5 w-3.5" />
@@ -341,7 +341,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               type="button"
               aria-label="녹음 취소"
               onClick={() => setCancelRecConfirmOpen(true)}
-              className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-xl text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+              className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-xl text-ink-subtle transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -363,9 +363,9 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               type="button"
               disabled={running}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-8 items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-2.5 text-[12px] font-bold text-[#333D4B] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-2.5 text-[12px] font-bold text-ink-secondary transition hover:bg-surface-canvas disabled:opacity-50"
             >
-              <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" />
+              <Paperclip className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
               <span>녹음 올리기</span>
             </button>
             {driveAudioSupported && (
@@ -379,17 +379,17 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                 }}
                 className={`inline-flex h-8 items-center gap-t1 whitespace-nowrap rounded-xl border px-2.5 text-[12px] font-bold transition disabled:opacity-50 ${
                   drivePickerOpen
-                    ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
-                    : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
+                    ? 'border-brand-primary bg-brand-soft text-brand-primary'
+                    : 'border-line bg-white text-ink-secondary hover:bg-surface-canvas'
                 }`}
               >
-                <Cloud className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
                 <span>드라이브 백업</span>
               </button>
             )}
             {driveAudioAutoMatching && (
-              <span className="inline-flex h-8 items-center gap-t1 whitespace-nowrap px-1 text-[11.5px] font-semibold text-[#6B7684]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#3182F6]" />
+              <span className="inline-flex h-8 items-center gap-t1 whitespace-nowrap px-1 text-[11.5px] font-semibold text-ink-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-brand-primary" />
                 <span>백업 녹음 확인 중...</span>
               </span>
             )}
@@ -398,7 +398,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                 type="button"
                 disabled={running}
                 onClick={onAddSampleFile}
-                className="inline-flex h-8 items-center gap-t1 whitespace-nowrap rounded-xl px-2 text-[11.5px] font-semibold text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
+                className="inline-flex h-8 items-center gap-t1 whitespace-nowrap rounded-xl px-2 text-[11.5px] font-semibold text-ink-muted transition hover:bg-surface-canvas hover:text-ink-primary"
               >
                 <FileAudio className="h-3.5 w-3.5 shrink-0" />
                 <span>샘플 녹음</span>
@@ -417,7 +417,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                 onChange={(e) =>
                   onChangeRunMode(e.target.value as MeetingAiRunMode)
                 }
-                className="h-8 rounded-xl border border-[#E5E8EB] bg-white px-2.5 text-[12px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6]"
+                className="h-8 rounded-xl border border-line bg-white px-2.5 text-[12px] font-semibold text-ink-secondary outline-none focus:border-brand-primary"
               >
                 <option value="overwrite">
                   {hasExistingDraft ? '전체 다시 분석' : '초안 채우기'}
@@ -432,7 +432,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               type="button"
               disabled={running || overLimit}
               onClick={() => onRunAi()}
-              className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+              className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3 text-[12px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-50"
             >
               {running ? (
                 <>
@@ -488,7 +488,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
       {drivePickerOpen && !isRecActive && (
         <div className="space-y-t2 rounded-xl border border-[#DCE5F2] bg-white px-2.5 py-2">
           <div className="flex items-center justify-between gap-t2">
-            <span className="text-[11.5px] font-bold text-[#333D4B]">
+            <span className="text-[11.5px] font-bold text-ink-secondary">
               드라이브 백업 녹음
             </span>
             <div className="flex items-center gap-t1">
@@ -497,7 +497,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                 disabled={driveAudioLoading}
                 onClick={() => onLoadDriveAudioList?.(true)}
                 aria-label="드라이브 백업 녹음 새로고침"
-                className="ui-target-btn flex h-6 w-6 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28] disabled:opacity-40"
+                className="ui-target-btn flex h-6 w-6 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-canvas hover:text-ink-primary disabled:opacity-40"
               >
                 <RotateCcw
                   className={`h-3 w-3 ${driveAudioLoading ? 'animate-spin' : ''}`}
@@ -507,7 +507,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                 type="button"
                 onClick={() => setDrivePickerOpen(false)}
                 aria-label="드라이브 백업 목록 닫기"
-                className="ui-target-btn flex h-6 w-6 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-[#F2F4F6] hover:text-[#191F28]"
+                className="ui-target-btn flex h-6 w-6 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-canvas hover:text-ink-primary"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -515,8 +515,8 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
           </div>
 
           {driveAudioLoading ? (
-            <div className="flex items-center gap-t1 py-2 text-[11.5px] font-semibold text-[#6B7684]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#3182F6]" />
+            <div className="flex items-center gap-t1 py-2 text-[11.5px] font-semibold text-ink-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-brand-primary" />
               <span>불러오는 중...</span>
             </div>
           ) : driveAudioError ? (
@@ -538,15 +538,15 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                     onClick={() => onToggleDriveAudio?.(item)}
                     className={`flex w-full items-center gap-t2 rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] transition disabled:opacity-50 ${
                       selected
-                        ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA]'
-                        : 'border-[#E5E8EB] bg-[#FAFBFD] text-[#333D4B] hover:bg-[#F2F4F6]'
+                        ? 'border-brand-primary bg-brand-soft text-brand-primary'
+                        : 'border-line bg-surface-subtle text-ink-secondary hover:bg-surface-canvas'
                     }`}
                   >
                     <span
                       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                         selected
-                          ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                          : 'border-[#C9CFD6] bg-white'
+                          ? 'border-brand-primary bg-brand-primary text-white'
+                          : 'border-line-strong bg-white'
                       }`}
                     >
                       {selected && <Check className="h-3 w-3" />}
@@ -555,12 +555,12 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                       {item.fileName}
                     </span>
                     {typeof item.sizeBytes === 'number' && item.sizeBytes > 0 && (
-                      <span className="shrink-0 text-[10.5px] text-[#6B7684] tabular-nums">
+                      <span className="shrink-0 text-[10.5px] text-ink-muted tabular-nums">
                         {formatFileSize(item.sizeBytes)}
                       </span>
                     )}
                     {shortTime && (
-                      <span className="shrink-0 text-[10.5px] text-[#8B95A1] tabular-nums">
+                      <span className="shrink-0 text-[10.5px] text-ink-subtle tabular-nums">
                         {shortTime}
                       </span>
                     )}
@@ -569,13 +569,13 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               })}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-t2 py-1 text-[11.5px] text-[#6B7684]">
+            <div className="flex flex-wrap items-center justify-between gap-t2 py-1 text-[11.5px] text-ink-muted">
               <span>이 폴더에 백업된 녹음이 없습니다.</span>
               <button
                 type="button"
                 disabled={running}
                 onClick={() => fileInputRef.current?.click()}
-                className="shrink-0 rounded-lg border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-1 text-[11px] font-bold text-[#333D4B] hover:bg-[#F2F4F6]"
+                className="shrink-0 rounded-lg border border-line bg-surface-subtle px-2.5 py-1 text-[11px] font-bold text-ink-secondary hover:bg-surface-canvas"
               >
                 녹음 올리기
               </button>
@@ -589,7 +589,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
         !hasAnyAudio &&
         !driveAudioAutoMatching &&
         unlinkedAudioCount > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-[#F5F9FF] px-2.5 py-2 text-[11.5px] font-semibold text-[#1B64DA]">
+          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-brand-soft px-2.5 py-2 text-[11.5px] font-semibold text-brand-primary">
             <span className="text-ko-wrap">
               드라이브에 백업되지 않은 기존 녹음입니다. [녹음 올리기]로 파일을 첨부해 다시 분석하세요.
             </span>
@@ -597,7 +597,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
               type="button"
               disabled={running}
               onClick={() => fileInputRef.current?.click()}
-              className="shrink-0 rounded-lg bg-[#3182F6] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#1B64DA]"
+              className="shrink-0 rounded-lg bg-brand-primary px-2.5 py-1 text-[11px] font-bold text-white hover:bg-brand-primary-hover"
             >
               녹음 올리기
             </button>
@@ -612,7 +612,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
             return (
               <span
                 key={`backup-${att.driveFileId || att.fileName}-${idx}`}
-                className="inline-flex max-w-full items-center gap-t1 rounded-lg border border-[#CFE2FF] bg-[#F5F9FF] px-2 py-1 text-[11.5px] font-semibold text-[#1B64DA]"
+                className="inline-flex max-w-full items-center gap-t1 rounded-lg border border-brand-border bg-brand-soft px-2 py-1 text-[11.5px] font-semibold text-brand-primary"
               >
                 <Cloud className="h-3.5 w-3.5 shrink-0" />
                 {href ? (
@@ -638,7 +638,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                     type="button"
                     aria-label={`${att.fileName} 분석 대상에서 제외`}
                     onClick={() => onRemoveBackedUpFile(idx)}
-                    className="ui-target-btn flex h-5 w-5 items-center justify-center rounded text-[#4E7CC9] hover:bg-white hover:text-[#191F28]"
+                    className="ui-target-btn flex h-5 w-5 items-center justify-center rounded text-[#4E7CC9] hover:bg-white hover:text-ink-primary"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -649,11 +649,11 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
           {audioFiles.map((file, idx) => (
             <span
               key={`${file.name}-${file.size}-${idx}`}
-              className="inline-flex max-w-full items-center gap-t1 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[11.5px] font-semibold text-[#333D4B]"
+              className="inline-flex max-w-full items-center gap-t1 rounded-lg border border-line bg-white px-2 py-1 text-[11.5px] font-semibold text-ink-secondary"
             >
-              <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+              <FileAudio className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
               <span className="max-w-[180px] truncate">{file.name}</span>
-              <span className="shrink-0 text-[10.5px] text-[#8B95A1] tabular-nums">
+              <span className="shrink-0 text-[10.5px] text-ink-subtle tabular-nums">
                 {formatFileSize(file.size)}
               </span>
               {!running && (
@@ -661,7 +661,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
                   type="button"
                   aria-label={`${file.name} 제거`}
                   onClick={() => onRemoveFile(idx)}
-                  className="ui-target-btn flex h-5 w-5 items-center justify-center rounded text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#191F28]"
+                  className="ui-target-btn flex h-5 w-5 items-center justify-center rounded text-ink-subtle hover:bg-surface-canvas hover:text-ink-primary"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -673,20 +673,20 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
 
       {/* 부서 접근 코드 필요 시 인라인 1줄 입력 */}
       {needsAccessCode && (
-        <div className="flex flex-wrap items-center gap-t2 rounded-xl border border-[#BFDBFE] bg-[#F4F8FF] p-2">
-          <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#1B64DA]" />
+        <div className="flex flex-wrap items-center gap-t2 rounded-xl border border-brand-border bg-[#F4F8FF] p-2">
+          <KeyRound className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
           <input
             type="password"
             value={accessCodeDraft}
             onChange={(e) => onChangeAccessCodeDraft(e.target.value)}
             placeholder="부서 AI 접근 코드 입력"
-            className="min-w-[140px] flex-1 rounded-lg border border-[#D1D6DB] bg-white px-2.5 py-1.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:text-[12px]"
+            className="min-w-[140px] flex-1 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary sm:text-[12px]"
           />
           <button
             type="button"
             disabled={running || !accessCodeDraft.trim()}
             onClick={() => onRunAi(accessCodeDraft.trim())}
-            className="min-h-[34px] rounded-lg bg-[#191F28] px-3 py-1 text-[11.5px] font-bold text-white hover:bg-[#333D4B] disabled:opacity-50"
+            className="min-h-[34px] rounded-lg bg-ink-primary px-3 py-1 text-[11.5px] font-bold text-white hover:bg-ink-secondary disabled:opacity-50"
           >
             확인 후 실행
           </button>

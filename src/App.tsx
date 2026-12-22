@@ -240,7 +240,7 @@ const FISCAL_YEAR_REGEX = /(20\d{2})/;
 
 function ShellLoadingFallback() {
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-[#F2F4F6] px-4">
+    <div className="flex min-h-dvh items-center justify-center bg-surface-canvas px-4">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-xs">
         <AppBrandMark variant="symbol" className="h-9 w-auto animate-pulse" />
       </div>
@@ -255,11 +255,11 @@ function TabLoadingFallback() {
       aria-label="화면 불러오는 중"
       className="space-y-t4 px-4 pt-4 md:px-0 md:pt-0"
     >
-      <div className="h-9 w-40 animate-pulse rounded-xl bg-[#E5E8EB]/80" />
-      <div className="space-y-t3 rounded-2xl border border-[#E5E8EB] bg-white p-t4">
-        <div className="h-4 w-1/3 animate-pulse rounded-lg bg-[#F2F4F6]" />
-        <div className="h-20 w-full animate-pulse rounded-xl bg-[#F2F4F6]" />
-        <div className="h-20 w-full animate-pulse rounded-xl bg-[#F2F4F6]" />
+      <div className="h-9 w-40 animate-pulse rounded-xl bg-line/80" />
+      <div className="space-y-t3 rounded-2xl border border-line bg-white p-t4">
+        <div className="h-4 w-1/3 animate-pulse rounded-lg bg-surface-canvas" />
+        <div className="h-20 w-full animate-pulse rounded-xl bg-surface-canvas" />
+        <div className="h-20 w-full animate-pulse rounded-xl bg-surface-canvas" />
       </div>
     </div>
   );
@@ -4392,7 +4392,7 @@ function AppShell() {
           <div
             role="status"
             aria-live="polite"
-            className="no-print fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-full bg-[#191F28] px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg"
+            className="no-print fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-full bg-ink-primary px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg"
           >
             {toast}
           </div>
@@ -4455,11 +4455,11 @@ function AppShell() {
       onClick={() => setTermSwitcherOpen(true)}
       aria-label="회기 변경"
       title={`현재 ${activeTerm.name} · 클릭하여 회기 변경`}
-      className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2 text-[12px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA] sm:px-2.5"
+      className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border border-line bg-surface-subtle px-2 text-[12px] font-bold text-ink-primary transition hover:border-brand-primary hover:bg-brand-soft hover:text-brand-primary sm:px-2.5"
     >
       <span className="tabular-nums sm:hidden">{activeTermYearShort}</span>
       <span className="hidden sm:inline">{activeTerm.name}</span>
-      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" aria-hidden="true" />
+      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
     </button>
   );
 
@@ -4472,9 +4472,9 @@ function AppShell() {
 
   return (
     <>
-      <div className="min-h-dvh bg-[#F2F4F6] print:min-h-0 print:bg-white">
+      <div className="min-h-dvh bg-surface-canvas print:min-h-0 print:bg-white">
       {/* 최상위 단일 영속 헤더 (모드 전환 시 언마운트 0회 · AppModeSwitch 위치 0px 고정) */}
-      <header className="no-print chrome-font-cap sticky top-0 z-30 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md safe-area-top">
+      <header className="no-print chrome-font-cap sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md safe-area-top">
         <div className="mx-auto flex h-[var(--app-header-h)] max-w-7xl items-center justify-between gap-t2 px-3 sm:px-5 lg:px-6">
           {/* 좌측 앵커 영역 */}
           <div className="flex min-w-0 flex-1 items-center gap-t2">
@@ -4497,7 +4497,7 @@ function AppShell() {
                 />
                 <span
                   aria-hidden="true"
-                  className={`h-4 w-px shrink-0 bg-[#E5E8EB] ${
+                  className={`h-4 w-px shrink-0 bg-line ${
                     isFinanceMode || isSecondaryMobilePage
                       ? 'hidden sm:block'
                       : 'hidden md:block'
@@ -4511,18 +4511,18 @@ function AppShell() {
                           type="button"
                           onClick={() => setActiveTab('hub')}
                           aria-label="내 허브로 돌아가기"
-                          className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
+                          className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-primary transition active:bg-surface-canvas"
                         >
                           <ChevronLeft className="h-4.5 w-4.5" />
                         </button>
-                        <span className="min-w-0 truncate text-[13.5px] font-bold text-[#191F28]">
+                        <span className="min-w-0 truncate text-[13.5px] font-bold text-ink-primary">
                           {NAV_LABELS[activeTab].compact}
                         </span>
                       </div>
                     )}
                     {renderTermSwitcherButton()}
                     {repo.mode === 'local_demo' && (
-                      <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
+                      <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-surface-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink-muted xl:inline">
                         데모
                       </span>
                     )}
@@ -4547,7 +4547,7 @@ function AppShell() {
                       type="button"
                       onClick={() => setActiveTab('hub')}
                       aria-label="내 허브로 돌아가기"
-                      className="ui-target-btn -ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#191F28] transition active:bg-[#F2F4F6]"
+                      className="ui-target-btn -ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-primary transition active:bg-surface-canvas"
                     >
                       <ChevronLeft className="h-5 w-5" />
                     </button>
@@ -4560,7 +4560,7 @@ function AppShell() {
                       }`}
                     />
                   )}
-                  <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-[#191F28]">
+                  <h1 className="min-w-0 truncate text-[17px] font-bold tracking-tight text-ink-primary">
                     {NAV_LABELS[activeTab].full}
                   </h1>
                   {renderTermSwitcherButton()}
@@ -4576,15 +4576,15 @@ function AppShell() {
                     }`}
                   />
                   <div className="flex min-w-0 flex-1 items-center gap-t2">
-                    <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-[#191F28]">
+                    <h1 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-ink-primary">
                       {snapshot.workspace.name}
                     </h1>
-                    <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
+                    <span aria-hidden="true" className="shrink-0 text-line-strong">
                       /
                     </span>
                     {renderTermSwitcherButton()}
                     {repo.mode === 'local_demo' && (
-                      <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-medium text-[#6B7684] xl:inline">
+                      <span className="hidden shrink-0 whitespace-nowrap rounded-md bg-surface-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink-muted xl:inline">
                         데모
                       </span>
                     )}
@@ -4626,9 +4626,9 @@ function AppShell() {
                               ? '동기화 충돌 확인 — 눌러서 최신화'
                               : '동기화됨 — 눌러서 최신화'
                           }
-                          className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] disabled:opacity-60 sm:h-9 sm:w-9 md:hidden ${
+                          className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-surface-canvas disabled:opacity-60 sm:h-9 sm:w-9 md:hidden ${
                             isCloudSyncing
-                              ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                              ? 'bg-brand-soft text-brand-primary'
                               : isCloudConflict
                               ? 'bg-[#FEF3C7] text-[#B45309]'
                               : 'text-[#0F766E]'
@@ -4654,7 +4654,7 @@ function AppShell() {
                           <span
                             className={`inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold ${
                               isCloudSyncing
-                                ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                                ? 'bg-brand-soft text-brand-primary'
                                 : isCloudConflict
                                 ? 'bg-[#FEF3C7] text-[#B45309]'
                                 : 'bg-[#ECFDF5] text-[#047857]'
@@ -4681,7 +4681,7 @@ function AppShell() {
                             disabled={isCloudSyncing}
                             title="지금 최신화"
                             aria-label="클라우드 지금 최신화"
-                            className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+                            className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink-secondary transition hover:bg-surface-canvas disabled:opacity-50"
                           >
                             <RefreshCw
                               className={`h-3.5 w-3.5 ${
@@ -4701,10 +4701,10 @@ function AppShell() {
                         ? `${NAV_LABELS.notifications.full} (안 읽은 알림 ${unreadCount}건)`
                         : NAV_LABELS.notifications.full
                     }
-                    className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] sm:h-9 sm:w-9 ${
+                    className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-surface-canvas sm:h-9 sm:w-9 ${
                       activeTab === 'notifications'
-                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                        : 'text-[#333D4B]'
+                        ? 'bg-brand-soft text-brand-primary'
+                        : 'text-ink-secondary'
                     }`}
                   >
                     <Bell className="h-[19px] w-[19px] sm:h-[20px] sm:w-[20px]" />
@@ -4717,7 +4717,7 @@ function AppShell() {
                     type="button"
                     onClick={() => setProfileSheetOpen(true)}
                     aria-label="프로필 및 개인 설정 열기"
-                    className="ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-[#F2F4F6] sm:h-9 sm:w-9"
+                    className="ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:bg-surface-canvas sm:h-9 sm:w-9"
                   >
                     <MemberAvatar
                       name={currentMember.name}
@@ -4744,7 +4744,7 @@ function AppShell() {
                         <span
                           className={`inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-bold ${
                             isCloudSyncing
-                              ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                              ? 'bg-brand-soft text-brand-primary'
                               : isCloudConflict
                               ? 'bg-[#FEF3C7] text-[#B45309]'
                               : 'bg-[#ECFDF5] text-[#047857]'
@@ -4771,7 +4771,7 @@ function AppShell() {
                           disabled={isCloudSyncing}
                           title="지금 최신화"
                           aria-label="클라우드 지금 최신화"
-                          className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+                          className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-ink-secondary transition hover:bg-surface-canvas disabled:opacity-50"
                         >
                           <RefreshCw
                             className={`h-3.5 w-3.5 ${
@@ -4783,15 +4783,15 @@ function AppShell() {
                     ))}
 
                   {repo.mode === 'local_demo' && (
-                    <div className="flex shrink-0 items-center gap-t2 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5">
-                      <span className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
+                    <div className="flex shrink-0 items-center gap-t2 rounded-xl border border-line bg-surface-subtle px-2.5 py-1.5">
+                      <span className="whitespace-nowrap text-[11px] font-medium text-ink-muted">
                         시점
                       </span>
                       <select
                         aria-label="데모 사용자 시점 전환"
                         value={currentMember.id}
                         onChange={(e) => void handleDemoSwitchMember(e.target.value)}
-                        className="max-w-[168px] bg-transparent text-[12px] font-semibold text-[#191F28] outline-none"
+                        className="max-w-[168px] bg-transparent text-[12px] font-semibold text-ink-primary outline-none"
                       >
                         {snapshot.members.map((m) => {
                           const roles = getMemberStandingRoles(
@@ -4828,8 +4828,8 @@ function AppShell() {
                     title={NAV_LABELS.notifications.full}
                     className={`ui-target-btn relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition ${
                       activeTab === 'notifications'
-                        ? 'border-[#BFDBFE] bg-[#EEF5FF] text-[#1B64DA]'
-                        : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6]'
+                        ? 'border-brand-border bg-brand-soft text-brand-primary'
+                        : 'border-line bg-white text-ink-secondary hover:bg-surface-canvas'
                     }`}
                   >
                     <Bell className="h-4 w-4" />
@@ -4845,7 +4845,7 @@ function AppShell() {
                     onClick={() => setProfileSheetOpen(true)}
                     aria-label="프로필 및 개인 설정 열기"
                     title="프로필 · 웹 푸시 · 개인 캘린더 설정"
-                    className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:ring-2 hover:ring-[#3182F6]/30"
+                    className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:ring-2 hover:ring-brand-primary/30"
                   >
                     <MemberAvatar
                       name={currentMember.name}
@@ -4860,7 +4860,7 @@ function AppShell() {
                       onClick={() => void handleResetDemo()}
                       title="데모 데이터 초기화"
                       aria-label="데모 데이터 초기화"
-                      className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E8EB] bg-white text-[#4E5968] transition hover:bg-[#F2F4F6]"
+                      className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-ink-secondary transition hover:bg-surface-canvas"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                     </button>
@@ -4887,11 +4887,11 @@ function AppShell() {
       {isFinanceMode ? (
         <Suspense
           fallback={
-            <div className="flex min-h-[calc(100dvh-var(--app-sticky-top))] flex-col items-center justify-center gap-t3 bg-[#F2F4F6] px-4 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#1B64DA]">
+            <div className="flex min-h-[calc(100dvh-var(--app-sticky-top))] flex-col items-center justify-center gap-t3 bg-surface-canvas px-4 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-soft text-brand-primary">
                 <Calculator className="h-5 w-5 animate-pulse" />
               </div>
-              <p className="text-[14px] font-bold text-[#191F28]">
+              <p className="text-[14px] font-bold text-ink-primary">
                 회계·결산 여는 중
               </p>
             </div>
@@ -4933,7 +4933,7 @@ function AppShell() {
           />
         </Suspense>
       ) : (
-        <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-[#F2F4F6] pb-[calc(7.75rem+env(safe-area-inset-bottom,0px))] lg:pb-16 print:min-h-0 print:bg-white print:pb-0">
+        <div className="min-h-[calc(100dvh-var(--app-sticky-top))] bg-surface-canvas pb-[calc(7.75rem+env(safe-area-inset-bottom,0px))] lg:pb-16 print:min-h-0 print:bg-white print:pb-0">
 
       {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 (조직도 전용 1600px 와이드 확장) */}
       <div
@@ -4946,7 +4946,7 @@ function AppShell() {
           <div className="sticky top-[var(--app-sticky-top)] space-y-t3 pt-1">
             <nav
               aria-label="주요 메뉴"
-              className="space-y-t1 rounded-2xl border border-[#E5E8EB] bg-white p-t3"
+              className="space-y-t1 rounded-2xl border border-line bg-white p-t3"
             >
               {primaryNavItems.map((item) => {
                 const Icon = item.icon;
@@ -4959,8 +4959,8 @@ function AppShell() {
                     aria-current={active ? 'page' : undefined}
                     className={`flex w-full items-center justify-between gap-t2 rounded-xl px-3 py-2.5 text-[14px] transition ${
                       active
-                        ? 'bg-[#EEF5FF] font-bold text-[#1B64DA]'
-                        : 'font-medium text-[#4E5968] hover:bg-[#F2F4F6]/70 hover:text-[#191F28]'
+                        ? 'bg-brand-soft font-bold text-brand-primary'
+                        : 'font-medium text-ink-secondary hover:bg-surface-canvas/70 hover:text-ink-primary'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-t2 whitespace-nowrap">
@@ -4981,7 +4981,7 @@ function AppShell() {
             <button
               type="button"
               onClick={() => setProfileSheetOpen(true)}
-              className="block w-full rounded-2xl border border-[#E5E8EB] bg-white p-3.5 text-left transition hover:border-[#C9CFD6] hover:bg-[#FAFBFD]"
+              className="block w-full rounded-2xl border border-line bg-white p-3.5 text-left transition hover:border-line-strong hover:bg-surface-subtle"
             >
               <div className="flex min-w-0 items-center gap-t2">
                 <MemberAvatar
@@ -4990,22 +4990,22 @@ function AppShell() {
                   size="sm"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13.5px] font-bold text-[#191F28]">
+                  <p className="truncate text-[13.5px] font-bold text-ink-primary">
                     {currentMember.name}
                   </p>
-                  <p className="truncate text-[11.5px] font-medium text-[#6B7684]">
+                  <p className="truncate text-[11.5px] font-medium text-ink-muted">
                     {capabilities.standingRoles.length > 0
                       ? capabilities.standingRoles.map((r) => r.name).join(' · ')
                       : '청년부 리더'}
                   </p>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B8C1]" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-ink-subtle" />
               </div>
-              <div className="mt-t3 flex items-center justify-between gap-t2 rounded-xl bg-[#F9FAFB] px-2.5 py-1.5 text-[11.5px]">
-                <span className="shrink-0 whitespace-nowrap font-medium text-[#6B7684]">
+              <div className="mt-t3 flex items-center justify-between gap-t2 rounded-xl bg-surface-subtle px-2.5 py-1.5 text-[11.5px]">
+                <span className="shrink-0 whitespace-nowrap font-medium text-ink-muted">
                   참여 TF
                 </span>
-                <span className="shrink-0 whitespace-nowrap font-bold text-[#191F28] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap font-bold text-ink-primary tabular-nums">
                   {myTermTfCount}개 / 권장 {activeTerm.advisoryTfCount}개
                 </span>
               </div>
@@ -5285,7 +5285,7 @@ function AppShell() {
       {/* 모바일·태블릿(<1024px) 하단 네비게이션 (일반 4탭 / 임원 5탭 · 데스크톱 좌측과 1:1 대칭) */}
       <nav
         aria-label="하단 메뉴"
-        className="no-print chrome-font-cap fixed right-0 bottom-0 left-0 z-30 border-t border-[#F2F4F6] bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
+        className="no-print chrome-font-cap fixed right-0 bottom-0 left-0 z-30 border-t border-surface-canvas bg-white/95 backdrop-blur-md lg:hidden safe-area-bottom"
       >
         <div
           className={`mx-auto grid max-w-xl px-1 pt-1 ${
@@ -5303,8 +5303,8 @@ function AppShell() {
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] leading-tight touch-manipulation select-none transition-transform duration-150 active:scale-[0.96] ${
                   active
-                    ? 'font-bold text-[#191F28]'
-                    : 'font-medium text-[#8B95A1] active:text-[#4E5968]'
+                    ? 'font-bold text-ink-primary'
+                    : 'font-medium text-ink-subtle active:text-ink-secondary'
                 }`}
               >
                 <span className="relative">
@@ -5344,7 +5344,7 @@ function AppShell() {
             ) : (
               <RolePill label="청년부 리더십" colorToken="slate" size="xs" />
             )}
-            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
+            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-secondary tabular-nums">
               TF {myTermTfCount}/{activeTerm.advisoryTfCount}
             </span>
           </>
@@ -5353,7 +5353,7 @@ function AppShell() {
         <div className="space-y-t4">
           {/* 개인 기기 푸시 및 개인 캘린더(.ics) 설정 정본 */}
           <div className="space-y-t2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">
+            <p className="text-[12px] font-semibold text-ink-subtle">
               기기 알림 및 개인 캘린더
             </p>
             <PersonalDeviceCalendarPanel
@@ -5382,19 +5382,19 @@ function AppShell() {
           {/* 회기 선택 */}
           <div className="space-y-t2">
             <div className="flex items-center justify-between gap-t2">
-              <p className="text-[12px] font-semibold text-[#8B95A1]">회기 선택</p>
+              <p className="text-[12px] font-semibold text-ink-subtle">회기 선택</p>
               <button
                 type="button"
                 onClick={() => {
                   setProfileSheetOpen(false);
                   setTermSwitcherOpen(true);
                 }}
-                className="text-[12px] font-bold text-[#1B64DA]"
+                className="text-[12px] font-bold text-brand-primary"
               >
                 {capabilities.canManageTerm ? '회기 관리 · 추가' : '자세히 보기'}
               </button>
             </div>
-            <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD]">
+            <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-surface-canvas bg-surface-subtle">
               {snapshot.terms.map((term) => {
                 const selected = term.id === activeTerm.id;
                 return (
@@ -5405,18 +5405,18 @@ function AppShell() {
                       handleSwitchTerm(term.id);
                       setProfileSheetOpen(false);
                     }}
-                    className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-[#F2F4F6]"
+                    className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3 text-left text-[13.5px] transition active:bg-surface-canvas"
                   >
                     <span
                       className={`min-w-0 truncate ${
                         selected
-                          ? 'font-bold text-[#191F28]'
-                          : 'font-medium text-[#4E5968]'
+                          ? 'font-bold text-ink-primary'
+                          : 'font-medium text-ink-secondary'
                       }`}
                     >
                       {term.name}
                     </span>
-                    {selected && <Check className="h-4 w-4 shrink-0 text-[#3182F6]" />}
+                    {selected && <Check className="h-4 w-4 shrink-0 text-brand-primary" />}
                   </button>
                 );
               })}
@@ -5426,10 +5426,10 @@ function AppShell() {
           {/* 데모 사용자 시점 전환 */}
           {repo.mode === 'local_demo' && (
             <div className="space-y-t2">
-              <p className="text-[12px] font-semibold text-[#8B95A1]">
+              <p className="text-[12px] font-semibold text-ink-subtle">
                 데모 사용자 시점 전환
               </p>
-              <div className="scrollable-panel max-h-52 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#F2F4F6] bg-[#FAFBFD]">
+              <div className="scrollable-panel max-h-52 divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-surface-canvas bg-surface-subtle">
                 {snapshot.members.map((m) => {
                   const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id);
                   const selected = m.id === currentMember.id;
@@ -5441,7 +5441,7 @@ function AppShell() {
                         void handleDemoSwitchMember(m.id);
                         setProfileSheetOpen(false);
                       }}
-                      className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-2.5 text-left transition active:bg-[#F2F4F6]"
+                      className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-2.5 text-left transition active:bg-surface-canvas"
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-t2">
                         <MemberAvatar
@@ -5453,13 +5453,13 @@ function AppShell() {
                           <p
                             className={`truncate text-[13.5px] ${
                               selected
-                                ? 'font-bold text-[#191F28]'
-                                : 'font-medium text-[#333D4B]'
+                                ? 'font-bold text-ink-primary'
+                                : 'font-medium text-ink-secondary'
                             }`}
                           >
                             {m.name}
                           </p>
-                          <p className="truncate text-[11.5px] text-[#8B95A1]">
+                          <p className="truncate text-[11.5px] text-ink-subtle">
                             {roles.length
                               ? roles.map((r) => r.name).join(' · ')
                               : '청년부 리더'}
@@ -5467,7 +5467,7 @@ function AppShell() {
                         </div>
                       </div>
                       {selected && (
-                        <Check className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                        <Check className="h-4 w-4 shrink-0 text-brand-primary" />
                       )}
                     </button>
                   );
@@ -5478,8 +5478,8 @@ function AppShell() {
 
           {/* 바로가기 및 계정 */}
           <div className="space-y-t2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">관리 및 계정</p>
-            <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#F2F4F6] bg-white">
+            <p className="text-[12px] font-semibold text-ink-subtle">관리 및 계정</p>
+            <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-surface-canvas bg-white">
               {repo.mode === 'google_direct' &&
                 (isCloudNeedsAuth ? (
                   <button
@@ -5506,12 +5506,12 @@ function AppShell() {
                       void handleSyncCloudNow();
                     }}
                     disabled={isCloudSyncing}
-                    className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#191F28] transition active:bg-[#F2F4F6] disabled:opacity-60"
+                    className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-ink-primary transition active:bg-surface-canvas disabled:opacity-60"
                   >
                     <span className="flex min-w-0 items-center gap-t2">
                       <RefreshCw
                         className={`h-4 w-4 shrink-0 text-[#0F766E] ${
-                          isCloudSyncing ? 'animate-spin text-[#1B64DA]' : ''
+                          isCloudSyncing ? 'animate-spin text-brand-primary' : ''
                         }`}
                       />
                       <span className="min-w-0 truncate">클라우드 지금 동기화</span>
@@ -5519,7 +5519,7 @@ function AppShell() {
                     <span
                       className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
                         isCloudSyncing
-                          ? 'bg-[#EEF5FF] text-[#1B64DA]'
+                          ? 'bg-brand-soft text-brand-primary'
                           : isCloudConflict
                           ? 'bg-[#FEF3C7] text-[#B45309]'
                           : 'bg-[#ECFDF5] text-[#047857]'
@@ -5541,10 +5541,10 @@ function AppShell() {
                     setProfileSheetOpen(false);
                     handleOpenFinanceMode('ledger');
                   }}
-                  className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-[#1B64DA] transition active:bg-[#EEF5FF]"
+                  className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-semibold text-brand-primary transition active:bg-brand-soft"
                 >
                   <span className="flex min-w-0 items-center gap-t2">
-                    <Calculator className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                    <Calculator className="h-4 w-4 shrink-0 text-brand-primary" />
                     <span className="min-w-0 truncate">회계·결산 모드로 전환</span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-[#93BFFD]" />
@@ -5558,10 +5558,10 @@ function AppShell() {
                     setProfileSheetOpen(false);
                     void handleResetDemo();
                   }}
-                  className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-medium text-[#4E5968] transition active:bg-[#F2F4F6]"
+                  className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-3.5 text-left text-[14px] font-medium text-ink-secondary transition active:bg-surface-canvas"
                 >
                   <span className="flex min-w-0 items-center gap-t2">
-                    <RotateCcw className="h-4 w-4 shrink-0 text-[#8B95A1]" />
+                    <RotateCcw className="h-4 w-4 shrink-0 text-ink-subtle" />
                     <span className="min-w-0 truncate">데모 데이터 초기화</span>
                   </span>
                 </button>
@@ -5595,10 +5595,10 @@ function AppShell() {
         title="행사 전환"
         contextMeta={
           <>
-            <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+            <span className="whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
               {activeTerm.name}
             </span>
-            <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+            <span className="whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
               {termEvents.length}건
             </span>
           </>
@@ -5654,7 +5654,7 @@ function AppShell() {
                     setEventSwitcherOpen(false);
                     setEventSwitcherQuery('');
                   }}
-                  className="flex min-h-[54px] w-full min-w-0 items-center justify-between gap-t3 rounded-xl px-2 py-2.5 text-left touch-manipulation transition-colors duration-150 hover:bg-[#F7F9FC] active:bg-[#EEF2F7]"
+                  className="flex min-h-[54px] w-full min-w-0 items-center justify-between gap-t3 rounded-xl px-2 py-2.5 text-left touch-manipulation transition-colors duration-150 hover:bg-surface-subtle active:bg-[#EEF2F7]"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-t3">
                     <span
@@ -5666,17 +5666,17 @@ function AppShell() {
                       <p
                         className={`text-ko-wrap line-clamp-2 text-[14.5px] leading-snug ${
                           selected
-                            ? 'font-bold text-[#191F28]'
-                            : 'font-semibold text-[#333D4B]'
+                            ? 'font-bold text-ink-primary'
+                            : 'font-semibold text-ink-secondary'
                         }`}
                       >
                         {evt.title}
                       </p>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-t2 text-[12px] text-[#6B7684] tabular-nums">
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-t2 text-[12px] text-ink-muted tabular-nums">
                         <span className="whitespace-nowrap">
                           {formatDDayLabel(evt.startDate, todayIso)}
                         </span>
-                        <span aria-hidden="true" className="text-[#D1D6DB]">
+                        <span aria-hidden="true" className="text-line-strong">
                           ·
                         </span>
                         <span className="whitespace-nowrap">
@@ -5686,7 +5686,7 @@ function AppShell() {
                     </div>
                   </div>
                   {selected && (
-                    <Check className="h-4.5 w-4.5 shrink-0 text-[#3182F6]" />
+                    <Check className="h-4.5 w-4.5 shrink-0 text-brand-primary" />
                   )}
                 </button>
               );
@@ -5697,7 +5697,7 @@ function AppShell() {
                 <div className="relative">
                   <Search
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8B95A1]"
+                    className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-subtle"
                   />
                   <input
                     type="text"
@@ -5705,14 +5705,14 @@ function AppShell() {
                     value={eventSwitcherQuery}
                     onChange={(e) => setEventSwitcherQuery(e.target.value)}
                     placeholder="행사명·장소 검색"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F7F9FC] py-2.5 pr-9 pl-9 text-[16px] font-medium text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+                    className="w-full rounded-xl border border-line bg-surface-subtle py-2.5 pr-9 pl-9 text-[16px] font-medium text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white sm:text-[13.5px]"
                   />
                   {eventSwitcherQuery && (
                     <button
                       type="button"
                       onClick={() => setEventSwitcherQuery('')}
                       aria-label="검색어 지우기"
-                      className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-1 text-[#8B95A1] hover:text-[#191F28]"
+                      className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-1 text-ink-subtle hover:text-ink-primary"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -5725,10 +5725,10 @@ function AppShell() {
                   <div className="space-y-t3">
                     {myEvents.length > 0 && (
                       <div className="space-y-t1">
-                        <p className="px-2 text-[11.5px] font-bold text-[#1B64DA]">
+                        <p className="px-2 text-[11.5px] font-bold text-brand-primary">
                           내 참여 TF ({myEvents.length})
                         </p>
-                        <div className="divide-y divide-[#F2F4F6]">
+                        <div className="divide-y divide-surface-canvas">
                           {myEvents.map(renderSwitcherItem)}
                         </div>
                       </div>
@@ -5736,11 +5736,11 @@ function AppShell() {
                     {otherEvents.length > 0 && (
                       <div className="space-y-t1">
                         {myEvents.length > 0 && (
-                          <p className="px-2 text-[11.5px] font-bold text-[#8B95A1]">
+                          <p className="px-2 text-[11.5px] font-bold text-ink-subtle">
                             전체 행사 ({otherEvents.length})
                           </p>
                         )}
-                        <div className="divide-y divide-[#F2F4F6]">
+                        <div className="divide-y divide-surface-canvas">
                           {otherEvents.map(renderSwitcherItem)}
                         </div>
                       </div>
@@ -5794,7 +5794,7 @@ function AppShell() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print text-ko-wrap fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-[#191F28] px-4 py-2.5 text-center text-[13px] font-semibold leading-snug text-white shadow-lg lg:bottom-6"
+          className="no-print text-ko-wrap fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-ink-primary px-4 py-2.5 text-center text-[13px] font-semibold leading-snug text-white shadow-lg lg:bottom-6"
         >
           {toast}
         </div>

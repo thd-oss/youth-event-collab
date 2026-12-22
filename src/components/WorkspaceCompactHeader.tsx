@@ -125,7 +125,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
     overflowItems.push({
       id: 'edit',
       label: '행사 수정',
-      icon: <Edit3 className="h-4 w-4 text-[#4E5968]" />,
+      icon: <Edit3 className="h-4 w-4 text-ink-secondary" />,
       onClick: onOpenEditEvent,
     });
   }
@@ -149,7 +149,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               type="button"
               onClick={onBack}
               aria-label={`${backLabel || '이전'}으로 돌아가기`}
-              className="ui-target-btn inline-flex min-h-[36px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-2 py-1 text-[12px] font-bold text-[#4E5968] touch-manipulation select-none transition-colors duration-150 hover:bg-[#E5E8EB] hover:text-[#191F28] active:scale-[0.97] md:bg-white/90 md:ring-1 md:ring-[#E2E7EE] sm:px-2.5"
+              className="ui-target-btn inline-flex min-h-[36px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-xl bg-surface-canvas px-2 py-1 text-[12px] font-bold text-ink-secondary touch-manipulation select-none transition-colors duration-150 hover:bg-line hover:text-ink-primary active:scale-[0.97] md:bg-white/90 md:ring-1 md:ring-line sm:px-2.5"
             >
               <ChevronLeft className="h-4 w-4 shrink-0" />
               <span className="hidden @min-[360px]:inline">
@@ -169,10 +169,10 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               className="h-2.5 w-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: palette.bg }}
             />
-            <h2 className="text-ko-wrap truncate text-[17px] font-extrabold tracking-tight text-[#191F28] group-hover:text-[#1B64DA] sm:text-[20px]">
+            <h2 className="text-ko-wrap truncate text-[17px] font-extrabold tracking-tight text-ink-primary group-hover:text-brand-primary sm:text-[20px]">
               {activeEvent.title}
             </h2>
-            <ChevronDown className="h-4 w-4 shrink-0 text-[#8B95A1] transition-colors group-hover:text-[#1B64DA]" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-ink-subtle transition-colors group-hover:text-brand-primary" />
           </button>
 
           <div className="hidden shrink-0 items-center gap-t2 @min-[600px]:flex">
@@ -194,7 +194,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
       </div>
 
       {/* 2행: 모바일·PC 공통 컴팩트 메타 스트립 (날짜 · 장소 · 진척률 · 담당자 + 개요 펼침) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-t3 gap-y-t2 text-[12px] text-[#6B7684]">
+      <div className="flex flex-wrap items-center justify-between gap-x-t3 gap-y-t2 text-[12px] text-ink-muted">
         <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-t1">
           <span
             className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums @min-[600px]:hidden"
@@ -203,7 +203,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
             {dDayLabel}
           </span>
           <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap font-medium tabular-nums">
-            <Calendar className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
             {formatKoreanShortDate(activeEvent.startDate)}
             {activeEvent.endDate !== activeEvent.startDate
               ? ` ~ ${formatKoreanShortDate(activeEvent.endDate)}`
@@ -211,30 +211,30 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
           </span>
           {activeEvent.location && (
             <span className="inline-flex max-w-[13rem] min-w-0 items-center gap-t1 sm:max-w-[18rem]">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
               <span className="truncate">{activeEvent.location}</span>
             </span>
           )}
           <span className="inline-flex shrink-0 items-center gap-t2 whitespace-nowrap tabular-nums">
-            <span className="font-bold text-[#191F28]">
+            <span className="font-bold text-ink-primary">
               {activeEventProgress.percent}%
             </span>
             <span
               aria-hidden="true"
-              className="h-1.5 w-11 overflow-hidden rounded-full bg-[#E2E7EE]"
+              className="h-1.5 w-11 overflow-hidden rounded-full bg-line"
             >
               <span
                 className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
                   activeEventProgress.percent === 100
                     ? 'bg-[#00A870]'
-                    : 'bg-[#3182F6]'
+                    : 'bg-brand-primary'
                 }`}
                 style={{
                   transform: `scaleX(${activeEventProgress.percent / 100})`,
                 }}
               />
             </span>
-            <span className="text-[11.5px] font-medium text-[#8B95A1]">
+            <span className="text-[11.5px] font-medium text-ink-subtle">
               {activeEventProgress.done}/{activeEventProgress.total}
             </span>
           </span>
@@ -255,7 +255,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
                   onClick={onOpenAssignees}
                   aria-label="행사 담당자 추가·편집"
                   title="담당자 추가·편집"
-                  className="ui-target-btn inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white text-[#1B64DA] ring-1 ring-[#CFE2FF] touch-manipulation transition hover:bg-[#EEF5FF] active:scale-95"
+                  className="ui-target-btn inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white text-brand-primary ring-1 ring-brand-border touch-manipulation transition hover:bg-brand-soft active:scale-95"
                 >
                   <Plus className="h-3 w-3" />
                 </button>
@@ -266,7 +266,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               <button
                 type="button"
                 onClick={onOpenAssignees}
-                className="inline-flex min-h-[26px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF] active:scale-[0.97]"
+                className="inline-flex min-h-[26px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-brand-soft px-2.5 py-0.5 text-[11.5px] font-bold text-brand-primary touch-manipulation transition hover:border-brand-primary hover:bg-brand-soft active:scale-[0.97]"
               >
                 <Plus className="h-3 w-3 shrink-0" />
                 <span>담당자 추가</span>
@@ -280,8 +280,8 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               aria-expanded={overviewOpen}
               className={`ui-target-btn inline-flex min-h-[32px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-semibold touch-manipulation select-none transition-colors duration-150 ${
                 overviewOpen
-                  ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB] md:bg-white/80 md:ring-1 md:ring-[#E2E7EE]'
+                  ? 'bg-brand-soft text-brand-primary'
+                  : 'bg-surface-canvas text-ink-secondary hover:bg-line md:bg-white/80 md:ring-1 md:ring-line'
               }`}
             >
               <Info className="h-3 w-3 shrink-0" />
@@ -293,16 +293,16 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
 
       {/* 점진적 노출: 행사 목적 · 예상 인원 · 배정 예산 (1탭 펼침) */}
       {overviewOpen && hasOverviewDetails && (
-        <div className="space-y-t2 rounded-2xl bg-[#F7F9FC] px-3.5 py-2.5 text-[12.5px] text-[#4E5968] md:bg-white/85 md:ring-1 md:ring-[#E5E8EB]">
+        <div className="space-y-t2 rounded-2xl bg-surface-subtle px-3.5 py-2.5 text-[12.5px] text-ink-secondary md:bg-white/85 md:ring-1 md:ring-line">
           {purposeText && (
-            <p className="text-ko-wrap leading-relaxed text-[#333D4B]">
+            <p className="text-ko-wrap leading-relaxed text-ink-secondary">
               {purposeText}
             </p>
           )}
           {(budgetText || headcount > 0) && (
-            <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 text-[12px] font-semibold text-[#6B7684] tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 text-[12px] font-semibold text-ink-muted tabular-nums">
               {budgetText && (
-                <span className="text-[#191F28]">예산 {budgetText}</span>
+                <span className="text-ink-primary">예산 {budgetText}</span>
               )}
               {headcount > 0 && <span>예상 인원 약 {headcount}명</span>}
             </div>
@@ -337,7 +337,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
             label: '자료',
             count: eventFilesCount,
             icon: (
-              <Cloud className="hidden h-3.5 w-3.5 text-[#3182F6] sm:block" />
+              <Cloud className="hidden h-3.5 w-3.5 text-brand-primary sm:block" />
             ),
           },
           {

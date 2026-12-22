@@ -305,7 +305,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
     const defaultMonthly = buildDefaultMonthlyBudget(annualBudget);
 
     return (
-      <div className="mt-t2 rounded-xl bg-white ring-1 ring-[#DCEBFF] p-t3 space-y-t3">
+      <div className="mt-t2 rounded-xl bg-white ring-1 ring-brand-border p-t3 space-y-t3">
         {/* 기간 모드 선택 칩 */}
         <div
           role="radiogroup"
@@ -323,8 +323,8 @@ export const CategoryBudgetPeriodSheet: React.FC<
                 onClick={() => handleModeChange(planKey, annualBudget, opt.id)}
                 className={`h-8 px-2.5 rounded-xl text-[12px] font-bold transition whitespace-nowrap active:scale-[0.97] ${
                   active
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F9FAFB] text-[#4E5968] ring-1 ring-[#E5E8EB] hover:bg-[#F2F4F6]'
+                    ? 'bg-ink-primary text-white'
+                    : 'bg-surface-subtle text-ink-secondary ring-1 ring-line hover:bg-surface-canvas'
                 }`}
               >
                 {opt.label}
@@ -338,11 +338,11 @@ export const CategoryBudgetPeriodSheet: React.FC<
           <div className="space-y-t2 pt-1">
             <div className="flex items-center justify-between gap-t2">
               <div className="flex items-center gap-t1 min-w-0">
-                <span className="text-[12px] font-bold text-[#4E5968]">
+                <span className="text-[12px] font-bold text-ink-secondary">
                   분기별 배정 예산
                 </span>
                 {!plan.quarterBudgets && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-[#EDF4FF] text-[#1B64DA] text-[10.5px] font-bold whitespace-nowrap">
+                  <span className="px-1.5 py-0.5 rounded-md bg-brand-soft text-brand-primary text-[10.5px] font-bold whitespace-nowrap">
                     연간 연동
                   </span>
                 )}
@@ -355,7 +355,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                       mode: 'quarter',
                     }))
                   }
-                  className="text-[12px] font-bold text-[#3182F6] hover:text-[#1B64DA] whitespace-nowrap active:scale-[0.97] transition"
+                  className="text-[12px] font-bold text-brand-primary hover:text-brand-primary whitespace-nowrap active:scale-[0.97] transition"
                 >
                   균등 배분
                 </button>
@@ -371,19 +371,19 @@ export const CategoryBudgetPeriodSheet: React.FC<
                     key={qInfo.title}
                     className={`rounded-xl px-2.5 py-2 space-y-t1 transition ${
                       isCurrent
-                        ? 'bg-[#F5F9FF] ring-1 ring-[#3182F6]/40'
-                        : 'bg-[#F9FAFB] ring-1 ring-[#EFF2F5]'
+                        ? 'bg-brand-soft ring-1 ring-brand-primary/40'
+                        : 'bg-surface-subtle ring-1 ring-surface-recessed'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-t1 text-[11.5px]">
-                      <span className="font-bold text-[#333D4B]">
+                      <span className="font-bold text-ink-secondary">
                         {qInfo.title}
-                        <span className="ml-1 font-medium text-[#8B95A1]">
+                        <span className="ml-1 font-medium text-ink-subtle">
                           {qInfo.months}
                         </span>
                       </span>
                       {isCurrent && (
-                        <span className="text-[10.5px] font-bold text-[#1B64DA]">
+                        <span className="text-[10.5px] font-bold text-brand-primary">
                           현재
                         </span>
                       )}
@@ -402,9 +402,9 @@ export const CategoryBudgetPeriodSheet: React.FC<
                             e.target.value
                           )
                         }
-                        className="w-full min-w-0 bg-transparent text-right text-[13.5px] font-bold text-[#191F28] tabular-nums focus:outline-none"
+                        className="w-full min-w-0 bg-transparent text-right text-[13.5px] font-bold text-ink-primary tabular-nums focus:outline-none"
                       />
-                      <span className="text-[12px] font-semibold text-[#6B7684] shrink-0">
+                      <span className="text-[12px] font-semibold text-ink-muted shrink-0">
                         원
                       </span>
                     </div>
@@ -445,14 +445,14 @@ export const CategoryBudgetPeriodSheet: React.FC<
                     onClick={() =>
                       updateNodePlan(planKey, () => ({ mode: 'quarter' }))
                     }
-                    className="font-bold text-[#1B64DA] underline whitespace-nowrap"
+                    className="font-bold text-brand-primary underline whitespace-nowrap"
                   >
                     균등 배분
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex justify-end text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
+              <div className="flex justify-end text-[11.5px] font-semibold text-ink-muted tabular-nums">
                 합계 {formatWon(quarterSum)}
               </div>
             )}
@@ -464,11 +464,11 @@ export const CategoryBudgetPeriodSheet: React.FC<
           <div className="space-y-t2 pt-1">
             <div className="flex items-center justify-between gap-t2">
               <div className="flex items-center gap-t1 min-w-0">
-                <span className="text-[12px] font-bold text-[#4E5968]">
+                <span className="text-[12px] font-bold text-ink-secondary">
                   반기별 배정 예산
                 </span>
                 {!plan.halfYearBudgets && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-[#EDF4FF] text-[#1B64DA] text-[10.5px] font-bold whitespace-nowrap">
+                  <span className="px-1.5 py-0.5 rounded-md bg-brand-soft text-brand-primary text-[10.5px] font-bold whitespace-nowrap">
                     연간 연동
                   </span>
                 )}
@@ -481,7 +481,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                       mode: 'half_year',
                     }))
                   }
-                  className="text-[12px] font-bold text-[#3182F6] hover:text-[#1B64DA] whitespace-nowrap active:scale-[0.97] transition"
+                  className="text-[12px] font-bold text-brand-primary hover:text-brand-primary whitespace-nowrap active:scale-[0.97] transition"
                 >
                   균등 배분
                 </button>
@@ -497,19 +497,19 @@ export const CategoryBudgetPeriodSheet: React.FC<
                     key={hInfo.title}
                     className={`rounded-xl px-2.5 py-2 space-y-t1 transition ${
                       isCurrent
-                        ? 'bg-[#F5F9FF] ring-1 ring-[#3182F6]/40'
-                        : 'bg-[#F9FAFB] ring-1 ring-[#EFF2F5]'
+                        ? 'bg-brand-soft ring-1 ring-brand-primary/40'
+                        : 'bg-surface-subtle ring-1 ring-surface-recessed'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-t1 text-[11.5px]">
-                      <span className="font-bold text-[#333D4B]">
+                      <span className="font-bold text-ink-secondary">
                         {hInfo.title}
-                        <span className="ml-1 font-medium text-[#8B95A1]">
+                        <span className="ml-1 font-medium text-ink-subtle">
                           {hInfo.months}
                         </span>
                       </span>
                       {isCurrent && (
-                        <span className="text-[10.5px] font-bold text-[#1B64DA]">
+                        <span className="text-[10.5px] font-bold text-brand-primary">
                           현재
                         </span>
                       )}
@@ -528,9 +528,9 @@ export const CategoryBudgetPeriodSheet: React.FC<
                             e.target.value
                           )
                         }
-                        className="w-full min-w-0 bg-transparent text-right text-[13.5px] font-bold text-[#191F28] tabular-nums focus:outline-none"
+                        className="w-full min-w-0 bg-transparent text-right text-[13.5px] font-bold text-ink-primary tabular-nums focus:outline-none"
                       />
-                      <span className="text-[12px] font-semibold text-[#6B7684] shrink-0">
+                      <span className="text-[12px] font-semibold text-ink-muted shrink-0">
                         원
                       </span>
                     </div>
@@ -571,14 +571,14 @@ export const CategoryBudgetPeriodSheet: React.FC<
                     onClick={() =>
                       updateNodePlan(planKey, () => ({ mode: 'half_year' }))
                     }
-                    className="font-bold text-[#1B64DA] underline whitespace-nowrap"
+                    className="font-bold text-brand-primary underline whitespace-nowrap"
                   >
                     균등 배분
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex justify-end text-[11.5px] font-semibold text-[#6B7684] tabular-nums">
+              <div className="flex justify-end text-[11.5px] font-semibold text-ink-muted tabular-nums">
                 합계 {formatWon(halfSum)}
               </div>
             )}
@@ -589,7 +589,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
         {plan.mode === 'monthly' && (
           <div className="flex items-center justify-between gap-t3 pt-1">
             <div className="min-w-0">
-              <div className="text-[12px] font-bold text-[#4E5968]">
+              <div className="text-[12px] font-bold text-ink-secondary">
                 월 배정 예산
               </div>
               {typeof plan.monthlyBudgetOverride === 'number' && (
@@ -602,13 +602,13 @@ export const CategoryBudgetPeriodSheet: React.FC<
                       monthlyBudgetOverride: null,
                     }))
                   }
-                  className="mt-0.5 text-[11.5px] font-semibold text-[#3182F6] hover:text-[#1B64DA]"
+                  className="mt-0.5 text-[11.5px] font-semibold text-brand-primary hover:text-brand-primary"
                 >
                   자동(연÷12) 복원
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-t2 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] px-2.5 h-9 w-40 shrink-0">
+            <div className="flex items-center gap-t2 rounded-xl bg-surface-subtle ring-1 ring-surface-recessed px-2.5 h-9 w-40 shrink-0">
               <input
                 type="text"
                 inputMode="numeric"
@@ -627,9 +627,9 @@ export const CategoryBudgetPeriodSheet: React.FC<
                     monthlyBudgetOverride: parsed,
                   }));
                 }}
-                className="w-full min-w-0 bg-transparent text-right text-[13.5px] font-bold text-[#191F28] placeholder:text-[#8B95A1] tabular-nums focus:outline-none"
+                className="w-full min-w-0 bg-transparent text-right text-[13.5px] font-bold text-ink-primary placeholder:text-ink-subtle tabular-nums focus:outline-none"
               />
-              <span className="text-[12px] font-semibold text-[#6B7684] shrink-0">
+              <span className="text-[12px] font-semibold text-ink-muted shrink-0">
                 원
               </span>
             </div>
@@ -641,7 +641,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
           <div className="space-y-t3 pt-1">
             <div className="grid grid-cols-2 gap-t2">
               <label className="space-y-t1">
-                <span className="block text-[11.5px] font-bold text-[#4E5968]">
+                <span className="block text-[11.5px] font-bold text-ink-secondary">
                   시작일
                 </span>
                 <input
@@ -655,11 +655,11 @@ export const CategoryBudgetPeriodSheet: React.FC<
                       customStartDate: e.target.value,
                     }))
                   }
-                  className="w-full h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] text-[12.5px] font-semibold text-[#191F28] tabular-nums focus:bg-white focus:ring-[#3182F6] focus:outline-none"
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface-subtle ring-1 ring-surface-recessed text-[12.5px] font-semibold text-ink-primary tabular-nums focus:bg-white focus:ring-brand-primary focus:outline-none"
                 />
               </label>
               <label className="space-y-t1">
-                <span className="block text-[11.5px] font-bold text-[#4E5968]">
+                <span className="block text-[11.5px] font-bold text-ink-secondary">
                   종료일
                 </span>
                 <input
@@ -673,14 +673,14 @@ export const CategoryBudgetPeriodSheet: React.FC<
                       customEndDate: e.target.value,
                     }))
                   }
-                  className="w-full h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] text-[12.5px] font-semibold text-[#191F28] tabular-nums focus:bg-white focus:ring-[#3182F6] focus:outline-none"
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface-subtle ring-1 ring-surface-recessed text-[12.5px] font-semibold text-ink-primary tabular-nums focus:bg-white focus:ring-brand-primary focus:outline-none"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-2 gap-t2">
               <label className="space-y-t1">
-                <span className="block text-[11.5px] font-bold text-[#4E5968]">
+                <span className="block text-[11.5px] font-bold text-ink-secondary">
                   기간명 (선택)
                 </span>
                 <input
@@ -695,14 +695,14 @@ export const CategoryBudgetPeriodSheet: React.FC<
                       customLabel: e.target.value,
                     }))
                   }
-                  className="w-full h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] text-[12.5px] font-semibold text-[#191F28] placeholder:text-[#8B95A1] focus:bg-white focus:ring-[#3182F6] focus:outline-none"
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface-subtle ring-1 ring-surface-recessed text-[12.5px] font-semibold text-ink-primary placeholder:text-ink-subtle focus:bg-white focus:ring-brand-primary focus:outline-none"
                 />
               </label>
               <label className="space-y-t1">
-                <span className="block text-[11.5px] font-bold text-[#4E5968]">
+                <span className="block text-[11.5px] font-bold text-ink-secondary">
                   대상 예산
                 </span>
-                <div className="flex items-center gap-t1 h-9 px-2.5 rounded-xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] focus-within:bg-white focus-within:ring-[#3182F6]">
+                <div className="flex items-center gap-t1 h-9 px-2.5 rounded-xl bg-surface-subtle ring-1 ring-surface-recessed focus-within:bg-white focus-within:ring-brand-primary">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -721,9 +721,9 @@ export const CategoryBudgetPeriodSheet: React.FC<
                         customTargetAmount: parsed,
                       }));
                     }}
-                    className="w-full min-w-0 bg-transparent text-right text-[13px] font-bold text-[#191F28] placeholder:text-[#8B95A1] tabular-nums focus:outline-none"
+                    className="w-full min-w-0 bg-transparent text-right text-[13px] font-bold text-ink-primary placeholder:text-ink-subtle tabular-nums focus:outline-none"
                   />
-                  <span className="text-[12px] font-semibold text-[#6B7684] shrink-0">
+                  <span className="text-[12px] font-semibold text-ink-muted shrink-0">
                     원
                   </span>
                 </div>
@@ -749,10 +749,10 @@ export const CategoryBudgetPeriodSheet: React.FC<
 
     const titleClass =
       level === 1
-        ? 'text-[14px] font-bold text-[#191F28]'
+        ? 'text-[14px] font-bold text-ink-primary'
         : level === 2
-          ? 'text-[13px] font-semibold text-[#333D4B]'
-          : 'text-[12.5px] font-medium text-[#4E5968]';
+          ? 'text-[13px] font-semibold text-ink-secondary'
+          : 'text-[12.5px] font-medium text-ink-secondary';
 
     return (
       <div
@@ -761,7 +761,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
           rowRefs.current[planKey] = el;
         }}
         className={`rounded-xl transition ${
-          isExpanded || isFocused ? 'bg-[#F5F9FF]/70 px-2 py-1.5 -mx-2' : ''
+          isExpanded || isFocused ? 'bg-brand-soft/70 px-2 py-1.5 -mx-2' : ''
         }`}
       >
         <button
@@ -778,7 +778,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
             >
               {label}
             </span>
-            <span className="text-[11.5px] font-medium text-[#8B95A1] tabular-nums whitespace-nowrap">
+            <span className="text-[11.5px] font-medium text-ink-subtle tabular-nums whitespace-nowrap">
               {annualBudget > 0 ? formatWon(annualBudget) : '미편성'}
             </span>
           </div>
@@ -787,15 +787,15 @@ export const CategoryBudgetPeriodSheet: React.FC<
             <span
               className={`rounded-lg px-2 py-1 text-[11.5px] font-bold leading-none whitespace-nowrap ${
                 resolved.isCustomConfigured
-                  ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                  : 'bg-[#ECEFF3] text-[#4E5968]'
+                  ? 'bg-brand-soft text-brand-primary'
+                  : 'bg-surface-recessed text-ink-secondary'
               }`}
             >
               {resolved.badgeLabel}
             </span>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-[#8B95A1] transition-transform duration-150 ${
-                isExpanded ? 'rotate-180 text-[#3182F6]' : ''
+              className={`w-3.5 h-3.5 text-ink-subtle transition-transform duration-150 ${
+                isExpanded ? 'rotate-180 text-brand-primary' : ''
               }`}
             />
           </div>
@@ -819,7 +819,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
         {categories.map((catNode) => (
           <div
             key={catNode.planKey}
-            className="rounded-2xl bg-[#F9FAFB] ring-1 ring-[#EFF2F5] p-t3 space-y-t2"
+            className="rounded-2xl bg-surface-subtle ring-1 ring-surface-recessed p-t3 space-y-t2"
           >
             {/* 1차 사역 행 */}
             {renderNodeRow({
@@ -831,7 +831,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
 
             {/* 2차 및 3차 하위 사역 행 */}
             {catNode.subItems.length > 0 && (
-              <div className="border-t border-[#ECEFF3] pt-2 space-y-t2">
+              <div className="border-t border-surface-recessed pt-2 space-y-t2">
                 {catNode.subItems.map((subNode) => (
                   <div key={subNode.planKey} className="space-y-t1">
                     {renderNodeRow({
@@ -842,7 +842,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
                     })}
 
                     {subNode.details.length > 0 && (
-                      <div className="ml-2.5 pl-2.5 border-l-2 border-[#E5E8EB] space-y-t1">
+                      <div className="ml-2.5 pl-2.5 border-l-2 border-line space-y-t1">
                         {subNode.details.map((detailNode) =>
                           renderNodeRow({
                             planKey: detailNode.planKey,
@@ -862,12 +862,12 @@ export const CategoryBudgetPeriodSheet: React.FC<
       </div>
 
       {/* 하단 고정 액션 바 */}
-      <div className="shrink-0 border-t border-[#EFF2F5] bg-white px-4 sm:px-6 py-3 safe-area-bottom flex items-center justify-between gap-t2">
+      <div className="shrink-0 border-t border-surface-recessed bg-white px-4 sm:px-6 py-3 safe-area-bottom flex items-center justify-between gap-t2">
         {hasAnyNonAnnual ? (
           <button
             type="button"
             onClick={handleResetAllToAnnual}
-            className="h-11 px-3.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#4E5968] text-[13px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
+            className="h-11 px-3.5 rounded-xl bg-surface-canvas hover:bg-line text-ink-secondary text-[13px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>전체 연간 초기화</span>
@@ -879,7 +879,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
         <button
           type="button"
           onClick={handleComplete}
-          className="h-11 px-6 rounded-xl bg-[#3182F6] hover:bg-[#1B64DA] text-white text-[14.5px] font-bold whitespace-nowrap active:scale-[0.97] transition"
+          className="h-11 px-6 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-[14.5px] font-bold whitespace-nowrap active:scale-[0.97] transition"
         >
           완료
         </button>

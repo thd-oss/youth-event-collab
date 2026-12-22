@@ -202,12 +202,12 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
   return (
     <section
       aria-label="녹음 누락 내용 보충 확인"
-      className="space-y-t3 rounded-2xl border border-[#BFDBFE] bg-[#F4F8FF] p-t3"
+      className="space-y-t3 rounded-2xl border border-brand-border bg-[#F4F8FF] p-t3"
     >
       <div className="flex flex-wrap items-center justify-between gap-t2">
         <div className="flex min-w-0 items-center gap-t2">
-          <Sparkles className="h-4 w-4 shrink-0 text-[#1B64DA]" />
-          <span className="text-[13px] font-extrabold text-[#191F28] tabular-nums">
+          <Sparkles className="h-4 w-4 shrink-0 text-brand-primary" />
+          <span className="text-[13px] font-extrabold text-ink-primary tabular-nums">
             녹음 대조 · 누락 보충 {allItems.length}건
           </span>
         </div>
@@ -216,7 +216,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="rounded-xl border border-[#D1D6DB] bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-[#4E5968] transition hover:bg-[#F2F4F6]"
+            className="rounded-xl border border-line-strong bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-ink-secondary transition hover:bg-surface-canvas"
           >
             {expanded ? '접기' : '항목 선택'}
           </button>
@@ -224,7 +224,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
             type="button"
             disabled={selectedItems.length === 0}
             onClick={() => onApplySelected(selectedItems)}
-            className="inline-flex min-h-[32px] items-center gap-t1 rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
+            className="inline-flex min-h-[32px] items-center gap-t1 rounded-xl bg-ink-primary px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-40"
           >
             <Check className="h-3.5 w-3.5" />
             <span>
@@ -237,7 +237,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
             type="button"
             aria-label="보충 제안 닫기"
             onClick={onDismiss}
-            className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-white hover:text-[#191F28]"
+            className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition hover:bg-white hover:text-ink-primary"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -261,18 +261,18 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
                     : 'border-transparent bg-white/55 opacity-60'
                 }`}
               >
-                <span className="mt-0.5 shrink-0 text-[#3182F6]">
+                <span className="mt-0.5 shrink-0 text-brand-primary">
                   {checked ? (
                     <CheckSquare className="h-4 w-4" />
                   ) : (
-                    <Square className="h-4 w-4 text-[#B0B8C1]" />
+                    <Square className="h-4 w-4 text-ink-subtle" />
                   )}
                 </span>
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <span className="inline-block rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                  <span className="inline-block rounded-md bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-bold text-brand-primary">
                     {item.badge}
                   </span>
-                  <p className="text-ko-wrap text-[12.5px] font-medium leading-snug text-[#191F28]">
+                  <p className="text-ko-wrap text-[12.5px] font-medium leading-snug text-ink-primary">
                     {item.text}
                   </p>
                 </div>

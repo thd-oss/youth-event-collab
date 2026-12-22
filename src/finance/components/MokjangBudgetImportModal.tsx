@@ -213,7 +213,7 @@ export const MokjangBudgetImportModal: React.FC<
           <div>
             <label
               htmlFor="mj-import-visitation"
-              className="block text-[12px] font-bold text-[#4E5968] mb-t1"
+              className="block text-[12px] font-bold text-ink-secondary mb-t1"
             >
               심방비 항목
             </label>
@@ -221,7 +221,7 @@ export const MokjangBudgetImportModal: React.FC<
               id="mj-import-visitation"
               value={visitationItemId}
               onChange={(e) => setVisitationItemId(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] ring-1 ring-inset ring-[#E5E8EB] text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              className="w-full h-10 px-3 rounded-xl bg-surface-subtle ring-1 ring-inset ring-line text-[13px] font-semibold text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="">미적용 (기존 값 유지)</option>
               {selectableItems.map((item) => (
@@ -235,7 +235,7 @@ export const MokjangBudgetImportModal: React.FC<
           <div>
             <label
               htmlFor="mj-import-fellowship"
-              className="block text-[12px] font-bold text-[#4E5968] mb-t1"
+              className="block text-[12px] font-bold text-ink-secondary mb-t1"
             >
               회식·모임비 항목
             </label>
@@ -243,7 +243,7 @@ export const MokjangBudgetImportModal: React.FC<
               id="mj-import-fellowship"
               value={fellowshipItemId}
               onChange={(e) => setFellowshipItemId(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-[#F9FAFB] ring-1 ring-inset ring-[#E5E8EB] text-[13px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              className="w-full h-10 px-3 rounded-xl bg-surface-subtle ring-1 ring-inset ring-line text-[13px] font-semibold text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="">미적용 (기존 값 유지)</option>
               {selectableItems.map((item) => (
@@ -255,7 +255,7 @@ export const MokjangBudgetImportModal: React.FC<
           </div>
 
           <div className="space-y-t1">
-            <span className="block text-[12px] font-bold text-[#4E5968]">
+            <span className="block text-[12px] font-bold text-ink-secondary">
               배분 방식
             </span>
             <div className="grid grid-cols-2 gap-t2">
@@ -264,8 +264,8 @@ export const MokjangBudgetImportModal: React.FC<
                 onClick={() => setDistributionMode('equal')}
                 className={`h-9 rounded-xl text-[12.5px] font-bold transition ${
                   distributionMode === 'equal'
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F9FAFB] text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] hover:bg-[#F2F4F6]'
+                    ? 'bg-ink-primary text-white'
+                    : 'bg-surface-subtle text-ink-secondary ring-1 ring-inset ring-line hover:bg-surface-canvas'
                 }`}
               >
                 목장 균등 배분
@@ -275,8 +275,8 @@ export const MokjangBudgetImportModal: React.FC<
                 onClick={() => setDistributionMode('member_proportional')}
                 className={`h-9 rounded-xl text-[12.5px] font-bold transition ${
                   distributionMode === 'member_proportional'
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F9FAFB] text-[#4E5968] ring-1 ring-inset ring-[#E5E8EB] hover:bg-[#F2F4F6]'
+                    ? 'bg-ink-primary text-white'
+                    : 'bg-surface-subtle text-ink-secondary ring-1 ring-inset ring-line hover:bg-surface-canvas'
                 }`}
               >
                 인원수 비례 배분
@@ -286,10 +286,10 @@ export const MokjangBudgetImportModal: React.FC<
         </div>
 
         {/* 미리보기 테이블 */}
-        <div className="rounded-2xl ring-1 ring-inset ring-[#E5E8EB] overflow-hidden">
+        <div className="rounded-2xl ring-1 ring-inset ring-line overflow-hidden">
           <div className="max-h-64 overflow-y-auto">
             <table className="w-full text-[12px]">
-              <thead className="sticky top-0 bg-[#F6F8FB] border-b border-[#E5E8EB] text-[#4E5968]">
+              <thead className="sticky top-0 bg-surface-subtle border-b border-line text-ink-secondary">
                 <tr>
                   <th className="py-2 px-3 text-left font-bold">목장</th>
                   <th className="py-2 px-3 text-right font-bold">심방비</th>
@@ -301,9 +301,9 @@ export const MokjangBudgetImportModal: React.FC<
                   const display = formatMokjangDisplay(row.mokjang);
                   return (
                     <tr key={row.mokjang.id}>
-                      <td className="py-2 px-3 font-semibold text-[#191F28]">
+                      <td className="py-2 px-3 font-semibold text-ink-primary">
                         {display.title}
-                        <span className="ml-1 text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                        <span className="ml-1 text-[11px] font-medium text-ink-subtle tabular-nums">
                           {row.mokjang.memberCount}명
                         </span>
                       </td>
@@ -311,15 +311,15 @@ export const MokjangBudgetImportModal: React.FC<
                         {row.visitationChanged &&
                         row.nextVisitation !== row.mokjang.visitationBudget ? (
                           <span>
-                            <span className="text-[#8B95A1] line-through mr-1">
+                            <span className="text-ink-subtle line-through mr-1">
                               {formatNumber(row.mokjang.visitationBudget)}
                             </span>
-                            <span className="font-bold text-[#1B64DA]">
+                            <span className="font-bold text-brand-primary">
                               {formatNumber(row.nextVisitation)}
                             </span>
                           </span>
                         ) : (
-                          <span className="text-[#4E5968] font-medium">
+                          <span className="text-ink-secondary font-medium">
                             {formatNumber(row.nextVisitation)}
                           </span>
                         )}
@@ -328,7 +328,7 @@ export const MokjangBudgetImportModal: React.FC<
                         {row.fellowshipChanged &&
                         row.nextFellowship !== row.mokjang.fellowshipBudget ? (
                           <span>
-                            <span className="text-[#8B95A1] line-through mr-1">
+                            <span className="text-ink-subtle line-through mr-1">
                               {formatNumber(row.mokjang.fellowshipBudget)}
                             </span>
                             <span className="font-bold text-[#007A52]">
@@ -336,7 +336,7 @@ export const MokjangBudgetImportModal: React.FC<
                             </span>
                           </span>
                         ) : (
-                          <span className="text-[#4E5968] font-medium">
+                          <span className="text-ink-secondary font-medium">
                             {formatNumber(row.nextFellowship)}
                           </span>
                         )}
@@ -345,7 +345,7 @@ export const MokjangBudgetImportModal: React.FC<
                   );
                 })}
               </tbody>
-              <tfoot className="bg-[#F9FAFB] border-t border-[#E5E8EB] font-bold text-[#191F28]">
+              <tfoot className="bg-surface-subtle border-t border-line font-bold text-ink-primary">
                 <tr>
                   <td className="py-2 px-3">합계 ({mokjangs.length}개)</td>
                   <td className="py-2 px-3 text-right tabular-nums">
@@ -364,7 +364,7 @@ export const MokjangBudgetImportModal: React.FC<
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-4 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[13px] font-bold hover:bg-[#E5E8EB] transition"
+            className="h-10 px-4 rounded-xl bg-surface-canvas text-ink-secondary text-[13px] font-bold hover:bg-line transition"
           >
             취소
           </button>
@@ -372,7 +372,7 @@ export const MokjangBudgetImportModal: React.FC<
             type="button"
             disabled={!canApply}
             onClick={handleApply}
-            className="h-10 px-5 rounded-xl bg-[#3182F6] text-white text-[13px] font-bold hover:bg-[#1B64DA] disabled:opacity-40 transition"
+            className="h-10 px-5 rounded-xl bg-brand-primary text-white text-[13px] font-bold hover:bg-brand-primary-hover disabled:opacity-40 transition"
           >
             적용하기
           </button>

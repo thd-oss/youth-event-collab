@@ -46,7 +46,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
               type="button"
               disabled={busy}
               onClick={onClose}
-              className="min-h-[44px] whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6] disabled:opacity-50"
+              className="min-h-[44px] whitespace-nowrap rounded-2xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-semibold text-ink-secondary transition hover:bg-surface-canvas disabled:opacity-50"
             >
               {cancelLabel}
             </button>
@@ -59,7 +59,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
               className={`min-h-[44px] whitespace-nowrap rounded-2xl px-5 py-2.5 text-[14px] font-bold text-white transition active:scale-[0.98] disabled:opacity-50 ${
                 tone === 'danger'
                   ? 'bg-[#F04452] hover:bg-[#D92D20]'
-                  : 'bg-[#3182F6] hover:bg-[#1B64DA]'
+                  : 'bg-brand-primary hover:bg-brand-primary-hover'
               }`}
             >
               {confirmLabel}
@@ -69,7 +69,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
       }
     >
       <div className="space-y-t3">
-        <div className="flex items-start gap-t2 rounded-2xl bg-[#F7F9FC] px-3.5 py-3">
+        <div className="flex items-start gap-t2 rounded-2xl bg-surface-subtle px-3.5 py-3">
           {tone === 'danger' && (
             <AlertTriangle
               aria-hidden="true"
@@ -77,7 +77,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             />
           )}
           <div className="min-w-0 flex-1 space-y-t2">
-            <p className="text-ko-wrap text-[14.5px] font-bold leading-snug text-[#191F28]">
+            <p className="text-ko-wrap text-[14.5px] font-bold leading-snug text-ink-primary">
               {targetName}
             </p>
             {impactBadges.length > 0 && (
@@ -85,7 +85,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
                 {impactBadges.map((badge) => (
                   <span
                     key={badge}
-                    className="rounded-md bg-white px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] ring-1 ring-[#E5E8EB] tabular-nums"
+                    className="rounded-md bg-white px-2 py-0.5 text-[11.5px] font-semibold text-ink-secondary ring-1 ring-line tabular-nums"
                   >
                     {badge}
                   </span>

@@ -197,7 +197,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
     {
       id: 'new_template',
       label: '새 행사 템플릿 추가',
-      icon: <Plus className="h-4 w-4 text-[#1B64DA]" />,
+      icon: <Plus className="h-4 w-4 text-brand-primary" />,
       onClick: () => {
         setNewTplName('');
         setNewTplModalOpen(true);
@@ -325,7 +325,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
         <SectionHeader
           title="행사 템플릿"
           badge={
-            <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA] tabular-nums">
+            <span className="rounded-md bg-brand-soft px-2 py-0.5 text-[11.5px] font-bold text-brand-primary tabular-nums">
               {termTemplates.length}종
             </span>
           }
@@ -335,7 +335,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                 <button
                   type="button"
                   onClick={() => addTemplateTask(activeTemplate)}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover active:scale-[0.97]"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span>업무 추가</span>
@@ -347,7 +347,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                     setNewTplName('');
                     setNewTplModalOpen(true);
                   }}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span>템플릿 추가</span>
@@ -364,7 +364,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
         {termTemplates.length === 0 ? (
           <EmptyStateCard
             compact
-            icon={<Layers className="h-5 w-5 text-[#3182F6]" />}
+            icon={<Layers className="h-5 w-5 text-brand-primary" />}
             title="등록된 행사 템플릿이 없어요"
           />
         ) : (
@@ -375,7 +375,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                 aria-label="편집할 행사 템플릿 선택"
                 value={activeTemplate?.id || ''}
                 onChange={(e) => setSelectedTemplateId(e.target.value)}
-                className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F7F9FC] px-3 py-2 text-[16px] font-bold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:max-w-xs sm:text-[13.5px]"
+                className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-bold text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:max-w-xs sm:text-[13.5px]"
               >
                 {termTemplates.map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
@@ -385,7 +385,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
               </select>
 
               {activeTemplate && (
-                <span className="text-[12px] font-semibold text-[#8B95A1] tabular-nums">
+                <span className="text-[12px] font-semibold text-ink-subtle tabular-nums">
                   표준 업무 {activeTemplate.tasks.length}건
                 </span>
               )}
@@ -399,7 +399,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                   <button
                     type="button"
                     onClick={() => addTemplateTask(activeTemplate)}
-                    className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#333D4B]"
+                    className="min-h-[38px] whitespace-nowrap rounded-xl bg-ink-primary px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-ink-secondary"
                   >
                     + 첫 표준 업무 추가
                   </button>
@@ -422,7 +422,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                               className={`inline-flex min-w-[46px] shrink-0 justify-center whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-extrabold tabular-nums ${
                                 isStanding
                                   ? 'bg-[#F3E8FF] text-[#6D28D9]'
-                                  : 'bg-[#EEF5FF] text-[#1B64DA]'
+                                  : 'bg-brand-soft text-brand-primary'
                               }`}
                             >
                               {formatRelativeOffset(task.offsetDaysFromEvent)}
@@ -436,7 +436,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                                   offsetDaysFromEvent: Number(e.target.value),
                                 })
                               }
-                              className="w-16 shrink-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2 py-1.5 text-center text-[16px] font-bold tabular-nums text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                              className="w-16 shrink-0 rounded-xl border border-line bg-surface-subtle px-2 py-1.5 text-center text-[16px] font-bold tabular-nums text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[12.5px]"
                             />
                             <select
                               aria-label="업무 단계"
@@ -446,7 +446,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                                   phaseId: e.target.value,
                                 })
                               }
-                              className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 text-[16px] font-semibold text-[#333D4B] outline-none focus:border-[#3182F6] focus:bg-white sm:w-36 sm:flex-none sm:text-[12.5px]"
+                              className="min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-2.5 py-1.5 text-[16px] font-semibold text-ink-secondary outline-none focus:border-brand-primary focus:bg-white sm:w-36 sm:flex-none sm:text-[12.5px]"
                             >
                               {phases.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -465,7 +465,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                                 title: e.target.value,
                               })
                             }
-                            className="w-full min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+                            className="w-full min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-1.5 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
                           />
                         </div>
 
@@ -490,7 +490,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                                     : undefined,
                               });
                             }}
-                            className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[16px] font-semibold text-[#333D4B] sm:w-32 sm:flex-none sm:text-[12px]"
+                            className="min-w-0 flex-1 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[16px] font-semibold text-ink-secondary sm:w-32 sm:flex-none sm:text-[12px]"
                           >
                             <option value="STANDING_ROLE">임원 협업</option>
                             <option value="TF_ROLE">TF 내부</option>
@@ -505,7 +505,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                                   targetStandingRoleId: e.target.value,
                                 })
                               }
-                              className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[16px] font-semibold text-[#333D4B] sm:max-w-[12rem] sm:text-[12px]"
+                              className="min-w-0 flex-1 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[16px] font-semibold text-ink-secondary sm:max-w-[12rem] sm:text-[12px]"
                             >
                               {standingRoles.map((sr) => (
                                 <option key={sr.id} value={sr.id}>
@@ -522,7 +522,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                                   targetTfRoleId: e.target.value,
                                 })
                               }
-                              className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[16px] font-semibold text-[#333D4B] sm:max-w-[12rem] sm:text-[12px]"
+                              className="min-w-0 flex-1 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[16px] font-semibold text-ink-secondary sm:max-w-[12rem] sm:text-[12px]"
                             >
                               {tfRoles.map((tr) => (
                                 <option key={tr.id} value={tr.id}>
@@ -542,7 +542,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                                 task,
                               })
                             }
-                            className="ui-target-btn ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                            className="ui-target-btn ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-ink-subtle transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -561,22 +561,22 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
       <details className="tds-details bg-white md:rounded-3xl">
         <summary className="px-4 py-3.5 md:px-5">
           <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
-            <Layers className="h-4 w-4 shrink-0 text-[#3182F6]" />
-            <span className="text-[14.5px] font-bold text-[#191F28]">
+            <Layers className="h-4 w-4 shrink-0 text-brand-primary" />
+            <span className="text-[14.5px] font-bold text-ink-primary">
               업무 단계
             </span>
-            <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
+            <span className="rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-bold text-ink-secondary tabular-nums">
               {phases.length}개
             </span>
           </span>
         </summary>
 
-        <div className="space-y-t3 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
+        <div className="space-y-t3 border-t border-surface-recessed bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setAddPhaseOpen((v) => !v)}
-              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span>단계 추가</span>
@@ -605,7 +605,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                 setAddPhaseOpen(false);
                 onToast('새 업무 단계를 추가했습니다.');
               }}
-              className="space-y-t3 rounded-2xl bg-[#F7F9FC] p-t3"
+              className="space-y-t3 rounded-2xl bg-surface-subtle p-t3"
             >
               <div className="flex flex-col gap-t2 sm:flex-row">
                 <input
@@ -615,11 +615,11 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                   value={newPhaseName}
                   onChange={(e) => setNewPhaseName(e.target.value)}
                   placeholder="예: 사전 답사"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:text-[13px]"
+                  className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary sm:text-[13px]"
                 />
                 <button
                   type="submit"
-                  className="min-h-[38px] shrink-0 whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#333D4B]"
+                  className="min-h-[38px] shrink-0 whitespace-nowrap rounded-xl bg-ink-primary px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-ink-secondary"
                 >
                   단계 등록
                 </button>
@@ -631,7 +631,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
             </form>
           )}
 
-          <div className="divide-y divide-[#F2F4F6]">
+          <div className="divide-y divide-surface-canvas">
             {phases.map((phase, idx) => {
               const pal = COLOR_PALETTE[phase.colorToken] || COLOR_PALETTE.blue;
               return (
@@ -639,7 +639,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                   key={phase.id}
                   className="flex flex-wrap items-center gap-t2 py-2.5 first:pt-0 last:pb-0"
                 >
-                  <span className="w-5 shrink-0 text-center text-[12px] font-bold text-[#8B95A1] tabular-nums">
+                  <span className="w-5 shrink-0 text-center text-[12px] font-bold text-ink-subtle tabular-nums">
                     {idx + 1}
                   </span>
                   <span
@@ -661,7 +661,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                         ),
                       }))
                     }
-                    className="min-w-[8rem] flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+                    className="min-w-[8rem] flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-1.5 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
                   />
                   <div className="flex shrink-0 items-center gap-t1">
                     <button
@@ -669,7 +669,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                       disabled={idx === 0}
                       onClick={() => movePhase(phase.id, -1)}
                       aria-label={`${phase.name} 위로 이동`}
-                      className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-[#6B7684] hover:bg-[#F2F4F6] disabled:opacity-30"
+                      className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-canvas disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -678,7 +678,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                       disabled={idx === phases.length - 1}
                       onClick={() => movePhase(phase.id, 1)}
                       aria-label={`${phase.name} 아래로 이동`}
-                      className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-[#6B7684] hover:bg-[#F2F4F6] disabled:opacity-30"
+                      className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-canvas disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -689,7 +689,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                         setPendingDelete({ kind: 'phase', phase })
                       }
                       aria-label={`${phase.name} 삭제`}
-                      className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B] disabled:opacity-30"
+                      className="ui-target-btn flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-[#FFF0F1] hover:text-[#C81E2B] disabled:opacity-30"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -706,21 +706,21 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
         <summary className="px-4 py-3.5 md:px-5">
           <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
             <Users className="h-4 w-4 shrink-0 text-[#00A870]" />
-            <span className="text-[14.5px] font-bold text-[#191F28]">
+            <span className="text-[14.5px] font-bold text-ink-primary">
               {ROLE_TERMS.tfDetailRole}
             </span>
-            <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
+            <span className="rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-bold text-ink-secondary tabular-nums">
               {tfRoles.length}개
             </span>
           </span>
         </summary>
 
-        <div className="space-y-t3 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
+        <div className="space-y-t3 border-t border-surface-recessed bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
           <div className="flex justify-end">
             <button
               type="button"
               onClick={openNewTfRole}
-              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span>TF 역할 추가</span>
@@ -731,7 +731,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
             {tfRoles.map((role) => (
               <div
                 key={role.id}
-                className="flex items-start justify-between gap-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
+                className="flex items-start justify-between gap-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
               >
                 <div className="min-w-0 flex-1 space-y-t2">
                   <RolePill
@@ -740,18 +740,18 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                     size="sm"
                   />
                   {role.description && (
-                    <p className="text-ko-wrap text-[12px] text-[#6B7684]">
+                    <p className="text-ko-wrap text-[12px] text-ink-muted">
                       {role.description}
                     </p>
                   )}
-                  <div className="flex flex-wrap gap-t1 text-[10.5px] font-semibold text-[#4E5968]">
+                  <div className="flex flex-wrap gap-t1 text-[10.5px] font-semibold text-ink-secondary">
                     {role.capabilities.canManageEventTasks && (
-                      <span className="rounded-md bg-white px-1.5 py-0.5 ring-1 ring-[#E5E8EB]">
+                      <span className="rounded-md bg-white px-1.5 py-0.5 ring-1 ring-line">
                         일정 편집
                       </span>
                     )}
                     {role.capabilities.canSendTfReminders && (
-                      <span className="rounded-md bg-white px-1.5 py-0.5 ring-1 ring-[#E5E8EB]">
+                      <span className="rounded-md bg-white px-1.5 py-0.5 ring-1 ring-line">
                         TF 알림
                       </span>
                     )}
@@ -800,7 +800,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
                 type="submit"
                 form={newTplFormId}
                 disabled={!newTplName.trim()}
-                className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
+                className="whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover disabled:opacity-45"
               >
                 템플릿 생성
               </button>
@@ -833,7 +833,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
         >
           <label
             htmlFor={`${uid}-new-tpl-name`}
-            className="block text-[12px] font-semibold text-[#6B7684]"
+            className="block text-[12px] font-semibold text-ink-muted"
           >
             템플릿 이름
           </label>
@@ -844,7 +844,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
             value={newTplName}
             onChange={(e) => setNewTplName(e.target.value)}
             placeholder="예: 수련회 표준 템플릿"
-            className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[14px]"
+            className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] font-bold text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none sm:text-[14px]"
           />
         </form>
       </TdsModal>

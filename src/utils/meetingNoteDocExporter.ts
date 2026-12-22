@@ -164,7 +164,7 @@ export function buildMeetingNoteDocumentHtml(
       break-inside: avoid;
       page-break-inside: avoid;
     }
-    .doc-sub { font-size: var(--print-font-body); font-weight: 700; color: #1B64DA; margin-bottom: 4px; }
+    .doc-sub { font-size: var(--print-font-body); font-weight: 700; color: #661926; margin-bottom: 4px; }
     h1 { margin: 0; font-size: var(--print-font-title); font-weight: 800; letter-spacing: -0.02em; line-height: 1.24; }
     .ai-badge {
       display: inline-block;
@@ -213,9 +213,9 @@ export function buildMeetingNoteDocumentHtml(
       font-weight: 700;
     }
     .summary-box {
-      background: #F5F9FF;
-      border: 1px solid #BFDBFE;
-      border-left: 4px solid #3182F6;
+      background: #FBF7F4;
+      border: 1px solid #E8CFAF;
+      border-left: 4px solid #C28443;
       border-radius: 8px;
       padding: 10px 14px;
       margin-bottom: 16px;
@@ -225,7 +225,7 @@ export function buildMeetingNoteDocumentHtml(
     .summary-label {
       font-size: var(--print-font-subhead);
       font-weight: 800;
-      color: #1B64DA;
+      color: #8A531C;
       margin: 0 0 4px 0;
     }
     .summary-box p { margin: 0; font-size: var(--print-font-body); color: #191F28; }

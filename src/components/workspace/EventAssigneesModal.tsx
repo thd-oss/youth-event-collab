@@ -269,10 +269,10 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
       contextMeta={
         event ? (
           <>
-            <span className="truncate font-semibold text-[#333D4B]">
+            <span className="truncate font-semibold text-ink-secondary">
               {event.title}
             </span>
-            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
               {assignments.length}명
             </span>
           </>
@@ -284,7 +284,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] whitespace-nowrap rounded-xl bg-[#191F28] px-5 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#333D4B]"
+              className="min-h-[42px] whitespace-nowrap rounded-xl bg-ink-primary px-5 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-ink-secondary"
             >
               완료
             </button>
@@ -296,10 +296,10 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
         <div className="space-y-t3">
           {assignments.length > 0 && (
             <div className="space-y-t2">
-              <p className="text-[12px] font-bold text-[#4E5968] tabular-nums">
+              <p className="text-[12px] font-bold text-ink-secondary tabular-nums">
                 배정된 담당자 ({assignments.length}명)
               </p>
-              <div className="divide-y divide-[#F2F4F6] rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3">
+              <div className="divide-y divide-surface-canvas rounded-2xl border border-line bg-surface-subtle px-3">
                 {assignments.map((assign) => {
                   const member = memberMap.get(assign.memberId);
                   if (!member) return null;
@@ -316,7 +316,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                           colorToken={member.avatarColor}
                           size="xs"
                         />
-                        <span className="truncate text-[13px] font-bold text-[#191F28]">
+                        <span className="truncate text-[13px] font-bold text-ink-primary">
                           {member.name}
                         </span>
                         <RolePill
@@ -332,8 +332,8 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                             aria-pressed={isLead}
                             className={`inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-bold touch-manipulation transition ${
                               isLead
-                                ? 'bg-[#3182F6] text-white'
-                                : 'bg-white text-[#6B7684] ring-1 ring-[#E2E7EE] hover:text-[#1B64DA]'
+                                ? 'bg-brand-primary text-white'
+                                : 'bg-white text-ink-muted ring-1 ring-line hover:text-brand-primary'
                             }`}
                           >
                             <Crown className="h-3 w-3 shrink-0" />
@@ -343,7 +343,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                             type="button"
                             aria-label={`${member.name} 배정 해제`}
                             onClick={() => onRemoveTf(event.id, member.id)}
-                            className="ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                            className="ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -360,7 +360,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
             <>
               {suggestedRoleChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-t2">
-                  <span className="text-[11.5px] font-semibold text-[#6B7684]">
+                  <span className="text-[11.5px] font-semibold text-ink-muted">
                     추가 역할
                   </span>
                   <button
@@ -369,8 +369,8 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                     onClick={() => setSelectedRoleChip('')}
                     className={`min-h-[28px] shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition ${
                       selectedRoleChip === ''
-                        ? 'bg-[#191F28] text-white'
-                        : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                        ? 'bg-ink-primary text-white'
+                        : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                     }`}
                   >
                     자동
@@ -385,8 +385,8 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                         onClick={() => setSelectedRoleChip(active ? '' : chip)}
                         className={`min-h-[28px] shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition ${
                           active
-                            ? 'bg-[#3182F6] text-white'
-                            : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                            ? 'bg-brand-primary text-white'
+                            : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                         }`}
                       >
                         {chip}
@@ -397,8 +397,8 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
               )}
 
               {quickAddStandingEntries.length > 0 && (
-                <div className="flex flex-wrap items-center gap-t2 border-t border-[#F2F4F6] pt-3">
-                  <span className="text-[11.5px] font-semibold text-[#6B7684]">
+                <div className="flex flex-wrap items-center gap-t2 border-t border-surface-canvas pt-3">
+                  <span className="text-[11.5px] font-semibold text-ink-muted">
                     임원 빠른 배정
                   </span>
                   <button
@@ -414,20 +414,20 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                       key={role.id}
                       type="button"
                       onClick={() => handleQuickAddStanding(role.id)}
-                      className="inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-[#E5E8EB] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#333D4B] touch-manipulation transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
+                      className="inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-ink-secondary touch-manipulation transition hover:border-[#C4B5FD] hover:bg-[#FAF5FF] hover:text-[#6D28D9]"
                     >
-                      <Plus className="h-3 w-3 shrink-0 text-[#8B95A1]" />
+                      <Plus className="h-3 w-3 shrink-0 text-ink-subtle" />
                       <span>{role.name}</span>
                     </button>
                   ))}
                 </div>
               )}
 
-              <div className="space-y-t2 border-t border-[#F2F4F6] pt-3">
+              <div className="space-y-t2 border-t border-surface-canvas pt-3">
                 <div className="relative">
                   <Search
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
                   />
                   <input
                     type="text"
@@ -435,21 +435,21 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="이름, 직책 검색"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-8 pl-8 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+                    className="w-full rounded-xl border border-line bg-surface-subtle py-2 pr-8 pl-8 text-[16px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
                   />
                   {query && (
                     <button
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="검색어 지우기"
-                      className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
+                      className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-ink-subtle hover:text-ink-primary"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
 
-                <div className="scrollable-panel max-h-[260px] divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#E5E8EB] bg-white">
+                <div className="scrollable-panel max-h-[260px] divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-line bg-white">
                   {filteredMembers.map((member) => {
                     const assigned = assignmentByMemberId.has(member.id);
                     const standingNames = getMemberStandingRoles(
@@ -465,7 +465,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                         type="button"
                         onClick={() => handleToggleMember(member)}
                         className={`flex w-full items-center justify-between gap-t2 px-3 py-2.5 text-left touch-manipulation transition ${
-                          assigned ? 'bg-[#F5F9FF]' : 'hover:bg-[#FAFBFD]'
+                          assigned ? 'bg-brand-soft' : 'hover:bg-surface-subtle'
                         }`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-t2">
@@ -475,11 +475,11 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                             size="xs"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-[13px] font-bold text-[#191F28]">
+                            <p className="truncate text-[13px] font-bold text-ink-primary">
                               {member.name}
                             </p>
                             {standingNames && (
-                              <p className="truncate text-[11px] text-[#6B7684]">
+                              <p className="truncate text-[11px] text-ink-muted">
                                 {standingNames}
                               </p>
                             )}
@@ -488,8 +488,8 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                         <span
                           className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold ${
                             assigned
-                              ? 'bg-[#3182F6] text-white'
-                              : 'bg-[#F2F4F6] text-[#4E5968]'
+                              ? 'bg-brand-primary text-white'
+                              : 'bg-surface-canvas text-ink-secondary'
                           }`}
                         >
                           {assigned ? (
@@ -521,7 +521,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                   className={`flex min-h-[44px] w-full items-center justify-center gap-t1 whitespace-nowrap rounded-xl px-4 py-2.5 text-[13.5px] font-bold touch-manipulation transition ${
                     isMeAssigned
                       ? 'bg-[#FFF0F1] text-[#C81E2B] hover:bg-[#FFD7DC]'
-                      : 'bg-[#3182F6] text-white hover:bg-[#1B64DA]'
+                      : 'bg-brand-primary text-white hover:bg-brand-primary-hover'
                   }`}
                 >
                   <UserPlus className="h-4 w-4 shrink-0" />

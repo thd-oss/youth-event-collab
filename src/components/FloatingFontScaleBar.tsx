@@ -58,7 +58,7 @@ export const FloatingFontScaleBar: React.FC = () => {
         disabled={isMin}
         aria-label="글자 크기 작게"
         title="글자 크기 작게 (-10%)"
-        className="flex h-8 w-8 items-center justify-center rounded-full text-[#333D4B] transition hover:bg-[#F2F4F6] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+        className="flex h-8 w-8 items-center justify-center rounded-full text-ink-secondary transition hover:bg-surface-canvas active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
       >
         <Minus className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
       </button>
@@ -75,8 +75,8 @@ export const FloatingFontScaleBar: React.FC = () => {
         title={isMin ? '기본 글자 크기 (100%)' : '클릭하여 100%로 초기화'}
         className={`flex h-8 min-w-[46px] items-center justify-center rounded-full px-1.5 text-[11.5px] font-extrabold tracking-tight tabular-nums transition ${
           isMin
-            ? 'cursor-default text-[#6B7684]'
-            : 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF] active:scale-95'
+            ? 'cursor-default text-ink-muted'
+            : 'bg-brand-soft text-brand-primary hover:bg-brand-border active:scale-95'
         }`}
       >
         {percent}%
@@ -88,7 +88,7 @@ export const FloatingFontScaleBar: React.FC = () => {
         disabled={isMax}
         aria-label="글자 크기 크게"
         title="글자 크기 크게 (+10%)"
-        className="flex h-8 w-8 items-center justify-center rounded-full text-[#333D4B] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-[#333D4B]"
+        className="flex h-8 w-8 items-center justify-center rounded-full text-ink-secondary transition hover:bg-brand-soft hover:text-brand-primary active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-secondary"
       >
         <Plus className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
       </button>

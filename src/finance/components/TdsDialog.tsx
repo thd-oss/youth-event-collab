@@ -99,7 +99,7 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
               size === 'wide' ? 'md:hidden' : ''
             }`}
           >
-            <div className="w-9 h-1 bg-[#D1D6DB] rounded-full" />
+            <div className="w-9 h-1 bg-line-strong rounded-full" />
           </div>
         )}
 
@@ -108,12 +108,12 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
           <div className="min-w-0 flex-1 pr-2">
             <h2
               id={titleId}
-              className="text-[18px] sm:text-[19px] font-bold text-[#191F28] leading-snug break-words [word-break:keep-all]"
+              className="text-[18px] sm:text-[19px] font-bold text-ink-primary leading-snug break-words [word-break:keep-all]"
             >
               {title}
             </h2>
             {meta && (
-              <p className="mt-0.5 truncate text-[12.5px] font-medium text-[#8B95A1]">
+              <p className="mt-0.5 truncate text-[12.5px] font-medium text-ink-subtle">
                 {meta}
               </p>
             )}
@@ -122,7 +122,7 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="닫기"
-            className="w-10 h-10 shrink-0 rounded-full bg-[#F2F4F6] text-[#4E5968] flex items-center justify-center active:scale-[0.97] active:bg-[#E5E8EB] transition-all duration-150 ease-out"
+            className="w-10 h-10 shrink-0 rounded-full bg-surface-canvas text-ink-secondary flex items-center justify-center active:scale-[0.97] active:bg-line transition-all duration-150 ease-out"
           >
             <X className="w-4 h-4" />
           </button>

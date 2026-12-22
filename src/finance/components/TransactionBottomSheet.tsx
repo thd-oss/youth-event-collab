@@ -525,14 +525,14 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         {/* =================================================================
             0. 최상단 지출(-) / 수입(+) 모드 전환 탭
            ================================================================= */}
-        <div className="bg-[#F2F4F6] p-1.5 rounded-2xl grid grid-cols-2 gap-t2">
+        <div className="bg-surface-canvas p-1.5 rounded-2xl grid grid-cols-2 gap-t2">
           <button
             type="button"
             onClick={() => handleTypeChange('expense')}
             className={`py-2.5 rounded-xl text-[14.5px] font-bold transition-all duration-150 ease-out active:scale-[0.97] ${
               type === 'expense'
-                ? 'bg-[#FFFFFF] text-[#191F28]'
-                : 'text-[#8B95A1] hover:text-[#4E5968]'
+                ? 'bg-[#FFFFFF] text-ink-primary'
+                : 'text-ink-subtle hover:text-ink-secondary'
             }`}
           >
             ➖ 지출
@@ -542,8 +542,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
             onClick={() => handleTypeChange('income')}
             className={`py-2.5 rounded-xl text-[14.5px] font-bold transition-all duration-150 ease-out active:scale-[0.97] ${
               type === 'income'
-                ? 'bg-[#FFFFFF] text-[#3182F6]'
-                : 'text-[#8B95A1] hover:text-[#4E5968]'
+                ? 'bg-[#FFFFFF] text-brand-primary'
+                : 'text-ink-subtle hover:text-ink-secondary'
             }`}
           >
             ➕ 수입
@@ -562,22 +562,22 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
             1. 지출 모드일 때: 최상단 영수증 스캐너
            ================================================================= */}
         {type === 'expense' && (
-          <div className="bg-[#F9FAFB] rounded-2xl p-t3 space-y-t3">
+          <div className="bg-surface-subtle rounded-2xl p-t3 space-y-t3">
             <div className="flex flex-wrap items-center justify-between gap-t2">
               <div className="flex items-center gap-t2">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold flex items-center gap-t1">
+                <span className="px-2.5 py-0.5 rounded-full bg-brand-soft text-brand-primary text-[11.5px] font-bold flex items-center gap-t1">
                   <Sparkles className="w-3 h-3" />
                   AI 스캔
                 </span>
-                <span className="text-[14px] font-bold text-[#191F28]">
+                <span className="text-[14px] font-bold text-ink-primary">
                   영수증 사진
                 </span>
               </div>
             </div>
 
             {needsAccessCodePrompt && (
-              <div className="rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] p-t3 space-y-t2">
-                <div className="text-[12.5px] font-bold text-[#1B64DA] flex items-center gap-t2">
+              <div className="rounded-2xl border border-brand-border bg-brand-soft p-t3 space-y-t2">
+                <div className="text-[12.5px] font-bold text-brand-primary flex items-center gap-t2">
                   <KeyRound className="w-3.5 h-3.5 shrink-0" />
                   <span>부서 접근 코드 입력</span>
                 </div>
@@ -588,13 +588,13 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     onChange={(e) => setAccessCodeDraft(e.target.value)}
                     placeholder="접근 코드 입력"
                     autoComplete="off"
-                    className="flex-1 h-11 px-3 rounded-xl bg-[#FFFFFF] border border-[#BFDBFE] font-mono text-[16px] sm:text-[13.5px] font-semibold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    className="flex-1 h-11 px-3 rounded-xl bg-[#FFFFFF] border border-brand-border font-mono text-[16px] sm:text-[13.5px] font-semibold text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
                   />
                   <button
                     type="button"
                     disabled={isAnalyzingAi}
                     onClick={() => void handleConfirmAccessCodeAndScan()}
-                    className="h-11 px-4 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 shrink-0 active:scale-[0.97] disabled:opacity-50"
+                    className="h-11 px-4 rounded-xl bg-ink-primary text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 shrink-0 active:scale-[0.97] disabled:opacity-50"
                   >
                     <Check className="w-4 h-4 shrink-0" />
                     <span>코드 적용</span>
@@ -604,8 +604,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
             )}
 
             {isAnalyzingAi && (
-              <div className="p-t3 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] flex items-center gap-t2">
-                <Loader2 className="w-5 h-5 animate-spin shrink-0 text-[#3182F6]" />
+              <div className="p-t3 rounded-2xl bg-brand-soft text-brand-primary flex items-center gap-t2">
+                <Loader2 className="w-5 h-5 animate-spin shrink-0 text-brand-primary" />
                 <div className="text-[13.5px] font-bold">
                   영수증 분석 중...
                 </div>
@@ -629,14 +629,14 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                         href={receiptDriveUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[#1B64DA] font-semibold inline-flex items-center gap-0.5 hover:underline"
+                        className="text-brand-primary font-semibold inline-flex items-center gap-0.5 hover:underline"
                       >
                         원본 이미지 열기 <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
                   )}
                   {hasActiveReceiptSplit && (
-                    <div className="mt-t3 w-full px-3 py-1.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center justify-center gap-t2">
+                    <div className="mt-t3 w-full px-3 py-1.5 rounded-xl bg-brand-soft text-brand-primary text-[12px] font-semibold flex items-center justify-center gap-t2">
                       <Scissors className="w-3.5 h-3.5 shrink-0" />
                       <span>분할 편집됨</span>
                     </div>
@@ -649,7 +649,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                       type="button"
                       disabled={isAnalyzingAi}
                       onClick={() => runGeminiExtraction(receiptImage)}
-                      className="px-3 py-2 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[12px] font-semibold flex items-center gap-t1 active:scale-[0.97] transition-all duration-150"
+                      className="px-3 py-2 rounded-xl bg-brand-primary text-[#FFFFFF] text-[12px] font-semibold flex items-center gap-t1 active:scale-[0.97] transition-all duration-150"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       다시 스캔
@@ -660,8 +660,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                       onClick={() => setPreviewScanMode((prev) => !prev)}
                       className={`px-3 py-2 rounded-xl text-[12px] font-semibold transition-all duration-150 active:scale-[0.97] ${
                         previewScanMode
-                          ? 'bg-[#191F28] text-[#FFFFFF]'
-                          : 'bg-[#E5E8EB] text-[#4E5968]'
+                          ? 'bg-ink-primary text-[#FFFFFF]'
+                          : 'bg-line text-ink-secondary'
                       }`}
                     >
                       흑백 보정 {previewScanMode ? 'ON' : 'OFF'}
@@ -672,7 +672,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3 py-2 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center gap-t1 active:scale-[0.97] transition-all duration-150"
+                      className="px-3 py-2 rounded-xl bg-brand-soft text-brand-primary text-[12px] font-semibold flex items-center gap-t1 active:scale-[0.97] transition-all duration-150"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       변경
@@ -697,12 +697,12 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isCompressing || isAnalyzingAi}
-                className="w-full py-4 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-[#E8F3FF]/50 text-center flex flex-col items-center justify-center gap-t1 transition-all duration-150 ease-out active:scale-[0.97]"
+                className="w-full py-4 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-brand-soft/50 text-center flex flex-col items-center justify-center gap-t1 transition-all duration-150 ease-out active:scale-[0.97]"
               >
-                <div className="w-10 h-10 rounded-full bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-brand-soft text-brand-primary flex items-center justify-center">
                   <Camera className="w-5 h-5" />
                 </div>
-                <div className="text-[14px] font-bold text-[#191F28]">
+                <div className="text-[14px] font-bold text-ink-primary">
                   {isCompressing
                     ? '사진 불러오는 중...'
                     : '영수증 첨부'}
@@ -715,9 +715,9 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         {/* =================================================================
             2. 금액 입력 영역
            ================================================================= */}
-        <div className="bg-[#F9FAFB] rounded-2xl p-t3">
+        <div className="bg-surface-subtle rounded-2xl p-t3">
           <div className="flex flex-wrap items-center justify-between gap-t2 mb-t2">
-            <label className="text-[13px] font-bold text-[#4E5968] whitespace-nowrap">
+            <label className="text-[13px] font-bold text-ink-secondary whitespace-nowrap">
               금액
             </label>
             <div className="flex flex-wrap items-center gap-t2">
@@ -729,7 +729,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                   key={unit}
                   type="button"
                   onClick={() => handleQuickAddAmount(unit)}
-                  className="px-2.5 py-1 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+                  className="px-2.5 py-1 rounded-full bg-brand-soft text-brand-primary text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
                 >
                   +{unit >= 10000 ? `${unit / 10000}만` : unit}
                 </button>
@@ -739,7 +739,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
           <div className="flex items-baseline gap-t2">
             <span
               className={`text-[24px] font-bold ${
-                type === 'income' ? 'text-[#3182F6]' : 'text-[#191F28]'
+                type === 'income' ? 'text-brand-primary' : 'text-ink-primary'
               }`}
             >
               {type === 'income' ? '+' : '-'}
@@ -750,11 +750,11 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
               value={amountStr}
               onChange={handleAmountChange}
               placeholder="0"
-              className={`w-full bg-transparent text-[28px] font-bold tabular-nums focus:outline-none placeholder:text-[#8B95A1]/40 ${
-                type === 'income' ? 'text-[#3182F6]' : 'text-[#191F28]'
+              className={`w-full bg-transparent text-[28px] font-bold tabular-nums focus:outline-none placeholder:text-ink-subtle/40 ${
+                type === 'income' ? 'text-brand-primary' : 'text-ink-primary'
               }`}
             />
-            <span className="text-[20px] font-bold text-[#191F28] shrink-0">
+            <span className="text-[20px] font-bold text-ink-primary shrink-0">
               원
             </span>
           </div>
@@ -763,13 +763,13 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         {/* 3. 통장 계정 & 거래일자 & 결제/입금 수단 */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-t3">
           <div>
-            <label className="block text-[13px] font-medium text-[#4E5968] mb-t2">
+            <label className="block text-[13px] font-medium text-ink-secondary mb-t2">
               회계 통장 계정
             </label>
             <select
               value={account}
               onChange={(e) => setAccount(e.target.value as LedgerAccount)}
-              className="w-full h-11 px-3.5 py-2 rounded-2xl bg-[#F9FAFB] text-[14px] font-medium text-[#191F28] leading-tight focus:outline-none focus:bg-[#F2F4F6]"
+              className="w-full h-11 px-3.5 py-2 rounded-2xl bg-surface-subtle text-[14px] font-medium text-ink-primary leading-tight focus:outline-none focus:bg-surface-canvas"
             >
               <option value="general">{ACCOUNT_LABELS.general}</option>
               <option value="retreat">{ACCOUNT_LABELS.retreat}</option>
@@ -778,19 +778,19 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
           </div>
 
           <div>
-            <label className="block text-[13px] font-medium text-[#4E5968] mb-t2">
+            <label className="block text-[13px] font-medium text-ink-secondary mb-t2">
               {type === 'income' ? '입금 일자' : '지출 일자'}
             </label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full h-11 px-3.5 py-2 rounded-2xl bg-[#F9FAFB] text-[14px] font-medium text-[#191F28] tabular-nums focus:outline-none focus:bg-[#F2F4F6]"
+              className="w-full h-11 px-3.5 py-2 rounded-2xl bg-surface-subtle text-[14px] font-medium text-ink-primary tabular-nums focus:outline-none focus:bg-surface-canvas"
             />
           </div>
 
           <div>
-            <label className="block text-[13px] font-medium text-[#4E5968] mb-t2">
+            <label className="block text-[13px] font-medium text-ink-secondary mb-t2">
               {type === 'income' ? '입금 수단' : '결제 수단'}
             </label>
             <select
@@ -798,7 +798,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
               onChange={(e) =>
                 setPaymentMethod(e.target.value as PaymentMethod)
               }
-              className="w-full h-11 px-3.5 py-2 rounded-2xl bg-[#F9FAFB] text-[14px] font-medium text-[#191F28] leading-tight focus:outline-none focus:bg-[#F2F4F6]"
+              className="w-full h-11 px-3.5 py-2 rounded-2xl bg-surface-subtle text-[14px] font-medium text-ink-primary leading-tight focus:outline-none focus:bg-surface-canvas"
             >
               {PAYMENT_METHODS.map((pm) => (
                 <option key={pm} value={pm}>
@@ -812,18 +812,18 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         {/* =================================================================
             4. 3단계 회계 분류: 1차 분류 · 2차 분류 · 3차 분류 (선택)
            ================================================================= */}
-        <div className="bg-[#F9FAFB] rounded-2xl p-t3 space-y-t4">
+        <div className="bg-surface-subtle rounded-2xl p-t3 space-y-t4">
           {/* Step A: 1차 분류 */}
           <div>
             <div className="flex items-center justify-between mb-t2">
-              <label className="text-[13px] font-bold text-[#191F28] flex items-center gap-t1">
-                <Layers className="w-4 h-4 text-[#3182F6]" />
+              <label className="text-[13px] font-bold text-ink-primary flex items-center gap-t1">
+                <Layers className="w-4 h-4 text-brand-primary" />
                 <span>1차 분류</span>
               </label>
               <button
                 type="button"
                 onClick={() => setIsAddingCategory((prev) => !prev)}
-                className="text-[12px] font-semibold text-[#3182F6] flex items-center gap-0.5"
+                className="text-[12px] font-semibold text-brand-primary flex items-center gap-0.5"
               >
                 <Plus className="w-3.5 h-3.5" />추가
               </button>
@@ -839,7 +839,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     placeholder={
                       type === 'income' ? '새 수입 구분' : '새 사역 구분'
                     }
-                    className="flex-1 h-10 px-3.5 rounded-xl bg-[#F9FAFB] text-[13.5px] font-semibold text-[#191F28] focus:outline-none"
+                    className="flex-1 h-10 px-3.5 rounded-xl bg-surface-subtle text-[13.5px] font-semibold text-ink-primary focus:outline-none"
                   />
                   {type === 'expense' && (
                     <div className="relative flex items-center sm:w-44">
@@ -854,9 +854,9 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                           );
                         }}
                         placeholder="월 예산(선택)"
-                        className="w-full h-10 pl-3 pr-8 rounded-xl bg-[#F9FAFB] text-right text-[13px] font-bold text-[#3182F6] tabular-nums focus:outline-none"
+                        className="w-full h-10 pl-3 pr-8 rounded-xl bg-surface-subtle text-right text-[13px] font-bold text-brand-primary tabular-nums focus:outline-none"
                       />
-                      <span className="absolute right-3 text-[12px] text-[#8B95A1] pointer-events-none">
+                      <span className="absolute right-3 text-[12px] text-ink-subtle pointer-events-none">
                         원
                       </span>
                     </div>
@@ -864,7 +864,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                   <button
                     type="button"
                     onClick={handleConfirmNewCategory}
-                    className="h-10 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold shrink-0"
+                    className="h-10 px-4 rounded-xl bg-brand-primary text-[#FFFFFF] text-[13px] font-bold shrink-0"
                   >
                     등록
                   </button>
@@ -882,8 +882,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     onClick={() => handleCategorySelect(cat)}
                     className={`px-3.5 py-2 rounded-full text-[13px] font-semibold transition-all duration-150 ease-out active:scale-[0.97] flex items-center gap-t1 ${
                       selected
-                        ? 'bg-[#3182F6] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] text-[#4E5968] hover:bg-[#E5E8EB]'
+                        ? 'bg-brand-primary text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] text-ink-secondary hover:bg-line'
                     }`}
                   >
                     {selected && <Check className="w-3.5 h-3.5" />}
@@ -895,9 +895,9 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
           </div>
 
           {/* Step B: 2차 분류 */}
-          <div className="pt-3 border-t border-[#E5E8EB] space-y-t2">
-            <label className="text-[13px] font-bold text-[#191F28] flex items-center gap-t1">
-              <Tag className="w-4 h-4 text-[#3182F6]" />
+          <div className="pt-3 border-t border-line space-y-t2">
+            <label className="text-[13px] font-bold text-ink-primary flex items-center gap-t1">
+              <Tag className="w-4 h-4 text-brand-primary" />
               <span>2차 분류</span>
             </label>
 
@@ -911,8 +911,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     onClick={() => setSubCategory(sub)}
                     className={`px-3 py-1.5 rounded-xl text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.97] ${
                       active
-                        ? 'bg-[#191F28] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] text-[#4E5968] hover:bg-[#E5E8EB]'
+                        ? 'bg-ink-primary text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] text-ink-secondary hover:bg-line'
                     }`}
                   >
                     {sub}
@@ -926,22 +926,22 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
               value={subCategory}
               onChange={(e) => setSubCategory(e.target.value)}
               placeholder="2차 분류 직접 입력"
-              className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-medium text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-medium text-ink-primary placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </div>
 
           {/* Step C: 3차 분류 (선택) */}
-          <div className="pt-3 border-t border-[#E5E8EB] space-y-t2">
+          <div className="pt-3 border-t border-line space-y-t2">
             <div className="flex items-center justify-between">
-              <label className="text-[13px] font-bold text-[#191F28] flex items-center gap-t1">
-                <Tag className="w-4 h-4 text-[#8B95A1]" />
+              <label className="text-[13px] font-bold text-ink-primary flex items-center gap-t1">
+                <Tag className="w-4 h-4 text-ink-subtle" />
                 <span>3차 분류 (선택)</span>
               </label>
               {detailCategory && (
                 <button
                   type="button"
                   onClick={() => setDetailCategory('')}
-                  className="text-[12px] font-medium text-[#8B95A1] hover:text-[#4E5968]"
+                  className="text-[12px] font-medium text-ink-subtle hover:text-ink-secondary"
                 >
                   해제
                 </button>
@@ -960,8 +960,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     }
                     className={`px-3 py-1.5 rounded-xl text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.97] ${
                       active
-                        ? 'bg-[#3182F6] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] text-[#4E5968] hover:bg-[#E5E8EB]'
+                        ? 'bg-brand-primary text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] text-ink-secondary hover:bg-line'
                     }`}
                   >
                     {detail}
@@ -975,24 +975,24 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
               value={detailCategory}
               onChange={(e) => setDetailCategory(e.target.value)}
               placeholder="3차 분류 직접 입력"
-              className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-medium text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-medium text-ink-primary placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </div>
         </div>
 
         {/* 지출 시: 목장 연결 (선택) */}
         {type === 'expense' && (
-          <div className="bg-[#F9FAFB] rounded-2xl p-t3 space-y-t3">
+          <div className="bg-surface-subtle rounded-2xl p-t3 space-y-t3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-t2 text-[13.5px] font-bold text-[#191F28]">
-                <Users className="w-4 h-4 text-[#3182F6]" />
+              <div className="flex items-center gap-t2 text-[13.5px] font-bold text-ink-primary">
+                <Users className="w-4 h-4 text-brand-primary" />
                 <span>목장 연결 (선택)</span>
               </div>
               {mokjangId && (
                 <button
                   type="button"
                   onClick={() => setMokjangId('')}
-                  className="text-[12px] text-[#8B95A1] hover:text-[#4E5968]"
+                  className="text-[12px] text-ink-subtle hover:text-ink-secondary"
                 >
                   해제
                 </button>
@@ -1005,8 +1005,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                 onClick={() => setMokjangId('')}
                 className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold transition-all duration-150 ${
                   !mokjangId
-                    ? 'bg-[#191F28] text-[#FFFFFF]'
-                    : 'bg-[#FFFFFF] text-[#4E5968]'
+                    ? 'bg-ink-primary text-[#FFFFFF]'
+                    : 'bg-[#FFFFFF] text-ink-secondary'
                 }`}
               >
                 선택 안 함
@@ -1020,8 +1020,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     onClick={() => setMokjangId(mj.id)}
                     className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold transition-all duration-150 ${
                       active
-                        ? 'bg-[#3182F6] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] text-[#4E5968]'
+                        ? 'bg-brand-primary text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] text-ink-secondary'
                     }`}
                   >
                     {formatMokjangDisplay(mj).title}
@@ -1032,7 +1032,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
 
             {mokjangId && (
               <div className="pt-1 flex flex-wrap items-center gap-t2">
-                <span className="text-[12.5px] font-semibold text-[#4E5968] shrink-0">
+                <span className="text-[12.5px] font-semibold text-ink-secondary shrink-0">
                   구분:
                 </span>
                 {(['visitation', 'fellowship'] as const).map((sub) => (
@@ -1049,8 +1049,8 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     }}
                     className={`px-3.5 py-1.5 rounded-xl text-[12.5px] font-bold transition-all duration-150 ${
                       mokjangSubType === sub
-                        ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                        : 'bg-[#FFFFFF] text-[#8B95A1]'
+                        ? 'bg-brand-soft text-brand-primary'
+                        : 'bg-[#FFFFFF] text-ink-subtle'
                     }`}
                   >
                     {sub === 'visitation' ? '심방비' : '회식비'}
@@ -1064,26 +1064,26 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         {/* 내역명 및 산출근거 메모 */}
         <div className="space-y-t3">
           <div>
-            <label className="block text-[13px] font-medium text-[#4E5968] mb-t2">
+            <label className="block text-[13px] font-medium text-ink-secondary mb-t2">
               {type === 'income' ? '내역명' : '사용처'}
             </label>
-            <div className="px-4 py-3 rounded-2xl bg-[#F9FAFB] focus-within:bg-[#F2F4F6]">
+            <div className="px-4 py-3 rounded-2xl bg-surface-subtle focus-within:bg-surface-canvas">
               <AutoResizeTextarea
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={
                   type === 'income' ? '내역명 입력' : '사용처 입력'
                 }
-                className="text-[15px] font-medium text-[#191F28] placeholder:text-[#8B95A1]"
+                className="text-[15px] font-medium text-ink-primary placeholder:text-ink-subtle"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[13px] font-medium text-[#4E5968] mb-t2">
+            <label className="block text-[13px] font-medium text-ink-secondary mb-t2">
               메모 (선택)
             </label>
-            <div className="px-4 py-3 rounded-2xl bg-[#F9FAFB] focus-within:bg-[#F2F4F6]">
+            <div className="px-4 py-3 rounded-2xl bg-surface-subtle focus-within:bg-surface-canvas">
               <AutoResizeTextarea
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
@@ -1092,7 +1092,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
                     ? '단가 × 인원 등 메모'
                     : '단가 × 수량 등 메모'
                 }
-                className="text-[14px] text-[#4E5968] placeholder:text-[#8B95A1]"
+                className="text-[14px] text-ink-secondary placeholder:text-ink-subtle"
               />
             </div>
           </div>
@@ -1100,23 +1100,23 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
 
         {/* 수입 모드일 때: 선택적 이체확인증 첨부 */}
         {type === 'income' && (
-          <div className="bg-[#F9FAFB] rounded-2xl p-t3 flex items-center justify-between gap-t3">
-            <div className="text-[12.5px] text-[#4E5968]">
+          <div className="bg-surface-subtle rounded-2xl p-t3 flex items-center justify-between gap-t3">
+            <div className="text-[12.5px] text-ink-secondary">
               {receiptImage ? '이체확인증 첨부됨' : '이체확인증 (선택)'}
             </div>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold shrink-0 flex items-center gap-t1"
+              className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-ink-secondary text-[12px] font-semibold shrink-0 flex items-center gap-t1"
             >
-              <Upload className="w-3.5 h-3.5 text-[#3182F6]" />
+              <Upload className="w-3.5 h-3.5 text-brand-primary" />
               {receiptImage ? '변경' : '첨부'}
             </button>
           </div>
         )}
 
         {aiFilledNotice && (
-          <div className="px-4 py-3 rounded-2xl bg-[#E8F3FF] text-[#1B64DA] text-[13px] font-bold flex items-center gap-t2">
+          <div className="px-4 py-3 rounded-2xl bg-brand-soft text-brand-primary text-[13px] font-bold flex items-center gap-t2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>AI 입력값을 확인한 뒤 저장하세요.</span>
           </div>
@@ -1129,7 +1129,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
         )}
 
         {/* 하단 저장 / 삭제 고정 액션 바 */}
-        <div className="sticky bottom-0 z-10 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#FFFFFF]/95 backdrop-blur border-t border-[#F2F4F6] flex items-center gap-t2">
+        <div className="sticky bottom-0 z-10 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#FFFFFF]/95 backdrop-blur border-t border-surface-canvas flex items-center gap-t2">
           {initialTransaction && onDelete && (
             <button
               type="button"
@@ -1148,7 +1148,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
             ref={submitBtnRef}
             type="submit"
             disabled={isCompressing || isAnalyzingAi}
-            className="flex-1 h-12 sm:h-13 rounded-2xl bg-[#3182F6] hover:bg-[#1B64DA] text-[#FFFFFF] font-semibold text-[15.5px] sm:text-[16px] flex items-center justify-center gap-t2 whitespace-nowrap active:scale-[0.97] transition-all duration-150 ease-out focus:ring-4 focus:ring-[#3182F6]/30"
+            className="flex-1 h-12 sm:h-13 rounded-2xl bg-brand-primary hover:bg-brand-primary-hover text-[#FFFFFF] font-semibold text-[15.5px] sm:text-[16px] flex items-center justify-center gap-t2 whitespace-nowrap active:scale-[0.97] transition-all duration-150 ease-out focus:ring-4 focus:ring-brand-primary/30"
           >
             {initialTransaction
               ? '저장하기'

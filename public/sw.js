@@ -1,6 +1,6 @@
 /* Service Worker for Youth Event TF Collaboration PWA (Web Push + Deep-link + Immutable Assets Cache) */
 
-const CACHE_NAME = 'youth-hub-assets-v1';
+const CACHE_NAME = 'youth-hub-assets-v2';
 const ASSET_CACHE_PREFIX = 'youth-hub-assets-';
 
 self.addEventListener('install', () => {
@@ -57,7 +57,7 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let payload = {
-    title: '청년부 행사 TF 알림',
+    title: '빵빵한 청년부 알림',
     body: '새로운 알림이 도착했습니다.',
     url: './?tab=notifications',
     tag: 'youth-event-collab',

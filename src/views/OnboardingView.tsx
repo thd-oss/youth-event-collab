@@ -26,6 +26,7 @@ import {
 } from '../utils/unifiedApiConfig';
 import { getMemberStandingRoles } from '../utils/permissions';
 import { MemberAvatar, RolePill } from '../components/UiPrimitives';
+import { AppBrandMark } from '../components/AppBrandMark';
 
 interface OnboardingViewProps {
   mode: RepositoryMode;
@@ -50,9 +51,9 @@ interface OnboardingViewProps {
 }
 
 const CORE_FEATURE_CHIPS = [
-  { icon: CalendarDays, label: '연간·공정표', colorClass: 'text-[#3182F6]' },
-  { icon: Users, label: 'TF·임원 협업', colorClass: 'text-[#7C3AED]' },
-  { icon: Bell, label: '일정 알림', colorClass: 'text-[#00A870]' },
+  { icon: CalendarDays, label: '연간·공정표', colorClass: 'text-brand-primary' },
+  { icon: Users, label: 'TF·임원 협업', colorClass: 'text-gold-ink' },
+  { icon: Bell, label: '일정 알림', colorClass: 'text-[#007A52]' },
 ] as const;
 
 function formatShortTimestamp(iso?: string): string {
@@ -250,15 +251,15 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   const modeBadge = isGoogleDirect
     ? { dot: 'bg-[#00A870]', label: '리더십 보안 협업 허브' }
     : mode === 'supabase'
-    ? { dot: 'bg-[#3182F6]', label: '실시간 협업 워크스페이스' }
-    : { dot: 'bg-[#3182F6]', label: '체험 모드 · 로컬 저장' };
+    ? { dot: 'bg-brand-primary', label: '실시간 협업 워크스페이스' }
+    : { dot: 'bg-brand-primary', label: '체험 모드 · 로컬 저장' };
 
   const renderFeatureChips = () => (
-    <div className="mt-t4 flex flex-wrap items-center justify-center gap-t2 border-t border-[#F2F4F6] pt-4 text-[11.5px] font-semibold text-[#4E5968]">
+    <div className="mt-t4 flex flex-wrap items-center justify-center gap-t2 border-t border-surface-canvas pt-4 text-[11.5px] font-semibold text-ink-secondary">
       {CORE_FEATURE_CHIPS.map(({ icon: Icon, label, colorClass }) => (
         <span
           key={label}
-          className="inline-flex items-center gap-t1 whitespace-nowrap rounded-full bg-[#F7F8FA] px-2.5 py-1"
+          className="inline-flex items-center gap-t1 whitespace-nowrap rounded-full bg-surface-subtle px-2.5 py-1"
         >
           <Icon className={`h-3.5 w-3.5 shrink-0 ${colorClass}`} />
           <span>{label}</span>
@@ -268,46 +269,53 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   );
 
   return (
-    <div className="min-h-dvh bg-[#F2F4F6] px-4 py-8 sm:py-12 md:py-14">
+    <div className="min-h-dvh bg-surface-canvas px-4 py-8 sm:py-12 md:py-14">
       <div className={showDemoSelector ? 'mx-auto max-w-4xl' : 'mx-auto max-w-md'}>
         <div className="mb-t5 text-center">
-          <div className="text-ko-wrap mx-auto mb-t3 inline-flex max-w-full items-center gap-t2 rounded-full border border-[#E5E8EB] bg-white px-3 py-1 text-[12px] font-medium text-[#4E5968]">
+          <AppBrandMark
+            variant="symbol"
+            className="mx-auto mb-t3 h-14 w-14"
+          />
+          <h1 className="text-ko-wrap text-[24px] font-extrabold tracking-tight text-ink-primary sm:text-[28px]">
+            빵빵한 청년부
+          </h1>
+          <p className="mt-t1 text-[11px] font-bold tracking-[0.16em] text-gold-ink">
+            FULL OF GRACE
+          </p>
+          <div className="text-ko-wrap mx-auto mt-t3 inline-flex max-w-full items-center gap-t2 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-medium text-ink-secondary">
             <span
               aria-hidden="true"
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${modeBadge.dot}`}
             />
             <span className="min-w-0">{modeBadge.label}</span>
           </div>
-          <h1 className="text-ko-wrap text-[24px] font-bold tracking-tight text-[#191F28] sm:text-[30px]">
-            {snapshot.workspace.name}
-          </h1>
         </div>
 
         {/* ============================================================ */}
         {/* 정식 실사용 모드 (Google Direct · 무서버 Drive/Sheets SSOT)  */}
         {/* ============================================================ */}
         {isGoogleDirect ? (
-          <section className="@container min-w-0 rounded-2xl border border-[#E5E8EB] bg-white p-t4 sm:rounded-3xl">
+          <section className="@container min-w-0 rounded-2xl border border-line bg-white p-t4 sm:rounded-3xl">
             {/* Case 1: Google OAuth Client ID 미등록 (로컬/미설정 폴백) */}
             {!effectiveGoogleClientId ? (
               <form onSubmit={handleSaveClientId} className="space-y-t4">
                 <div className="flex flex-wrap items-center justify-between gap-t2">
-                  <div className="flex min-w-0 items-center gap-t2 text-[16px] font-bold text-[#191F28]">
-                    <KeyRound className="h-4.5 w-4.5 shrink-0 text-[#3182F6]" />
+                  <div className="flex min-w-0 items-center gap-t2 text-[16px] font-bold text-ink-primary">
+                    <KeyRound className="h-4.5 w-4.5 shrink-0 text-brand-primary" />
                     <span className="text-ko-wrap">Google OAuth 연결</span>
                   </div>
-                  <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA]">
+                  <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary">
                     1회 설정
                   </span>
                 </div>
 
                 {currentOrigin && (
-                  <div className="rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] p-t3">
-                    <p className="text-[11px] font-semibold text-[#6B7684]">
+                  <div className="rounded-2xl border border-line bg-surface-subtle p-t3">
+                    <p className="text-[11px] font-semibold text-ink-muted">
                       승인된 JavaScript 원본
                     </p>
                     <div className="mt-t2 flex min-w-0 items-center justify-between gap-t2">
-                      <code className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[#191F28]">
+                      <code className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-primary">
                         {currentOrigin}
                       </code>
                       <button
@@ -316,7 +324,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                         className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition ${
                           originCopied
                             ? 'border-[#A7F3D0] bg-[#E6F9F1] text-[#007A52]'
-                            : 'border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#3182F6] hover:text-[#1B64DA]'
+                            : 'border-line bg-white text-ink-secondary hover:border-brand-primary hover:text-brand-primary'
                         }`}
                       >
                         {originCopied ? (
@@ -336,7 +344,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 )}
 
                 <div className="min-w-0">
-                  <label className="mb-t2 block text-[12px] font-semibold text-[#4E5968]">
+                  <label className="mb-t2 block text-[12px] font-semibold text-ink-secondary">
                     Google OAuth Client ID
                   </label>
                   <input
@@ -344,7 +352,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     value={clientIdDraft}
                     onChange={(e) => setClientIdDraft(e.target.value)}
                     placeholder="123456789-xxxx.apps.googleusercontent.com"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13.5px] text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+                    className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[13.5px] text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white"
                   />
                 </div>
 
@@ -359,7 +367,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
                 <button
                   type="submit"
-                  className="flex min-h-[44px] w-full items-center justify-center gap-t2 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white transition hover:bg-[#1B64DA]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-t2 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2.5 text-[14px] font-semibold text-white transition hover:bg-brand-primary-hover"
                 >
                   <span>저장 후 계속</span>
                   <ArrowRight className="h-4 w-4 shrink-0" />
@@ -371,7 +379,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               /* 최우선 Case: 개인 Google 로그인 완료 · 관리자 접근 승인 대기 / 보류 */
               <div className="space-y-t4">
                 <div className="flex flex-wrap items-center justify-between gap-t2">
-                  <div className="flex min-w-0 items-center gap-t2 text-[16px] font-bold text-[#191F28]">
+                  <div className="flex min-w-0 items-center gap-t2 text-[16px] font-bold text-ink-primary">
                     {pendingAccessState.status === 'rejected' ? (
                       <AlertCircle className="h-4.5 w-4.5 shrink-0 text-[#F04452]" />
                     ) : (
@@ -409,7 +417,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                       alt={pendingAccessState.name || pendingAccessState.email}
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarLoadError(true)}
-                      className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#E5E8EB]"
+                      className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-line"
                     />
                   ) : (
                     <MemberAvatar
@@ -422,16 +430,16 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-x-t2 gap-y-0.5">
-                      <span className="shrink-0 whitespace-nowrap text-[14px] font-bold text-[#191F28]">
+                      <span className="shrink-0 whitespace-nowrap text-[14px] font-bold text-ink-primary">
                         {pendingAccessState.name || 'Google 계정'}
                       </span>
                       {formatShortTimestamp(pendingAccessState.requestedAt) && (
-                        <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                        <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-ink-subtle tabular-nums">
                           {formatShortTimestamp(pendingAccessState.requestedAt)} 요청
                         </span>
                       )}
                     </div>
-                    <p className="truncate text-[12px] text-[#4E5968]">
+                    <p className="truncate text-[12px] text-ink-secondary">
                       {pendingAccessState.email}
                     </p>
                   </div>
@@ -441,12 +449,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   onUpdatePendingAccessName && (
                     <form
                       onSubmit={(e) => void handleSaveRealName(e)}
-                      className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
+                      className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
                     >
                       <div className="flex items-center justify-between gap-t2">
                         <label
                           htmlFor="pending-real-name-input"
-                          className="text-[12px] font-bold text-[#333D4B]"
+                          className="text-[12px] font-bold text-ink-secondary"
                         >
                           청년부 실명
                         </label>
@@ -464,7 +472,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                           value={realNameDraft}
                           onChange={(e) => setRealNameDraft(e.target.value)}
                           placeholder="본명 입력 (예: 홍길동)"
-                          className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] sm:text-[13px]"
+                          className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary sm:text-[13px]"
                         />
                         <button
                           type="submit"
@@ -474,7 +482,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                             realNameDraft.trim() ===
                               (pendingAccessState.name || '').trim()
                           }
-                          className="min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border border-[#D1D6DB] bg-white px-3.5 py-1.5 text-[12.5px] font-bold text-[#191F28] transition hover:bg-[#F2F4F6] disabled:cursor-not-allowed disabled:opacity-45"
+                          className="min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border border-line-strong bg-white px-3.5 py-1.5 text-[12.5px] font-bold text-ink-primary transition hover:bg-surface-canvas disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           {savingRealName ? '저장 중...' : '저장'}
                         </button>
@@ -496,7 +504,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     type="button"
                     disabled={refreshingStatus}
                     onClick={() => void handleRefreshStatusClick()}
-                    className="flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
+                    className="flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-brand-primary px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-brand-primary-hover disabled:opacity-60"
                   >
                     <RefreshCw
                       className={`h-4 w-4 shrink-0 ${
@@ -507,12 +515,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   </button>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-t2 border-t border-[#F2F4F6] pt-3 text-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-t2 border-t border-surface-canvas pt-3 text-[12px]">
                   <button
                     type="button"
                     disabled={googleBusy}
                     onClick={() => void handleTriggerGoogleLogin()}
-                    className="whitespace-nowrap font-semibold text-[#4E5968] hover:text-[#191F28] disabled:opacity-50"
+                    className="whitespace-nowrap font-semibold text-ink-secondary hover:text-ink-primary disabled:opacity-50"
                   >
                     다른 Google 계정으로 로그인
                   </button>
@@ -520,7 +528,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void onSignOutGoogle()}
-                      className="inline-flex items-center gap-t1 whitespace-nowrap font-semibold text-[#8B95A1] hover:text-[#C81E2B]"
+                      className="inline-flex items-center gap-t1 whitespace-nowrap font-semibold text-ink-subtle hover:text-[#C81E2B]"
                     >
                       <LogOut className="h-3.5 w-3.5 shrink-0" />
                       <span>로그아웃</span>
@@ -540,14 +548,14 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-t2">
-                        <span className="shrink-0 whitespace-nowrap text-[14px] font-bold text-[#191F28]">
+                        <span className="shrink-0 whitespace-nowrap text-[14px] font-bold text-ink-primary">
                           {pendingGoogleProfile.name || 'Google 계정'}
                         </span>
                         <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E6F9F1] px-1.5 py-0.5 text-[10.5px] font-bold text-[#007A52]">
                           인증됨
                         </span>
                       </div>
-                      <p className="truncate text-[12px] text-[#4E5968]">
+                      <p className="truncate text-[12px] text-ink-secondary">
                         {pendingGoogleProfile.email}
                       </p>
                     </div>
@@ -556,7 +564,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
                 <form onSubmit={handleJoinSubmit} className="space-y-t3">
                   <div className="min-w-0">
-                    <label className="mb-t2 block text-[12px] font-semibold text-[#4E5968]">
+                    <label className="mb-t2 block text-[12px] font-semibold text-ink-secondary">
                       청년부 초대 코드
                     </label>
                     <input
@@ -564,12 +572,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                       value={inviteCode}
                       onChange={(e) => setInviteCode(e.target.value)}
                       placeholder="임원에게 전달받은 초대 코드"
-                      className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold uppercase tracking-wider text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+                      className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] font-semibold uppercase tracking-wider text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white"
                     />
                   </div>
                   <div className="grid grid-cols-1 gap-t3 @min-[360px]:grid-cols-2">
                     <div className="min-w-0">
-                      <label className="mb-t2 block text-[12px] font-semibold text-[#4E5968]">
+                      <label className="mb-t2 block text-[12px] font-semibold text-ink-secondary">
                         이름
                       </label>
                       <input
@@ -577,11 +585,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="홍길동"
-                        className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+                        className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white"
                       />
                     </div>
                     <div className="min-w-0">
-                      <label className="mb-t2 block text-[12px] font-semibold text-[#4E5968]">
+                      <label className="mb-t2 block text-[12px] font-semibold text-ink-secondary">
                         Google 이메일
                       </label>
                       <input
@@ -589,7 +597,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                         value={pendingGoogleProfile.email}
                         readOnly
                         aria-readonly="true"
-                        className="w-full cursor-not-allowed rounded-xl border border-[#E5E8EB] bg-[#F2F4F6] px-3.5 py-2.5 text-[13.5px] text-[#4E5968] outline-none"
+                        className="w-full cursor-not-allowed rounded-xl border border-line bg-surface-canvas px-3.5 py-2.5 text-[13.5px] text-ink-secondary outline-none"
                       />
                     </div>
                   </div>
@@ -606,19 +614,19 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
+                    className="flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-brand-primary px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-brand-primary-hover disabled:opacity-60"
                   >
                     <span className="text-ko-wrap">초대 코드로 합류</span>
                     <ArrowRight className="h-4 w-4 shrink-0" />
                   </button>
                 </form>
 
-                <div className="flex flex-wrap items-center justify-between gap-t2 border-t border-[#F2F4F6] pt-3 text-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-t2 border-t border-surface-canvas pt-3 text-[12px]">
                   <button
                     type="button"
                     disabled={googleBusy}
                     onClick={() => void handleTriggerGoogleLogin()}
-                    className="whitespace-nowrap font-semibold text-[#4E5968] hover:text-[#191F28] disabled:opacity-50"
+                    className="whitespace-nowrap font-semibold text-ink-secondary hover:text-ink-primary disabled:opacity-50"
                   >
                     다른 Google 계정으로 변경
                   </button>
@@ -626,7 +634,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void onSignOutGoogle()}
-                      className="inline-flex items-center gap-t1 whitespace-nowrap font-semibold text-[#8B95A1] hover:text-[#C81E2B]"
+                      className="inline-flex items-center gap-t1 whitespace-nowrap font-semibold text-ink-subtle hover:text-[#C81E2B]"
                     >
                       <LogOut className="h-3.5 w-3.5 shrink-0" />
                       <span>로그아웃</span>
@@ -651,7 +659,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   type="button"
                   disabled={retryingBoot}
                   onClick={() => void handleRetryBootClick()}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-4 py-3 text-[14.5px] font-semibold leading-snug text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-t2 rounded-xl bg-brand-primary px-4 py-3 text-[14.5px] font-semibold leading-snug text-white transition hover:bg-brand-primary-hover disabled:opacity-60"
                 >
                   <RefreshCw
                     className={`h-4 w-4 shrink-0 ${
@@ -670,7 +678,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     type="button"
                     disabled={retryingBoot}
                     onClick={onContinueOffline}
-                    className="flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#F2F4F6] px-4 py-2.5 text-[13px] font-semibold text-[#4E5968] transition hover:bg-[#E5E8EB] disabled:opacity-50"
+                    className="flex min-h-[42px] w-full items-center justify-center rounded-xl bg-surface-canvas px-4 py-2.5 text-[13px] font-semibold text-ink-secondary transition hover:bg-line disabled:opacity-50"
                   >
                     오프라인 캐시로 보기
                   </button>
@@ -682,17 +690,17 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               /* Case 2: Client ID 준비됨 + Google 미로그인 / 세션 만료 재연결 (단일 주 CTA) */
               <div className="space-y-t3">
                 {rememberedAccount && (
-                  <div className="flex min-w-0 items-center gap-t3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-t3 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3">
                     <MemberAvatar
                       name={rememberedAccount.name || rememberedAccount.email}
                       colorToken="blue"
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] font-bold text-[#191F28]">
+                      <div className="truncate text-[14px] font-bold text-ink-primary">
                         {rememberedAccount.name || 'Google 계정'}
                       </div>
-                      <p className="truncate text-[12px] text-[#4E5968]">
+                      <p className="truncate text-[12px] text-ink-secondary">
                         {rememberedAccount.email}
                       </p>
                     </div>
@@ -703,7 +711,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   type="button"
                   disabled={googleBusy}
                   onClick={() => void handleTriggerGoogleLogin()}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-t2 rounded-xl bg-[#191F28] px-4 py-3 text-[14.5px] font-semibold leading-snug text-white transition hover:bg-[#333D4B] disabled:opacity-60"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-t2 rounded-xl bg-ink-primary px-4 py-3 text-[14.5px] font-semibold leading-snug text-white transition hover:bg-ink-secondary disabled:opacity-60"
                 >
                   {googleBusy ? (
                     <RefreshCw className="h-4 w-4 animate-spin shrink-0" />
@@ -744,9 +752,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             }
           >
             {/* 로그인 & 초대 코드 합류 */}
-            <section className="@container min-w-0 rounded-2xl border border-[#E5E8EB] bg-white p-t4 sm:rounded-3xl">
-              <div className="flex items-center gap-t2 text-[16px] font-bold text-[#191F28]">
-                <KeyRound className="h-4.5 w-4.5 shrink-0 text-[#4E5968]" />
+            <section className="@container min-w-0 rounded-2xl border border-line bg-white p-t4 sm:rounded-3xl">
+              <div className="flex items-center gap-t2 text-[16px] font-bold text-ink-primary">
+                <KeyRound className="h-4.5 w-4.5 shrink-0 text-ink-secondary" />
                 <span className="text-ko-wrap">리더십 로그인 및 합류</span>
               </div>
 
@@ -754,7 +762,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 type="button"
                 disabled={googleBusy}
                 onClick={() => void handleTriggerGoogleLogin()}
-                className="mt-t4 flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-[#191F28] px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-[#333D4B] disabled:opacity-60"
+                className="mt-t4 flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-ink-primary px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-ink-secondary disabled:opacity-60"
               >
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 <span className="text-ko-wrap">
@@ -764,15 +772,15 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 </span>
               </button>
 
-              <div className="my-5 flex items-center gap-t3 text-[12px] text-[#8B95A1]">
-                <div className="h-px flex-1 bg-[#E5E8EB]" />
+              <div className="my-5 flex items-center gap-t3 text-[12px] text-ink-subtle">
+                <div className="h-px flex-1 bg-line" />
                 <span className="whitespace-nowrap">또는 초대 코드로 합류</span>
-                <div className="h-px flex-1 bg-[#E5E8EB]" />
+                <div className="h-px flex-1 bg-line" />
               </div>
 
               <form onSubmit={handleJoinSubmit} className="space-y-t3">
                 <div className="min-w-0">
-                  <label className="mb-t2 block text-[12px] font-semibold text-[#4E5968]">
+                  <label className="mb-t2 block text-[12px] font-semibold text-ink-secondary">
                     청년부 초대 코드
                   </label>
                   <input
@@ -780,12 +788,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value)}
                     placeholder="예: YOUTH2026"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold uppercase tracking-wider text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+                    className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] font-semibold uppercase tracking-wider text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white"
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-t3 @min-[360px]:grid-cols-2">
                   <div className="min-w-0">
-                    <label className="mb-t2 block text-[12px] font-semibold text-[#4E5968]">
+                    <label className="mb-t2 block text-[12px] font-semibold text-ink-secondary">
                       이름
                     </label>
                     <input
@@ -793,11 +801,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="홍길동"
-                      className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+                      className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white"
                     />
                   </div>
                   <div className="min-w-0">
-                    <label className="mb-t2 block text-[12px] font-semibold text-[#4E5968]">
+                    <label className="mb-t2 block text-[12px] font-semibold text-ink-secondary">
                       이메일 (선택)
                     </label>
                     <input
@@ -805,7 +813,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="leader@gmail.com"
-                      className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+                      className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white"
                     />
                   </div>
                 </div>
@@ -822,7 +830,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-[#3182F6] px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-[#1B64DA] disabled:opacity-60"
+                  className="flex min-h-[46px] w-full items-center justify-center gap-t2 rounded-xl bg-brand-primary px-4 py-3 text-[14px] font-semibold leading-snug text-white transition hover:bg-brand-primary-hover disabled:opacity-60"
                 >
                   <span className="text-ko-wrap">초대 코드로 합류하기</span>
                   <ArrowRight className="h-4 w-4 shrink-0" />
@@ -834,13 +842,13 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
             {/* 데모 모드: 역할별 바로 체험 선택 카드 */}
             {showDemoSelector && onDemoEnterAsMember && (
-              <section className="@container min-w-0 rounded-2xl border border-[#E5E8EB] bg-white p-t4 sm:rounded-3xl">
+              <section className="@container min-w-0 rounded-2xl border border-line bg-white p-t4 sm:rounded-3xl">
                 <div className="flex flex-wrap items-center justify-between gap-t2">
-                  <div className="flex min-w-0 items-center gap-t2 text-[16px] font-bold text-[#191F28]">
-                    <Users className="h-4.5 w-4.5 shrink-0 text-[#4E5968]" />
+                  <div className="flex min-w-0 items-center gap-t2 text-[16px] font-bold text-ink-primary">
+                    <Users className="h-4.5 w-4.5 shrink-0 text-ink-secondary" />
                     <span className="text-ko-wrap">역할별 데모 체험</span>
                   </div>
-                  <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA] tabular-nums">
+                  <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11.5px] font-bold text-brand-primary tabular-nums">
                     {snapshot.members.length}명
                   </span>
                 </div>
@@ -853,7 +861,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                       onChange={(e) => setMemberSearch(e.target.value)}
                       aria-label="데모 멤버 이름 검색"
                       placeholder="이름 검색 (예: 손유랑, 김송연)"
-                      className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white"
+                      className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white"
                     />
                   </div>
                 )}
@@ -873,7 +881,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                         key={member.id}
                         type="button"
                         onClick={() => void onDemoEnterAsMember(member.id)}
-                        className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:border-[#3182F6] hover:bg-[#FAFBFD]"
+                        className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-line bg-white px-3.5 py-3 text-left transition hover:border-brand-primary hover:bg-surface-subtle"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-t3">
                           <MemberAvatar
@@ -883,7 +891,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-t2">
-                              <span className="shrink-0 whitespace-nowrap text-[14px] font-bold text-[#191F28]">
+                              <span className="shrink-0 whitespace-nowrap text-[14px] font-bold text-ink-primary">
                                 {member.name}
                               </span>
                               {standingRoles.length > 0 ? (
@@ -898,18 +906,18 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                                 <RolePill label="리더십" colorToken="slate" />
                               )}
                             </div>
-                            <div className="mt-0.5 flex min-w-0 items-center gap-t2 text-[12px] text-[#6B7684]">
+                            <div className="mt-0.5 flex min-w-0 items-center gap-t2 text-[12px] text-ink-muted">
                               <span className="shrink-0 whitespace-nowrap tabular-nums">
                                 참여 TF {tfCount}개
                               </span>
-                              <span aria-hidden="true" className="shrink-0 text-[#D1D6DB]">
+                              <span aria-hidden="true" className="shrink-0 text-line-strong">
                                 ·
                               </span>
                               <span className="min-w-0 truncate">{member.email}</span>
                             </div>
                           </div>
                         </div>
-                        <ArrowRight className="h-4 w-4 shrink-0 text-[#8B95A1]" />
+                        <ArrowRight className="h-4 w-4 shrink-0 text-ink-subtle" />
                       </button>
                     );
                   })}

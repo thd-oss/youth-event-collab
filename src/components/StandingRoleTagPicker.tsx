@@ -75,8 +75,8 @@ export const StandingRoleTagPicker: React.FC<StandingRoleTagPickerProps> = ({
         onClick={handleSelectEmpty}
         className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${chipSizeClass} ${
           isEmptySelected
-            ? 'border-[#191F28] bg-[#191F28] text-white'
-            : 'border-transparent bg-[#F2F4F6] text-[#6B7684] hover:bg-[#E5E8EB] hover:text-[#333D4B]'
+            ? 'border-ink-primary bg-ink-primary text-white'
+            : 'border-transparent bg-surface-canvas text-ink-muted hover:bg-line hover:text-ink-secondary'
         }`}
       >
         {isEmptySelected && <Check className="h-3 w-3 shrink-0" />}
@@ -96,7 +96,7 @@ export const StandingRoleTagPicker: React.FC<StandingRoleTagPickerProps> = ({
             className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg border font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${chipSizeClass} ${
               selected
                 ? ''
-                : 'border-transparent bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB] hover:text-[#191F28]'
+                : 'border-transparent bg-surface-canvas text-ink-secondary hover:bg-line hover:text-ink-primary'
             }`}
             style={
               selected

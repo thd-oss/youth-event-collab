@@ -90,7 +90,7 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
             <button
               type="button"
               onClick={() => downloadMasterWorkbookFile(snapshot, activeTerm)}
-              className="inline-flex items-center gap-t1 rounded-xl border border-[#E5E8EB] bg-white px-3.5 py-2.5 text-[13px] font-bold text-[#333D4B] hover:bg-[#F9FAFB]"
+              className="inline-flex items-center gap-t1 rounded-xl border border-line bg-white px-3.5 py-2.5 text-[13px] font-bold text-ink-secondary hover:bg-surface-subtle"
             >
               <Download className="h-3.5 w-3.5" />
               <span>엑셀 내려받기</span>
@@ -103,7 +103,7 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
                 onApplyRows(rows);
                 onClose();
               }}
-              className="inline-flex items-center gap-t1 rounded-xl bg-[#3182F6] px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+              className="inline-flex items-center gap-t1 rounded-xl bg-brand-primary px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-brand-primary-hover"
             >
               <Check className="h-4 w-4" />
               <span>앱에 반영</span>
@@ -114,27 +114,27 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
     >
       <div className="space-y-t3">
         <div className="flex items-center justify-between gap-t2">
-          <span className="text-[12px] font-semibold text-[#6B7684] tabular-nums">
+          <span className="text-[12px] font-semibold text-ink-muted tabular-nums">
             총 {dataRows.length}행
           </span>
           <button
             type="button"
             onClick={addEmptyRow}
-            className="inline-flex items-center gap-t1 rounded-xl bg-[#EEF5FF] px-2.5 py-1.5 text-[12px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+            className="inline-flex items-center gap-t1 rounded-xl bg-brand-soft px-2.5 py-1.5 text-[12px] font-bold text-brand-primary hover:bg-brand-border"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>행 추가</span>
           </button>
         </div>
 
-        <div className="max-h-[55vh] overflow-auto rounded-2xl border border-[#E5E8EB]">
+        <div className="max-h-[55vh] overflow-auto rounded-2xl border border-line">
           <table className="w-full min-w-[780px] border-collapse text-left text-[12px]">
-            <thead className="sticky top-0 z-10 bg-[#F2F4F6] text-[#4E5968]">
+            <thead className="sticky top-0 z-10 bg-surface-canvas text-ink-secondary">
               <tr>
                 {visibleCols.map((col, idx) => (
                   <th
                     key={col}
-                    className={`border-b border-r border-[#E5E8EB] px-2 py-2 font-bold last:border-r-0 ${
+                    className={`border-b border-r border-line px-2 py-2 font-bold last:border-r-0 ${
                       idx === 0
                         ? 'min-w-[135px]'
                         : idx === 1 || idx === 2
@@ -149,23 +149,23 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
                     {col}
                   </th>
                 ))}
-                <th className="w-8 border-b border-[#E5E8EB] px-1 py-2 text-center" />
+                <th className="w-8 border-b border-line px-1 py-2 text-center" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F2F4F6] bg-white">
+            <tbody className="divide-y divide-surface-canvas bg-white">
               {dataRows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-[#FAFBFD]">
+                <tr key={rIdx} className="hover:bg-surface-subtle">
                   {visibleCols.map((_, cIdx) => (
                     <td
                       key={cIdx}
-                      className="border-r border-[#F2F4F6] p-1 last:border-r-0"
+                      className="border-r border-surface-canvas p-1 last:border-r-0"
                     >
                       <input
                         type="text"
                         aria-label={`${visibleCols[cIdx]} ${rIdx + 1}행`}
                         value={row[cIdx] || ''}
                         onChange={(e) => updateCell(rIdx, cIdx, e.target.value)}
-                        className="w-full rounded-lg bg-transparent px-1.5 py-1 text-[12px] font-medium text-[#191F28] outline-none focus:bg-[#F4F8FF] focus:ring-1 focus:ring-[#3182F6]"
+                        className="w-full rounded-lg bg-transparent px-1.5 py-1 text-[12px] font-medium text-ink-primary outline-none focus:bg-[#F4F8FF] focus:ring-1 focus:ring-brand-primary"
                       />
                     </td>
                   ))}
@@ -174,7 +174,7 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
                       type="button"
                       aria-label={`${rIdx + 1}행 삭제`}
                       onClick={() => removeRow(rIdx)}
-                      className="rounded p-1 text-[#B0B8C1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                      className="rounded p-1 text-ink-subtle hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

@@ -242,14 +242,14 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   };
 
   const rowSurfaceClass = isHighlighted
-    ? 'bg-[#EEF5FF]'
-    : 'bg-white [@media(hover:hover)]:hover:bg-[#F9FAFB]';
+    ? 'bg-brand-soft'
+    : 'bg-white [@media(hover:hover)]:hover:bg-surface-subtle';
 
   return (
     <div
       data-task-row-id={task.id}
       className={`transition-colors duration-200 ${
-        isHighlighted ? 'bg-[#EEF5FF]/70' : 'bg-white'
+        isHighlighted ? 'bg-brand-soft/70' : 'bg-white'
       }`}
     >
       {/* 메인 업무 행 (좌측 슬라이드 시 삭제 노출) */}
@@ -268,7 +268,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             className={`ui-target-btn mt-0.5 shrink-0 touch-manipulation select-none transition-colors duration-150 ${
               isOverdue
                 ? 'text-[#F04452] hover:text-[#D92D20]'
-                : 'text-[#B0B8C1] hover:text-[#3182F6]'
+                : 'text-ink-subtle hover:text-brand-primary'
             }`}
           >
             {task.status === 'DONE' ? (
@@ -289,8 +289,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 <p
                   className={`text-ko-wrap line-clamp-2 text-[14.5px] font-semibold leading-snug sm:text-[14px] ${
                     task.status === 'DONE'
-                      ? 'text-[#8B95A1] line-through'
-                      : 'text-[#191F28] group-hover:text-[#1B64DA]'
+                      ? 'text-ink-subtle line-through'
+                      : 'text-ink-primary group-hover:text-brand-primary'
                   }`}
                 >
                   {task.title}
@@ -304,7 +304,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                       ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
                       : isSoon
                       ? 'font-bold text-[#B45309]'
-                      : 'text-[#6B7684]'
+                      : 'text-ink-muted'
                   }`}
                 >
                   <span className="hidden sm:inline">{shortDate} · </span>
@@ -341,7 +341,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                         e.stopPropagation();
                         onOpenTaskSettings(task.id);
                       }}
-                      className="inline-flex min-h-[22px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2 py-0.5 text-[11px] font-semibold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF]"
+                      className="inline-flex min-h-[22px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-primary touch-manipulation transition hover:border-brand-primary hover:bg-brand-soft"
                     >
                       <UserPlus className="h-3 w-3 shrink-0" />
                       <span>담당자</span>
@@ -360,12 +360,12 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     className={`inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11.5px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
                       allChecklistDone
                         ? 'bg-[#E6F9F1] text-[#007A52] hover:bg-[#D1F4E5]'
-                        : 'bg-[#F2F4F6] text-[#333D4B] hover:bg-[#E5E8EB]'
+                        : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                     }`}
                   >
                     <CheckSquare
                       className={`h-3 w-3 shrink-0 ${
-                        allChecklistDone ? 'text-[#00A870]' : 'text-[#3182F6]'
+                        allChecklistDone ? 'text-[#00A870]' : 'text-brand-primary'
                       }`}
                     />
                     <span>
@@ -373,13 +373,13 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     </span>
                     <span
                       className={
-                        allChecklistDone ? 'text-[#007A52]' : 'text-[#1B64DA]'
+                        allChecklistDone ? 'text-[#007A52]' : 'text-brand-primary'
                       }
                     >
                       {checklistPercent}%
                     </span>
                     <ChevronDown
-                      className={`h-3 w-3 shrink-0 text-[#6B7684] transition-transform duration-150 ${
+                      className={`h-3 w-3 shrink-0 text-ink-muted transition-transform duration-150 ${
                         isExpanded ? 'rotate-180' : ''
                       }`}
                     />
@@ -402,7 +402,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     className={`ui-target-btn inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-2 touch-manipulation transition-colors duration-150 ${
                       ruleCount > 0
                         ? 'text-[#D97706] hover:bg-[#FEF3C7]/70'
-                        : 'text-[#8B95A1] hover:bg-[#FEF3C7]/60 hover:text-[#D97706]'
+                        : 'text-ink-subtle hover:bg-[#FEF3C7]/60 hover:text-[#D97706]'
                     }`}
                   >
                     <Bell className="h-3.5 w-3.5 shrink-0" />
@@ -437,8 +437,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     }}
                     className={`ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg touch-manipulation transition-colors duration-150 ${
                       isAddingChecklist
-                        ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                        : 'text-[#8B95A1] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
+                        ? 'bg-brand-soft text-brand-primary'
+                        : 'text-ink-subtle hover:bg-brand-soft hover:text-brand-primary'
                     }`}
                   >
                     <ListPlus className="h-4 w-4" />
@@ -496,7 +496,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                       disabled={!canEdit || !onDeleteChecklistItem}
                       deleteLabel="삭제"
                       surfaceClassName={
-                        isHighlighted ? 'bg-[#EEF5FF]' : 'bg-white'
+                        isHighlighted ? 'bg-brand-soft' : 'bg-white'
                       }
                       onRequestDelete={() =>
                         onDeleteChecklistItem?.(task.id, item.id)
@@ -511,13 +511,13 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                           {item.done ? (
                             <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#00A870]" />
                           ) : (
-                            <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-[#3182F6]" />
+                            <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-brand-primary" />
                           )}
                           <span
                             className={`text-ko-wrap min-w-0 flex-1 ${
                               item.done
-                                ? 'text-[#8B95A1] line-through'
-                                : 'text-[#333D4B] hover:text-[#191F28]'
+                                ? 'text-ink-subtle line-through'
+                                : 'text-ink-secondary hover:text-ink-primary'
                             }`}
                           >
                             {item.text}
@@ -539,8 +539,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                                 }
                                 className={`inline-flex h-7 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-2 text-[11px] font-semibold touch-manipulation transition-colors duration-150 ${
                                   hasPresidentAssigned
-                                    ? 'bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
-                                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                                    ? 'bg-brand-soft text-brand-primary hover:bg-brand-border'
+                                    : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                                 }`}
                               >
                                 {assignedSummary}
@@ -549,8 +549,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                               <span
                                 className={`inline-flex h-7 max-w-[7.5rem] shrink-0 items-center truncate whitespace-nowrap rounded-md px-2 text-[11px] font-semibold ${
                                   hasPresidentAssigned
-                                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                                    : 'bg-[#F2F4F6] text-[#4E5968]'
+                                    ? 'bg-brand-soft text-brand-primary'
+                                    : 'bg-surface-canvas text-ink-secondary'
                                 }`}
                               >
                                 {assignedSummary}
@@ -570,8 +570,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                                 }
                                 className={`ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md touch-manipulation transition-colors duration-150 ${
                                   isPickerOpen
-                                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                                    : 'text-[#C4CCD4] hover:bg-[#EEF5FF] hover:text-[#1B64DA]'
+                                    ? 'bg-brand-soft text-brand-primary'
+                                    : 'text-[#C4CCD4] hover:bg-brand-soft hover:text-brand-primary'
                                 }`}
                               >
                                 <UserPlus className="h-3.5 w-3.5" />
@@ -588,7 +588,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                               onClick={() =>
                                 onDeleteChecklistItem(task.id, item.id)
                               }
-                              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#B0B8C1] opacity-0 transition-opacity duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20] focus-visible:opacity-100 group-hover/chk:opacity-100 group-data-[swipe-open=true]/swipe:!hidden sm:[@media(hover:hover)_and_(pointer:fine)]:inline-flex"
+                              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-subtle opacity-0 transition-opacity duration-150 hover:bg-[#FFF0F1] hover:text-[#D92D20] focus-visible:opacity-100 group-hover/chk:opacity-100 group-data-[swipe-open=true]/swipe:!hidden sm:[@media(hover:hover)_and_(pointer:fine)]:inline-flex"
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -620,10 +620,10 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                               }
                               className={`inline-flex min-h-[30px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold touch-manipulation transition-colors duration-150 ${
                                 selected
-                                  ? 'border-[#3182F6] bg-[#3182F6] text-white'
+                                  ? 'border-brand-primary bg-brand-primary text-white'
                                   : isPres
-                                  ? 'border-[#CFE2FF] bg-[#F5F9FF] text-[#1B64DA] hover:border-[#3182F6] hover:bg-[#EEF5FF]'
-                                  : 'border-[#E2E7EE] bg-white text-[#333D4B] hover:border-[#B0B8C1] hover:bg-[#F7F9FC]'
+                                  ? 'border-brand-border bg-brand-soft text-brand-primary hover:border-brand-primary hover:bg-brand-soft'
+                                  : 'border-line bg-white text-ink-secondary hover:border-ink-subtle hover:bg-surface-subtle'
                               }`}
                             >
                               {selected && (
@@ -633,7 +633,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                               {isPres && (
                                 <span
                                   className={`text-[10.5px] ${
-                                    selected ? 'text-white/85' : 'text-[#3182F6]'
+                                    selected ? 'text-white/85' : 'text-brand-primary'
                                   }`}
                                 >
                                   회장
@@ -654,7 +654,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             <form
               ref={checkFormRef}
               onSubmit={handleSubmitChecklist}
-              className="flex items-center gap-t2 rounded-xl bg-[#F5F9FF]/80 p-1.5 ring-1 ring-[#D8E7FF]"
+              className="flex items-center gap-t2 rounded-xl bg-brand-soft/80 p-1.5 ring-1 ring-[#D8E7FF]"
             >
               <input
                 ref={checkInputRef}
@@ -669,12 +669,12 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                   }
                 }}
                 placeholder="체크리스트 항목 입력"
-                className="min-w-0 flex-1 rounded-lg border border-[#CFE2FF] bg-white px-2.5 py-1.5 text-[16px] font-medium text-[#191F28] placeholder:text-[#8B95A1] outline-none transition focus:border-[#3182F6] sm:text-[13px]"
+                className="min-w-0 flex-1 rounded-lg border border-brand-border bg-white px-2.5 py-1.5 text-[16px] font-medium text-ink-primary placeholder:text-ink-subtle outline-none transition focus:border-brand-primary sm:text-[13px]"
               />
               <button
                 type="submit"
                 disabled={!newCheckText.trim()}
-                className="shrink-0 whitespace-nowrap rounded-lg bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] active:scale-[0.97] disabled:bg-[#E5E8EB] disabled:text-[#8B95A1]"
+                className="shrink-0 whitespace-nowrap rounded-lg bg-ink-primary px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-ink-secondary active:scale-[0.97] disabled:bg-line disabled:text-ink-subtle"
               >
                 추가
               </button>
@@ -682,7 +682,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                 type="button"
                 onClick={onCloseAddChecklist}
                 aria-label="체크 항목 입력 닫기"
-                className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#6B7684] transition hover:bg-white hover:text-[#191F28]"
+                className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition hover:bg-white hover:text-ink-primary"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

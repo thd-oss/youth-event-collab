@@ -46,7 +46,7 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
               <button
                 type="submit"
                 form={formId}
-                className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover"
               >
                 TF 역할 저장
               </button>
@@ -74,7 +74,7 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
           <div>
             <label
               htmlFor={`${uid}-name`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               역할 이름
             </label>
@@ -85,14 +85,14 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder="예: TF장, 프로그램, 홍보·디자인"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[14px]"
+              className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] font-bold text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none sm:text-[14px]"
             />
           </div>
 
           <div>
             <label
               htmlFor={`${uid}-desc`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               역할 메모
             </label>
@@ -104,12 +104,12 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
                 setDraft({ ...draft, description: e.target.value })
               }
               placeholder="예: 일정 조율 및 행사 총괄"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[13.5px]"
+              className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none sm:text-[13.5px]"
             />
           </div>
 
           <div>
-            <span className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+            <span className="mb-t2 block text-[12px] font-semibold text-ink-muted">
               배지 색상
             </span>
             <ColorTokenPicker
@@ -118,8 +118,8 @@ export const TfRoleEditModal: React.FC<TfRoleEditModalProps> = ({
             />
           </div>
 
-          <div className="space-y-t2 border-t border-[#EFF2F5] pt-3">
-            <span className="block text-[12px] font-semibold text-[#6B7684]">
+          <div className="space-y-t2 border-t border-surface-recessed pt-3">
+            <span className="block text-[12px] font-semibold text-ink-muted">
               권한 설정
             </span>
             <TdsSwitch

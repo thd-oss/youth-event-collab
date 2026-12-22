@@ -244,14 +244,14 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
               action={
                 <div className="flex flex-wrap items-center justify-end gap-t2">
                   {totalOpenCount > 0 && (
-                    <div className="inline-flex rounded-xl bg-[#EAEEF2] p-0.5 text-[12px] font-semibold">
+                    <div className="inline-flex rounded-xl bg-surface-recessed p-0.5 text-[12px] font-semibold">
                       <button
                         type="button"
                         onClick={() => setBucketFilter('all')}
                         className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
                           bucketFilter === 'all'
-                            ? 'bg-white text-[#191F28] shadow-2xs'
-                            : 'text-[#6B7684] hover:text-[#333D4B]'
+                            ? 'bg-white text-ink-primary shadow-2xs'
+                            : 'text-ink-muted hover:text-ink-secondary'
                         }`}
                       >
                         전체 {totalOpenCount}
@@ -261,8 +261,8 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                         onClick={() => setBucketFilter('week')}
                         className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
                           bucketFilter === 'week'
-                            ? 'bg-white text-[#191F28] shadow-2xs'
-                            : 'text-[#6B7684] hover:text-[#333D4B]'
+                            ? 'bg-white text-ink-primary shadow-2xs'
+                            : 'text-ink-muted hover:text-ink-secondary'
                         }`}
                       >
                         7일 이내 {urgentOpenCount}
@@ -272,7 +272,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenTfApply}
-                    className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
+                    className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap text-[12.5px] font-semibold text-brand-primary touch-manipulation select-none hover:underline"
                   >
                     <span>TF 신청</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -290,7 +290,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setBucketFilter('all')}
-                      className="whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
+                      className="whitespace-nowrap rounded-xl bg-ink-primary px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-ink-secondary"
                     >
                       전체 보기
                     </button>
@@ -305,7 +305,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenTfApply}
-                      className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-colors duration-150 hover:bg-[#1B64DA]"
+                      className="min-h-[38px] whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[12.5px] font-semibold text-white touch-manipulation select-none transition-colors duration-150 hover:bg-brand-primary-hover"
                     >
                       TF 신청
                     </button>
@@ -313,7 +313,7 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                 />
               )
             ) : (
-              <div className="divide-y divide-[#ECEFF3]">
+              <div className="divide-y divide-surface-recessed">
                 {eventTodoGroups.map(
                   ({ event, tasks, roleLabel, isTfLead, progressPercent }) => {
                     const palette =
@@ -333,12 +333,12 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
                         meta={
                           <>
                             {displayRole && (
-                              <span className="max-w-[8rem] truncate rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+                              <span className="max-w-[8rem] truncate rounded-md bg-surface-canvas px-1.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
                                 {displayRole}
                               </span>
                             )}
                             {tasks.length > 0 && (
-                              <span className="text-[12px] font-bold text-[#8B95A1] tabular-nums">
+                              <span className="text-[12px] font-bold text-ink-subtle tabular-nums">
                                 {tasks.length}
                               </span>
                             )}

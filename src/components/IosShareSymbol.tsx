@@ -76,8 +76,8 @@ export const IosAddToHomeSymbol: React.FC<SymbolIconProps> = ({
 
 /** 문장 내부 인라인 삽입용 iOS Safari 주소창 왼쪽 메뉴 버튼 칩 */
 export const IosSafariMenuInlineBadge: React.FC = () => (
-  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#191F28] ring-1 ring-[#E5E8EB]">
-    <IosSafariMenuSymbol className="h-[15px] w-[15px] text-[#333D4B]" />
+  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-ink-primary ring-1 ring-line">
+    <IosSafariMenuSymbol className="h-[15px] w-[15px] text-ink-secondary" />
     <span>메뉴</span>
   </span>
 );
@@ -92,8 +92,8 @@ export const IosShareInlineBadge: React.FC = () => (
 
 /** 문장 내부 인라인 삽입용 iOS '홈 화면에 추가' 칩 */
 export const IosAddToHomeInlineBadge: React.FC = () => (
-  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-[#191F28] ring-1 ring-[#E5E8EB]">
-    <IosAddToHomeSymbol className="h-[16px] w-[16px] text-[#333D4B]" />
+  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-text-bottom text-[13px] font-bold leading-none text-ink-primary ring-1 ring-line">
+    <IosAddToHomeSymbol className="h-[16px] w-[16px] text-ink-secondary" />
     <span>홈 화면에 추가</span>
   </span>
 );

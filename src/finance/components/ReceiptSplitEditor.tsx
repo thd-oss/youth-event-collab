@@ -868,22 +868,22 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
       {!transaction || !transaction.receiptImage ? (
-        <div className="p-t4 text-center text-[13.5px] text-[#8B95A1]">
+        <div className="p-t4 text-center text-[13.5px] text-ink-subtle">
           첨부된 영수증이 없습니다.
         </div>
       ) : (
         <>
           {/* 상단 바: 기준 밀도 뱃지 + 모바일 2스텝 전환 */}
-          <div className="px-4 sm:px-6 pb-3 flex flex-wrap items-center justify-between gap-t2 border-b border-[#E5E8EB] shrink-0">
+          <div className="px-4 sm:px-6 pb-3 flex flex-wrap items-center justify-between gap-t2 border-b border-line shrink-0">
             <div className="flex flex-wrap items-center gap-t2">
-              <span className="px-2.5 py-1 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[12px] font-bold">
+              <span className="px-2.5 py-1 rounded-xl bg-surface-canvas text-ink-secondary text-[12px] font-bold">
                 {density === 2 ? '1행2열 기준' : '2행2열 기준'}
               </span>
               <span
                 className={`px-2.5 py-1 rounded-xl text-[12px] font-bold tabular-nums ${
                   slotGroups.length <= 1
-                    ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                    : 'bg-[#191F28] text-[#FFFFFF]'
+                    ? 'bg-brand-soft text-brand-primary'
+                    : 'bg-ink-primary text-[#FFFFFF]'
                 }`}
               >
                 {summaryPillText}
@@ -891,14 +891,14 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
             </div>
 
             {/* 모바일(< md) 2스텝 전환 탭 */}
-            <div className="w-full md:hidden bg-[#F2F4F6] p-1 rounded-xl grid grid-cols-2 gap-t1">
+            <div className="w-full md:hidden bg-surface-canvas p-1 rounded-xl grid grid-cols-2 gap-t1">
               <button
                 type="button"
                 onClick={() => setMobileTab('cut')}
                 className={`py-2 rounded-lg text-[13px] font-bold transition-all active:scale-[0.97] ${
                   mobileTab === 'cut'
-                    ? 'bg-[#FFFFFF] text-[#3182F6]'
-                    : 'text-[#4E5968]'
+                    ? 'bg-[#FFFFFF] text-brand-primary'
+                    : 'text-ink-secondary'
                 }`}
               >
                 1. 자르기 ({segments.length}조각)
@@ -908,8 +908,8 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 onClick={() => setMobileTab('place')}
                 className={`py-2 rounded-lg text-[13px] font-bold transition-all active:scale-[0.97] ${
                   mobileTab === 'place'
-                    ? 'bg-[#FFFFFF] text-[#3182F6]'
-                    : 'text-[#4E5968]'
+                    ? 'bg-[#FFFFFF] text-brand-primary'
+                    : 'text-ink-secondary'
                 }`}
               >
                 2. 칸 배치 ({slotGroups.length}칸)
@@ -921,16 +921,16 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
           <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
             {/* 좌측(5/12): 원본 영수증 & 편집선 캔버스 */}
             <div
-              className={`md:col-span-5 flex flex-col min-h-0 border-b md:border-b-0 md:border-r border-[#E5E8EB] bg-[#F9FAFB] ${
+              className={`md:col-span-5 flex flex-col min-h-0 border-b md:border-b-0 md:border-r border-line bg-surface-subtle ${
                 mobileTab === 'cut' ? 'flex' : 'hidden md:flex'
               }`}
             >
               {/* 1-Tap 자르기 퀵바 */}
-              <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#FFFFFF] border-b border-[#E5E8EB] flex flex-wrap items-center gap-t2 shrink-0">
+              <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#FFFFFF] border-b border-line flex flex-wrap items-center gap-t2 shrink-0">
                 <button
                   type="button"
                   onClick={handleAutoSplit}
-                  className="h-9 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] sm:text-[12.5px] font-bold flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all"
+                  className="h-9 px-3 rounded-xl bg-brand-soft text-brand-primary text-[12px] sm:text-[12.5px] font-bold flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span className="sm:hidden">자동 {recommendedCount}등분</span>
@@ -942,9 +942,9 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 <button
                   type="button"
                   onClick={handleAddCutLine}
-                  className="h-9 px-3 rounded-xl bg-[#F2F4F6] text-[#191F28] text-[12px] sm:text-[12.5px] font-semibold flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all"
+                  className="h-9 px-3 rounded-xl bg-surface-canvas text-ink-primary text-[12px] sm:text-[12.5px] font-semibold flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all"
                 >
-                  <Plus className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+                  <Plus className="w-3.5 h-3.5 text-brand-primary shrink-0" />
                   <span>편집점 추가</span>
                 </button>
 
@@ -952,7 +952,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                   type="button"
                   onClick={handleResetSplits}
                   disabled={segments.length <= 1}
-                  className="h-9 px-2.5 rounded-xl bg-[#F2F4F6] text-[#4E5968] text-[12px] font-semibold flex items-center gap-t1 whitespace-nowrap disabled:opacity-40 active:scale-[0.97] transition-all"
+                  className="h-9 px-2.5 rounded-xl bg-surface-canvas text-ink-secondary text-[12px] font-semibold flex items-center gap-t1 whitespace-nowrap disabled:opacity-40 active:scale-[0.97] transition-all"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>초기화</span>
@@ -964,24 +964,24 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 <div
                   ref={cutCanvasRef}
                   onPointerUp={handleCanvasPointerUp}
-                  className="relative w-full max-w-[360px] mx-auto select-none rounded-2xl overflow-hidden bg-[#FFFFFF] border border-[#E5E8EB]"
+                  className="relative w-full max-w-[360px] mx-auto select-none rounded-2xl overflow-hidden bg-[#FFFFFF] border border-line"
                 >
                   {isReceiptImgLoading && !resolvedReceiptSrc ? (
-                    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-t2 text-[#8B95A1]">
-                      <Loader2 className="w-6 h-6 animate-spin text-[#3182F6]" />
+                    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-t2 text-ink-subtle">
+                      <Loader2 className="w-6 h-6 animate-spin text-brand-primary" />
                       <span className="text-[12.5px] font-medium">
                         불러오는 중...
                       </span>
                     </div>
                   ) : hasReceiptImgError || !resolvedReceiptSrc ? (
                     <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-t2 p-t4 text-center">
-                      <span className="text-[13px] font-semibold text-[#4E5968]">
+                      <span className="text-[13px] font-semibold text-ink-secondary">
                         영수증 원본을 불러오지 못했습니다
                       </span>
                       <button
                         type="button"
                         onClick={retryReceiptImg}
-                        className="h-9 px-3.5 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold inline-flex items-center gap-t1 active:scale-[0.97]"
+                        className="h-9 px-3.5 rounded-xl bg-brand-soft text-brand-primary text-[12px] font-bold inline-flex items-center gap-t1 active:scale-[0.97]"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>다시 불러오기</span>
@@ -1008,10 +1008,10 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                         height: `${(seg.yEnd - seg.yStart) * 100}%`,
                       }}
                       className={`absolute inset-x-0 pointer-events-none transition-colors ${
-                        idx % 2 === 1 ? 'bg-[#3182F6]/[0.04]' : ''
+                        idx % 2 === 1 ? 'bg-brand-primary/[0.04]' : ''
                       }`}
                     >
-                      <span className="absolute top-2 left-2 w-6 h-6 rounded-full bg-[#191F28]/90 text-[#FFFFFF] text-[12px] font-bold flex items-center justify-center tabular-nums">
+                      <span className="absolute top-2 left-2 w-6 h-6 rounded-full bg-ink-primary/90 text-[#FFFFFF] text-[12px] font-bold flex items-center justify-center tabular-nums">
                         {getCircledNumber(idx)}
                       </span>
                     </div>
@@ -1033,22 +1033,22 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                       >
                         {/* 드래그 중 손가락 가림 방지 상단 플로팅 수치 */}
                         {isDragging && (
-                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold tabular-nums pointer-events-none">
+                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-ink-primary text-[#FFFFFF] text-[11px] font-bold tabular-nums pointer-events-none">
                             {pct}%
                           </div>
                         )}
 
                         {/* 2px 파란 점선 */}
-                        <div className="w-full border-t-2 border-dashed border-[#3182F6] relative flex items-center justify-between px-1.5">
-                          <span className="w-6 h-6 -mt-[1px] rounded-full bg-[#3182F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                        <div className="w-full border-t-2 border-dashed border-brand-primary relative flex items-center justify-between px-1.5">
+                          <span className="w-6 h-6 -mt-[1px] rounded-full bg-brand-primary text-[#FFFFFF] flex items-center justify-center shrink-0">
                             <Scissors className="w-3.5 h-3.5" />
                           </span>
 
                           <span
                             className={`px-2 py-0.5 -mt-[1px] rounded-full text-[11px] font-bold tabular-nums flex items-center gap-t1 transition-transform ${
                               isDragging
-                                ? 'bg-[#191F28] text-[#FFFFFF] scale-105'
-                                : 'bg-[#3182F6] text-[#FFFFFF]'
+                                ? 'bg-ink-primary text-[#FFFFFF] scale-105'
+                                : 'bg-brand-primary text-[#FFFFFF]'
                             }`}
                           >
                             <GripHorizontal className="w-3 h-3" />
@@ -1079,18 +1079,18 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => setMobileTab('place')}
-                  className="md:hidden mt-t4 w-full h-11 rounded-2xl bg-[#FFFFFF] border border-[#E5E8EB] text-[#191F28] text-[13px] font-bold flex items-center justify-center gap-t2 active:scale-[0.98]"
+                  className="md:hidden mt-t4 w-full h-11 rounded-2xl bg-[#FFFFFF] border border-line text-ink-primary text-[13px] font-bold flex items-center justify-center gap-t2 active:scale-[0.98]"
                 >
-                  <Layers className="w-4 h-4 text-[#3182F6]" />
+                  <Layers className="w-4 h-4 text-brand-primary" />
                   <span>칸 배치 보기 ({summaryPillText})</span>
-                  <ArrowRight className="w-4 h-4 text-[#8B95A1]" />
+                  <ArrowRight className="w-4 h-4 text-ink-subtle" />
                 </button>
               </div>
             </div>
 
             {/* 우측(7/12): 실시간 A4 슬롯 배치 캔버스 */}
             <div
-              className={`md:col-span-7 flex flex-col min-h-0 bg-[#F2F4F6]/60 ${
+              className={`md:col-span-7 flex flex-col min-h-0 bg-surface-canvas/60 ${
                 mobileTab === 'place' ? 'flex' : 'hidden md:flex'
               }`}
             >
@@ -1102,23 +1102,23 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                       {/* 오버플로우 연결 칩 */}
                       {!isFirst && (
                         <div className="flex items-center justify-center">
-                          <span className="px-3 py-1 rounded-full bg-[#FFFFFF] border border-[#E5E8EB] text-[#4E5968] text-[11.5px] font-semibold flex items-center gap-t1">
-                            <ArrowDown className="w-3.5 h-3.5 text-[#3182F6]" />
+                          <span className="px-3 py-1 rounded-full bg-[#FFFFFF] border border-line text-ink-secondary text-[11.5px] font-semibold flex items-center gap-t1">
+                            <ArrowDown className="w-3.5 h-3.5 text-brand-primary" />
                             <span>다음 칸으로 이어짐</span>
                           </span>
                         </div>
                       )}
 
-                      <div className="bg-[#FFFFFF] rounded-2xl p-t3 border border-[#E5E8EB] space-y-t3">
+                      <div className="bg-[#FFFFFF] rounded-2xl p-t3 border border-line space-y-t3">
                         {/* 슬롯 카드 헤더 */}
                         <div className="flex flex-wrap items-center justify-between gap-t2">
                           <div className="flex items-center gap-t2">
-                            <span className="px-2 py-0.5 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded-lg bg-ink-primary text-[#FFFFFF] text-[11.5px] font-bold tabular-nums">
                               {slotViewModels.length > 1
                                 ? `칸 ${slotIdx + 1} / ${slotViewModels.length}`
                                 : 'A4 1칸'}
                             </span>
-                            <span className="px-2 py-0.5 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded-lg bg-brand-soft text-brand-primary text-[11.5px] font-bold tabular-nums">
                               {vm.group.segmentIds.length}조각
                             </span>
                             {vm.hasUnderReadable && (
@@ -1129,14 +1129,14 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                           </div>
 
                           {/* 슬롯 내부 모드 토글 */}
-                          <div className="bg-[#F2F4F6] p-0.5 rounded-xl inline-flex items-center">
+                          <div className="bg-surface-canvas p-0.5 rounded-xl inline-flex items-center">
                             <button
                               type="button"
                               onClick={() => handleSetSlotMode(slotIdx, 'auto')}
                               className={`px-2.5 py-1 rounded-lg text-[11.5px] font-bold transition-all ${
                                 !vm.isCustom
-                                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                                  : 'text-[#4E5968]'
+                                  ? 'bg-[#FFFFFF] text-brand-primary'
+                                  : 'text-ink-secondary'
                               }`}
                             >
                               자동 맞춤
@@ -1146,8 +1146,8 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                               onClick={() => handleSetSlotMode(slotIdx, 'custom')}
                               className={`px-2.5 py-1 rounded-lg text-[11.5px] font-bold transition-all flex items-center gap-t1 ${
                                 vm.isCustom
-                                  ? 'bg-[#FFFFFF] text-[#3182F6]'
-                                  : 'text-[#4E5968]'
+                                  ? 'bg-[#FFFFFF] text-brand-primary'
+                                  : 'text-ink-secondary'
                               }`}
                             >
                               <Move className="w-3 h-3" />
@@ -1162,7 +1162,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                             slotBoxRefs.current[slotIdx] = el;
                           }}
                           onClick={() => setSelectedPiece(null)}
-                          className={`relative w-full mx-auto rounded-xl border border-[#191F28]/25 bg-[#F9FAFB] overflow-hidden select-none ${slotAspectClass}`}
+                          className={`relative w-full mx-auto rounded-xl border border-ink-primary/25 bg-surface-subtle overflow-hidden select-none ${slotAspectClass}`}
                         >
                           {vm.placements.map((placement, pIdx) => {
                             const seg = segmentsById.get(placement.segmentId);
@@ -1239,8 +1239,8 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                                     : 'cursor-pointer'
                                 } ${
                                   isSelected
-                                    ? 'border-[#3182F6] ring-2 ring-[#3182F6]'
-                                    : 'border-[#D1D6DB]'
+                                    ? 'border-brand-primary ring-2 ring-brand-primary'
+                                    : 'border-line-strong'
                                 }`}
                               >
                                 {/* 조각 이미지 (Blob URL 우선, 생성 전/CORS 실패 시 SVG viewBox 즉시 표시) */}
@@ -1275,7 +1275,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                                 </div>
 
                                 {/* 좌상단 순번 배지 */}
-                                <span className="absolute top-1 left-1 w-5 h-5 rounded-full bg-[#191F28]/90 text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center pointer-events-none tabular-nums">
+                                <span className="absolute top-1 left-1 w-5 h-5 rounded-full bg-ink-primary/90 text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center pointer-events-none tabular-nums">
                                   {getCircledNumber(orderIdx)}
                                 </span>
 
@@ -1303,7 +1303,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                                     aria-label="크기 조절"
                                     className="absolute right-0 bottom-0 w-9 h-9 flex items-end justify-end p-1 cursor-nwse-resize touch-none z-30"
                                   >
-                                    <span className="w-4 h-4 rounded-full bg-[#3182F6] border-2 border-[#FFFFFF] shadow-sm" />
+                                    <span className="w-4 h-4 rounded-full bg-brand-primary border-2 border-[#FFFFFF] shadow-sm" />
                                   </div>
                                 )}
                               </div>
@@ -1318,7 +1318,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
 
               {/* 조각 선택 보조 액션바 (모바일 2행 고정 정리) */}
               {selectedPiece && selectedSlotVm && (
-                <div className="px-4 py-2.5 bg-[#191F28] text-[#FFFFFF] space-y-t2 shrink-0">
+                <div className="px-4 py-2.5 bg-ink-primary text-[#FFFFFF] space-y-t2 shrink-0">
                   <div className="flex items-center justify-between gap-t2">
                     <span className="text-[12px] font-bold tabular-nums min-w-0 truncate">
                       {getCircledNumber(
@@ -1386,8 +1386,8 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
           </div>
 
           {/* 하단 고정 액션바 (iOS safe-area-bottom 적용) */}
-          <div className="px-4 sm:px-6 pt-3 safe-area-bottom sm:pb-3.5 bg-[#FFFFFF] border-t border-[#E5E8EB] flex items-center justify-between gap-t2 shrink-0">
-            <div className="text-[12.5px] sm:text-[13px] font-bold text-[#191F28] tabular-nums min-w-0 truncate">
+          <div className="px-4 sm:px-6 pt-3 safe-area-bottom sm:pb-3.5 bg-[#FFFFFF] border-t border-line flex items-center justify-between gap-t2 shrink-0">
+            <div className="text-[12.5px] sm:text-[13px] font-bold text-ink-primary tabular-nums min-w-0 truncate">
               {isWholeSingleSegment(segments)
                 ? '원본 1장 · A4 1칸'
                 : `총 ${segments.length}조각 · A4 ${slotGroups.length}칸`}
@@ -1397,14 +1397,14 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-11 px-4 rounded-2xl bg-[#F2F4F6] text-[#4E5968] text-[13.5px] font-semibold whitespace-nowrap active:scale-[0.97] transition-all"
+                className="h-11 px-4 rounded-2xl bg-surface-canvas text-ink-secondary text-[13.5px] font-semibold whitespace-nowrap active:scale-[0.97] transition-all"
               >
                 취소
               </button>
               <button
                 type="button"
                 onClick={handleConfirmApply}
-                className="h-11 px-5 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[13.5px] font-bold whitespace-nowrap active:scale-[0.97] transition-all"
+                className="h-11 px-5 rounded-2xl bg-brand-primary text-[#FFFFFF] text-[13.5px] font-bold whitespace-nowrap active:scale-[0.97] transition-all"
               >
                 분할 적용
               </button>

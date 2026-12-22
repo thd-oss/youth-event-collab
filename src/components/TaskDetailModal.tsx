@@ -221,17 +221,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       title={resolvedTask.title}
       contextMeta={
         <>
-          <span className="truncate font-semibold text-[#4E5968]">
+          <span className="truncate font-semibold text-ink-secondary">
             {event.title}
           </span>
-          <span aria-hidden="true" className="text-[#D1D6DB]">
+          <span aria-hidden="true" className="text-line-strong">
             ·
           </span>
           <span
             className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
               isOverdue
                 ? 'bg-[#FFF0F1] text-[#C81E2B]'
-                : 'bg-[#F2F4F6] text-[#4E5968]'
+                : 'bg-surface-canvas text-ink-secondary'
             }`}
           >
             <Calendar className="h-3 w-3 shrink-0" />
@@ -241,7 +241,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             </span>
           </span>
           {isLinkedToEvent && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-bold text-brand-primary">
               <Link2 className="h-2.5 w-2.5 shrink-0" />
               <span>행사 연동</span>
             </span>
@@ -257,9 +257,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 href={gcalUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-[38px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-2 text-[12px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                className="inline-flex min-h-[38px] items-center gap-t1 whitespace-nowrap rounded-xl bg-surface-canvas px-3 py-2 text-[12px] font-semibold text-ink-secondary transition hover:bg-line"
               >
-                <CalendarPlus className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+                <CalendarPlus className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
                 <span>캘린더</span>
               </a>
               {canEdit && (
@@ -278,7 +278,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#191F28] px-5 py-2 text-[13px] font-bold text-white transition hover:bg-[#333D4B]"
+              className="min-h-[38px] whitespace-nowrap rounded-xl bg-ink-primary px-5 py-2 text-[13px] font-bold text-white transition hover:bg-ink-secondary"
             >
               완료
             </button>
@@ -291,7 +291,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         <div
           role="radiogroup"
           aria-label="진행 상태"
-          className="grid grid-cols-3 rounded-xl bg-[#F2F4F6] p-1"
+          className="grid grid-cols-3 rounded-xl bg-surface-canvas p-1"
         >
           {STATUS_OPTIONS.map(({ value, label }) => {
             const active = resolvedTask.status === value;
@@ -306,8 +306,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   active
                     ? value === 'DONE'
                       ? 'bg-[#00A870] text-white shadow-2xs'
-                      : 'bg-white text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                      : 'bg-white text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 {label}
@@ -321,7 +321,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           <div className="min-w-0 @min-[420px]:col-span-2">
             <label
               htmlFor={`${idPrefix}-title`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               업무 제목
             </label>
@@ -331,14 +331,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               disabled={!canEdit}
               value={resolvedTask.title}
               onChange={(e) => patchTask({ title: e.target.value })}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white disabled:opacity-70"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] font-semibold text-ink-primary outline-none focus:border-brand-primary focus:bg-white disabled:opacity-70"
             />
           </div>
 
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-phase`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               업무 단계
             </label>
@@ -347,7 +347,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               disabled={!canEdit}
               value={resolvedTask.phaseId}
               onChange={(e) => patchTask({ phaseId: e.target.value })}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none focus:border-brand-primary"
             >
               {phases.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -360,11 +360,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-due`}
-              className="mb-t2 flex flex-wrap items-center gap-t1 text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 flex flex-wrap items-center gap-t1 text-[12px] font-semibold text-ink-muted"
             >
               <span>마감일</span>
               {isLinkedToEvent && resolvedTask.offsetDaysFromEvent !== null && (
-                <span className="whitespace-nowrap text-[#3182F6] tabular-nums">
+                <span className="whitespace-nowrap text-brand-primary tabular-nums">
                   ({formatRelativeOffset(resolvedTask.offsetDaysFromEvent)})
                 </span>
               )}
@@ -375,7 +375,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               disabled={!canEdit}
               value={resolvedTask.dueDate}
               onChange={(e) => handleDueDateChange(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold text-ink-primary outline-none focus:border-brand-primary"
             />
           </div>
 
@@ -396,7 +396,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               label="행사 일정과 연동"
               meta={
                 isLinkedToEvent && resolvedTask.offsetDaysFromEvent !== null ? (
-                  <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                  <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
                     <Link2 className="h-3 w-3 shrink-0" />
                     <span>
                       행사 {formatRelativeOffset(resolvedTask.offsetDaysFromEvent)}
@@ -425,10 +425,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         />
 
         {/* 상세 메모 */}
-        <div className="border-t border-[#EFF2F5] pt-4">
+        <div className="border-t border-surface-recessed pt-4">
           <label
             htmlFor={`${idPrefix}-desc`}
-            className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+            className="mb-t2 block text-[12px] font-semibold text-ink-muted"
           >
             상세 메모
           </label>
@@ -439,14 +439,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             value={resolvedTask.description}
             onChange={(e) => patchTask({ description: e.target.value })}
             placeholder="메모 입력"
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
           />
         </div>
 
         {/* 업무별 자동 알림 규칙 (중첩 카드 완화 · 0건 시 중복 추가 버튼 제거) */}
-        <section className="border-t border-[#EFF2F5] pt-4">
+        <section className="border-t border-surface-recessed pt-4">
           <div className="flex flex-wrap items-center justify-between gap-t2">
-            <h4 className="flex items-center gap-t2 text-[13px] font-bold text-[#191F28] tabular-nums">
+            <h4 className="flex items-center gap-t2 text-[13px] font-bold text-ink-primary tabular-nums">
               <Bell className="h-4 w-4 shrink-0 text-[#F59E0B]" />
               <span>자동 알림 ({taskRules.length})</span>
             </h4>
@@ -454,7 +454,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleAddRule(-3)}
-                className="inline-flex min-h-[32px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-1 text-[12px] font-bold text-[#1B64DA] hover:bg-[#DCEBFF]"
+                className="inline-flex min-h-[32px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-2.5 py-1 text-[12px] font-bold text-brand-primary hover:bg-brand-border"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>규칙 추가</span>
@@ -469,7 +469,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAddRule(-3)}
-                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-[#CFE2FF] bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-[#1B64DA] transition hover:border-[#3182F6] hover:bg-[#EEF5FF]"
+                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-brand-border bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-brand-primary transition hover:border-brand-primary hover:bg-brand-soft"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     <span>D-3 알림 추가</span>
@@ -477,20 +477,20 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAddRule(-1)}
-                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-[#CFE2FF] bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-[#1B64DA] transition hover:border-[#3182F6] hover:bg-[#EEF5FF]"
+                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-brand-border bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-brand-primary transition hover:border-brand-primary hover:bg-brand-soft"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     <span>D-1 알림 추가</span>
                   </button>
                 </div>
               ) : (
-                <p className="text-[12px] text-[#8B95A1]">알림 없음</p>
+                <p className="text-[12px] text-ink-subtle">알림 없음</p>
               )
             ) : (
               taskRules.map((rule) => (
                 <div
                   key={rule.id}
-                  className="@container rounded-2xl bg-[#F7F9FC] p-t3 text-[12px]"
+                  className="@container rounded-2xl bg-surface-subtle p-t3 text-[12px]"
                 >
                   <div className="space-y-t2 @min-[520px]:flex @min-[520px]:flex-wrap @min-[520px]:items-center @min-[520px]:gap-t2 @min-[520px]:space-y-0">
                     <div className="grid grid-cols-1 gap-t2 @min-[290px]:grid-cols-2 @min-[520px]:contents">
@@ -518,7 +518,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             )
                           );
                         }}
-                        className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 font-semibold @min-[520px]:w-auto @min-[520px]:py-1"
+                        className="w-full min-w-0 rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 font-semibold @min-[520px]:w-auto @min-[520px]:py-1"
                       >
                         <option value={-14}>마감 14일 전</option>
                         <option value={-7}>마감 7일 전</option>
@@ -544,7 +544,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             )
                           )
                         }
-                        className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 font-semibold tabular-nums @min-[520px]:w-auto @min-[520px]:py-1"
+                        className="w-full min-w-0 rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 font-semibold tabular-nums @min-[520px]:w-auto @min-[520px]:py-1"
                       />
                     </div>
 
@@ -580,7 +580,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           )
                         );
                       }}
-                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 font-semibold @min-[520px]:w-auto @min-[520px]:py-1"
+                      className="w-full min-w-0 rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 font-semibold @min-[520px]:w-auto @min-[520px]:py-1"
                     >
                       <option value="TASK_OWNER">
                         {REMINDER_RECIPIENT_MODE_LABELS.TASK_OWNER}
@@ -614,7 +614,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             )
                           )
                         }
-                        className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-1.5 font-semibold @min-[520px]:w-auto @min-[520px]:py-1"
+                        className="w-full min-w-0 rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 font-semibold @min-[520px]:w-auto @min-[520px]:py-1"
                       >
                         {standingRoles.map((sr) => (
                           <option key={sr.id} value={sr.id}>
@@ -635,8 +635,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       </select>
                     )}
 
-                    <div className="flex items-center justify-between border-t border-[#E5E8EB]/60 pt-2 @min-[520px]:ml-auto @min-[520px]:justify-end @min-[520px]:gap-t2 @min-[520px]:border-0 @min-[520px]:pt-0">
-                      <span className="text-[11.5px] font-medium text-[#6B7684] @min-[520px]:hidden">
+                    <div className="flex items-center justify-between border-t border-line/60 pt-2 @min-[520px]:ml-auto @min-[520px]:justify-end @min-[520px]:gap-t2 @min-[520px]:border-0 @min-[520px]:pt-0">
+                      <span className="text-[11.5px] font-medium text-ink-muted @min-[520px]:hidden">
                         활성화
                       </span>
                       <div className="flex items-center gap-t2">
@@ -667,7 +667,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                               )
                             }
                             aria-label="알림 규칙 삭제"
-                            className="ui-target-btn rounded-lg p-1 text-[#B0B8C1] hover:text-[#F04452]"
+                            className="ui-target-btn rounded-lg p-1 text-ink-subtle hover:text-[#F04452]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -677,7 +677,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   </div>
 
                   {rule.recipientMode === 'CUSTOM_MEMBERS' && (
-                    <div className="mt-t3 flex flex-wrap gap-t2 border-t border-[#E5E8EB]/60 pt-2.5">
+                    <div className="mt-t3 flex flex-wrap gap-t2 border-t border-line/60 pt-2.5">
                       {(() => {
                         const selectedIds = rule.customMemberIds || [];
                         const scopedIds = Array.from(
@@ -716,8 +716,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                                 }}
                                 className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed ${
                                   active
-                                    ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                                    : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#B0B8C1]'
+                                    ? 'border-brand-primary bg-brand-primary text-white'
+                                    : 'border-line bg-white text-ink-secondary hover:border-ink-subtle'
                                 }`}
                               >
                                 {m.name}

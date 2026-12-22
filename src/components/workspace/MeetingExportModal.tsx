@@ -69,7 +69,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
               type="button"
               disabled={running}
               onClick={onClose}
-              className="rounded-xl bg-[#191F28] px-5 py-2.5 text-[14px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+              className="rounded-xl bg-ink-primary px-5 py-2.5 text-[14px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-50"
             >
               닫기
             </button>
@@ -79,10 +79,10 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
     >
       {note && (
         <div className="space-y-t3">
-          <div className="rounded-2xl bg-[#F7F9FC] p-t3 text-[12.5px] text-[#4E5968]">
-            <p className="text-ko-wrap font-bold text-[#191F28]">{note.title}</p>
+          <div className="rounded-2xl bg-surface-subtle p-t3 text-[12.5px] text-ink-secondary">
+            <p className="text-ko-wrap font-bold text-ink-primary">{note.title}</p>
             {note.summary && (
-              <p className="text-ko-wrap mt-t2 line-clamp-2 text-[12px] leading-relaxed text-[#6B7684]">
+              <p className="text-ko-wrap mt-t2 line-clamp-2 text-[12px] leading-relaxed text-ink-muted">
                 {note.summary}
               </p>
             )}
@@ -114,17 +114,17 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                 type="button"
                 disabled={running}
                 onClick={() => void onCreateDriveDoc(note)}
-                className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-[#BFDBFE] bg-[#EEF5FF] px-4 py-3.5 text-left transition hover:bg-[#DCEBFF] disabled:opacity-60"
+                className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-brand-border bg-brand-soft px-4 py-3.5 text-left transition hover:bg-brand-border disabled:opacity-60"
               >
                 <div className="flex min-w-0 items-center gap-t3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#3182F6] text-white">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-white">
                     {running ? (
                       <Loader2 className="h-5 w-5 animate-spin" />
                     ) : (
                       <CloudUpload className="h-5 w-5" />
                     )}
                   </div>
-                  <p className="text-[14px] font-bold text-[#1B64DA]">
+                  <p className="text-[14px] font-bold text-brand-primary">
                     {note.scope === 'EVENT_TF'
                       ? resolvedDocHref
                         ? 'TF 자료실 Google Docs 갱신'
@@ -134,7 +134,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                         : '공식 보관 문서 생성'}
                   </p>
                 </div>
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-[#1B64DA]" />
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-brand-primary" />
               </button>
             )}
 
@@ -154,17 +154,17 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                     : 'A4 HTML 문서 파일로 다운로드했습니다.'
                 );
               }}
-              className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-3 text-left transition hover:bg-[#F9FAFB]"
+              className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-line bg-white px-4 py-3 text-left transition hover:bg-surface-subtle"
             >
               <div className="flex min-w-0 items-center gap-t3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#191F28]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-canvas text-ink-primary">
                   <Printer className="h-5 w-5" />
                 </div>
-                <p className="text-[13.5px] font-bold text-[#191F28]">
+                <p className="text-[13.5px] font-bold text-ink-primary">
                   A4 인쇄 / PDF 저장
                 </p>
               </div>
-              <ArrowUpRight className="h-4 w-4 shrink-0 text-[#8B95A1]" />
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-subtle" />
             </button>
 
             <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-2">
@@ -175,12 +175,12 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                   downloadMeetingNoteWordDoc(note, snapshot, activeTerm, event);
                   onToast('Word 문서(.doc)를 다운로드했습니다.');
                 }}
-                className="flex items-center gap-t2 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
+                className="flex items-center gap-t2 rounded-2xl border border-line bg-white px-3.5 py-3 text-left transition hover:bg-surface-subtle"
               >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1B64DA]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-primary">
                   <Download className="h-4 w-4" />
                 </div>
-                <p className="text-[13px] font-bold text-[#191F28]">
+                <p className="text-[13px] font-bold text-ink-primary">
                   Word (.doc)
                 </p>
               </button>
@@ -192,12 +192,12 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                   downloadMeetingNoteMarkdown(note, snapshot, activeTerm, event);
                   onToast('Markdown(.md) 파일을 다운로드했습니다.');
                 }}
-                className="flex items-center gap-t2 rounded-2xl border border-[#E5E8EB] bg-white px-3.5 py-3 text-left transition hover:bg-[#F9FAFB]"
+                className="flex items-center gap-t2 rounded-2xl border border-line bg-white px-3.5 py-3 text-left transition hover:bg-surface-subtle"
               >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F4F6] text-[#4E5968]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-canvas text-ink-secondary">
                   <FileCode2 className="h-4 w-4" />
                 </div>
-                <p className="text-[13px] font-bold text-[#191F28]">
+                <p className="text-[13px] font-bold text-ink-primary">
                   Markdown (.md)
                 </p>
               </button>

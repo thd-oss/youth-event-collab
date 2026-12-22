@@ -45,7 +45,7 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
         {/* 1. 회계연도(회기) 선택 바 */}
         <div className="space-y-t3">
           <div className="flex items-center justify-between gap-t2">
-            <span className="text-[12.5px] font-bold text-[#4E5968]">
+            <span className="text-[12.5px] font-bold text-ink-secondary">
               회계연도 (회기)
             </span>
             <button
@@ -55,7 +55,7 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                 onClose();
                 onOpenNewFiscalYear();
               }}
-              className="h-8 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all disabled:opacity-50"
+              className="h-8 px-3 rounded-xl bg-brand-soft text-brand-primary text-[12px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition-all disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>새 회기 시작</span>
@@ -78,8 +78,8 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                   }}
                   className={`h-10 px-3.5 rounded-2xl text-[13.5px] font-bold inline-flex items-center gap-t1 whitespace-nowrap transition-all active:scale-[0.97] disabled:opacity-60 ${
                     isActive
-                      ? 'bg-[#191F28] text-[#FFFFFF]'
-                      : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                      ? 'bg-ink-primary text-[#FFFFFF]'
+                      : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                   }`}
                 >
                   {isActive && isSwitchingYear ? (
@@ -101,7 +101,7 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
           </div>
 
           {currentCloudRef?.folderUrl && (
-            <div className="flex items-center justify-between gap-t2 px-3 py-2 rounded-xl bg-[#F9FAFB] text-[11.5px] text-[#4E5968]">
+            <div className="flex items-center justify-between gap-t2 px-3 py-2 rounded-xl bg-surface-subtle text-[11.5px] text-ink-secondary">
               <span className="truncate">
                 {activeFiscalYear}년 드라이브 폴더
               </span>
@@ -109,7 +109,7 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                 href={currentCloudRef.folderUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#3182F6] font-semibold inline-flex items-center gap-t1 whitespace-nowrap shrink-0 hover:underline"
+                className="text-brand-primary font-semibold inline-flex items-center gap-t1 whitespace-nowrap shrink-0 hover:underline"
               >
                 <FolderOpen className="w-3.5 h-3.5 shrink-0" />
                 <span>열기</span>
@@ -120,8 +120,8 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
 
         {/* 2. 해당 회기 1월~12월 그리드 */}
         <div className="space-y-t3">
-          <div className="flex items-center gap-t2 text-[12.5px] font-bold text-[#4E5968]">
-            <Calendar className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+          <div className="flex items-center gap-t2 text-[12.5px] font-bold text-ink-secondary">
+            <Calendar className="w-3.5 h-3.5 text-brand-primary shrink-0" />
             <span>{activeFiscalYear}년 월별 이동</span>
           </div>
 
@@ -141,10 +141,10 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                   }}
                   className={`h-14 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.97] disabled:opacity-50 ${
                     isSelected
-                      ? 'bg-[#3182F6] text-[#FFFFFF]'
+                      ? 'bg-brand-primary text-[#FFFFFF]'
                       : count > 0
-                        ? 'bg-[#F2F4F6] text-[#191F28] hover:bg-[#E5E8EB]'
-                        : 'bg-[#F9FAFB] text-[#4E5968] hover:bg-[#F2F4F6]'
+                        ? 'bg-surface-canvas text-ink-primary hover:bg-line'
+                        : 'bg-surface-subtle text-ink-secondary hover:bg-surface-canvas'
                   }`}
                 >
                   <span className="text-[14px] font-bold tabular-nums">
@@ -155,8 +155,8 @@ export const FiscalPeriodModal: React.FC<FiscalPeriodModalProps> = ({
                       isSelected
                         ? 'text-[#FFFFFF]/90'
                         : count > 0
-                          ? 'text-[#3182F6]'
-                          : 'text-[#8B95A1]'
+                          ? 'text-brand-primary'
+                          : 'text-ink-subtle'
                     }`}
                   >
                     {count > 0 ? `${count}건` : '-'}

@@ -92,13 +92,13 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
   return (
     <div className="space-y-t5">
-      <header className="flex flex-wrap items-center justify-between gap-t2 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-[#E5E8EB] md:px-5 md:py-4">
+      <header className="flex flex-wrap items-center justify-between gap-t2 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-line md:px-5 md:py-4">
         <div className="flex min-w-0 items-center gap-t2">
-          <h2 className="text-[18px] font-bold tracking-tight text-[#191F28] md:text-[20px]">
+          <h2 className="text-[18px] font-bold tracking-tight text-ink-primary md:text-[20px]">
             내 알림함
           </h2>
           {unreadCount > 0 && (
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-[11.5px] font-bold text-brand-primary tabular-nums">
               안 읽음 {unreadCount}
             </span>
           )}
@@ -109,7 +109,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             <button
               type="button"
               onClick={onMarkAllRead}
-              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#4E5968] transition hover:bg-[#F2F4F6]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-3 py-1.5 text-[12px] font-semibold text-ink-secondary transition hover:bg-surface-canvas"
             >
               <CheckCheck className="h-3.5 w-3.5 shrink-0" />
               <span>모두 읽음</span>
@@ -119,7 +119,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             <button
               type="button"
               onClick={onOpenAdminNotify}
-              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border"
             >
               <Send className="h-3.5 w-3.5 shrink-0" />
               <span>알림 발송</span>
@@ -129,7 +129,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         </div>
       </header>
 
-      <section className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4">
+      <section className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4">
         <ResponsiveTabStrip
           variant="pill"
           ariaLabel="알림 유형 필터"
@@ -146,7 +146,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         {groupedLogs.length === 0 ? (
           <EmptyStateCard
             compact
-            icon={<Bell className="h-5 w-5 text-[#8B95A1]" />}
+            icon={<Bell className="h-5 w-5 text-ink-subtle" />}
             title={
               logFilter === 'unread'
                 ? '안 읽은 알림이 없어요'
@@ -157,10 +157,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           <div className="space-y-t4">
             {groupedLogs.map((group) => (
               <div key={group.label} className="space-y-t2">
-                <p className="text-[12px] font-semibold text-[#8B95A1]">
+                <p className="text-[12px] font-semibold text-ink-subtle">
                   {group.label}
                 </p>
-                <div className="divide-y divide-[#F2F4F6] md:space-y-t2 md:divide-y-0">
+                <div className="divide-y divide-surface-canvas md:space-y-t2 md:divide-y-0">
                   {group.items.map((log) => {
                     const badge = kindLabel(log.kind);
                     const timeStr = new Date(log.createdAt).toLocaleString(
@@ -182,8 +182,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                         }}
                         className={`block w-full py-3 text-left transition first:pt-1 last:pb-0 md:rounded-2xl md:border md:p-3.5 md:first:pt-3.5 md:last:pb-3.5 ${
                           log.isRead
-                            ? 'bg-white md:border-[#ECEFF2] md:hover:border-[#D1D6DB]'
-                            : 'bg-[#F8FBFF] md:border-[#BFDBFE] md:hover:border-[#3182F6]'
+                            ? 'bg-white md:border-surface-recessed md:hover:border-line-strong'
+                            : 'bg-[#F8FBFF] md:border-brand-border md:hover:border-brand-primary'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-t2">
@@ -191,7 +191,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                             {!log.isRead && (
                               <span
                                 aria-hidden="true"
-                                className="h-2 w-2 shrink-0 rounded-full bg-[#3182F6]"
+                                className="h-2 w-2 shrink-0 rounded-full bg-brand-primary"
                               />
                             )}
                             <RolePill
@@ -200,15 +200,15 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                               size="xs"
                             />
                           </div>
-                          <span className="shrink-0 text-[11.5px] font-medium text-[#8B95A1] tabular-nums">
+                          <span className="shrink-0 text-[11.5px] font-medium text-ink-subtle tabular-nums">
                             {timeStr}
                           </span>
                         </div>
-                        <p className="text-ko-wrap mt-t2 text-[14px] font-bold leading-snug text-[#191F28]">
+                        <p className="text-ko-wrap mt-t2 text-[14px] font-bold leading-snug text-ink-primary">
                           {log.title}
                         </p>
                         {log.body && (
-                          <p className="text-ko-wrap mt-0.5 line-clamp-2 text-[12.5px] leading-relaxed text-[#4E5968]">
+                          <p className="text-ko-wrap mt-0.5 line-clamp-2 text-[12.5px] leading-relaxed text-ink-secondary">
                             {log.body}
                           </p>
                         )}

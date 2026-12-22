@@ -3460,7 +3460,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             role="status"
             aria-label="구글 드라이브 동기화 중"
             title="구글 드라이브 동기화 중"
-            className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center justify-center gap-t2 whitespace-nowrap shrink-0"
+            className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-brand-soft text-brand-primary text-[12px] font-semibold flex items-center justify-center gap-t2 whitespace-nowrap shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
             <span className="hidden md:inline">동기화 중</span>
@@ -3516,7 +3516,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 className={`relative h-7 w-7 sm:h-8 sm:w-8 md:hidden rounded-full flex items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150 ${
                   hasPendingLocalSync
                     ? 'bg-[#FEF3C7] text-[#B45309]'
-                    : 'bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#0F766E]'
+                    : 'bg-surface-subtle hover:bg-line text-[#0F766E]'
                 }`}
               >
                 <Cloud className="w-3.5 h-3.5 shrink-0" />
@@ -3552,7 +3552,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                     ? '변경사항 지금 동기화'
                     : '구글 드라이브 최신 데이터 불러오기'
                 }
-                className="hidden md:flex w-8 h-8 rounded-full border border-[#E5E8EB] bg-white hover:bg-[#F2F4F6] text-[#4E5968] items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
+                className="hidden md:flex w-8 h-8 rounded-full border border-line bg-white hover:bg-surface-canvas text-ink-secondary items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -3581,7 +3581,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           <span
             aria-label="시트 연동됨"
             title="시트 연동됨"
-            className="relative h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#F9FAFB] text-[#191F28] text-[12px] font-semibold flex items-center justify-center gap-t2 whitespace-nowrap shrink-0"
+            className="relative h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-surface-subtle text-ink-primary text-[12px] font-semibold flex items-center justify-center gap-t2 whitespace-nowrap shrink-0"
           >
             <Cloud className="w-3.5 h-3.5 text-[#0F766E] shrink-0 md:hidden" />
             <span
@@ -3599,7 +3599,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             onClick={() => void handleHeaderQuickSignIn()}
             aria-label="Google 로그인"
             title="Google 로그인"
-            className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#3182F6] hover:bg-[#1B64DA] text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+            className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-brand-primary hover:bg-brand-primary-hover text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
           >
             <LogIn className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden md:inline lg:hidden">로그인</span>
@@ -3613,9 +3613,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           onClick={() => openSettingsAt('connection')}
           aria-label="드라이브 연결"
           title="드라이브 연결"
-          className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#4E5968] text-[12px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+          className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-2.5 rounded-full bg-surface-subtle hover:bg-line text-ink-secondary text-[12px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
         >
-          <Cloud className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+          <Cloud className="w-3.5 h-3.5 text-brand-primary shrink-0" />
           <span className="hidden md:inline lg:hidden">드라이브</span>
           <span className="hidden lg:inline">드라이브 연결</span>
         </button>
@@ -3624,8 +3624,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
     if (syncStatus === 'syncing') {
       return (
-        <span className="h-8 px-2.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-semibold flex items-center gap-t2 whitespace-nowrap shrink-0">
-          <span className="w-2 h-2 rounded-full bg-[#3182F6] animate-pulse shrink-0" />
+        <span className="h-8 px-2.5 rounded-full bg-brand-soft text-brand-primary text-[12px] font-semibold flex items-center gap-t2 whitespace-nowrap shrink-0">
+          <span className="w-2 h-2 rounded-full bg-brand-primary animate-pulse shrink-0" />
           <span className="sm:hidden">동기화</span>
           <span className="hidden sm:inline">동기화 중</span>
         </span>
@@ -3684,7 +3684,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                   ? '변경사항 지금 동기화'
                   : '구글 드라이브 최신 데이터 불러오기'
               }
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[#E5E8EB] bg-white hover:bg-[#F2F4F6] text-[#4E5968] flex items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-line bg-white hover:bg-surface-canvas text-ink-secondary flex items-center justify-center shrink-0 active:scale-[0.97] transition-all duration-150"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -3704,7 +3704,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     }
     if (syncStatus === 'synced' && settings.gasWebAppUrl.trim()) {
       return (
-        <span className="h-8 px-2.5 rounded-full bg-[#F9FAFB] text-[#191F28] text-[12px] font-semibold flex items-center gap-t2 whitespace-nowrap shrink-0">
+        <span className="h-8 px-2.5 rounded-full bg-surface-subtle text-ink-primary text-[12px] font-semibold flex items-center gap-t2 whitespace-nowrap shrink-0">
           <span className="w-2 h-2 rounded-full bg-[#00C471] shrink-0" />
           <span className="sm:hidden">연동</span>
           <span className="hidden sm:inline">시트 연동</span>
@@ -3716,7 +3716,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         <button
           type="button"
           onClick={() => void handleHeaderQuickSignIn()}
-          className="h-8 px-2.5 rounded-full bg-[#3182F6] hover:bg-[#1B64DA] text-[#FFFFFF] text-[12px] font-semibold flex items-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+          className="h-8 px-2.5 rounded-full bg-brand-primary hover:bg-brand-primary-hover text-[#FFFFFF] text-[12px] font-semibold flex items-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
         >
           <LogIn className="w-3.5 h-3.5 shrink-0" />
           <span className="sm:hidden">로그인</span>
@@ -3728,9 +3728,9 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       <button
         type="button"
         onClick={() => openSettingsAt('connection')}
-        className="h-8 px-2.5 rounded-full bg-[#F9FAFB] hover:bg-[#E5E8EB] text-[#4E5968] text-[12px] font-semibold flex items-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
+        className="h-8 px-2.5 rounded-full bg-surface-subtle hover:bg-line text-ink-secondary text-[12px] font-semibold flex items-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150"
       >
-        <Cloud className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+        <Cloud className="w-3.5 h-3.5 text-brand-primary shrink-0" />
         <span className="sm:hidden">드라이브</span>
         <span className="hidden sm:inline">드라이브 연결</span>
       </button>
@@ -3740,12 +3740,12 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const compactYearMonthLabel = `${yearMonth.slice(2, 4)}.${yearMonth.slice(5, 7)}`;
 
   const unifiedMonthStepper = (
-    <div className="flex items-center bg-[#F9FAFB] rounded-full p-0.5 sm:px-1 sm:py-0.5 shrink-0">
+    <div className="flex items-center bg-surface-subtle rounded-full p-0.5 sm:px-1 sm:py-0.5 shrink-0">
       <button
         type="button"
         onClick={() => stepMonth(-1)}
         aria-label="이전 달"
-        className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+        className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-ink-secondary hover:bg-line shrink-0 active:scale-[0.97] transition-all duration-150"
       >
         <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
       </button>
@@ -3753,25 +3753,25 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         type="button"
         onClick={() => setIsPeriodModalOpen(true)}
         aria-label="회계연도 및 귀속 월 선택"
-        className="flex items-center gap-t1 px-1 sm:px-1.5 py-0.5 rounded-full hover:bg-[#E5E8EB]/60 active:scale-[0.97] transition-all"
+        className="flex items-center gap-t1 px-1 sm:px-1.5 py-0.5 rounded-full hover:bg-line/60 active:scale-[0.97] transition-all"
       >
-        <Calendar className="hidden lg:block w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-        <span className="text-[12px] font-bold text-[#191F28] tabular-nums whitespace-nowrap sm:hidden">
+        <Calendar className="hidden lg:block w-3.5 h-3.5 text-brand-primary shrink-0" />
+        <span className="text-[12px] font-bold text-ink-primary tabular-nums whitespace-nowrap sm:hidden">
           {compactYearMonthLabel}
         </span>
-        <span className="hidden sm:inline text-[13px] md:text-[14px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
+        <span className="hidden sm:inline text-[13px] md:text-[14px] font-bold text-ink-primary tabular-nums whitespace-nowrap">
           {formatYearMonthKorean(yearMonth)}
         </span>
         <ChevronDown
           aria-hidden="true"
-          className="hidden sm:block w-3.5 h-3.5 text-[#4E5968] shrink-0"
+          className="hidden sm:block w-3.5 h-3.5 text-ink-secondary shrink-0"
         />
       </button>
       <button
         type="button"
         onClick={() => stepMonth(1)}
         aria-label="다음 달"
-        className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+        className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-ink-secondary hover:bg-line shrink-0 active:scale-[0.97] transition-all duration-150"
       >
         <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
       </button>
@@ -3787,7 +3787,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         onClick={() => openSettingsAt('connection')}
         aria-label="회계 설정"
         title="회계 설정"
-        className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-3 rounded-full bg-[#E5E8EB] hover:bg-[#D1D6DB] text-[#191F28] text-[12px] md:text-[12.5px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ease-out"
+        className="h-7 w-7 sm:h-8 sm:w-8 md:w-auto md:px-3 rounded-full bg-line hover:bg-line-strong text-ink-primary text-[12px] md:text-[12.5px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ease-out"
       >
         <Settings className="w-3.5 h-3.5 shrink-0" />
         <span className="hidden md:inline">설정</span>
@@ -3818,12 +3818,12 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       <div
         role="group"
         aria-label="교회 교부금"
-        className="flex min-w-0 flex-1 items-center gap-t1 rounded-2xl bg-[#E6EAF0]/90 p-1 ring-1 ring-inset ring-[#DCE2EA]/70"
+        className="flex min-w-0 flex-1 items-center gap-t1 rounded-2xl bg-line/90 p-1 ring-1 ring-inset ring-line-strong/70"
       >
-        <span className="hidden shrink-0 items-center gap-t2 whitespace-nowrap px-2.5 text-[11px] font-bold text-[#4E5968] md:inline-flex">
+        <span className="hidden shrink-0 items-center gap-t2 whitespace-nowrap px-2.5 text-[11px] font-bold text-ink-secondary md:inline-flex">
           <span
             aria-hidden="true"
-            className="h-1.5 w-1.5 rounded-full bg-[#3182F6]"
+            className="h-1.5 w-1.5 rounded-full bg-brand-primary"
           />
           <span>교부금</span>
         </span>
@@ -3843,13 +3843,13 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 onClick={() => setActiveView(tab.id)}
                 className={`flex items-center justify-center gap-t1 whitespace-nowrap rounded-xl px-1 py-2 text-[11.5px] font-bold transition-all duration-150 ease-out active:scale-[0.97] sm:gap-t1 sm:px-2 sm:py-2 sm:text-[12.5px] ${
                   active
-                    ? 'bg-[#FFFFFF] text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-[#FFFFFF] text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 <Icon
                   className={`h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 ${
-                    active ? 'text-[#3182F6]' : ''
+                    active ? 'text-brand-primary' : ''
                   }`}
                 />
                 <span className="sm:hidden">{tab.mobileLabel}</span>
@@ -3863,7 +3863,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       {/* 자금 성격 물리적 구분선 */}
       <span
         aria-hidden="true"
-        className="h-6 w-px shrink-0 bg-[#D1D6DB]"
+        className="h-6 w-px shrink-0 bg-line-strong"
       />
 
       {/* 우측 독립 그룹: 청년부 자체 회비 (에메랄드 시맨틱 · 경조사·생일주간) */}
@@ -3902,7 +3902,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         useUnifiedHeader
           ? 'min-h-[calc(100dvh-var(--app-sticky-top))]'
           : 'min-h-screen'
-      } bg-[#F2F4F6] text-[#191F28] print:min-h-0 print:bg-white`}
+      } bg-surface-canvas text-ink-primary print:min-h-0 print:bg-white`}
     >
       {useUnifiedHeader ? (
         <>
@@ -3910,7 +3910,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           {headerActionsSlot && createPortal(unifiedHeaderActions, headerActionsSlot)}
 
           {/* 단일 통합 헤더 바로 아래 고정되는 4대 뷰 네비게이션 sub-bar */}
-          <div className="no-print sticky top-[var(--app-sticky-top)] z-20 border-b border-[#E5E8EB] bg-white/95 backdrop-blur-md">
+          <div className="no-print sticky top-[var(--app-sticky-top)] z-20 border-b border-line bg-white/95 backdrop-blur-md">
             <div className="max-w-[980px] mx-auto px-3 py-2 sm:px-6 sm:py-2.5">
               {fourTabNav}
             </div>
@@ -3920,8 +3920,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         /* ===================================================================
             독립 폴백 헤더 (전역 통합 헤더 미사용 시)
            =================================================================== */
-        <header className="no-print sticky top-0 z-30 border-b border-[#E5E8EB] bg-[#FFFFFF]/95 backdrop-blur-md safe-area-top">
-          <div className="border-b border-[#F2F4F6] bg-[#FAFBFD]">
+        <header className="no-print sticky top-0 z-30 border-b border-line bg-[#FFFFFF]/95 backdrop-blur-md safe-area-top">
+          <div className="border-b border-surface-canvas bg-surface-subtle">
             <div className="mx-auto flex max-w-[980px] items-center justify-between gap-t2 px-3 py-1.5 sm:px-6">
               <div className="flex min-w-0 items-center gap-t2">
                 <AppBrandMark
@@ -3931,7 +3931,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 <button
                   type="button"
                   onClick={onExitToCollab}
-                  className="inline-flex items-center gap-t1 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[12px] font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6] sm:hidden"
+                  className="inline-flex items-center gap-t1 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[12px] font-bold text-ink-secondary ring-1 ring-line transition hover:bg-surface-canvas sm:hidden"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>행사 협업</span>
@@ -3940,14 +3940,14 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 <div
                   role="tablist"
                   aria-label="앱 모드 전환"
-                  className="hidden items-center rounded-xl bg-[#EEF1F5] p-0.5 sm:inline-flex"
+                  className="hidden items-center rounded-xl bg-surface-recessed p-0.5 sm:inline-flex"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={false}
                     onClick={onExitToCollab}
-                    className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[12px] font-semibold text-[#4E5968] transition hover:text-[#191F28]"
+                    className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[12px] font-semibold text-ink-secondary transition hover:text-ink-primary"
                   >
                     <Layers className="h-3.5 w-3.5" />
                     <span>행사 협업</span>
@@ -3956,7 +3956,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                     type="button"
                     role="tab"
                     aria-selected={true}
-                    className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[12px] font-bold text-[#1B64DA] shadow-2xs"
+                    className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[12px] font-bold text-brand-primary shadow-2xs"
                   >
                     <Calculator className="h-3.5 w-3.5" />
                     <span>회계·결산</span>
@@ -3964,8 +3964,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 </div>
               </div>
 
-              <div className="flex min-w-0 items-center gap-t2 text-[11.5px] font-semibold text-[#6B7684]">
-                <span className="truncate font-bold text-[#191F28]">
+              <div className="flex min-w-0 items-center gap-t2 text-[11.5px] font-semibold text-ink-muted">
+                <span className="truncate font-bold text-ink-primary">
                   {currentMemberName}
                 </span>
                 <span className="hidden truncate sm:inline">
@@ -3978,16 +3978,16 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           <div className="max-w-[980px] mx-auto px-2.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-t1 sm:gap-t2">
             {/* 좌측: 브랜드 & 귀속 연월 선택기 */}
             <div className="flex items-center gap-t2 min-w-0">
-              <div className="hidden sm:flex w-9 h-9 rounded-2xl bg-[#3182F6] text-[#FFFFFF] items-center justify-center font-bold text-[15px] shrink-0">
+              <div className="hidden sm:flex w-9 h-9 rounded-2xl bg-brand-primary text-[#FFFFFF] items-center justify-center font-bold text-[15px] shrink-0">
                 청
               </div>
 
-              <div className="flex items-center bg-[#F9FAFB] rounded-full px-0.5 py-0.5 sm:px-1.5 sm:py-1 shrink-0">
+              <div className="flex items-center bg-surface-subtle rounded-full px-0.5 py-0.5 sm:px-1.5 sm:py-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => stepMonth(-1)}
                   aria-label="이전 달"
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-ink-secondary hover:bg-line shrink-0 active:scale-[0.97] transition-all duration-150"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -3996,15 +3996,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                   type="button"
                   onClick={() => setIsPeriodModalOpen(true)}
                   aria-label="회계연도 및 귀속 월 선택"
-                  className="flex items-center gap-0.5 sm:gap-t1 px-1 sm:px-2 py-1 rounded-full hover:bg-[#E5E8EB]/60 active:scale-[0.97] transition-all"
+                  className="flex items-center gap-0.5 sm:gap-t1 px-1 sm:px-2 py-1 rounded-full hover:bg-line/60 active:scale-[0.97] transition-all"
                 >
-                  <Calendar className="hidden sm:block w-3.5 h-3.5 text-[#3182F6] shrink-0" />
-                  <span className="text-[13px] sm:text-[15px] font-bold text-[#191F28] tabular-nums whitespace-nowrap">
+                  <Calendar className="hidden sm:block w-3.5 h-3.5 text-brand-primary shrink-0" />
+                  <span className="text-[13px] sm:text-[15px] font-bold text-ink-primary tabular-nums whitespace-nowrap">
                     {formatYearMonthKorean(yearMonth)}
                   </span>
                   <ChevronDown
                     aria-hidden="true"
-                    className="w-3.5 h-3.5 text-[#4E5968] shrink-0"
+                    className="w-3.5 h-3.5 text-ink-secondary shrink-0"
                   />
                 </button>
 
@@ -4012,7 +4012,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                   type="button"
                   onClick={() => stepMonth(1)}
                   aria-label="다음 달"
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[#4E5968] hover:bg-[#E5E8EB] shrink-0 active:scale-[0.97] transition-all duration-150"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-ink-secondary hover:bg-line shrink-0 active:scale-[0.97] transition-all duration-150"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -4027,7 +4027,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 type="button"
                 onClick={() => openSettingsAt('connection')}
                 aria-label="설정"
-                className="w-7 h-7 sm:w-auto sm:h-8 sm:px-3 rounded-full bg-[#E5E8EB] hover:bg-[#D1D6DB] text-[#191F28] text-[12.5px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ease-out"
+                className="w-7 h-7 sm:w-auto sm:h-8 sm:px-3 rounded-full bg-line hover:bg-line-strong text-ink-primary text-[12.5px] font-semibold flex items-center justify-center gap-t1 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 ease-out"
               >
                 <Settings className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">설정</span>
@@ -4048,7 +4048,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
             className={`rounded-2xl px-4 py-2.5 flex items-center justify-between gap-t3 text-[13px] font-semibold ${
               syncToast.tone === 'warning'
                 ? 'bg-[#FFEEF0] text-[#F04452]'
-                : 'bg-[#E8F3FF] text-[#1B64DA]'
+                : 'bg-brand-soft text-brand-primary'
             }`}
           >
             <div className="flex items-center gap-t2 min-w-0">
@@ -4457,21 +4457,21 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         variant="modal"
       >
         <div className="space-y-t4 pt-1">
-          <p className="text-[14px] text-[#4E5968] leading-relaxed [word-break:keep-all]">
+          <p className="text-[14px] text-ink-secondary leading-relaxed [word-break:keep-all]">
             로컬과 드라이브에 서로 다른 내역이 있습니다. 유지할 데이터를 선택하세요.
           </p>
 
-          <div className="rounded-2xl bg-[#F9FAFB] p-t3 space-y-t2 text-[13px] text-[#4E5968] tabular-nums">
+          <div className="rounded-2xl bg-surface-subtle p-t3 space-y-t2 text-[13px] text-ink-secondary tabular-nums">
             <div className="flex items-center justify-between">
               <span>이 기기 장부 내역</span>
-              <span className="font-bold text-[#191F28]">
+              <span className="font-bold text-ink-primary">
                 {transactions.length}건
               </span>
             </div>
             {pendingCloudConflict?.remoteModifiedTime && (
               <div className="flex items-center justify-between">
                 <span>구글 드라이브 최근 저장</span>
-                <span className="font-semibold text-[#1B64DA]">
+                <span className="font-semibold text-brand-primary">
                   {new Date(
                     pendingCloudConflict.remoteModifiedTime
                   ).toLocaleString('ko-KR')}
@@ -4485,7 +4485,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               type="button"
               disabled={isResolvingConflict}
               onClick={() => void handleResolveCloudConflict('pull')}
-              className="w-full h-12 rounded-2xl bg-[#3182F6] hover:bg-[#1B64DA] disabled:opacity-50 text-[#FFFFFF] text-[14.5px] font-bold active:scale-[0.97] transition-all duration-150"
+              className="w-full h-12 rounded-2xl bg-brand-primary hover:bg-brand-primary-hover disabled:opacity-50 text-[#FFFFFF] text-[14.5px] font-bold active:scale-[0.97] transition-all duration-150"
             >
               {isResolvingConflict
                 ? '동기화 처리 중...'
@@ -4495,7 +4495,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               type="button"
               disabled={isResolvingConflict}
               onClick={() => void handleResolveCloudConflict('push')}
-              className="w-full h-11 rounded-2xl bg-[#F2F4F6] hover:bg-[#E5E8EB] disabled:opacity-50 text-[#191F28] text-[13.5px] font-semibold active:scale-[0.97] transition-all duration-150"
+              className="w-full h-11 rounded-2xl bg-surface-canvas hover:bg-line disabled:opacity-50 text-ink-primary text-[13.5px] font-semibold active:scale-[0.97] transition-all duration-150"
             >
               이 기기 데이터로 드라이브 덮어쓰기
             </button>

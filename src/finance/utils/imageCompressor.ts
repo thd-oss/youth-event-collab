@@ -357,7 +357,7 @@ export function generateMockReceiptSvgDataUrl(params: MockReceiptParams): string
     <!-- 승인 정보 -->
     <text x="36" y="${totalSectionY + 102}" font-family="'Pretendard Variable', Pretendard, sans-serif" font-size="12.5" fill="#4E5968">결제수단 : ${escapeXml(params.cardName)} (일시불)</text>
     <text x="36" y="${totalSectionY + 122}" font-family="'Pretendard Variable', Pretendard, sans-serif" font-size="12.5" fill="#4E5968">승인번호 : ${escapeXml(params.approvalNo)}   [정상승인]</text>
-    ${params.note ? `<text x="36" y="${totalSectionY + 142}" font-family="'Pretendard Variable', Pretendard, sans-serif" font-size="12" fill="#3182F6" font-weight="600">비고 : ${escapeXml(params.note)}</text>` : ''}
+    ${params.note ? `<text x="36" y="${totalSectionY + 142}" font-family="'Pretendard Variable', Pretendard, sans-serif" font-size="12" fill="#661926" font-weight="600">비고 : ${escapeXml(params.note)}</text>` : ''}
 
     <!-- 하단 바코드 -->
     <g transform="translate(85, ${totalSectionY + 154})">

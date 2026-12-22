@@ -41,7 +41,7 @@ export const EventDeleteConfirmModal: React.FC<EventDeleteConfirmModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+              className="min-h-[44px] whitespace-nowrap rounded-2xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-semibold text-ink-secondary transition hover:bg-surface-subtle"
             >
               취소
             </button>
@@ -60,10 +60,10 @@ export const EventDeleteConfirmModal: React.FC<EventDeleteConfirmModalProps> = (
       }
     >
       <div className="space-y-t3">
-        <div className="rounded-2xl bg-[#F6F8FB] px-4 py-3">
-          <p className="text-[14.5px] font-bold text-[#191F28]">{event.title}</p>
+        <div className="rounded-2xl bg-surface-subtle px-4 py-3">
+          <p className="text-[14.5px] font-bold text-ink-primary">{event.title}</p>
           {impactItems.length > 0 && (
-            <p className="mt-t1 text-[12.5px] font-medium text-[#6B7684] tabular-nums">
+            <p className="mt-t1 text-[12.5px] font-medium text-ink-muted tabular-nums">
               함께 삭제: {impactItems.join(' · ')}
             </p>
           )}

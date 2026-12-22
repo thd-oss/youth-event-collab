@@ -801,10 +801,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
             <button
               type="button"
               onClick={() => setIsConfigExpanded(true)}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12.5px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[12.5px] font-semibold text-ink-secondary whitespace-nowrap transition hover:bg-surface-canvas active:scale-[0.97]"
             >
               <SlidersHorizontal
-                className="h-3.5 w-3.5 shrink-0 text-[#6B7684]"
+                className="h-3.5 w-3.5 shrink-0 text-ink-muted"
                 aria-hidden="true"
               />
               <span>옵션</span>
@@ -814,7 +814,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
               type="button"
               disabled={isPreparingPrint}
               onClick={() => void handlePrint()}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#3182F6] px-3.5 text-[12.5px] font-bold text-white whitespace-nowrap transition hover:bg-[#1B64DA] active:scale-[0.97] disabled:opacity-60"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-brand-primary px-3.5 text-[12.5px] font-bold text-white whitespace-nowrap transition hover:bg-brand-primary-hover active:scale-[0.97] disabled:opacity-60"
             >
               <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{isPreparingPrint ? '준비 중...' : '인쇄 / PDF'}</span>
@@ -890,10 +890,10 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           <ContentZone variant="metric" className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="type-meta font-semibold text-[#1B64DA]">
+                <div className="type-meta font-semibold text-brand-primary">
                   {yearMonthTitle} · {ACCOUNT_LABELS[accountFilter]} 결산 요약
                 </div>
-                <div className="type-kpi-value mt-1 text-[#191F28]">
+                <div className="type-kpi-value mt-1 text-ink-primary">
                   잔액 {formatWon(currentBalance)}
                 </div>
                 <div className="type-meta mt-0.5 break-words [word-break:keep-all]">
@@ -904,7 +904,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
               <span
                 className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-bold tabular-nums ${
                   missingReceiptCount === 0
-                    ? 'bg-[#EDF4FF] text-[#1B64DA]'
+                    ? 'bg-brand-soft text-brand-primary'
                     : 'bg-[#FFF0F1] text-[#C81E2B]'
                 }`}
               >
@@ -915,21 +915,21 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
             </div>
 
             <div className="grid grid-cols-3 gap-2 tabular-nums">
-              <div className="min-w-0 rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-2.5 sm:p-3">
+              <div className="min-w-0 rounded-2xl border border-surface-recessed bg-surface-subtle p-2.5 sm:p-3">
                 <div className="type-meta">전월 이월</div>
-                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-[#4E5968] sm:text-[14px]">
+                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-ink-secondary sm:text-[14px]">
                   {formatWon(carryoverAmount)}
                 </div>
               </div>
-              <div className="min-w-0 rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-2.5 sm:p-3">
+              <div className="min-w-0 rounded-2xl border border-surface-recessed bg-surface-subtle p-2.5 sm:p-3">
                 <div className="type-meta">금월 수입</div>
-                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-[#1B64DA] sm:text-[14px]">
+                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-brand-primary sm:text-[14px]">
                   +{formatWon(monthlyIncome)}
                 </div>
               </div>
-              <div className="min-w-0 rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-2.5 sm:p-3">
+              <div className="min-w-0 rounded-2xl border border-surface-recessed bg-surface-subtle p-2.5 sm:p-3">
                 <div className="type-meta">금월 지출</div>
-                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-[#191F28] sm:text-[14px]">
+                <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-ink-primary sm:text-[14px]">
                   -{formatWon(monthlyExpense)}
                 </div>
               </div>
@@ -974,7 +974,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           {filteredInspectorItems.length === 0 ? (
             <div className="px-4 md:px-0">
               <EmptyStateCard
-                icon={<CheckCircle2 className="h-5 w-5 text-[#3182F6]" />}
+                icon={<CheckCircle2 className="h-5 w-5 text-brand-primary" />}
                 title={
                   inspectorFilter === 'missing'
                     ? '미첨부 영수증이 없습니다'
@@ -1004,19 +1004,19 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-lg bg-[#191F28] px-2.5 py-0.5 text-[12px] font-bold text-white tabular-nums">
+                          <span className="rounded-lg bg-ink-primary px-2.5 py-0.5 text-[12px] font-bold text-white tabular-nums">
                             증빙 {tx.evidenceNo}
                           </span>
-                          <span className="rounded-lg bg-[#F2F4F6] px-2 py-0.5 text-[11.5px] font-semibold text-[#4E5968] tabular-nums">
+                          <span className="rounded-lg bg-surface-canvas px-2 py-0.5 text-[11.5px] font-semibold text-ink-secondary tabular-nums">
                             {formatShortDate(tx.date)}
                           </span>
-                          <span className="rounded-lg bg-[#EDF4FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA]">
+                          <span className="rounded-lg bg-brand-soft px-2 py-0.5 text-[11.5px] font-bold text-brand-primary">
                             {tx.category}
                             {tx.subCategory ? ` › ${tx.subCategory}` : ''}
                             {tx.detailCategory ? ` › ${tx.detailCategory}` : ''}
                           </span>
                           {mj && (
-                            <span className="rounded-lg bg-[#F9FAFB] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+                            <span className="rounded-lg bg-surface-subtle px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
                               {mj.name.split(' ')[0]}
                             </span>
                           )}
@@ -1027,7 +1027,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                       </div>
 
                       <div className="shrink-0 text-right tabular-nums">
-                        <div className="text-[15.5px] font-bold text-[#191F28]">
+                        <div className="text-[15.5px] font-bold text-ink-primary">
                           {formatWon(tx.amount)}
                         </div>
                         <div className="type-meta">{tx.paymentMethod}</div>
@@ -1035,7 +1035,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     </div>
 
                     {/* 영수증 이미지 프리뷰 또는 즉시 등록 */}
-                    <div className="relative flex min-h-[210px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#EFF2F5] bg-[#F9FAFB] p-3">
+                    <div className="relative flex min-h-[210px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-surface-recessed bg-surface-subtle p-3">
                       {tx.receiptImage ? (
                         <div className="flex w-full flex-col items-center space-y-2.5">
                           {/* 우상단 분할/긴 영수증 뱃지 */}
@@ -1043,7 +1043,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenSplitEditor(tx, 'place')}
-                              className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-xl bg-[#191F28]/90 px-2.5 py-1 text-[11.5px] font-bold text-white active:scale-[0.97]"
+                              className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-xl bg-ink-primary/90 px-2.5 py-1 text-[11.5px] font-bold text-white active:scale-[0.97]"
                             >
                               <Scissors className="h-3 w-3" />
                               <span>{splitPieceCount}조각 분할됨</span>
@@ -1052,7 +1052,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenSplitEditor(tx, 'cut')}
-                              className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-xl bg-[#EDF4FF] px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA] active:scale-[0.97]"
+                              className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-xl bg-brand-soft px-2.5 py-1 text-[11.5px] font-bold text-brand-primary active:scale-[0.97]"
                             >
                               <Scissors className="h-3 w-3" />
                               <span>긴 영수증 · 분할</span>
@@ -1070,8 +1070,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           />
 
                           <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-1">
-                            <label className="flex h-9 min-w-[100px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]">
-                              <Camera className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" />
+                            <label className="flex h-9 min-w-[100px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[12px] font-semibold text-ink-secondary whitespace-nowrap transition hover:bg-surface-canvas active:scale-[0.97]">
+                              <Camera className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                               <span>
                                 {isUploading ? '저장 중...' : '사진 교체'}
                               </span>
@@ -1097,8 +1097,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                               }
                               className={`flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl px-3 text-[12px] font-bold whitespace-nowrap transition active:scale-[0.97] ${
                                 isSplit || isLong
-                                  ? 'bg-[#EDF4FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
-                                  : 'border border-[#E5E8EB] bg-white text-[#333D4B] hover:bg-[#F2F4F6]'
+                                  ? 'bg-brand-soft text-brand-primary hover:bg-brand-border'
+                                  : 'border border-line bg-white text-ink-secondary hover:bg-surface-canvas'
                               }`}
                             >
                               <Scissors className="h-3.5 w-3.5 shrink-0" />
@@ -1108,9 +1108,9 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onSelectTransaction(tx)}
-                              className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+                              className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border border-line bg-white px-3 text-[12px] font-semibold text-ink-secondary whitespace-nowrap transition hover:bg-surface-canvas active:scale-[0.97]"
                             >
-                              <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#6B7684]" />
+                              <Edit3 className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                               <span>상세</span>
                             </button>
                           </div>
@@ -1121,7 +1121,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             [{tx.evidenceNo}] 영수증 미첨부
                           </div>
                           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                            <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EDF4FF] px-3.5 text-[12.5px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] active:scale-[0.97]">
+                            <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-[12.5px] font-bold text-brand-primary transition hover:bg-brand-border active:scale-[0.97]">
                               <Camera className="h-4 w-4" />
                               <span>
                                 {isUploading ? '저장 중...' : '사진 등록'}
@@ -1141,9 +1141,9 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onSelectTransaction(tx)}
-                              className="flex h-9 items-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3.5 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+                              className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 text-[12.5px] font-semibold text-ink-secondary transition hover:bg-surface-canvas active:scale-[0.97]"
                             >
-                              <Sparkles className="h-4 w-4 text-[#3182F6]" />
+                              <Sparkles className="h-4 w-4 text-brand-primary" />
                               <span>AI 스캔</span>
                             </button>
                           </div>
@@ -1163,7 +1163,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                           handleInlineMemoChange(tx, e.target.value)
                         }
                         placeholder="산출근거 입력"
-                        className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 text-[13px] text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                        className="h-10 w-full rounded-xl border border-line bg-surface-subtle px-3.5 text-[13px] text-ink-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
                       />
                     </div>
                   </ContentZone>
@@ -1238,8 +1238,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     onClick={() => handleDensityChange(2)}
                     className={`h-8 rounded-[10px] px-2.5 text-[12px] font-bold whitespace-nowrap transition ${
                       density === 2
-                        ? 'bg-white text-[#191F28] shadow-2xs'
-                        : 'text-[#6B7684] hover:text-[#191F28]'
+                        ? 'bg-white text-ink-primary shadow-2xs'
+                        : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
                     2칸
@@ -1250,8 +1250,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     onClick={() => handleDensityChange(4)}
                     className={`h-8 rounded-[10px] px-2.5 text-[12px] font-bold whitespace-nowrap transition ${
                       density === 4
-                        ? 'bg-white text-[#191F28] shadow-2xs'
-                        : 'text-[#6B7684] hover:text-[#191F28]'
+                        ? 'bg-white text-ink-primary shadow-2xs'
+                        : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
                     4칸
@@ -1264,12 +1264,12 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 onClick={() =>
                   setA4ZoomMode((prev) => (prev === 'fit' ? 'actual' : 'fit'))
                 }
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-semibold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[12px] font-semibold text-ink-secondary whitespace-nowrap transition hover:bg-surface-canvas active:scale-[0.97]"
               >
                 {a4ZoomMode === 'fit' ? (
                   <>
                     <Maximize2
-                      className="h-3.5 w-3.5 shrink-0 text-[#6B7684]"
+                      className="h-3.5 w-3.5 shrink-0 text-ink-muted"
                       aria-hidden="true"
                     />
                     <span>100% 보기</span>
@@ -1277,7 +1277,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 ) : (
                   <>
                     <Minimize2
-                      className="h-3.5 w-3.5 shrink-0 text-[#6B7684]"
+                      className="h-3.5 w-3.5 shrink-0 text-ink-muted"
                       aria-hidden="true"
                     />
                     <span>화면 맞춤</span>
@@ -1795,7 +1795,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                     onClick={() =>
                                       handleOpenSplitEditor(tx, 'place')
                                     }
-                                    className="no-print hidden sm:flex absolute top-2 right-2 z-10 px-2 py-1 rounded-lg bg-[#191F28]/80 text-[#FFFFFF] text-[10.5px] font-semibold items-center gap-1 hover:bg-[#191F28] active:scale-[0.97]"
+                                    className="no-print hidden sm:flex absolute top-2 right-2 z-10 px-2 py-1 rounded-lg bg-ink-primary/80 text-[#FFFFFF] text-[10.5px] font-semibold items-center gap-1 hover:bg-ink-primary active:scale-[0.97]"
                                   >
                                     <Scissors className="w-3 h-3" />
                                     <span>배치 수정</span>
@@ -1873,7 +1873,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                         onClick={() =>
                                           handleOpenSplitEditor(tx, 'cut')
                                         }
-                                        className="no-print hidden sm:flex absolute top-2 right-2 z-10 px-2 py-1 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[10.5px] font-bold items-center gap-1 active:scale-[0.97]"
+                                        className="no-print hidden sm:flex absolute top-2 right-2 z-10 px-2 py-1 rounded-lg bg-brand-soft text-brand-primary text-[10.5px] font-bold items-center gap-1 active:scale-[0.97]"
                                       >
                                         <Scissors className="w-3 h-3" />
                                         <span>긴 영수증 · 분할</span>
@@ -1905,7 +1905,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onSelectTransaction(tx)}
-                                      className="no-print mt-3 px-3 py-1.5 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[11.5px] font-semibold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
+                                      className="no-print mt-3 px-3 py-1.5 rounded-xl bg-brand-primary text-[#FFFFFF] text-[11.5px] font-semibold flex items-center gap-1 active:scale-[0.97] transition-all duration-150"
                                     >
                                       <Upload className="w-3.5 h-3.5" />
                                       사진 등록
@@ -1960,13 +1960,13 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           <div className="space-y-2.5">
             <h3 className="type-zone-title-ref">영수증 출력 옵션</h3>
 
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-3">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3">
               <div className="flex min-w-0 items-center gap-2">
                 <Layers
-                  className="h-4 w-4 shrink-0 text-[#6B7684]"
+                  className="h-4 w-4 shrink-0 text-ink-muted"
                   aria-hidden="true"
                 />
-                <span className="text-[14px] font-semibold text-[#191F28]">
+                <span className="text-[14px] font-semibold text-ink-primary">
                   영수증 이미지 비율
                 </span>
               </div>
@@ -1977,7 +1977,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     prev === 'contain' ? 'width' : 'contain'
                   )
                 }
-                className="h-8 shrink-0 rounded-xl border border-[#E5E8EB] bg-white px-3 text-[12px] font-bold text-[#333D4B] whitespace-nowrap transition hover:bg-[#F2F4F6] active:scale-[0.97]"
+                className="h-8 shrink-0 rounded-xl border border-line bg-white px-3 text-[12px] font-bold text-ink-secondary whitespace-nowrap transition hover:bg-surface-canvas active:scale-[0.97]"
               >
                 {fitMode === 'contain' ? '비율: 전체 맞춤' : '비율: 폭 맞춤'}
               </button>
@@ -1999,7 +1999,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           </div>
 
           {/* 결재선 & 계정 */}
-          <div className="space-y-3 border-t border-[#EFF2F5] pt-4">
+          <div className="space-y-3 border-t border-surface-recessed pt-4">
             <h3 className="type-zone-title-ref">결재선 · 계정</h3>
 
             <div>
@@ -2015,7 +2015,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                 onChange={(e) =>
                   onAccountFilterChange(e.target.value as AccountType)
                 }
-                className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-semibold text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                className="h-10 w-full rounded-xl border border-line bg-surface-subtle px-3 text-[13px] font-semibold text-ink-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
               >
                 <option value="all">계정: 전체 통합</option>
                 <option value="general">계정: 일반회계(운영비)</option>
@@ -2050,7 +2050,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                       departmentName: e.target.value,
                     })
                   }
-                  className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-medium text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  className="h-10 w-full rounded-xl border border-line bg-surface-subtle px-3 text-[13px] font-medium text-ink-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
                 />
               </div>
               <div>
@@ -2066,7 +2066,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                       authorName: e.target.value,
                     })
                   }
-                  className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-medium text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                  className="h-10 w-full rounded-xl border border-line bg-surface-subtle px-3 text-[13px] font-medium text-ink-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
                 />
               </div>
             </div>
@@ -2081,7 +2081,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     type="text"
                     value={settings.approvalRoles[idx]}
                     onChange={(e) => handleRoleChange(idx, e.target.value)}
-                    className="h-10 w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 text-[13px] font-medium text-[#191F28] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    className="h-10 w-full rounded-xl border border-line bg-surface-subtle px-3 text-[13px] font-medium text-ink-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
                   />
                 </div>
               ))}
@@ -2092,7 +2092,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
             <button
               type="button"
               onClick={() => setIsConfigExpanded(false)}
-              className="h-11 w-full rounded-2xl bg-[#191F28] text-[14px] font-bold text-white transition hover:bg-[#333D4B] active:scale-[0.98]"
+              className="h-11 w-full rounded-2xl bg-ink-primary text-[14px] font-bold text-white transition hover:bg-ink-secondary active:scale-[0.98]"
             >
               완료
             </button>

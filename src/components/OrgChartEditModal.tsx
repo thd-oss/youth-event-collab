@@ -402,7 +402,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
       onClose={onClose}
       title="조직도 편집"
       contextMeta={
-        <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968]">
+        <span className="whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-bold text-ink-secondary">
           {activeTerm.name}
         </span>
       }
@@ -413,7 +413,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
             <button
               type="submit"
               form={orgFormId}
-              className="whitespace-nowrap rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+              className="whitespace-nowrap rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover"
             >
               조직도 저장
             </button>
@@ -446,10 +446,10 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         )}
 
         {/* 새 구성원 빠른 추가 바 */}
-        <div className="flex flex-wrap items-center gap-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3 py-2">
+        <div className="flex flex-wrap items-center gap-t2 rounded-2xl border border-line bg-surface-subtle px-3 py-2">
           <UserPlus
             aria-hidden="true"
-            className="h-4 w-4 shrink-0 text-[#3182F6]"
+            className="h-4 w-4 shrink-0 text-brand-primary"
           />
           <input
             type="text"
@@ -463,12 +463,12 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               }
             }}
             placeholder="새 구성원 이름"
-            className="min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12.5px] outline-none focus:border-[#3182F6]"
+            className="min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12.5px] outline-none focus:border-brand-primary"
           />
           <button
             type="button"
             onClick={handleQuickAddMember}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[#191F28] px-3 py-1.5 text-[11.5px] font-bold text-white"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-ink-primary px-3 py-1.5 text-[11.5px] font-bold text-white"
           >
             + 등록
           </button>
@@ -482,19 +482,19 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         {/* Tab 1: 부장집사 · 담당 교역자 */}
         {editTab === 'leadership' && (
           <div className="grid grid-cols-1 gap-t3 @min-[480px]:grid-cols-2">
-            <div className="min-w-0 space-y-t2 rounded-2xl border border-[#DBEAFE] bg-[#F8FBFF] p-t3">
+            <div className="min-w-0 space-y-t2 rounded-2xl border border-brand-border bg-[#F8FBFF] p-t3">
               <div className="flex items-center justify-between gap-t2">
-                <span className="text-[13px] font-extrabold text-[#191F28]">
+                <span className="text-[13px] font-extrabold text-ink-primary">
                   부장집사
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]">
+                <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-brand-primary ring-1 ring-brand-border">
                   행정 총괄
                 </span>
               </div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-deacon-role`}
-                  className="mb-t2 block text-[11px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[11px] font-semibold text-ink-muted"
                 >
                   직함
                 </label>
@@ -504,13 +504,13 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                   value={dDeaconRole}
                   onChange={(e) => setDDeaconRole(e.target.value)}
                   placeholder="부장집사"
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
+                  className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-1.5 text-[12.5px] font-bold"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-deacon-name`}
-                  className="mb-t2 block text-[11px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[11px] font-semibold text-ink-muted"
                 >
                   이름
                 </label>
@@ -520,13 +520,13 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                   value={dDeaconName}
                   onChange={(e) => setDDeaconName(e.target.value)}
                   placeholder="예: 김부장 집사"
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
+                  className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-1.5 text-[12.5px]"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-deacon-member`}
-                  className="mb-t2 block text-[11px] font-semibold text-[#6B7684]"
+                  className="mb-t2 block text-[11px] font-semibold text-ink-muted"
                 >
                   허브 계정 (선택)
                 </label>
@@ -539,7 +539,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                     const found = allEditableMembers.find((m) => m.id === id);
                     if (found) setDDeaconName(found.name);
                   }}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                  className="w-full min-w-0 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[12px]"
                 >
                   <option value="">미연결</option>
                   {allEditableMembers.map((m) => (
@@ -555,23 +555,23 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                 value={dDeaconNote}
                 onChange={(e) => setDDeaconNote(e.target.value)}
                 placeholder="비고 (선택)"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-1.5 text-[12px]"
               />
             </div>
 
-            <div className="min-w-0 space-y-t2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F5F9FF] p-t3">
+            <div className="min-w-0 space-y-t2 rounded-2xl border-2 border-brand-border bg-brand-soft p-t3">
               <div className="flex items-center justify-between gap-t2">
-                <span className="text-[13px] font-extrabold text-[#1B64DA]">
+                <span className="text-[13px] font-extrabold text-brand-primary">
                   담당 교역자
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-md bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-primary px-1.5 py-0.5 text-[10px] font-bold text-white">
                   행정·목양 총괄
                 </span>
               </div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-pastor-role`}
-                  className="mb-t2 block text-[11px] font-semibold text-[#4E5968]"
+                  className="mb-t2 block text-[11px] font-semibold text-ink-secondary"
                 >
                   직함
                 </label>
@@ -581,13 +581,13 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                   value={dPastorRole}
                   onChange={(e) => setDPastorRole(e.target.value)}
                   placeholder="담당 교역자"
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
+                  className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-1.5 text-[12.5px] font-bold"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-pastor-name`}
-                  className="mb-t2 block text-[11px] font-semibold text-[#4E5968]"
+                  className="mb-t2 block text-[11px] font-semibold text-ink-secondary"
                 >
                   이름
                 </label>
@@ -597,13 +597,13 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                   value={dPastorName}
                   onChange={(e) => setDPastorName(e.target.value)}
                   placeholder="예: 홍길동 목사"
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px]"
+                  className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-1.5 text-[12.5px]"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-pastor-member`}
-                  className="mb-t2 block text-[11px] font-semibold text-[#4E5968]"
+                  className="mb-t2 block text-[11px] font-semibold text-ink-secondary"
                 >
                   푸시 수신 계정
                 </label>
@@ -616,7 +616,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                     const found = allEditableMembers.find((m) => m.id === id);
                     if (found) setDPastorName(found.name);
                   }}
-                  className="w-full min-w-0 rounded-xl border border-[#BFDBFE] bg-white px-2.5 py-1.5 text-[12px] font-semibold"
+                  className="w-full min-w-0 rounded-xl border border-brand-border bg-white px-2.5 py-1.5 text-[12px] font-semibold"
                 >
                   <option value="">미연결</option>
                   {allEditableMembers.map((m) => (
@@ -632,7 +632,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                 value={dPastorNote}
                 onChange={(e) => setDPastorNote(e.target.value)}
                 placeholder="비고 (선택)"
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-1.5 text-[12px]"
               />
             </div>
           </div>
@@ -654,12 +654,12 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                   }
                 }}
                 placeholder="새 직책명 (예: 기획부장)"
-                className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[12.5px]"
+                className="min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[12.5px]"
               />
               <button
                 type="button"
                 onClick={handleAddStandingRole}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-2 text-[12px] font-bold text-brand-primary"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>직책 추가</span>
@@ -676,7 +676,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                 return (
                   <div
                     key={role.id}
-                    className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
+                    className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
                   >
                     <div className="flex items-center justify-between gap-t2">
                       <input
@@ -690,17 +690,17 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                             )
                           )
                         }
-                        className="min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1 text-[13px] font-extrabold text-[#191F28]"
+                        className="min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[13px] font-extrabold text-ink-primary"
                       />
                       <div className="flex shrink-0 items-center gap-t2">
-                        <span className="whitespace-nowrap text-[11px] font-semibold text-[#6B7684] tabular-nums">
+                        <span className="whitespace-nowrap text-[11px] font-semibold text-ink-muted tabular-nums">
                           {assignedIds.size}명
                         </span>
                         <button
                           type="button"
                           onClick={() => handleDeleteStandingRole(role.id)}
                           aria-label={`${role.name} 직책 삭제`}
-                          className="ui-target-btn rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                          className="ui-target-btn rounded-lg p-1 text-ink-subtle hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -716,8 +716,8 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                             onClick={() => toggleExecRoleMember(role.id, m.id)}
                             className={`whitespace-nowrap rounded-lg px-2 py-1 text-[11.5px] font-semibold transition ${
                               active
-                                ? 'bg-[#3182F6] text-white'
-                                : 'bg-white text-[#4E5968] ring-1 ring-[#E5E8EB] hover:bg-[#F2F4F6]'
+                                ? 'bg-brand-primary text-white'
+                                : 'bg-white text-ink-secondary ring-1 ring-line hover:bg-surface-canvas'
                             }`}
                           >
                             {m.name}
@@ -736,7 +736,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         {editTab === 'teams' && (
           <div className="space-y-t3">
             <div className="flex items-center justify-between gap-t2">
-              <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
+              <span className="text-[12.5px] font-bold text-ink-primary tabular-nums">
                 총 {dTeams.length}개 팀
               </span>
               <button
@@ -752,7 +752,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                     },
                   ])
                 }
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] font-bold text-[#1B64DA]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[11.5px] font-bold text-brand-primary"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>기능팀 추가</span>
@@ -763,7 +763,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               {dTeams.map((team, idx) => (
                 <div
                   key={team.id}
-                  className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
+                  className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
                 >
                   <div className="grid grid-cols-1 gap-t2 @min-[440px]:grid-cols-2 @min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
                     <input
@@ -778,7 +778,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         )
                       }
                       placeholder="팀명 (예: 새가족팀)"
-                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[13px] font-bold @min-[440px]:col-span-2 @min-[600px]:col-span-1"
+                      className="w-full min-w-0 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[13px] font-bold @min-[440px]:col-span-2 @min-[600px]:col-span-1"
                     />
                     <select
                       value={team.leadMemberId || ''}
@@ -792,7 +792,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         )
                       }
                       aria-label="팀장"
-                      className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                      className="w-full min-w-0 rounded-xl border border-line bg-white px-2 py-1.5 text-[12px] font-semibold"
                     >
                       <option value="">팀장 미지정</option>
                       {allEditableMembers.map((m) => (
@@ -817,7 +817,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                           )
                         }
                         aria-label="부팀장"
-                        className="w-full min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-white px-2 py-1.5 text-[12px] font-semibold"
+                        className="w-full min-w-0 flex-1 rounded-xl border border-line bg-white px-2 py-1.5 text-[12px] font-semibold"
                       >
                         <option value="">부팀장 없음</option>
                         {allEditableMembers.map((m) => (
@@ -832,7 +832,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                           setDTeams((prev) => prev.filter((_, i) => i !== idx))
                         }
                         aria-label="기능팀 삭제"
-                        className="ui-target-btn shrink-0 rounded-lg p-1.5 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                        className="ui-target-btn shrink-0 rounded-lg p-1.5 text-ink-subtle hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -850,7 +850,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                       )
                     }
                     placeholder="역할 메모 (선택)"
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                    className="w-full min-w-0 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[12px]"
                   />
                   <input
                     type="text"
@@ -864,7 +864,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                       }));
                     }}
                     placeholder="팀원 명단 (쉼표로 구분 · 예: 김주원, 정하율, 박진우)"
-                    className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                    className="w-full min-w-0 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[12px]"
                   />
                 </div>
               ))}
@@ -876,7 +876,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         {editTab === 'mokjangs' && (
           <div className="space-y-t3">
             <div className="flex flex-wrap items-center justify-between gap-t2">
-              <span className="text-[12.5px] font-bold text-[#191F28] tabular-nums">
+              <span className="text-[12.5px] font-bold text-ink-primary tabular-nums">
                 총 {dMokjangs.length}개 목장
               </span>
               <button
@@ -907,7 +907,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               {dMokjangs.map((unit, idx) => (
                 <div
                   key={unit.id}
-                  className="space-y-t2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3"
+                  className="space-y-t2 rounded-xl border border-line bg-surface-subtle p-t3"
                 >
                   <div className="grid grid-cols-1 gap-t2 @min-[440px]:grid-cols-2 @min-[620px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem_auto]">
                     <input
@@ -922,7 +922,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         )
                       }
                       placeholder="목장명"
-                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12.5px] font-bold @min-[440px]:col-span-2 @min-[620px]:col-span-1"
+                      className="w-full min-w-0 rounded-lg border border-line bg-white px-2 py-1 text-[12.5px] font-bold @min-[440px]:col-span-2 @min-[620px]:col-span-1"
                     />
                     <select
                       value={unit.leaderMemberId || ''}
@@ -951,7 +951,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         );
                       }}
                       aria-label="리더(목자)"
-                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px] font-semibold"
+                      className="w-full min-w-0 rounded-lg border border-line bg-white px-2 py-1 text-[12px] font-semibold"
                     >
                       <option value="">리더 미지정</option>
                       {allEditableMembers.map((m) => (
@@ -989,7 +989,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                         );
                       }}
                       aria-label="부리더"
-                      className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-[12px]"
+                      className="w-full min-w-0 rounded-lg border border-line bg-white px-2 py-1 text-[12px]"
                     >
                       <option value="">부리더 없음</option>
                       {allEditableMembers.map((m) => (
@@ -1014,7 +1014,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                           )
                         }
                         placeholder="인원"
-                        className="w-full min-w-0 flex-1 rounded-lg border border-[#E5E8EB] bg-white px-2 py-1 text-center text-[12px] tabular-nums @min-[620px]:flex-none"
+                        className="w-full min-w-0 flex-1 rounded-lg border border-line bg-white px-2 py-1 text-center text-[12px] tabular-nums @min-[620px]:flex-none"
                       />
                       <button
                         type="button"
@@ -1022,7 +1022,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                           setDMokjangs((prev) => prev.filter((_, i) => i !== idx))
                         }
                         aria-label="목장 삭제"
-                        className="ui-target-btn shrink-0 rounded-lg p-1 text-[#8B95A1] hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                        className="ui-target-btn shrink-0 rounded-lg p-1 text-ink-subtle hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1054,7 +1054,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                       );
                     }}
                     placeholder="목원 명단 (쉼표로 구분 · 예: 김하은, 송찬영)"
-                    className="w-full min-w-0 rounded-lg border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px]"
+                    className="w-full min-w-0 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12px]"
                   />
                 </div>
               ))}
@@ -1089,7 +1089,7 @@ export const OrgChartVisibilityConfirmModal: React.FC<
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-[#F2F4F6] px-4 text-[14px] font-bold text-[#4E5968] transition hover:bg-[#E5E8EB]"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-surface-canvas px-4 text-[14px] font-bold text-ink-secondary transition hover:bg-line"
           >
             취소
           </button>
@@ -1098,7 +1098,7 @@ export const OrgChartVisibilityConfirmModal: React.FC<
           <button
             type="button"
             onClick={onConfirm}
-            className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-[#3182F6] px-4 text-[14px] font-bold text-white transition hover:bg-[#1B64DA] active:scale-[0.98]"
+            className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-brand-primary px-4 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover active:scale-[0.98]"
           >
             {mode === 'lock'
               ? ORG_VISIBILITY_TERMS.modalHideConfirm
@@ -1108,7 +1108,7 @@ export const OrgChartVisibilityConfirmModal: React.FC<
       />
     }
   >
-    <p className="text-[14px] leading-relaxed text-[#4E5968]">
+    <p className="text-[14px] leading-relaxed text-ink-secondary">
       {mode === 'lock'
         ? ORG_VISIBILITY_TERMS.modalHideBody
         : ORG_VISIBILITY_TERMS.modalUnhideBody}

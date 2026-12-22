@@ -111,7 +111,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
         <SectionHeader
           title="사역비"
           badge={
-            <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#6B7684] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
               {Number(targetYearMonth.slice(5, 7))}월
             </span>
           }
@@ -119,7 +119,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
             <button
               type="button"
               onClick={onOpenBudgetStatusTab}
-              className="inline-flex min-h-[30px] shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-brand-primary touch-manipulation select-none hover:underline"
             >
               <span>상세</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -138,7 +138,7 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
             aria-label="조회할 목장 선택"
             value={effectiveId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="min-h-[38px] w-full appearance-none rounded-xl border border-[#E5E8EB] bg-[#F7F9FC] py-1.5 pl-3 pr-9 text-[12.5px] font-semibold text-[#191F28] outline-none transition-colors duration-150 focus:border-[#3182F6] focus:bg-white"
+            className="min-h-[38px] w-full appearance-none rounded-xl border border-line bg-surface-subtle py-1.5 pl-3 pr-9 text-[12.5px] font-semibold text-ink-primary outline-none transition-colors duration-150 focus:border-brand-primary focus:bg-white"
           >
             {access.canViewAll && (
               <option value="all">
@@ -153,18 +153,18 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
           </select>
           <ChevronDown
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#6B7684]"
+            className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-ink-muted"
           />
         </div>
       )}
 
       {/* 중첩 박스 없는 KPI 히어로 (라벨 vs 대형 수치 2배 대비) */}
-      <div className="flex flex-wrap items-end justify-between gap-x-t4 gap-y-t2 border-t border-[#EFF2F5] pt-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-t4 gap-y-t2 border-t border-surface-recessed pt-3">
         <div className="min-w-0">
-          <p className="text-[11.5px] font-semibold text-[#6B7684]">잔액</p>
+          <p className="text-[11.5px] font-semibold text-ink-muted">잔액</p>
           <p
             className={`type-kpi-value mt-0.5 whitespace-nowrap ${
-              totalRemaining < 0 ? 'text-[#C81E2B]' : 'text-[#191F28]'
+              totalRemaining < 0 ? 'text-[#C81E2B]' : 'text-ink-primary'
             }`}
           >
             {formatWon(totalRemaining)}
@@ -173,13 +173,13 @@ export const HomeMokjangBudgetCard: React.FC<HomeMokjangBudgetCardProps> = ({
         <div className="type-meta text-left text-[11.5px] @min-[280px]:text-right">
           <p className="whitespace-nowrap">
             총 {formatWon(totalBudget)} ·{' '}
-            <strong className="font-bold text-[#1B64DA]">{totalRate}%</strong>
+            <strong className="font-bold text-brand-primary">{totalRate}%</strong>
           </p>
         </div>
       </div>
 
       {/* 심방비 / 회식·모임비 헤어라인 분할 게이지 */}
-      <div className="border-t border-[#EFF2F5] pt-3">
+      <div className="border-t border-surface-recessed pt-3">
         <BudgetGaugePair
           items={[
             {

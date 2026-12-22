@@ -20,7 +20,7 @@ export const OPINION_KIND_META: Record<
   { label: string; bg: string; text: string }
 > = {
   FEEDBACK: { label: '피드백', bg: '#E6F9F1', text: '#007A52' },
-  BRIEFING: { label: '브리핑', bg: '#EEF5FF', text: '#1B64DA' },
+  BRIEFING: { label: '브리핑', bg: '#F7EAEB', text: '#661926' },
   GENERAL: { label: '안건', bg: '#F2F4F6', text: '#4E5968' },
 };
 
@@ -241,18 +241,18 @@ export const MeetingEventOpinionsEditor: React.FC<
   return (
     <div className="space-y-t4">
       {/* 1. 행사별 의견 입력 영역 */}
-      <section className="space-y-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
+      <section className="space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3">
         <div className="flex flex-wrap items-center justify-between gap-t2">
           <div className="flex items-center gap-t2">
-            <CalendarDays className="h-4 w-4 shrink-0 text-[#3182F6]" />
-            <span className="text-[13px] font-bold text-[#191F28] tabular-nums">
+            <CalendarDays className="h-4 w-4 shrink-0 text-brand-primary" />
+            <span className="text-[13px] font-bold text-ink-primary tabular-nums">
               행사별 의견 ({opinions.length})
             </span>
           </div>
         </div>
 
         {opinions.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[#D1D6DB] bg-white px-3 py-3 text-center text-[12px] text-[#8B95A1]">
+          <p className="rounded-xl border border-dashed border-line-strong bg-white px-3 py-3 text-center text-[12px] text-ink-subtle">
             행사 없음
           </p>
         ) : (
@@ -263,7 +263,7 @@ export const MeetingEventOpinionsEditor: React.FC<
               return (
                 <div
                   key={item.id}
-                  className="space-y-t2 rounded-xl border border-[#E5E8EB] bg-white p-t3"
+                  className="space-y-t2 rounded-xl border border-line bg-white p-t3"
                 >
                   <div className="flex items-center justify-between gap-t2">
                     <div className="flex min-w-0 flex-1 items-center gap-t2">
@@ -288,7 +288,7 @@ export const MeetingEventOpinionsEditor: React.FC<
                       </select>
                       <label
                         htmlFor={inputId}
-                        className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-[#191F28]"
+                        className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-ink-primary"
                       >
                         {item.eventTitle}
                       </label>
@@ -297,7 +297,7 @@ export const MeetingEventOpinionsEditor: React.FC<
                       type="button"
                       onClick={() => handleRemoveOpinion(item.id)}
                       aria-label={`${item.eventTitle} 항목 삭제`}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8B95A1] transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -313,7 +313,7 @@ export const MeetingEventOpinionsEditor: React.FC<
                         ? '잘된 점 · 보완점'
                         : '현황 · 의견 · 요청'
                     }
-                    className="w-full rounded-xl border border-[#ECEFF2] bg-[#F9FAFB] px-3 py-2 text-[13px] leading-relaxed text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+                    className="w-full rounded-xl border border-surface-recessed bg-surface-subtle px-3 py-2 text-[13px] leading-relaxed text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
                   />
                 </div>
               );
@@ -328,7 +328,7 @@ export const MeetingEventOpinionsEditor: React.FC<
               aria-label="의견을 추가할 행사 선택"
               value={addEventId}
               onChange={(e) => setAddEventId(e.target.value)}
-              className="min-h-[38px] flex-1 rounded-xl border border-[#E5E8EB] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6]"
+              className="min-h-[38px] flex-1 rounded-xl border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-primary outline-none focus:border-brand-primary"
             >
               <option value="">+ 행사 추가</option>
               {termEvents.map((evt) => (
@@ -344,7 +344,7 @@ export const MeetingEventOpinionsEditor: React.FC<
                 onChange={(e) =>
                   setAddKind(e.target.value as MeetingEventOpinionKind)
                 }
-                className="min-h-[38px] rounded-xl border border-[#E5E8EB] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#4E5968] outline-none focus:border-[#3182F6]"
+                className="min-h-[38px] rounded-xl border border-line bg-white px-2.5 py-1.5 text-[12px] font-semibold text-ink-secondary outline-none focus:border-brand-primary"
               >
                 <option value="FEEDBACK">피드백</option>
                 <option value="BRIEFING">브리핑</option>
@@ -354,7 +354,7 @@ export const MeetingEventOpinionsEditor: React.FC<
                 type="button"
                 disabled={!addEventId}
                 onClick={handleAddEventOpinion}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-40"
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-40"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>추가</span>
@@ -365,12 +365,12 @@ export const MeetingEventOpinionsEditor: React.FC<
       </section>
 
       {/* 2. 기타 (행사 외 논의사항) 전용 칸 */}
-      <div className="space-y-t2 rounded-2xl border border-[#E5E8EB] bg-white p-t3">
+      <div className="space-y-t2 rounded-2xl border border-line bg-white p-t3">
         <label
           htmlFor={etcInputId}
-          className="flex items-center gap-t1 text-[13px] font-bold text-[#191F28]"
+          className="flex items-center gap-t1 text-[13px] font-bold text-ink-primary"
         >
-          <MessageSquareText className="h-4 w-4 shrink-0 text-[#6B7684]" />
+          <MessageSquareText className="h-4 w-4 shrink-0 text-ink-muted" />
           <span>기타</span>
         </label>
         <textarea
@@ -379,7 +379,7 @@ export const MeetingEventOpinionsEditor: React.FC<
           value={etcNotes}
           onChange={(e) => onChangeEtcNotes(e.target.value)}
           placeholder="기타 안건"
-          className="w-full rounded-xl border border-[#ECEFF2] bg-[#F9FAFB] px-3 py-2 text-[13px] leading-relaxed text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white"
+          className="w-full rounded-xl border border-surface-recessed bg-surface-subtle px-3 py-2 text-[13px] leading-relaxed text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
         />
       </div>
     </div>

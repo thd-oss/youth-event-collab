@@ -687,7 +687,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     <TdsDialog open={open} onClose={onClose} title="설정" variant="modal">
       <div className="space-y-t4">
         {/* 상단 탭 전환 (3개 핵심 탭) */}
-        <div className="bg-[#F2F4F6] p-1 rounded-2xl grid grid-cols-3 gap-t1">
+        <div className="bg-surface-canvas p-1 rounded-2xl grid grid-cols-3 gap-t1">
           {[
             { id: 'connection', label: '구글 백업' },
             { id: 'gemini', label: 'AI 스캔' },
@@ -702,8 +702,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               }}
               className={`py-2.5 px-1.5 sm:px-2 rounded-xl text-[12px] sm:text-[13px] font-semibold whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
                 activeTab === tab.id
-                  ? 'bg-[#FFFFFF] text-[#191F28]'
-                  : 'text-[#8B95A1] hover:text-[#4E5968]'
+                  ? 'bg-[#FFFFFF] text-ink-primary'
+                  : 'text-ink-subtle hover:text-ink-secondary'
               }`}
             >
               {tab.label}
@@ -718,8 +718,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               feedback.tone === 'error'
                 ? 'bg-[#FFEEF0] text-[#F04452]'
                 : feedback.tone === 'success'
-                  ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                  : 'bg-[#F9FAFB] text-[#4E5968]'
+                  ? 'bg-brand-soft text-brand-primary'
+                  : 'bg-surface-subtle text-ink-secondary'
             }`}
           >
             {feedback.tone === 'error' ? (
@@ -727,7 +727,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
             ) : feedback.tone === 'success' ? (
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             ) : (
-              <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-[#3182F6]" />
+              <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-brand-primary" />
             )}
             <span className="leading-snug break-words [word-break:keep-all]">
               {feedback.message}
@@ -741,10 +741,10 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         {activeTab === 'connection' && (
           <div className="space-y-t4">
             {/* 메인 Google 계정 통합 백업 카드 */}
-            <div className="bg-[#F9FAFB] rounded-2xl p-t3 sm:p-t4 space-y-t4">
+            <div className="bg-surface-subtle rounded-2xl p-t3 sm:p-t4 space-y-t4">
               <div className="flex items-start justify-between gap-t2">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-bold text-[#191F28]">
+                  <div className="text-[15px] font-bold text-ink-primary">
                     구글 시트 백업
                   </div>
                 </div>
@@ -756,7 +756,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         : lastSyncError
                           ? 'bg-[#FFEEF0] text-[#F04452]'
                           : googleSession
-                            ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                            ? 'bg-brand-soft text-brand-primary'
                             : 'bg-[#FFF8E6] text-[#B45309]'
                     }`}
                   >
@@ -805,16 +805,16 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               )}
 
               {/* 회계연도(회기) 전환 & 새 회기 시작 바 */}
-              <div className="bg-[#FFFFFF] rounded-2xl p-t3 border border-[#E5E8EB] space-y-t2">
+              <div className="bg-[#FFFFFF] rounded-2xl p-t3 border border-line space-y-t2">
                 <div className="flex flex-wrap items-center justify-between gap-t2">
-                  <span className="text-[12px] font-bold text-[#4E5968]">
+                  <span className="text-[12px] font-bold text-ink-secondary">
                     현재 회계연도 ({activeFiscalYear}년)
                   </span>
                   {onOpenNewFiscalYear && (
                     <button
                       type="button"
                       onClick={onOpenNewFiscalYear}
-                      className="h-7 px-2.5 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold whitespace-nowrap active:scale-[0.97]"
+                      className="h-7 px-2.5 rounded-lg bg-brand-soft text-brand-primary text-[11.5px] font-bold whitespace-nowrap active:scale-[0.97]"
                     >
                       + 새 회기 시작
                     </button>
@@ -834,8 +834,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         }}
                         className={`h-8 px-3 rounded-xl text-[12px] font-bold tabular-nums whitespace-nowrap transition-all active:scale-[0.97] ${
                           isActive
-                            ? 'bg-[#191F28] text-[#FFFFFF]'
-                            : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                            ? 'bg-ink-primary text-[#FFFFFF]'
+                            : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                         }`}
                       >
                         {fy}년
@@ -847,18 +847,18 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
               {/* 연결된 계정 & 시트/폴더 바로 열기 카드 */}
               {hasLinkedSheet && (
-                <div className="bg-[#FFFFFF] rounded-2xl p-t3 space-y-t3 border border-[#E5E8EB]">
+                <div className="bg-[#FFFFFF] rounded-2xl p-t3 space-y-t3 border border-line">
                   <div className="flex flex-wrap items-center justify-between gap-t2">
                     <div className="min-w-0">
-                      <div className="text-[13.5px] font-bold text-[#191F28] truncate">
+                      <div className="text-[13.5px] font-bold text-ink-primary truncate">
                         {settings.googleAccountName || '연결된 구글 계정'}
                       </div>
-                      <div className="text-[12px] text-[#8B95A1] truncate">
+                      <div className="text-[12px] text-ink-subtle truncate">
                         {settings.googleAccountEmail}
                       </div>
                     </div>
                     {settings.lastSyncedAt && (
-                      <span className="text-[11px] text-[#8B95A1] tabular-nums">
+                      <span className="text-[11px] text-ink-subtle tabular-nums">
                         최근 백업:{' '}
                         {new Date(settings.lastSyncedAt).toLocaleString(
                           'ko-KR',
@@ -879,7 +879,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       href={settings.googleSpreadsheetUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="min-h-10 py-2 px-3 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12.5px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap hover:underline"
+                      className="min-h-10 py-2 px-3 rounded-xl bg-brand-soft text-brand-primary text-[12.5px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap hover:underline"
                     >
                       <FileSpreadsheet className="w-4 h-4 shrink-0" />
                       <span>
@@ -895,11 +895,11 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         href={settings.googleReceiptFolderUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="min-h-10 py-2 px-3 rounded-xl bg-[#F2F4F6] text-[#191F28] text-[12.5px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap hover:bg-[#E5E8EB]"
+                        className="min-h-10 py-2 px-3 rounded-xl bg-surface-canvas text-ink-primary text-[12.5px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap hover:bg-line"
                       >
-                        <FolderOpen className="w-4 h-4 text-[#3182F6] shrink-0" />
+                        <FolderOpen className="w-4 h-4 text-brand-primary shrink-0" />
                         <span>영수증 폴더 열기</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-[#8B95A1] shrink-0" />
+                        <ExternalLink className="w-3.5 h-3.5 text-ink-subtle shrink-0" />
                       </a>
                     )}
                   </div>
@@ -909,11 +909,11 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       href={financeRootFolderUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full min-h-9 py-1.5 px-3 rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] text-[#4E5968] text-[12px] font-semibold flex items-center justify-center gap-t1 hover:bg-[#F2F4F6]"
+                      className="w-full min-h-9 py-1.5 px-3 rounded-xl bg-surface-subtle border border-line text-ink-secondary text-[12px] font-semibold flex items-center justify-center gap-t1 hover:bg-surface-canvas"
                     >
                       <FolderOpen className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                       <span className="truncate">재정 폴더 열기</span>
-                      <ExternalLink className="w-3 h-3 text-[#8B95A1] shrink-0" />
+                      <ExternalLink className="w-3 h-3 text-ink-subtle shrink-0" />
                     </a>
                   )}
 
@@ -925,7 +925,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           type="button"
                           disabled={isBusy}
                           onClick={handleClickGooglePush}
-                          className="min-h-10 py-2 px-3 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
+                          className="min-h-10 py-2 px-3 rounded-xl bg-brand-primary text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
                         >
                           <CloudUpload className="w-4 h-4 shrink-0" />
                           <span>시트로 지금 백업</span>
@@ -934,7 +934,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           type="button"
                           disabled={isBusy}
                           onClick={handleClickGooglePull}
-                          className="min-h-10 py-2 px-3 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
+                          className="min-h-10 py-2 px-3 rounded-xl bg-ink-primary text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
                         >
                           <CloudDownload className="w-4 h-4 shrink-0" />
                           <span>시트에서 불러오기</span>
@@ -942,7 +942,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-t2 pt-1">
-                        <label className="flex items-center gap-t2 text-[12.5px] font-semibold text-[#4E5968] cursor-pointer select-none">
+                        <label className="flex items-center gap-t2 text-[12.5px] font-semibold text-ink-secondary cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={settings.googleAutoSync !== false}
@@ -952,7 +952,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                                 googleAutoSync: e.target.checked,
                               })
                             }
-                            className="w-4 h-4 accent-[#3182F6] rounded"
+                            className="w-4 h-4 accent-brand-primary rounded"
                           />
                           <span>변경 시 구글 시트 자동 백업</span>
                         </label>
@@ -962,7 +962,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={handleClickGoogleSignIn}
-                            className="font-semibold text-[#4E5968] hover:text-[#191F28] whitespace-nowrap"
+                            className="font-semibold text-ink-secondary hover:text-ink-primary whitespace-nowrap"
                           >
                             계정 전환
                           </button>
@@ -989,7 +989,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={handleClickGoogleSignIn}
-                        className="w-full sm:flex-1 min-h-10 py-2 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
+                        className="w-full sm:flex-1 min-h-10 py-2 px-4 rounded-xl bg-brand-primary text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
                       >
                         <LogIn className="w-4 h-4 shrink-0" />
                         <span>Google 계정 다시 로그인</span>
@@ -1003,7 +1003,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                             message: '구글 시트 연결이 해제되었습니다.',
                           });
                         }}
-                        className="w-full sm:w-auto min-h-10 py-2 px-3 rounded-xl bg-[#F2F4F6] text-[#F04452] text-[12px] font-semibold whitespace-nowrap"
+                        className="w-full sm:w-auto min-h-10 py-2 px-3 rounded-xl bg-surface-canvas text-[#F04452] text-[12px] font-semibold whitespace-nowrap"
                       >
                         연결 해제
                       </button>
@@ -1018,7 +1018,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   type="button"
                   disabled={isBusy}
                   onClick={handleClickGoogleSignIn}
-                  className="w-full min-h-12 py-2.5 px-4 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[14px] font-bold flex items-center justify-center gap-t2 whitespace-nowrap active:scale-[0.97] transition-all disabled:opacity-50"
+                  className="w-full min-h-12 py-2.5 px-4 rounded-2xl bg-brand-primary text-[#FFFFFF] text-[14px] font-bold flex items-center justify-center gap-t2 whitespace-nowrap active:scale-[0.97] transition-all disabled:opacity-50"
                 >
                   {isBusy ? (
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1031,12 +1031,12 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
               {/* 멀티 디바이스 이어쓰기 보조 영역 */}
               {Boolean(effectiveClientId) && (
-                <div className="bg-[#FFFFFF] rounded-2xl p-t3 space-y-t3 border border-[#E5E8EB]">
+                <div className="bg-[#FFFFFF] rounded-2xl p-t3 space-y-t3 border border-line">
                   <div className="flex items-center gap-t2">
-                    <div className="w-7 h-7 rounded-xl bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
+                    <div className="w-7 h-7 rounded-xl bg-brand-soft text-brand-primary flex items-center justify-center shrink-0">
                       <Smartphone className="w-4 h-4" />
                     </div>
-                    <div className="text-[13.5px] font-bold text-[#191F28]">
+                    <div className="text-[13.5px] font-bold text-ink-primary">
                       다른 기기 이어쓰기
                     </div>
                   </div>
@@ -1050,18 +1050,18 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     }
                     className={`w-full h-10 px-3.5 rounded-xl text-[12.5px] font-bold flex items-center justify-center gap-t1 active:scale-[0.97] transition-all ${
                       copiedDeviceLink
-                        ? 'bg-[#E8F3FF] text-[#1B64DA]'
-                        : 'bg-[#F2F4F6] text-[#191F28] hover:bg-[#E5E8EB]'
+                        ? 'bg-brand-soft text-brand-primary'
+                        : 'bg-surface-canvas text-ink-primary hover:bg-line'
                     }`}
                   >
                     {copiedDeviceLink ? (
                       <>
-                        <Check className="w-4 h-4 text-[#3182F6]" />
+                        <Check className="w-4 h-4 text-brand-primary" />
                         <span>복사됨</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-4 h-4 text-[#3182F6]" />
+                        <Copy className="w-4 h-4 text-brand-primary" />
                         <span>다른 기기 연결 주소 복사</span>
                       </>
                     )}
@@ -1070,18 +1070,18 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               )}
 
               {/* OAuth 연결 출처 표시 · 기본값 복원 · 커스텀 OAuth 오버라이드 */}
-              <div className="space-y-t3 pt-2 border-t border-[#E5E8EB]">
+              <div className="space-y-t3 pt-2 border-t border-line">
                 {showOAuthStatusHeader && (
                   <div className="flex flex-wrap items-center justify-between gap-t2">
                     <div className="flex flex-wrap items-center gap-t2 min-w-0">
-                      <span className="text-[12px] font-bold text-[#4E5968] whitespace-nowrap">
+                      <span className="text-[12px] font-bold text-ink-secondary whitespace-nowrap">
                         Google OAuth 클라이언트 ID
                       </span>
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${
                           isCustomOAuthOverride
                             ? 'bg-[#FFF8E6] text-[#B45309]'
-                            : 'bg-[#F2F4F6] text-[#6B7684]'
+                            : 'bg-surface-canvas text-ink-muted'
                         }`}
                       >
                         {oauthSourceLabel}
@@ -1092,7 +1092,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={handleRestoreBuiltinOAuth}
-                        className="inline-flex items-center gap-t1 px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#DBEAFE] text-[11.5px] font-bold text-[#1B64DA] whitespace-nowrap shrink-0 hover:bg-[#E8F3FF] active:scale-[0.97]"
+                        className="inline-flex items-center gap-t1 px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-brand-border text-[11.5px] font-bold text-brand-primary whitespace-nowrap shrink-0 hover:bg-brand-soft active:scale-[0.97]"
                       >
                         <RotateCcw className="w-3 h-3 shrink-0" />
                         <span>기본값 복원</span>
@@ -1109,14 +1109,14 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       value={clientIdInput}
                       onChange={(e) => setClientIdInput(e.target.value)}
                       placeholder="xxxx.apps.googleusercontent.com"
-                      className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-mono text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] text-[13px] font-mono text-ink-primary placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-t2 text-[11.5px]">
                       <a
                         href="https://console.cloud.google.com/apis/library"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[#3182F6] font-bold hover:underline whitespace-nowrap"
+                        className="text-brand-primary font-bold hover:underline whitespace-nowrap"
                       >
                         Google Cloud Console ↗
                       </a>
@@ -1128,19 +1128,19 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                             setTimeout(() => setCopiedOrigin(false), 2000);
                           })
                         }
-                        className="px-2.5 py-1 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
+                        className="px-2.5 py-1 rounded-lg bg-brand-soft text-brand-primary text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
                       >
                         {copiedOrigin ? '복사됨' : '원본 주소 복사'}
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <details className="rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] px-3 py-2">
-                    <summary className="cursor-pointer select-none text-[12px] font-bold text-[#4E5968] list-none flex items-center justify-between gap-t2">
+                  <details className="rounded-xl bg-[#FFFFFF] border border-line px-3 py-2">
+                    <summary className="cursor-pointer select-none text-[12px] font-bold text-ink-secondary list-none flex items-center justify-between gap-t2">
                       <span className="min-w-0 [word-break:keep-all]">
                         OAuth 클라이언트 ID 직접 설정
                       </span>
-                      <ChevronDown className="w-3.5 h-3.5 text-[#8B95A1] shrink-0" />
+                      <ChevronDown className="w-3.5 h-3.5 text-ink-subtle shrink-0" />
                     </summary>
                     <div className="mt-t3 space-y-t2">
                       <div className="flex flex-col sm:flex-row gap-t2">
@@ -1149,12 +1149,12 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           value={clientIdInput}
                           onChange={(e) => setClientIdInput(e.target.value)}
                           placeholder="xxxx.apps.googleusercontent.com"
-                          className="w-full sm:flex-1 h-9 px-3 rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] text-[12.5px] font-mono text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                          className="w-full sm:flex-1 h-9 px-3 rounded-xl bg-surface-subtle border border-line text-[12.5px] font-mono text-ink-primary placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary"
                         />
                         <button
                           type="button"
                           onClick={handleSaveBasic}
-                          className="h-9 px-3 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
+                          className="h-9 px-3 rounded-xl bg-ink-primary text-[#FFFFFF] text-[12px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
                         >
                           적용
                         </button>
@@ -1164,7 +1164,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           href="https://console.cloud.google.com/apis/library"
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[#3182F6] font-bold hover:underline whitespace-nowrap"
+                          className="text-brand-primary font-bold hover:underline whitespace-nowrap"
                         >
                           Google Cloud Console ↗
                         </a>
@@ -1176,7 +1176,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                               setTimeout(() => setCopiedOrigin(false), 2000);
                             })
                           }
-                          className="px-2.5 py-1 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
+                          className="px-2.5 py-1 rounded-lg bg-brand-soft text-brand-primary text-[11px] font-bold whitespace-nowrap shrink-0 active:scale-[0.97]"
                         >
                           {copiedOrigin ? '복사됨' : '원본 주소 복사'}
                         </button>
@@ -1188,46 +1188,46 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
             </div>
 
             {/* 부서 기본 정보 */}
-            <div className="bg-[#F9FAFB] rounded-2xl p-t3 space-y-t3">
+            <div className="bg-surface-subtle rounded-2xl p-t3 space-y-t3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-t3">
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4E5968] mb-t2">
+                  <label className="block text-[12px] font-semibold text-ink-secondary mb-t2">
                     청년부 소속 명칭 (인쇄 표기)
                   </label>
                   <input
                     type="text"
                     value={deptInput}
                     onChange={(e) => setDeptInput(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13.5px] text-[#191F28] focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13.5px] text-ink-primary focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#4E5968] mb-t2">
+                  <label className="block text-[12px] font-semibold text-ink-secondary mb-t2">
                     회계 담당자 성명
                   </label>
                   <input
                     type="text"
                     value={authorInput}
                     onChange={(e) => setAuthorInput(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13.5px] text-[#191F28] focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13.5px] text-ink-primary focus:outline-none"
                   />
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleSaveBasic}
-                className="px-4 py-2 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[12.5px] font-bold active:scale-[0.97]"
+                className="px-4 py-2 rounded-xl bg-ink-primary text-[#FFFFFF] text-[12.5px] font-bold active:scale-[0.97]"
               >
                 기본 정보 저장
               </button>
             </div>
 
             {/* 구버전 Apps Script 연결 (접이식) */}
-            <div className="bg-[#F9FAFB] rounded-2xl p-t3">
+            <div className="bg-surface-subtle rounded-2xl p-t3">
               <button
                 type="button"
                 onClick={() => setShowLegacyGas((p) => !p)}
-                className="w-full flex items-center justify-between text-[12.5px] font-semibold text-[#8B95A1]"
+                className="w-full flex items-center justify-between text-[12.5px] font-semibold text-ink-subtle"
               >
                 <span>고급: Apps Script 웹 앱 URL 직접 연동</span>
                 {showLegacyGas ? (
@@ -1238,20 +1238,20 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               </button>
 
               {showLegacyGas && (
-                <div className="mt-t3 pt-3 border-t border-[#E5E8EB] space-y-t3">
+                <div className="mt-t3 pt-3 border-t border-line space-y-t3">
                   <input
                     type="url"
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
                     placeholder="https://script.google.com/macros/s/.../exec"
-                    className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13px] text-[#191F28] focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl bg-[#FFFFFF] text-[13px] text-ink-primary focus:outline-none"
                   />
                   <div className="flex flex-wrap items-center gap-t2">
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={handleLegacyGasPush}
-                      className="px-3 py-2 rounded-xl bg-[#E8F3FF] text-[#1B64DA] text-[12px] font-bold"
+                      className="px-3 py-2 rounded-xl bg-brand-soft text-brand-primary text-[12px] font-bold"
                     >
                       업로드
                     </button>
@@ -1259,7 +1259,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       type="button"
                       disabled={isBusy}
                       onClick={handleLegacyGasPull}
-                      className="px-3 py-2 rounded-xl bg-[#E5E8EB] text-[#191F28] text-[12px] font-bold"
+                      className="px-3 py-2 rounded-xl bg-line text-ink-primary text-[12px] font-bold"
                     >
                       불러오기
                     </button>
@@ -1271,7 +1271,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                           setTimeout(() => setCopied(false), 2000);
                         })
                       }
-                      className="px-3 py-2 rounded-xl bg-[#FFFFFF] text-[#4E5968] text-[12px] font-semibold flex items-center gap-t1"
+                      className="px-3 py-2 rounded-xl bg-[#FFFFFF] text-ink-secondary text-[12px] font-semibold flex items-center gap-t1"
                     >
                       {copied ? (
                         <Check className="w-3.5 h-3.5" />
@@ -1292,22 +1292,22 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
            ================================================================= */}
         {activeTab === 'gemini' && (
           <div className="space-y-t4">
-            <div className="bg-[#F9FAFB] rounded-2xl p-t3 sm:p-t4 space-y-t4">
+            <div className="bg-surface-subtle rounded-2xl p-t3 sm:p-t4 space-y-t4">
               <div className="flex flex-wrap items-center justify-between gap-t2">
-                <div className="flex items-center gap-t2 text-[15px] font-bold text-[#191F28]">
-                  <ShieldCheck className="w-4 h-4 text-[#3182F6] shrink-0" />
+                <div className="flex items-center gap-t2 text-[15px] font-bold text-ink-primary">
+                  <ShieldCheck className="w-4 h-4 text-brand-primary shrink-0" />
                   <span>부서 공용 AI 접근 코드</span>
                 </div>
 
                 <span
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 whitespace-nowrap ${
                     settings.geminiApiKey?.trim()
-                      ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                      ? 'bg-brand-soft text-brand-primary'
                       : (serverAiStatus?.configured &&
                             serverAiStatus?.authorized) ||
                           settings.aiAccessCode?.trim()
                         ? 'bg-[#E6F9F1] text-[#007A52]'
-                        : 'bg-[#F2F4F6] text-[#8B95A1]'
+                        : 'bg-surface-canvas text-ink-subtle'
                   }`}
                 >
                   {settings.geminiApiKey?.trim()
@@ -1328,14 +1328,14 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     onChange={(e) => setAccessCodeInput(e.target.value)}
                     placeholder="접근 코드 입력"
                     autoComplete="off"
-                    className="flex-1 h-11 px-3.5 rounded-xl bg-[#FFFFFF] text-[16px] sm:text-[13.5px] font-mono font-semibold text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                    className="flex-1 h-11 px-3.5 rounded-xl bg-[#FFFFFF] text-[16px] sm:text-[13.5px] font-mono font-semibold text-ink-primary placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary"
                   />
 
                   <button
                     type="button"
                     disabled={isVerifyingCode}
                     onClick={() => void handleVerifyAndSaveAccessCode()}
-                    className="h-11 px-4 rounded-xl bg-[#3182F6] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 shrink-0 active:scale-[0.97] disabled:opacity-50"
+                    className="h-11 px-4 rounded-xl bg-brand-primary text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center gap-t1 shrink-0 active:scale-[0.97] disabled:opacity-50"
                   >
                     {isVerifyingCode ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1350,12 +1350,12 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleCopyAiShareLink()}
-                    className="min-h-9 px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] text-[#333D4B] text-[12px] font-bold inline-flex items-center gap-t1 hover:bg-[#F2F4F6] active:scale-[0.97]"
+                    className="min-h-9 px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-line text-ink-secondary text-[12px] font-bold inline-flex items-center gap-t1 hover:bg-surface-canvas active:scale-[0.97]"
                   >
                     {copiedAiShareLink ? (
                       <Check className="w-3.5 h-3.5 text-[#007A52]" />
                     ) : (
-                      <Link2 className="w-3.5 h-3.5 text-[#3182F6]" />
+                      <Link2 className="w-3.5 h-3.5 text-brand-primary" />
                     )}
                     <span>
                       {copiedAiShareLink ? '복사됨' : '공유 링크 복사'}
@@ -1367,18 +1367,18 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               {/* 개인 API 키 오버라이드 (점진적 노출) */}
               <details className="tds-details">
                 <summary>
-                  <span className="inline-flex items-center gap-t2 text-[12.5px] font-bold text-[#4E5968]">
-                    <Sparkles className="w-3.5 h-3.5 text-[#8B95A1]" />
+                  <span className="inline-flex items-center gap-t2 text-[12.5px] font-bold text-ink-secondary">
+                    <Sparkles className="w-3.5 h-3.5 text-ink-subtle" />
                     <span>개인 Gemini API 키 직접 입력 (선택)</span>
                   </span>
                 </summary>
-                <div className="border-t border-[#E5E8EB] bg-[#FFFFFF] p-t3 space-y-t3">
+                <div className="border-t border-line bg-[#FFFFFF] p-t3 space-y-t3">
                   <div className="flex flex-wrap items-center justify-end gap-t2">
                     <a
                       href="https://aistudio.google.com/app/apikey"
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[12px] font-bold text-[#1B64DA] inline-flex items-center gap-t1 hover:underline"
+                      className="text-[12px] font-bold text-brand-primary inline-flex items-center gap-t1 hover:underline"
                     >
                       <KeyRound className="w-3.5 h-3.5 shrink-0" />
                       <span>API 키 발급</span>
@@ -1387,12 +1387,12 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   </div>
 
                   {settings.geminiApiKey && (
-                    <div className="bg-[#F9FAFB] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-t2">
+                    <div className="bg-surface-subtle rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-t2">
                       <div className="flex flex-wrap items-center gap-t2 text-[12px] min-w-0 flex-1">
-                        <span className="px-2 py-0.5 rounded-md bg-[#E8F3FF] text-[#1B64DA] font-bold shrink-0 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-brand-soft text-brand-primary font-bold shrink-0 whitespace-nowrap">
                           현재 모델
                         </span>
-                        <span className="font-mono font-bold text-[#191F28] break-all min-w-0">
+                        <span className="font-mono font-bold text-ink-primary break-all min-w-0">
                           {settings.geminiModel}
                         </span>
                       </div>
@@ -1420,12 +1420,12 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         value={geminiKeyInput}
                         onChange={(e) => setGeminiKeyInput(e.target.value)}
                         placeholder="AIzaSy..."
-                        className="w-full h-11 pl-3.5 pr-10 rounded-xl bg-[#F9FAFB] text-[16px] sm:text-[13.5px] text-[#191F28] placeholder:text-[#8B95A1] focus:outline-none focus:ring-2 focus:ring-[#3182F6] font-mono"
+                        className="w-full h-11 pl-3.5 pr-10 rounded-xl bg-surface-subtle text-[16px] sm:text-[13.5px] text-ink-primary placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary font-mono"
                       />
                       <button
                         type="button"
                         onClick={() => setShowApiKey((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8B95A1] hover:text-[#4E5968]"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-subtle hover:text-ink-secondary"
                       >
                         {showApiKey ? (
                           <EyeOff className="w-4 h-4" />
@@ -1439,7 +1439,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       type="button"
                       disabled={isFetchingModels || isTestingModel}
                       onClick={handleFetchAvailableModels}
-                      className="h-11 px-4 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[12.5px] font-bold flex items-center justify-center gap-t1 shrink-0 active:scale-[0.97] disabled:opacity-50"
+                      className="h-11 px-4 rounded-xl bg-ink-primary text-[#FFFFFF] text-[12.5px] font-bold flex items-center justify-center gap-t1 shrink-0 active:scale-[0.97] disabled:opacity-50"
                     >
                       {isFetchingModels ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1450,11 +1450,11 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     </button>
                   </div>
 
-                  <div className="space-y-t3 pt-2 border-t border-[#E5E8EB]">
+                  <div className="space-y-t3 pt-2 border-t border-line">
                     <select
                       value={geminiModelInput}
                       onChange={(e) => setGeminiModelInput(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#F9FAFB] text-[13px] font-bold text-[#191F28] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                      className="w-full h-11 px-3.5 rounded-xl bg-surface-subtle text-[13px] font-bold text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     >
                       {availableModels.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -1468,7 +1468,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                         type="button"
                         disabled={isTestingModel || isFetchingModels}
                         onClick={handleVerifyAndPinModel}
-                        className="w-full sm:w-auto min-h-10 py-2 px-4 rounded-xl bg-[#EEF5FF] text-[#1B64DA] text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
+                        className="w-full sm:w-auto min-h-10 py-2 px-4 rounded-xl bg-brand-soft text-brand-primary text-[13px] font-bold flex items-center justify-center gap-t1 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
                       >
                         {isTestingModel ? (
                           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1479,7 +1479,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       </button>
 
                       {isPinnedModel && (
-                        <span className="text-[12px] font-bold text-[#1B64DA] flex items-center gap-t1 whitespace-nowrap">
+                        <span className="text-[12px] font-bold text-brand-primary flex items-center gap-t1 whitespace-nowrap">
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
                           고정 작동 중
                         </span>
@@ -1498,32 +1498,32 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         {activeTab === 'backup' && (
           <div className="space-y-t3">
             {/* 현재 저장된 전체 데이터 현황 */}
-            <div className="bg-[#F9FAFB] rounded-2xl p-t3 space-y-t2">
-              <div className="text-[12.5px] font-bold text-[#4E5968]">
+            <div className="bg-surface-subtle rounded-2xl p-t3 space-y-t2">
+              <div className="text-[12.5px] font-bold text-ink-secondary">
                 저장된 데이터
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-t2 tabular-nums">
                 <div className="bg-[#FFFFFF] rounded-xl px-3 py-2">
-                  <div className="text-[11px] text-[#8B95A1]">장부 거래</div>
-                  <div className="text-[14px] font-bold text-[#191F28]">
+                  <div className="text-[11px] text-ink-subtle">장부 거래</div>
+                  <div className="text-[14px] font-bold text-ink-primary">
                     {dataSummary.transactionCount}건
                   </div>
                 </div>
                 <div className="bg-[#FFFFFF] rounded-xl px-3 py-2">
-                  <div className="text-[11px] text-[#8B95A1]">목장 현황</div>
-                  <div className="text-[14px] font-bold text-[#191F28]">
+                  <div className="text-[11px] text-ink-subtle">목장 현황</div>
+                  <div className="text-[14px] font-bold text-ink-primary">
                     {dataSummary.mokjangCount}개
                   </div>
                 </div>
                 <div className="bg-[#FFFFFF] rounded-xl px-3 py-2">
-                  <div className="text-[11px] text-[#8B95A1]">연간 예산안</div>
-                  <div className="text-[14px] font-bold text-[#191F28]">
+                  <div className="text-[11px] text-ink-subtle">연간 예산안</div>
+                  <div className="text-[14px] font-bold text-ink-primary">
                     {dataSummary.annualBudgetCount}건
                   </div>
                 </div>
                 <div className="bg-[#FFFFFF] rounded-xl px-3 py-2">
-                  <div className="text-[11px] text-[#8B95A1]">행사 청구서</div>
-                  <div className="text-[14px] font-bold text-[#191F28]">
+                  <div className="text-[11px] text-ink-subtle">행사 청구서</div>
+                  <div className="text-[14px] font-bold text-ink-primary">
                     {dataSummary.retreatBudgetCount}건
                   </div>
                 </div>
@@ -1537,13 +1537,13 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     <Rocket className="w-4 h-4 shrink-0" />
                     <span>{activeFiscalYear}년 데이터 초기화</span>
                   </div>
-                  <div className="text-[12px] text-[#4E5968] mt-0.5 break-words [word-break:keep-all]">
+                  <div className="text-[12px] text-ink-secondary mt-0.5 break-words [word-break:keep-all]">
                     {activeFiscalYear}년 회기 데이터가 모두 삭제되며 되돌릴 수 없습니다.
                   </div>
               </div>
 
               <div className="bg-[#FFFFFF] rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-t2">
-                <span className="text-[12px] font-semibold text-[#4E5968]">
+                <span className="text-[12px] font-semibold text-ink-secondary">
                   기초 이월금 (선택)
                 </span>
                 <div className="flex items-center justify-end gap-t1 w-full sm:w-auto">
@@ -1556,20 +1556,20 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       setCarryoverStr(n > 0 ? formatNumber(n) : '');
                     }}
                     placeholder="0"
-                    className="w-full sm:w-28 min-w-0 text-right font-bold text-[14px] text-[#191F28] bg-transparent focus:outline-none tabular-nums"
+                    className="w-full sm:w-28 min-w-0 text-right font-bold text-[14px] text-ink-primary bg-transparent focus:outline-none tabular-nums"
                   />
-                  <span className="text-[13px] font-bold text-[#191F28] shrink-0">
+                  <span className="text-[13px] font-bold text-ink-primary shrink-0">
                     원
                   </span>
                 </div>
               </div>
 
-              <label className="flex items-center gap-t2 text-[12.5px] font-semibold text-[#4E5968] cursor-pointer select-none">
+              <label className="flex items-center gap-t2 text-[12.5px] font-semibold text-ink-secondary cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={keepConnectionsOnReset}
                   onChange={(e) => setKeepConnectionsOnReset(e.target.checked)}
-                  className="w-4 h-4 accent-[#3182F6] rounded"
+                  className="w-4 h-4 accent-brand-primary rounded"
                 />
                 <span>연결·AI 키·기본 설정 유지</span>
               </label>
@@ -1593,7 +1593,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmResetStep(false)}
-                      className="px-3 py-1.5 rounded-lg bg-[#F2F4F6] text-[#4E5968] text-[12px] font-semibold"
+                      className="px-3 py-1.5 rounded-lg bg-surface-canvas text-ink-secondary text-[12px] font-semibold"
                     >
                       취소
                     </button>
@@ -1622,26 +1622,26 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
             {/* CSV & 샘플 복원 */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-t3">
-              <div className="bg-[#F9FAFB] rounded-2xl p-t3 flex items-center justify-between gap-t2">
-                <div className="text-[13px] font-bold text-[#191F28] min-w-0">
+              <div className="bg-surface-subtle rounded-2xl p-t3 flex items-center justify-between gap-t2">
+                <div className="text-[13px] font-bold text-ink-primary min-w-0">
                   월별 장부 엑셀(CSV)
                 </div>
                 <button
                   type="button"
                   onClick={onExportCsv}
-                  className="px-3 py-2 rounded-xl bg-[#FFFFFF] text-[#191F28] text-[12px] font-semibold flex items-center gap-t1 shrink-0 active:scale-[0.97]"
+                  className="px-3 py-2 rounded-xl bg-[#FFFFFF] text-ink-primary text-[12px] font-semibold flex items-center gap-t1 shrink-0 active:scale-[0.97]"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#3182F6]" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-brand-primary" />
                   <span>저장</span>
                 </button>
               </div>
 
-              <div className="bg-[#F9FAFB] rounded-2xl p-t3 flex items-center justify-between gap-t2">
+              <div className="bg-surface-subtle rounded-2xl p-t3 flex items-center justify-between gap-t2">
                 <div className="min-w-0">
-                  <div className="text-[13px] font-bold text-[#4E5968]">
+                  <div className="text-[13px] font-bold text-ink-secondary">
                     샘플 데이터 복원
                   </div>
-                  <div className="text-[11.5px] text-[#8B95A1]">
+                  <div className="text-[11.5px] text-ink-subtle">
                     현재 회기 데이터가 샘플로 덮어씌워집니다
                   </div>
                 </div>
@@ -1655,7 +1655,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       message: '샘플 데이터가 복원되었습니다.',
                     });
                   }}
-                  className="px-3 py-2 rounded-xl bg-[#E5E8EB] text-[#4E5968] text-[12px] font-bold flex items-center gap-t1 shrink-0 active:scale-[0.97]"
+                  className="px-3 py-2 rounded-xl bg-line text-ink-secondary text-[12px] font-bold flex items-center gap-t1 shrink-0 active:scale-[0.97]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>복원</span>
@@ -1664,11 +1664,11 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
             </div>
 
             {/* 오프라인 JSON 파일 백업/복원 (접이식 고급 메뉴) */}
-            <div className="bg-[#F9FAFB] rounded-2xl p-t3">
+            <div className="bg-surface-subtle rounded-2xl p-t3">
               <button
                 type="button"
                 onClick={() => setShowAdvancedFileBackup((p) => !p)}
-                className="w-full flex items-center justify-between text-[12.5px] font-semibold text-[#8B95A1]"
+                className="w-full flex items-center justify-between text-[12.5px] font-semibold text-ink-subtle"
               >
                 <span>고급: 오프라인 백업 파일(JSON) 저장·복원</span>
                 {showAdvancedFileBackup ? (
@@ -1679,7 +1679,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               </button>
 
               {showAdvancedFileBackup && (
-                <div className="mt-t3 pt-3 border-t border-[#E5E8EB] flex items-center gap-t2">
+                <div className="mt-t3 pt-3 border-t border-line flex items-center gap-t2">
                   <input
                     ref={jsonInputRef}
                     type="file"
@@ -1700,7 +1700,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={onExportJson}
-                    className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#191F28] text-[12px] font-semibold flex items-center gap-t1"
+                    className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-ink-primary text-[12px] font-semibold flex items-center gap-t1"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>파일 저장</span>
@@ -1708,7 +1708,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => jsonInputRef.current?.click()}
-                    className="px-3 py-1.5 rounded-xl bg-[#E5E8EB] text-[#191F28] text-[12px] font-semibold flex items-center gap-t1"
+                    className="px-3 py-1.5 rounded-xl bg-line text-ink-primary text-[12px] font-semibold flex items-center gap-t1"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>파일 복원</span>

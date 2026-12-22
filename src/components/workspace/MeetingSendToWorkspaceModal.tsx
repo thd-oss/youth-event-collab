@@ -56,7 +56,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
             <button
               type="button"
               onClick={onClose}
-              className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#4E5968] hover:bg-[#F9FAFB]"
+              className="whitespace-nowrap rounded-xl border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-ink-secondary hover:bg-surface-subtle"
             >
               취소
             </button>
@@ -69,7 +69,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
                 !sendEventId ||
                 (sendTargetKind === 'TASK_CHECKLIST' && !sendTaskId)
               }
-              className="inline-flex items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-45"
+              className="inline-flex items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-brand-primary-hover disabled:opacity-45"
             >
               <Send className="h-3.5 w-3.5 shrink-0" />
               <span>
@@ -83,14 +83,14 @@ export const MeetingSendToWorkspaceModal: React.FC<
       }
     >
       <form id={formId} onSubmit={onSubmit} className="space-y-t4">
-        <div className="rounded-2xl bg-[#F5F9FF] px-3.5 py-3 text-[13.5px] font-bold text-[#191F28] ring-1 ring-[#D8E7FF]">
+        <div className="rounded-2xl bg-brand-soft px-3.5 py-3 text-[13.5px] font-bold text-ink-primary ring-1 ring-[#D8E7FF]">
           <p className="text-ko-wrap">{itemText}</p>
         </div>
 
         <div className="space-y-t2">
           <label
             htmlFor={`${uid}-send-event`}
-            className="block text-[12px] font-semibold text-[#6B7684]"
+            className="block text-[12px] font-semibold text-ink-muted"
           >
             대상 행사
           </label>
@@ -98,7 +98,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
             id={`${uid}-send-event`}
             value={sendEventId}
             onChange={(e) => onChangeEventId(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+            className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13.5px]"
           >
             {termEvents.map((ev) => (
               <option key={ev.id} value={ev.id}>
@@ -109,13 +109,13 @@ export const MeetingSendToWorkspaceModal: React.FC<
         </div>
 
         <div className="space-y-t2">
-          <span className="block text-[12px] font-semibold text-[#6B7684]">
+          <span className="block text-[12px] font-semibold text-ink-muted">
             보낼 위치
           </span>
           <div
             role="radiogroup"
             aria-label="작업실 등록 방식"
-            className="grid grid-cols-2 rounded-xl bg-[#F2F4F6] p-1"
+            className="grid grid-cols-2 rounded-xl bg-surface-canvas p-1"
           >
             <button
               type="button"
@@ -124,8 +124,8 @@ export const MeetingSendToWorkspaceModal: React.FC<
               onClick={() => onChangeTargetKind('NEW_TASK')}
               className={`inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
                 sendTargetKind === 'NEW_TASK'
-                  ? 'bg-white text-[#1B64DA] shadow-2xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
+                  ? 'bg-white text-brand-primary shadow-2xs'
+                  : 'text-ink-muted hover:text-ink-primary'
               }`}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
@@ -138,8 +138,8 @@ export const MeetingSendToWorkspaceModal: React.FC<
               onClick={() => onChangeTargetKind('TASK_CHECKLIST')}
               className={`inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-bold transition ${
                 sendTargetKind === 'TASK_CHECKLIST'
-                  ? 'bg-white text-[#1B64DA] shadow-2xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
+                  ? 'bg-white text-brand-primary shadow-2xs'
+                  : 'text-ink-muted hover:text-ink-primary'
               }`}
             >
               <ListChecks className="h-3.5 w-3.5 shrink-0" />
@@ -152,7 +152,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
           <div className="space-y-t2">
             <label
               htmlFor={`${uid}-send-phase`}
-              className="block text-[12px] font-semibold text-[#6B7684]"
+              className="block text-[12px] font-semibold text-ink-muted"
             >
               업무 단계
             </label>
@@ -160,7 +160,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
               id={`${uid}-send-phase`}
               value={sendPhaseId}
               onChange={(e) => onChangePhaseId(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13.5px]"
             >
               {termPhases.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -173,12 +173,12 @@ export const MeetingSendToWorkspaceModal: React.FC<
           <div className="space-y-t2">
             <label
               htmlFor={`${uid}-send-task`}
-              className="block text-[12px] font-semibold text-[#6B7684]"
+              className="block text-[12px] font-semibold text-ink-muted"
             >
               체크목록을 추가할 업무
             </label>
             {selectedEventTasks.length === 0 ? (
-              <p className="rounded-xl bg-[#F9FAFB] px-3.5 py-3 text-[12.5px] font-medium text-[#6B7684]">
+              <p className="rounded-xl bg-surface-subtle px-3.5 py-3 text-[12.5px] font-medium text-ink-muted">
                 등록된 업무가 없어 &apos;새 업무&apos;로 먼저 추가해 주세요.
               </p>
             ) : (
@@ -186,7 +186,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
                 id={`${uid}-send-task`}
                 value={sendTaskId}
                 onChange={(e) => onChangeTaskId(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[16px] font-semibold text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[13.5px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[16px] font-semibold text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[13.5px]"
               >
                 {selectedEventTasks.map((t) => {
                   const pName = phaseNameById.get(t.phaseId);

@@ -14,13 +14,13 @@ export interface MokjangBudgetMeterProps {
 }
 
 const ACCENT_BAR_CLASS: Record<MokjangBudgetMeterProps['tone'], string> = {
-  blue: 'bg-[#3182F6]',
-  deepBlue: 'bg-[#1B64DA]',
+  blue: 'bg-brand-primary',
+  deepBlue: 'bg-brand-primary-hover',
 };
 
 const ACCENT_TEXT_CLASS: Record<MokjangBudgetMeterProps['tone'], string> = {
-  blue: 'text-[#3182F6]',
-  deepBlue: 'text-[#1B64DA]',
+  blue: 'text-brand-primary',
+  deepBlue: 'text-brand-primary',
 };
 
 /**
@@ -43,14 +43,14 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
 
   if (variant === 'detailed') {
     return (
-      <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3 sm:p-t4 space-y-t3">
+      <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3 sm:p-t4 space-y-t3">
         <div className="flex items-center justify-between gap-t2">
           <span className="type-item-title font-bold">{label}</span>
           <span
             className={`px-2 py-0.5 rounded-md text-[11.5px] font-bold tabular-nums ${
               isOver
                 ? 'bg-[#FFF0F1] text-[#C81E2B]'
-                : `bg-[#EDF4FF] ${ACCENT_TEXT_CLASS[tone]}`
+                : `bg-brand-soft ${ACCENT_TEXT_CLASS[tone]}`
             }`}
           >
             {rate}%
@@ -66,7 +66,7 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
           </div>
           <div className="text-right">
             <div className="type-meta">사용 / 배정</div>
-            <div className="mt-0.5 text-[13.5px] font-bold text-[#191F28]">
+            <div className="mt-0.5 text-[13.5px] font-bold text-ink-primary">
               {formatWon(spent)}{' '}
               <span className="type-meta font-normal">
                 / {formatWon(budget)}
@@ -75,7 +75,7 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
           </div>
         </div>
 
-        <div className="h-2.5 rounded-full bg-[#E5E8EB] overflow-hidden">
+        <div className="h-2.5 rounded-full bg-line overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-300 ${barColor}`}
             style={{ width: `${clampedWidth}%` }}
@@ -86,9 +86,9 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
   }
 
   return (
-    <div className="bg-[#F9FAFB] ring-1 ring-[#EFF2F5] rounded-2xl p-t3 space-y-t2">
+    <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3 space-y-t2">
       <div className="flex items-center justify-between gap-t2 text-[13px] tabular-nums">
-        <span className="font-semibold text-[#191F28] whitespace-nowrap">
+        <span className="font-semibold text-ink-primary whitespace-nowrap">
           {label}
         </span>
         <span className={`font-bold whitespace-nowrap ${valueColor}`}>
@@ -96,7 +96,7 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
         </span>
       </div>
 
-      <div className="h-2 rounded-full bg-[#E5E8EB] overflow-hidden">
+      <div className="h-2 rounded-full bg-line overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-300 ${barColor}`}
           style={{ width: `${clampedWidth}%` }}
@@ -105,12 +105,12 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
 
       <div className="flex items-center justify-between gap-t2 type-meta">
         <span className="truncate">
-          <strong className="font-semibold text-[#333D4B]">
+          <strong className="font-semibold text-ink-secondary">
             {formatWon(spent)}
           </strong>{' '}
           / {formatWon(budget)}
         </span>
-        <span className="font-semibold text-[#6B7684] shrink-0">{rate}%</span>
+        <span className="font-semibold text-ink-muted shrink-0">{rate}%</span>
       </div>
     </div>
   );

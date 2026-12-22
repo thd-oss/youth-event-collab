@@ -63,7 +63,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
             className={`ui-target-btn mt-0.5 flex shrink-0 items-center justify-center touch-manipulation select-none transition-colors duration-150 ${
               isOverdue
                 ? 'text-[#F04452] hover:text-[#D92D20]'
-                : 'text-[#B0B8C1] hover:text-[#3182F6]'
+                : 'text-ink-subtle hover:text-brand-primary'
             }`}
           >
             {task.status === 'DONE' ? (
@@ -78,7 +78,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
             onClick={() => onOpenTask(task.id)}
             className="group min-w-0 flex-1 text-left touch-manipulation"
           >
-            <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-semibold leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
+            <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-semibold leading-snug text-ink-primary group-hover:text-brand-primary">
               {task.title}
             </p>
           </button>
@@ -96,7 +96,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
               className={`ui-target-btn inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums touch-manipulation select-none transition-colors duration-150 ${
                 checklistPercent === 100
                   ? 'bg-[#ECFDF5] text-[#007A52] hover:bg-[#D1FAE5]'
-                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                  : 'bg-surface-canvas text-ink-secondary hover:bg-line'
               }`}
             >
               <CheckSquare className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -105,14 +105,14 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
               </span>
               <ChevronDown
                 aria-hidden="true"
-                className={`h-3 w-3 shrink-0 text-[#8B95A1] transition-transform duration-150 ${
+                className={`h-3 w-3 shrink-0 text-ink-subtle transition-transform duration-150 ${
                   isChecklistExpanded ? 'rotate-180' : ''
                 }`}
               />
             </button>
           )}
           {task.attachments.length > 0 && (
-            <span className="hidden shrink-0 items-center gap-0.5 text-[11px] text-[#8B95A1] tabular-nums @min-[460px]:inline-flex">
+            <span className="hidden shrink-0 items-center gap-0.5 text-[11px] text-ink-subtle tabular-nums @min-[460px]:inline-flex">
               <Paperclip className="h-3 w-3 shrink-0" />
               {task.attachments.length}
             </span>
@@ -123,7 +123,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
                 ? 'rounded-md bg-[#FFF0F1] px-1.5 py-0.5 font-bold text-[#D92D20]'
                 : isSoon
                 ? 'font-bold text-[#B45309]'
-                : 'font-medium text-[#8B95A1]'
+                : 'font-medium text-ink-subtle'
             }`}
           >
             {formatDDayLabel(task.dueDate, today)}
@@ -135,7 +135,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
       {hasChecklist && isChecklistExpanded && (
         <ul
           aria-label={`${task.title} 체크리스트`}
-          className="mt-t1 mb-t1 ml-[26px] space-y-0.5 border-l border-[#EAEEF2] pl-3 @min-[520px]:ml-[34px]"
+          className="mt-t1 mb-t1 ml-[26px] space-y-0.5 border-l border-surface-recessed pl-3 @min-[520px]:ml-[34px]"
         >
           {task.checklist.map((item) => {
             const assignedMembers = (item.assigneeMemberIds || [])
@@ -157,7 +157,7 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
                   type="button"
                   onClick={() => onToggleChecklistItem(task.id, item.id)}
                   aria-pressed={item.done}
-                  className="group/chk flex min-h-[34px] w-full items-start justify-between gap-t2 rounded-lg px-1.5 py-1.5 text-left touch-manipulation select-none transition-colors duration-150 hover:bg-[#F7F9FC] active:scale-[0.99]"
+                  className="group/chk flex min-h-[34px] w-full items-start justify-between gap-t2 rounded-lg px-1.5 py-1.5 text-left touch-manipulation select-none transition-colors duration-150 hover:bg-surface-subtle active:scale-[0.99]"
                 >
                   <span className="flex min-w-0 flex-1 items-start gap-t2">
                     {item.done ? (
@@ -168,14 +168,14 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
                     ) : (
                       <Square
                         aria-hidden="true"
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 group-hover/chk:text-[#3182F6]"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 group-hover/chk:text-brand-primary"
                       />
                     )}
                     <span
                       className={`text-ko-wrap min-w-0 flex-1 text-[13px] font-medium leading-snug ${
                         item.done
-                          ? 'text-[#8B95A1] line-through'
-                          : 'text-[#4E5968] group-hover/chk:text-[#191F28]'
+                          ? 'text-ink-subtle line-through'
+                          : 'text-ink-secondary group-hover/chk:text-ink-primary'
                       }`}
                     >
                       {item.text}
@@ -186,8 +186,8 @@ export const HomeTaskChecklistRow: React.FC<HomeTaskChecklistRowProps> = ({
                     <span
                       className={`mt-0.5 shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
                         includesMe
-                          ? 'bg-[#EDF4FF] text-[#1B64DA]'
-                          : 'bg-[#F2F4F6] text-[#6B7684]'
+                          ? 'bg-brand-soft text-brand-primary'
+                          : 'bg-surface-canvas text-ink-muted'
                       }`}
                     >
                       {assignedLabel}

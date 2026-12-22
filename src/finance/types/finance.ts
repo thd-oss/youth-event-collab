@@ -461,22 +461,22 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
 ];
 
 export const CATEGORY_ICONS: Record<string, { emoji: string; bg: string }> = {
-  전월이월: { emoji: '🏦', bg: '#E8F3FF' },
-  '교회지원금(예산)': { emoji: '⛪', bg: '#E8F3FF' },
-  '부서회비/등록비': { emoji: '💳', bg: '#E8F3FF' },
-  회비수입: { emoji: '💳', bg: '#E8F3FF' },
-  수련회등록비: { emoji: '🏕️', bg: '#E8F3FF' },
-  '찬조/기타수입': { emoji: '🎁', bg: '#E8F3FF' },
-  '간식/다과비': { emoji: '🍙', bg: '#F2F4F6' },
-  '간식/새가족비': { emoji: '🍙', bg: '#F2F4F6' },
-  '예배/양육비': { emoji: '📖', bg: '#F2F4F6' },
-  '청년부행사/전도비': { emoji: '🎉', bg: '#F2F4F6' },
-  '수련회/행사비': { emoji: '⛺', bg: '#F2F4F6' },
-  '심방/축하/조의': { emoji: '💐', bg: '#F2F4F6' },
-  '심방/선교/기타': { emoji: '💐', bg: '#F2F4F6' },
-  '목장심방/회식비': { emoji: '🤝', bg: '#F2F4F6' },
-  '주보/인쇄/비품': { emoji: '🖨️', bg: '#F2F4F6' },
-  기타운영비: { emoji: '🗂️', bg: '#F2F4F6' },
+  전월이월: { emoji: '🏦', bg: '#F7EAEB' },
+  '교회지원금(예산)': { emoji: '⛪', bg: '#F7EAEB' },
+  '부서회비/등록비': { emoji: '💳', bg: '#F7EAEB' },
+  회비수입: { emoji: '💳', bg: '#F7EAEB' },
+  수련회등록비: { emoji: '🏕️', bg: '#F7EAEB' },
+  '찬조/기타수입': { emoji: '🎁', bg: '#F7EAEB' },
+  '간식/다과비': { emoji: '🍙', bg: '#F5EFE9' },
+  '간식/새가족비': { emoji: '🍙', bg: '#F5EFE9' },
+  '예배/양육비': { emoji: '📖', bg: '#F5EFE9' },
+  '청년부행사/전도비': { emoji: '🎉', bg: '#F5EFE9' },
+  '수련회/행사비': { emoji: '⛺', bg: '#F5EFE9' },
+  '심방/축하/조의': { emoji: '💐', bg: '#F5EFE9' },
+  '심방/선교/기타': { emoji: '💐', bg: '#F5EFE9' },
+  '목장심방/회식비': { emoji: '🤝', bg: '#F5EFE9' },
+  '주보/인쇄/비품': { emoji: '🖨️', bg: '#F5EFE9' },
+  기타운영비: { emoji: '🗂️', bg: '#F5EFE9' },
 };
 
 /**
@@ -491,13 +491,13 @@ export function getCategoryIconMeta(
     return CATEGORY_ICONS[category];
   }
   if (type === 'income') {
-    if (category.includes('이월')) return { emoji: '🏦', bg: '#E8F3FF' };
+    if (category.includes('이월')) return { emoji: '🏦', bg: '#F7EAEB' };
     if (category.includes('지원') || category.includes('예산'))
-      return { emoji: '⛪', bg: '#E8F3FF' };
+      return { emoji: '⛪', bg: '#F7EAEB' };
     if (category.includes('수련회') || category.includes('등록'))
-      return { emoji: '🏕️', bg: '#E8F3FF' };
-    if (category.includes('회비')) return { emoji: '💳', bg: '#E8F3FF' };
-    return { emoji: '💰', bg: '#E8F3FF' };
+      return { emoji: '🏕️', bg: '#F7EAEB' };
+    if (category.includes('회비')) return { emoji: '💳', bg: '#F7EAEB' };
+    return { emoji: '💰', bg: '#F7EAEB' };
   }
   if (
     category.includes('간식') ||

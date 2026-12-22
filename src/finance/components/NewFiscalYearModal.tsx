@@ -115,8 +115,8 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
     >
       <div className="space-y-t4">
         {/* 1. 새 회계연도 선택 */}
-        <div className="bg-[#F9FAFB] rounded-2xl p-t3 flex items-center justify-between gap-t3">
-          <div className="text-[13.5px] font-bold text-[#191F28] min-w-0">
+        <div className="bg-surface-subtle rounded-2xl p-t3 flex items-center justify-between gap-t3">
+          <div className="text-[13.5px] font-bold text-ink-primary min-w-0">
             생성할 회계연도
           </div>
 
@@ -125,18 +125,18 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
               type="button"
               onClick={() => setTargetYear((y) => Math.max(2020, y - 1))}
               aria-label="이전 연도"
-              className="w-9 h-9 rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] flex items-center justify-center text-[#4E5968] active:scale-[0.95]"
+              className="w-9 h-9 rounded-xl bg-[#FFFFFF] border border-line flex items-center justify-center text-ink-secondary active:scale-[0.95]"
             >
               <Minus className="w-4 h-4" />
             </button>
-            <span className="min-w-[68px] text-center text-[16px] font-bold text-[#191F28] tabular-nums">
+            <span className="min-w-[68px] text-center text-[16px] font-bold text-ink-primary tabular-nums">
               {targetYear}년
             </span>
             <button
               type="button"
               onClick={() => setTargetYear((y) => Math.min(2099, y + 1))}
               aria-label="다음 연도"
-              className="w-9 h-9 rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] flex items-center justify-center text-[#4E5968] active:scale-[0.95]"
+              className="w-9 h-9 rounded-xl bg-[#FFFFFF] border border-line flex items-center justify-center text-ink-secondary active:scale-[0.95]"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -150,7 +150,7 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
         )}
 
         {/* 2. 계정별 전기이월금 승계 */}
-        <div className="bg-[#F9FAFB] rounded-2xl p-t3 space-y-t3">
+        <div className="bg-surface-subtle rounded-2xl p-t3 space-y-t3">
           <button
             type="button"
             onClick={() => setIncludeCarryover((v) => !v)}
@@ -158,15 +158,15 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
           >
             <div className="flex items-center gap-t2 min-w-0">
               {includeCarryover ? (
-                <CheckSquare className="w-4 h-4 text-[#3182F6] shrink-0" />
+                <CheckSquare className="w-4 h-4 text-brand-primary shrink-0" />
               ) : (
-                <Square className="w-4 h-4 text-[#8B95A1] shrink-0" />
+                <Square className="w-4 h-4 text-ink-subtle shrink-0" />
               )}
-              <span className="text-[13.5px] font-bold text-[#191F28]">
+              <span className="text-[13.5px] font-bold text-ink-primary">
                 {sourceFiscalYear}년 이월금
               </span>
             </div>
-            <span className="text-[13px] font-bold text-[#3182F6] tabular-nums shrink-0">
+            <span className="text-[13px] font-bold text-brand-primary tabular-nums shrink-0">
               {formatWon(totalCarryover)}
             </span>
           </button>
@@ -194,7 +194,7 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
                   key={row.label}
                   className="flex items-center justify-between gap-t2"
                 >
-                  <span className="text-[12.5px] font-medium text-[#4E5968] shrink-0">
+                  <span className="text-[12.5px] font-medium text-ink-secondary shrink-0">
                     {row.label}
                   </span>
                   <div className="relative w-36 sm:w-40">
@@ -206,9 +206,9 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
                         const n = parseAmountInput(e.target.value);
                         row.setVal(n > 0 ? formatNumber(n) : '0');
                       }}
-                      className="w-full h-9 pl-3 pr-7 rounded-xl bg-[#FFFFFF] border border-[#E5E8EB] text-right text-[13px] font-bold text-[#191F28] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
+                      className="w-full h-9 pl-3 pr-7 rounded-xl bg-[#FFFFFF] border border-line text-right text-[13px] font-bold text-ink-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     />
-                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-[#8B95A1] pointer-events-none">
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-ink-subtle pointer-events-none">
                       원
                     </span>
                   </div>
@@ -219,8 +219,8 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
         </div>
 
         {/* 3. 기본 틀 승계 옵션 */}
-        <div className="bg-[#F9FAFB] rounded-2xl p-t3 space-y-t3">
-          <div className="text-[12.5px] font-bold text-[#4E5968]">
+        <div className="bg-surface-subtle rounded-2xl p-t3 space-y-t3">
+          <div className="text-[12.5px] font-bold text-ink-secondary">
             기본 틀 승계 (선택)
           </div>
 
@@ -230,11 +230,11 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
             className="w-full flex items-center gap-t2 text-left py-1"
           >
             {copyMokjangs ? (
-              <CheckSquare className="w-4 h-4 text-[#3182F6] shrink-0" />
+              <CheckSquare className="w-4 h-4 text-brand-primary shrink-0" />
             ) : (
-              <Square className="w-4 h-4 text-[#8B95A1] shrink-0" />
+              <Square className="w-4 h-4 text-ink-subtle shrink-0" />
             )}
-            <span className="text-[13px] font-semibold text-[#191F28] break-words [word-break:keep-all]">
+            <span className="text-[13px] font-semibold text-ink-primary break-words [word-break:keep-all]">
               목장 편성·예산 복사 ({mokjangCount}개)
             </span>
           </button>
@@ -245,11 +245,11 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
             className="w-full flex items-center gap-t2 text-left py-1"
           >
             {copyAnnualBudget ? (
-              <CheckSquare className="w-4 h-4 text-[#3182F6] shrink-0" />
+              <CheckSquare className="w-4 h-4 text-brand-primary shrink-0" />
             ) : (
-              <Square className="w-4 h-4 text-[#8B95A1] shrink-0" />
+              <Square className="w-4 h-4 text-ink-subtle shrink-0" />
             )}
-            <span className="text-[13px] font-semibold text-[#191F28] break-words [word-break:keep-all]">
+            <span className="text-[13px] font-semibold text-ink-primary break-words [word-break:keep-all]">
               연간 예산안 복사 ({annualBudgetItemCount}건)
             </span>
           </button>
@@ -261,7 +261,7 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
             type="button"
             disabled={isSubmitting}
             onClick={onClose}
-            className="flex-1 h-12 rounded-2xl bg-[#F2F4F6] text-[#4E5968] text-[14px] font-bold active:scale-[0.97] transition-all disabled:opacity-50"
+            className="flex-1 h-12 rounded-2xl bg-surface-canvas text-ink-secondary text-[14px] font-bold active:scale-[0.97] transition-all disabled:opacity-50"
           >
             취소
           </button>
@@ -269,7 +269,7 @@ export const NewFiscalYearModal: React.FC<NewFiscalYearModalProps> = ({
             type="button"
             disabled={isSubmitting || alreadyExists}
             onClick={() => void handleSubmit()}
-            className="flex-[1.6] h-12 rounded-2xl bg-[#3182F6] text-[#FFFFFF] text-[14px] font-bold inline-flex items-center justify-center gap-t1 active:scale-[0.97] transition-all disabled:opacity-50"
+            className="flex-[1.6] h-12 rounded-2xl bg-brand-primary text-[#FFFFFF] text-[14px] font-bold inline-flex items-center justify-center gap-t1 active:scale-[0.97] transition-all disabled:opacity-50"
           >
             {isSubmitting ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />

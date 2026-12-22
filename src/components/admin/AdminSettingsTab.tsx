@@ -247,7 +247,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
     shareOverflowItems.push({
       id: 'copy_invite',
       label: '리더십 초대 링크 복사',
-      icon: <Link2 className="h-4 w-4 text-[#1B64DA]" />,
+      icon: <Link2 className="h-4 w-4 text-brand-primary" />,
       onClick: async () => {
         try {
           await navigator.clipboard.writeText(appInviteUrl);
@@ -277,7 +277,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
       shareOverflowItems.push({
         id: 'copy_invite',
         label: '워크스페이스 초대 링크 복사',
-        icon: <Link2 className="h-4 w-4 text-[#1B64DA]" />,
+        icon: <Link2 className="h-4 w-4 text-brand-primary" />,
         onClick: async () => {
           try {
             await navigator.clipboard.writeText(
@@ -308,7 +308,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
     shareOverflowItems.push({
       id: 'open_root',
       label: '교회 원본 Drive 열기',
-      icon: <FolderOpen className="h-4 w-4 text-[#3182F6]" />,
+      icon: <FolderOpen className="h-4 w-4 text-brand-primary" />,
       onClick: () =>
         window.open(hubRootFolderUrl, '_blank', 'noopener,noreferrer'),
     });
@@ -384,7 +384,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
         <SectionHeader
           title="워크스페이스 · 회기"
           badge={
-            <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA]">
+            <span className="rounded-md bg-brand-soft px-2 py-0.5 text-[11.5px] font-bold text-brand-primary">
               {activeTerm.name}
             </span>
           }
@@ -392,7 +392,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
             <button
               type="button"
               onClick={onOpenTermSwitcher}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border"
             >
               <CalendarRange className="h-3.5 w-3.5 shrink-0" />
               <span>회기 변경 · 추가</span>
@@ -404,7 +404,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-ws-name`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               워크스페이스 이름
             </label>
@@ -418,14 +418,14 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   workspace: { ...prev.workspace, name: e.target.value },
                 }))
               }
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[14px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] font-bold text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none sm:text-[14px]"
             />
           </div>
 
           <div className="min-w-0">
             <label
               htmlFor={`${idPrefix}-advisory-tf`}
-              className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+              className="mb-t2 block text-[12px] font-semibold text-ink-muted"
             >
               권장 TF 참여 수
             </label>
@@ -448,7 +448,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   ),
                 }))
               }
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[16px] font-bold tabular-nums text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[14px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[16px] font-bold tabular-nums text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none sm:text-[14px]"
             />
           </div>
         </div>
@@ -483,9 +483,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#F7F9FC] px-3.5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-surface-subtle px-3.5 py-3">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-bold text-[#191F28]">
+              <p className="truncate text-[13px] font-bold text-ink-primary">
                 {cloudStatus?.connectedEmail || 'Google 계정 연결됨'}
               </p>
               <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-t2 gap-y-0.5 text-[11px]">
@@ -527,7 +527,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                       setShareDriveBusy(false);
                     }
                   }}
-                  className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] disabled:opacity-50"
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover disabled:opacity-50"
                 >
                   {shareDriveBusy ? (
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -546,12 +546,12 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           {(onEnsureFinanceVault ||
             onSyncFinanceFolderPermissions ||
             canManageFinance) && (
-            <div className="space-y-t3 rounded-2xl border border-[#DCEBFF] bg-[#F8FBFF] px-3.5 py-3">
+            <div className="space-y-t3 rounded-2xl border border-brand-border bg-[#F8FBFF] px-3.5 py-3">
               <div className="flex flex-wrap items-center justify-between gap-t2">
                 <div className="min-w-0 flex-1 space-y-t1">
                   <div className="flex flex-wrap items-center gap-t2">
-                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#1B64DA]" />
-                    <span className="text-[13px] font-bold text-[#191F28]">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-brand-primary" />
+                    <span className="text-[13px] font-bold text-ink-primary">
                       재정 전용 Drive 폴더
                     </span>
                     <RolePill
@@ -561,7 +561,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-x-t2 gap-y-t1">
-                    <span className="text-[11.5px] font-semibold text-[#1B64DA] tabular-nums">
+                    <span className="text-[11.5px] font-semibold text-brand-primary tabular-nums">
                       권한자 {validFinanceEmailCount}명
                     </span>
                     {financeFolderOwnerEmail && (
@@ -582,7 +582,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     <button
                       type="button"
                       onClick={openFinanceFolderLinkInput}
-                      className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B]"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-ink-secondary"
                     >
                       <Link2 className="h-3.5 w-3.5 shrink-0" />
                       <span>재정 폴더 연결</span>
@@ -599,7 +599,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                           setFinanceVaultBusy(false);
                         }
                       }}
-                      className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-50"
                     >
                       {financeVaultBusy ? (
                         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -623,7 +623,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                           setFinanceSyncBusy(false);
                         }
                       }}
-                      className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-[#333D4B] disabled:opacity-50"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-50"
                     >
                       {financeSyncBusy ? (
                         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -666,7 +666,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               <FileSpreadsheet className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-[14.5px] font-bold text-[#191F28]">
+              <h3 className="text-[14.5px] font-bold text-ink-primary">
                 마스터 스프레드시트
               </h3>
               <p className="type-meta text-[11px]">
@@ -691,7 +691,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   setSheetSyncing(null);
                 }
               }}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border disabled:opacity-50"
             >
               {sheetSyncing === 'push' ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -707,7 +707,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </div>
         </div>
 
-        <div className="border-t border-[#E4E9F0] pt-4">
+        <div className="border-t border-line pt-4">
           <UnifiedApiSettingsCard section="basic" onToast={onToast} />
         </div>
       </ContentZone>
@@ -719,40 +719,40 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
       >
         <summary className="px-4 py-3.5 md:px-5">
           <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
-            <Settings2 className="h-4 w-4 shrink-0 text-[#6B7684]" />
-            <span className="text-[14px] font-bold text-[#333D4B]">
+            <Settings2 className="h-4 w-4 shrink-0 text-ink-muted" />
+            <span className="text-[14px] font-bold text-ink-secondary">
               고급 · 초기 세팅
             </span>
           </span>
         </summary>
 
-        <div className="space-y-t4 border-t border-[#EFF2F5] bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
+        <div className="space-y-t4 border-t border-surface-recessed bg-white px-4 py-4 md:rounded-b-3xl md:px-5">
           {/* 개인 API 키 + Google OAuth Client ID */}
           <UnifiedApiSettingsCard section="advanced" onToast={onToast} />
 
           {/* 보관소 · 폴더 구조 */}
-          <div className="space-y-t3 border-t border-[#EFF2F5] pt-4">
-            <h4 className="text-[13px] font-bold text-[#191F28]">
+          <div className="space-y-t3 border-t border-surface-recessed pt-4">
+            <h4 className="text-[13px] font-bold text-ink-primary">
               보관소 · 폴더 구조
             </h4>
 
             {repositoryMode === 'google_direct' && (
-              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#F7F9FC] p-t3">
+              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-surface-subtle p-t3">
                 <div className="flex min-w-0 items-center gap-t2">
                   <ShieldCheck
                     className={`h-4 w-4 shrink-0 ${
-                      churchProxyReady ? 'text-[#00A870]' : 'text-[#8B95A1]'
+                      churchProxyReady ? 'text-[#00A870]' : 'text-ink-subtle'
                     }`}
                     aria-hidden="true"
                   />
-                  <span className="text-[12.5px] font-bold text-[#191F28]">
+                  <span className="text-[12.5px] font-bold text-ink-primary">
                     등주교회 드라이브 서버 연동
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                       churchProxyReady
                         ? 'bg-[#E6F9F1] text-[#007A52]'
-                        : 'bg-[#F2F4F6] text-[#6B7684]'
+                        : 'bg-surface-canvas text-ink-muted'
                     }`}
                   >
                     {churchProxyReady ? '활성' : '미연동'}
@@ -779,7 +779,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                       setChurchMasterBusy(false);
                     }
                   }}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border disabled:opacity-50"
                 >
                   {churchMasterBusy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -796,7 +796,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
             <div>
               <label
                 htmlFor={`${idPrefix}-drive-root`}
-                className="mb-t2 block text-[12px] font-semibold text-[#6B7684]"
+                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
               >
                 루트 폴더명
               </label>
@@ -814,17 +814,17 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     },
                   }))
                 }
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[16px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none sm:text-[13.5px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[16px] font-bold text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none sm:text-[13.5px]"
               />
             </div>
 
             {driveQuota && (
-              <div className="rounded-2xl bg-[#F7F9FC] p-t3">
+              <div className="rounded-2xl bg-surface-subtle p-t3">
                 <div className="mb-t2 flex flex-wrap items-center justify-between gap-t2 text-[12px]">
-                  <span className="min-w-0 truncate font-semibold text-[#4E5968]">
+                  <span className="min-w-0 truncate font-semibold text-ink-secondary">
                     {driveQuota.connectedEmail || '미연결'}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-[#191F28]">
+                  <span className="shrink-0 whitespace-nowrap font-bold tabular-nums text-ink-primary">
                     {formatFileSize(driveQuota.usedBytes)} /{' '}
                     {formatFileSize(driveQuota.limitBytes)}
                   </span>
@@ -871,12 +871,12 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   value={connectFolderInput}
                   onChange={(e) => setConnectFolderInput(e.target.value)}
                   placeholder="다른 공유 Drive 폴더 URL 또는 ID"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                  className="min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[12.5px]"
                 />
                 <button
                   type="submit"
                   disabled={connectFolderBusy || !connectFolderInput.trim()}
-                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white disabled:opacity-40"
+                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3.5 py-2 text-[12px] font-bold text-white disabled:opacity-40"
                 >
                   {connectFolderBusy && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -911,7 +911,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   value={connectFinanceFolderInput}
                   onChange={(e) => setConnectFinanceFolderInput(e.target.value)}
                   placeholder="기존 재정 폴더 URL 또는 ID 직접 연결"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[16px] text-[#191F28] outline-none focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                  className="min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white sm:text-[12.5px]"
                 />
                 <button
                   type="submit"
@@ -919,7 +919,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     connectFinanceFolderBusy ||
                     !connectFinanceFolderInput.trim()
                   }
-                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-2 text-[12px] font-bold text-white disabled:opacity-40"
+                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3.5 py-2 text-[12px] font-bold text-white disabled:opacity-40"
                 >
                   {connectFinanceFolderBusy && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -931,10 +931,10 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </div>
 
           {/* 4단 표준 폴더 위계 */}
-          <div className="space-y-t3 border-t border-[#EFF2F5] pt-4">
+          <div className="space-y-t3 border-t border-surface-recessed pt-4">
             <div className="flex flex-wrap items-center justify-between gap-t2">
-              <span className="inline-flex items-center gap-t2 text-[13px] font-bold text-[#191F28]">
-                <FolderTree className="h-4 w-4 text-[#3182F6]" />
+              <span className="inline-flex items-center gap-t2 text-[13px] font-bold text-ink-primary">
+                <FolderTree className="h-4 w-4 text-brand-primary" />
                 <span>보관소 폴더 구조</span>
               </span>
               {linkedSubfolderCount > 0 && (
@@ -950,7 +950,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   href={termFolderUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex min-w-0 items-center justify-between gap-t2 rounded-xl bg-[#F7F9FC] px-3 py-2 font-mono text-[11.5px] text-[#333D4B] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+                  className="flex min-w-0 items-center justify-between gap-t2 rounded-xl bg-surface-subtle px-3 py-2 font-mono text-[11.5px] text-ink-secondary hover:bg-brand-soft hover:text-brand-primary"
                 >
                   <span className="truncate">
                     {rootFolderLabel} / {activeTerm.name} /
@@ -958,7 +958,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                 </a>
               ) : (
-                <div className="flex min-w-0 items-center justify-between gap-t2 rounded-xl bg-[#F7F9FC] px-3 py-2 font-mono text-[11.5px] text-[#4E5968]">
+                <div className="flex min-w-0 items-center justify-between gap-t2 rounded-xl bg-surface-subtle px-3 py-2 font-mono text-[11.5px] text-ink-secondary">
                   <span className="truncate">
                     {rootFolderLabel} / {activeTerm.name} /
                   </span>
@@ -978,7 +978,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   return (
                     <div
                       key={sec.code}
-                      className="rounded-xl border border-dashed border-[#D1D6DB] bg-[#F9FAFB] p-t3 text-[12px] text-[#8B95A1]"
+                      className="rounded-xl border border-dashed border-line-strong bg-surface-subtle p-t3 text-[12px] text-ink-subtle"
                     >
                       <div className="flex items-center justify-between gap-t1">
                         <span className="font-bold">{sec.title}</span>
@@ -996,11 +996,11 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   return (
                     <div
                       key={sec.code}
-                      className="flex items-center justify-between gap-t2 rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3 text-[12px] font-bold text-[#333D4B]"
+                      className="flex items-center justify-between gap-t2 rounded-xl border border-line bg-surface-subtle p-t3 text-[12px] font-bold text-ink-secondary"
                     >
                       <span className="truncate">{sec.title}</span>
                       {isTfSection ? (
-                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                        <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-bold text-brand-primary">
                           TF별 공유
                         </span>
                       ) : (
@@ -1020,15 +1020,15 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     href={targetUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center justify-between gap-t1 rounded-xl border border-[#E5E8EB] bg-white p-2.5 text-[12px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:text-[#1B64DA]"
+                    className="flex items-center justify-between gap-t1 rounded-xl border border-line bg-white p-2.5 text-[12px] font-bold text-ink-primary transition hover:border-brand-primary hover:text-brand-primary"
                   >
                     <span className="truncate">{sec.title}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8B95A1]" />
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                   </a>
                 ) : (
                   <div
                     key={sec.code}
-                    className="rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3 text-[12px] font-bold text-[#4E5968]"
+                    className="rounded-xl border border-line bg-surface-subtle p-t3 text-[12px] font-bold text-ink-secondary"
                   >
                     {sec.title}
                   </div>
@@ -1038,8 +1038,8 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </div>
 
           {/* 마스터 시트 8탭 상세 현황 */}
-          <div className="space-y-t3 border-t border-[#EFF2F5] pt-4">
-            <h4 className="text-[13px] font-bold text-[#191F28]">
+          <div className="space-y-t3 border-t border-surface-recessed pt-4">
+            <h4 className="text-[13px] font-bold text-ink-primary">
               마스터 시트 탭별 행 수 ({MASTER_SHEET_TABS.length}탭)
             </h4>
             <div className="grid grid-cols-2 gap-t2 sm:grid-cols-4">
@@ -1049,12 +1049,12 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 return (
                   <div
                     key={tab.id}
-                    className="flex min-w-0 items-center justify-between gap-t2 rounded-xl bg-[#F7F9FC] px-2.5 py-2"
+                    className="flex min-w-0 items-center justify-between gap-t2 rounded-xl bg-surface-subtle px-2.5 py-2"
                   >
-                    <span className="truncate text-[11.5px] font-semibold text-[#333D4B]">
+                    <span className="truncate text-[11.5px] font-semibold text-ink-secondary">
                       {tab.name}
                     </span>
-                    <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA] tabular-nums">
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-brand-primary tabular-nums">
                       {dataRowCount}행
                     </span>
                   </div>

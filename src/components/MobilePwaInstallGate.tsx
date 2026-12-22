@@ -23,12 +23,12 @@ import {
   IosShareInlineBadge,
 } from './IosShareSymbol';
 
-const GATE_THEME_COLOR = '#F2F4F6';
+const GATE_THEME_COLOR = '#F5EFE9';
 
 const AppHomeIconChip: React.FC = () => (
-  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-middle text-[13px] font-bold text-[#191F28] ring-1 ring-[#E5E8EB]">
+  <span className="mx-0.5 inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 align-middle text-[13px] font-bold text-ink-primary ring-1 ring-line">
     <AppBrandMark variant="app-icon" className="h-[17px] w-[17px]" />
-    <span>청년부TF</span>
+    <span>빵빵한 청년부</span>
   </span>
 );
 
@@ -39,10 +39,10 @@ interface StepItemProps {
 
 const StepItem: React.FC<StepItemProps> = ({ step, children }) => (
   <li className="flex items-start gap-t3">
-    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#3182F6] text-[12px] font-bold text-white tabular-nums">
+    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-primary text-[12px] font-bold text-white tabular-nums">
       {step}
     </span>
-    <p className="text-ko-wrap min-w-0 flex-1 text-[14.5px] font-medium leading-[1.62] text-[#191F28]">
+    <p className="text-ko-wrap min-w-0 flex-1 text-[14.5px] font-medium leading-[1.62] text-ink-primary">
       {children}
     </p>
   </li>
@@ -131,30 +131,30 @@ export const MobilePwaInstallGate: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="pwa-gate-title"
-      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center bg-[#F2F4F6] px-4 pt-[max(24px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]"
+      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center bg-surface-canvas px-4 pt-[max(24px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]"
     >
       {/* 중앙 단일 안내 카드 (중첩 테두리 없음, 60/30/10 톤) */}
       <main className="w-full max-w-[440px] py-2">
-        <section className="rounded-[28px] bg-white px-6 py-7 shadow-[0_10px_34px_rgba(15,23,42,0.07)] ring-1 ring-black/[0.06] sm:px-7 sm:py-8">
+        <section className="rounded-[28px] bg-white px-6 py-7 shadow-[0_10px_34px_rgba(28,25,23,0.07)] ring-1 ring-black/[0.06] sm:px-7 sm:py-8">
           {/* 브랜드 아이콘 + 핵심 헤드라인 */}
           <div className="flex flex-col items-center text-center">
             <AppBrandMark
               variant="app-icon"
-              className="h-[68px] w-[68px] drop-shadow-[0_10px_22px_rgba(49,130,246,0.22)]"
+              className="h-[68px] w-[68px] drop-shadow-[0_10px_22px_rgba(102,25,38,0.14)]"
             />
 
-            <span className="mt-t4 inline-flex items-center whitespace-nowrap rounded-full bg-[#EEF5FF] px-2.5 py-1 text-[11.5px] font-bold text-[#1B64DA]">
-              청년부TF 웹앱 전용
+            <span className="mt-t4 inline-flex items-center whitespace-nowrap rounded-full bg-gold-soft px-2.5 py-1 text-[11.5px] font-bold text-gold-ink">
+              빵빵한 청년부 웹앱 전용
             </span>
 
             <h1
               id="pwa-gate-title"
-              className="text-ko-wrap mt-t3 text-[22px] font-extrabold leading-[1.32] tracking-[-0.03em] text-[#191F28] sm:text-[24px]"
+              className="text-ko-wrap mt-t3 text-[22px] font-extrabold leading-[1.32] tracking-[-0.03em] text-ink-primary sm:text-[24px]"
             >
               {headline}
             </h1>
 
-            <p className="text-ko-wrap mt-t2 text-[14px] font-medium leading-[1.6] text-[#6B7684]">
+            <p className="text-ko-wrap mt-t2 text-[14px] font-medium leading-[1.6] text-ink-muted">
               가입과 로그인은 홈 화면에 추가한 웹앱에서만 진행할 수 있어요.
             </p>
           </div>
@@ -177,7 +177,7 @@ export const MobilePwaInstallGate: React.FC = () => {
               </div>
             ) : ctx.scenario === 'in_app_android' ? (
               <div className="space-y-t4">
-                <ol className="space-y-t3 rounded-[20px] bg-[#F7F9FC] p-t4">
+                <ol className="space-y-t3 rounded-[20px] bg-surface-subtle p-t4">
                   <StepItem step={1}>
                     아래 <strong className="font-bold">Chrome으로 열기</strong>{' '}
                     버튼을 눌러 외부 브라우저로 이동해 주세요.
@@ -193,7 +193,7 @@ export const MobilePwaInstallGate: React.FC = () => {
                   <button
                     type="button"
                     onClick={openCurrentUrlInExternalBrowser}
-                    className="inline-flex min-h-[50px] w-full items-center justify-center gap-t2 rounded-2xl bg-[#3182F6] px-4 py-3 text-[15px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
+                    className="inline-flex min-h-[50px] w-full items-center justify-center gap-t2 rounded-2xl bg-brand-primary px-4 py-3 text-[15px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover"
                   >
                     <ExternalLink className="h-[18px] w-[18px] shrink-0" />
                     <span>Chrome으로 열기</span>
@@ -202,7 +202,7 @@ export const MobilePwaInstallGate: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleCopyLink()}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-t1 rounded-2xl bg-[#F2F4F6] px-4 py-2.5 text-[13.5px] font-semibold text-[#4E5968] touch-manipulation select-none transition-colors duration-150 active:scale-[0.98] hover:bg-[#E5E8EB]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-t1 rounded-2xl bg-surface-canvas px-4 py-2.5 text-[13.5px] font-semibold text-ink-secondary touch-manipulation select-none transition-colors duration-150 active:scale-[0.98] hover:bg-line"
                   >
                     {copied ? (
                       <>
@@ -220,7 +220,7 @@ export const MobilePwaInstallGate: React.FC = () => {
               </div>
             ) : ctx.scenario === 'in_app_ios' ? (
               <div className="space-y-t4">
-                <ol className="space-y-t3 rounded-[20px] bg-[#F7F9FC] p-t4">
+                <ol className="space-y-t3 rounded-[20px] bg-surface-subtle p-t4">
                   <StepItem step={1}>
                     {ctx.inAppName || '현재 앱'} 화면 메뉴에서{' '}
                     <strong className="font-bold">Safari로 열기</strong>를 선택해
@@ -239,7 +239,7 @@ export const MobilePwaInstallGate: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
-                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-t2 rounded-2xl bg-[#3182F6] px-4 py-3 text-[15px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-t2 rounded-2xl bg-brand-primary px-4 py-3 text-[15px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover"
                 >
                   {copied ? (
                     <>
@@ -256,7 +256,7 @@ export const MobilePwaInstallGate: React.FC = () => {
               </div>
             ) : ctx.scenario === 'android_install_ready' ? (
               <div className="space-y-t4">
-                <ol className="space-y-t3 rounded-[20px] bg-[#F7F9FC] p-t4">
+                <ol className="space-y-t3 rounded-[20px] bg-surface-subtle p-t4">
                   <StepItem step={1}>
                     아래 <strong className="font-bold">홈 화면에 앱 설치하기</strong>{' '}
                     버튼을 눌러 설치를 진행해 주세요.
@@ -271,7 +271,7 @@ export const MobilePwaInstallGate: React.FC = () => {
                   type="button"
                   disabled={installing}
                   onClick={() => void handleInstallClick()}
-                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-t2 rounded-2xl bg-[#3182F6] px-4 py-3 text-[15px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA] disabled:opacity-60"
+                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-t2 rounded-2xl bg-brand-primary px-4 py-3 text-[15px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover disabled:opacity-60"
                 >
                   <Download className="h-[18px] w-[18px] shrink-0" />
                   <span>
@@ -280,11 +280,11 @@ export const MobilePwaInstallGate: React.FC = () => {
                 </button>
               </div>
             ) : ctx.scenario === 'ios_safari' ? (
-              <ol className="space-y-t3 rounded-[20px] bg-[#F7F9FC] p-t4">
+              <ol className="space-y-t3 rounded-[20px] bg-surface-subtle p-t4">
                 <StepItem step={1}>
                   Safari 주소창 왼쪽의 <IosSafariMenuInlineBadge /> 버튼을 눌러{' '}
                   <IosShareInlineBadge /> 항목을 선택해 주세요.
-                  <span className="mt-t1 block text-[12.5px] font-medium text-[#6B7684]">
+                  <span className="mt-t1 block text-[12.5px] font-medium text-ink-muted">
                     툴바에 공유 버튼이 바로 보이면 바로 눌러도 돼요.
                   </span>
                 </StepItem>
@@ -298,7 +298,7 @@ export const MobilePwaInstallGate: React.FC = () => {
               </ol>
             ) : ctx.scenario === 'ios_other_browser' ? (
               <div className="space-y-t4">
-                <ol className="space-y-t3 rounded-[20px] bg-[#F7F9FC] p-t4">
+                <ol className="space-y-t3 rounded-[20px] bg-surface-subtle p-t4">
                   <StepItem step={1}>
                     주소창 옆 <IosShareInlineBadge /> 버튼을 눌러{' '}
                     <IosAddToHomeInlineBadge />를 선택해 주세요.
@@ -316,7 +316,7 @@ export const MobilePwaInstallGate: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-t2 rounded-2xl bg-[#3182F6] px-4 py-3 text-[14.5px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-t2 rounded-2xl bg-brand-primary px-4 py-3 text-[14.5px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover"
                 >
                   {copied ? (
                     <>
@@ -333,11 +333,11 @@ export const MobilePwaInstallGate: React.FC = () => {
               </div>
             ) : (
               /* android_manual: 삼성 인터넷 / 이미 설치된 Chrome 등 */
-              <ol className="space-y-t3 rounded-[20px] bg-[#F7F9FC] p-t4">
+              <ol className="space-y-t3 rounded-[20px] bg-surface-subtle p-t4">
                 <StepItem step={1}>
                   브라우저 {ctx.isSamsungBrowser ? '하단 메뉴(≡)' : '우측 상단'}{' '}
                   {!ctx.isSamsungBrowser && (
-                    <span className="mx-0.5 inline-flex items-center rounded-md bg-white p-1 align-middle text-[#333D4B] ring-1 ring-[#E5E8EB]">
+                    <span className="mx-0.5 inline-flex items-center rounded-md bg-white p-1 align-middle text-ink-secondary ring-1 ring-line">
                       <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
                   )}{' '}
@@ -358,9 +358,9 @@ export const MobilePwaInstallGate: React.FC = () => {
 
           {/* 이미 설치된 사용자 리마인드 (우회 없음) */}
           {!isInstalled && (
-            <p className="text-ko-wrap mt-t4 border-t border-[#F2F4F6] pt-4 text-center text-[12.5px] font-medium leading-[1.55] text-[#8B95A1]">
+            <p className="text-ko-wrap mt-t4 border-t border-surface-canvas pt-4 text-center text-[12.5px] font-medium leading-[1.55] text-ink-subtle">
               이미 설치했다면 지금 창을 닫고 홈 화면의{' '}
-              <strong className="font-semibold text-[#4E5968]">청년부TF</strong>{' '}
+              <strong className="font-semibold text-ink-secondary">빵빵한 청년부</strong>{' '}
               아이콘으로 열어 주세요.
             </p>
           )}

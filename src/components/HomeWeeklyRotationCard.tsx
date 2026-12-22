@@ -75,7 +75,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
           <button
             type="button"
             onClick={onOpenRotations}
-            className="inline-flex min-h-[28px] shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-[#3182F6] touch-manipulation select-none hover:underline"
+            className="inline-flex min-h-[28px] shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-brand-primary touch-manipulation select-none hover:underline"
           >
             <span>전체</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -87,10 +87,10 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
         <button
           type="button"
           onClick={onOpenRotations}
-          className="flex w-full items-center justify-between rounded-xl bg-white/75 px-3 py-2 text-left text-[12.5px] font-medium text-[#6B7684] transition hover:bg-white"
+          className="flex w-full items-center justify-between rounded-xl bg-white/75 px-3 py-2 text-left text-[12.5px] font-medium text-ink-muted transition hover:bg-white"
         >
           <span>순번표 없음</span>
-          <span className="shrink-0 font-semibold text-[#3182F6]">만들기</span>
+          <span className="shrink-0 font-semibold text-brand-primary">만들기</span>
         </button>
       ) : (
         <div className={`grid ${gridColsClass} gap-t2`}>
@@ -106,11 +106,11 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
                 onClick={onOpenRotations}
                 className={`flex min-w-0 flex-col items-start gap-0.5 rounded-xl px-2.5 py-2 text-left touch-manipulation transition-colors ${
                   isMine
-                    ? 'bg-[#E9F2FF] ring-1 ring-[#BFDBFE] hover:bg-[#DFECFF]'
+                    ? 'bg-[#E9F2FF] ring-1 ring-brand-border hover:bg-[#DFECFF]'
                     : 'bg-white/85 ring-1 ring-[#EAEFF4] hover:bg-white'
                 }`}
               >
-                <span className="w-full truncate text-[11px] font-semibold text-[#6B7684]">
+                <span className="w-full truncate text-[11px] font-semibold text-ink-muted">
                   {formatRotationDisplayTitle(schedule.title)}
                 </span>
                 <span
@@ -118,19 +118,19 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
                     isEmpty
                       ? 'font-semibold text-[#9CA3AF]'
                       : isMine
-                      ? 'font-extrabold text-[#1B64DA]'
-                      : 'font-bold text-[#191F28]'
+                      ? 'font-extrabold text-brand-primary'
+                      : 'font-bold text-ink-primary'
                   }`}
                 >
                   <span className="truncate">{assigneeText}</span>
                   {isMine && resolved?.viaLeaderRelay && (
-                    <span className="shrink-0 rounded bg-white px-1 py-0.5 text-[9.5px] font-bold leading-none text-[#1B64DA]">
+                    <span className="shrink-0 rounded bg-white px-1 py-0.5 text-[9.5px] font-bold leading-none text-brand-primary">
                       전달
                     </span>
                   )}
                 </span>
                 {shortDate && (
-                  <span className="w-full truncate text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                  <span className="w-full truncate text-[11px] font-medium text-ink-subtle tabular-nums">
                     {shortDate}
                   </span>
                 )}

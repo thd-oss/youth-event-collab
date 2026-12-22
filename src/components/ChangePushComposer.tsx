@@ -75,15 +75,15 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
   return (
     <div className="@container space-y-t2">
       <div className="flex flex-wrap items-center justify-between gap-t2">
-        <span className="text-[0.75rem] font-bold text-[#333D4B]">
+        <span className="text-[0.75rem] font-bold text-ink-secondary">
           수신 대상
         </span>
         <span
           className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums ${
             hasRecipients
-              ? 'bg-[#EEF5FF] text-[#1B64DA]'
+              ? 'bg-brand-soft text-brand-primary'
               : onlySelfExcluded
-              ? 'bg-[#F2F4F6] text-[#4E5968]'
+              ? 'bg-surface-canvas text-ink-secondary'
               : 'bg-[#FFF0F1] text-[#C81E2B]'
           }`}
         >
@@ -110,8 +110,8 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
               onClick={() => toggleGroup(opt.group)}
               className={`flex min-w-0 items-center justify-between gap-t1 rounded-xl border px-2.5 py-2 text-left transition ${
                 active
-                  ? 'border-[#3182F6] bg-[#EEF5FF] text-[#1B64DA] shadow-2xs'
-                  : 'border-[#E5E8EB] bg-white text-[#4E5968] hover:border-[#C9CFD6]'
+                  ? 'border-brand-primary bg-brand-soft text-brand-primary shadow-2xs'
+                  : 'border-line bg-white text-ink-secondary hover:border-line-strong'
               }`}
             >
               <div className="flex min-w-0 flex-1 items-center gap-t1">
@@ -120,7 +120,7 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
                 </span>
                 <span
                   className={`shrink-0 whitespace-nowrap text-[0.6875rem] font-semibold tabular-nums ${
-                    active ? 'text-[#1B64DA]' : 'text-[#8B95A1]'
+                    active ? 'text-brand-primary' : 'text-ink-subtle'
                   }`}
                 >
                   {count}
@@ -130,8 +130,8 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
                 aria-hidden="true"
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border transition ${
                   active
-                    ? 'border-[#3182F6] bg-[#3182F6] text-white'
-                    : 'border-[#D1D6DB] bg-white text-transparent'
+                    ? 'border-brand-primary bg-brand-primary text-white'
+                    : 'border-line-strong bg-white text-transparent'
                 }`}
               >
                 <Check className="h-2.5 w-2.5" />
@@ -142,25 +142,25 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
       </div>
 
       {(resolved.members.length > 0 || resolved.excludedSelfMember) && (
-        <div className="flex flex-wrap items-center gap-t1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[0.6875rem] text-[#4E5968] ring-1 ring-[#E5E8EB]">
-          <span className="shrink-0 whitespace-nowrap font-semibold text-[#8B95A1]">
+        <div className="flex flex-wrap items-center gap-t1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[0.6875rem] text-ink-secondary ring-1 ring-line">
+          <span className="shrink-0 whitespace-nowrap font-semibold text-ink-subtle">
             발송 대상:
           </span>
           {resolved.members.slice(0, 7).map((m) => (
             <span
               key={m.id}
-              className="shrink-0 whitespace-nowrap rounded bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#191F28]"
+              className="shrink-0 whitespace-nowrap rounded bg-surface-canvas px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink-primary"
             >
               {m.name}
             </span>
           ))}
           {resolved.members.length > 7 && (
-            <span className="shrink-0 whitespace-nowrap text-[0.6875rem] font-semibold text-[#6B7684] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap text-[0.6875rem] font-semibold text-ink-muted tabular-nums">
               외 {resolved.members.length - 7}명
             </span>
           )}
           {resolved.excludedSelfMember && (
-            <span className="shrink-0 whitespace-nowrap rounded border border-dashed border-[#CBD2D9] bg-[#F9FAFB] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684]">
+            <span className="shrink-0 whitespace-nowrap rounded border border-dashed border-[#CBD2D9] bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink-muted">
               {resolved.excludedSelfMember.name} (본인 제외)
             </span>
           )}
@@ -230,8 +230,8 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
     <div
       className={`@container space-y-t3 rounded-2xl border p-t3 transition ${
         enabled
-          ? 'border-[#BFDBFE] bg-[#F5F9FF]'
-          : 'border-[#E5E8EB] bg-[#FAFBFD]'
+          ? 'border-brand-border bg-brand-soft'
+          : 'border-line bg-surface-subtle'
       }`}
     >
       <TdsSwitch
@@ -246,7 +246,7 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
         label="저장 시 변경 내용 푸시 알림"
         meta={
           !enabled ? (
-            <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[#6B7684]">
+            <span className="whitespace-nowrap rounded-md bg-surface-canvas px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink-muted">
               꺼짐 · 조용히 저장
             </span>
           ) : undefined
@@ -255,7 +255,7 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
       />
 
       {enabled && (
-        <div className="space-y-t3 border-t border-[#DBEAFE] pt-3">
+        <div className="space-y-t3 border-t border-brand-border pt-3">
           {supportsMemberPicker && (
             <ResponsiveTabStrip
               variant="segment"
@@ -297,10 +297,10 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-x-t2 gap-y-t1">
               <label
                 htmlFor={messageId}
-                className="inline-flex items-center gap-t1 whitespace-nowrap text-[0.75rem] font-bold text-[#333D4B]"
+                className="inline-flex items-center gap-t1 whitespace-nowrap text-[0.75rem] font-bold text-ink-secondary"
               >
                 <BellRing
-                  className="h-3.5 w-3.5 shrink-0 text-[#3182F6]"
+                  className="h-3.5 w-3.5 shrink-0 text-brand-primary"
                   aria-hidden="true"
                 />
                 <span>푸시 메시지</span>
@@ -308,7 +308,7 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
               <button
                 type="button"
                 onClick={() => onChangeMessage(autoSummary)}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-[#1B64DA] transition hover:bg-[#EEF5FF]"
+                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-brand-primary transition hover:bg-brand-soft"
               >
                 <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>자동 요약</span>
@@ -320,7 +320,7 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
               value={message}
               onChange={(e) => onChangeMessage(e.target.value)}
               placeholder={autoSummary}
-              className="w-full rounded-xl border border-[#BFDBFE] bg-white px-3 py-2 text-[0.78125rem] text-[#191F28] focus:border-[#3182F6]"
+              className="w-full rounded-xl border border-brand-border bg-white px-3 py-2 text-[0.78125rem] text-ink-primary focus:border-brand-primary"
             />
           </div>
         </div>

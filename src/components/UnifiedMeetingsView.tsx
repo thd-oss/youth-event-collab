@@ -246,7 +246,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       <button
         type="button"
         onClick={handleQuickCreateMonthly}
-        className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+        className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover"
       >
         <Plus className="h-3.5 w-3.5 shrink-0" />
         <span>작성</span>
@@ -255,7 +255,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       <button
         type="button"
         onClick={handleQuickCreateTfNote}
-        className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+        className="inline-flex min-h-[36px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover"
       >
         <Plus className="h-3.5 w-3.5 shrink-0" />
         <span>작성</span>
@@ -335,7 +335,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             <div
               role="tablist"
               aria-label="TF 회의록 범위"
-              className="inline-flex items-center gap-t1 rounded-xl bg-[#E6EAF0]/90 p-1 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
+              className="inline-flex items-center gap-t1 rounded-xl bg-line/90 p-1 text-[12px] font-bold ring-1 ring-inset ring-line-strong/70"
             >
               <button
                 type="button"
@@ -344,8 +344,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 onClick={() => setTfFilter('mine')}
                 className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
                   tfFilter === 'mine'
-                    ? 'bg-white text-[#1B64DA] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-white text-brand-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 내 TF {myTfNotes.length}
@@ -357,8 +357,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 onClick={() => setTfFilter('all')}
                 className={`whitespace-nowrap rounded-lg px-2.5 py-1 tabular-nums transition ${
                   tfFilter === 'all'
-                    ? 'bg-white text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-white text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 전체 {allTfNotes.length}
@@ -368,7 +368,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
               />
               <input
                 type="text"
@@ -376,7 +376,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 onChange={(e) => setTfQuery(e.target.value)}
                 aria-label="TF 회의록 검색"
                 placeholder="검색"
-                className="w-full rounded-xl border border-[#DCE2EA] bg-white py-2 pr-3 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
+                className="w-full rounded-xl border border-line-strong bg-white py-2 pr-3 pl-8 text-[12.5px] text-ink-primary outline-none transition focus:border-brand-primary"
               />
             </div>
           </div>
@@ -385,7 +385,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             {filteredTfNotes.length === 0 ? (
               <EmptyStateCard
                 compact
-                icon={<Users className="h-5 w-5 text-[#3182F6]" />}
+                icon={<Users className="h-5 w-5 text-brand-primary" />}
                 title={
                   tfQuery.trim()
                     ? '일치하는 TF 회의록이 없어요'
@@ -398,7 +398,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setTfFilter('all')}
-                      className="whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                      className="whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-primary-hover"
                     >
                       전체 TF 회의록 보기 ({allTfNotes.length})
                     </button>
@@ -406,7 +406,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenTfApply}
-                      className="whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-4 py-2 text-[12.5px] font-bold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                      className="whitespace-nowrap rounded-xl border border-line bg-white px-4 py-2 text-[12.5px] font-bold text-ink-secondary transition hover:bg-surface-subtle"
                     >
                       TF 신청하기
                     </button>
@@ -414,7 +414,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 }
               />
             ) : (
-              <div className="divide-y divide-[#EFF2F5]">
+              <div className="divide-y divide-surface-recessed">
                 {filteredTfNotes.map((note) => {
                   const evt = note.eventId ? eventMap.get(note.eventId) : undefined;
                   const palette = evt
@@ -429,7 +429,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                       onClick={() =>
                         note.eventId && onSelectEvent(note.eventId, 'meetings')
                       }
-                      className="group block w-full py-3.5 text-left transition first:pt-1 last:pb-1 hover:bg-[#F9FAFB] md:-mx-2 md:w-[calc(100%+1rem)] md:rounded-2xl md:px-3"
+                      className="group block w-full py-3.5 text-left transition first:pt-1 last:pb-1 hover:bg-surface-subtle md:-mx-2 md:w-[calc(100%+1rem)] md:rounded-2xl md:px-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-t2">
                         {evt && (
@@ -456,14 +456,14 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                       </div>
 
                       <div className="mt-t2 flex items-start justify-between gap-t2">
-                        <p className="type-item-title text-ko-wrap min-w-0 flex-1 group-hover:text-[#1B64DA]">
+                        <p className="type-item-title text-ko-wrap min-w-0 flex-1 group-hover:text-brand-primary">
                           {note.title}
                         </p>
-                        <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#8B95A1] group-hover:text-[#3182F6]" />
+                        <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle group-hover:text-brand-primary" />
                       </div>
 
                       {note.summary.trim() && (
-                        <p className="type-prose text-ko-wrap mt-t1 line-clamp-2 text-[12.5px] text-[#6B7684]">
+                        <p className="type-prose text-ko-wrap mt-t1 line-clamp-2 text-[12.5px] text-ink-muted">
                           {note.summary}
                         </p>
                       )}
@@ -485,8 +485,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         <div className="space-y-t3">
           {myTfEntries.length > 0 && (
             <div className="space-y-t2">
-              <p className="text-[12px] font-bold text-[#1B64DA]">내 참여 행사 TF</p>
-              <div className="divide-y divide-[#F2F4F6] overflow-hidden rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF]">
+              <p className="text-[12px] font-bold text-brand-primary">내 참여 행사 TF</p>
+              <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-brand-border bg-brand-soft">
                 {myTfEntries.map(({ event }) => (
                   <button
                     key={event.id}
@@ -498,14 +498,14 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     className="flex w-full items-center justify-between gap-t2 px-3.5 py-3 text-left transition hover:bg-[#EAF3FF]"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-bold text-[#191F28]">
+                      <p className="truncate text-[14px] font-bold text-ink-primary">
                         {event.title}
                       </p>
-                      <p className="text-[11.5px] text-[#6B7684] tabular-nums">
+                      <p className="text-[11.5px] text-ink-muted tabular-nums">
                         {formatKoreanShortDate(event.startDate)}
                       </p>
                     </div>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[#3182F6]" />
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-brand-primary" />
                   </button>
                 ))}
               </div>
@@ -513,8 +513,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           )}
 
           <div className="space-y-t2">
-            <p className="text-[12px] font-bold text-[#6B7684]">전체 행사</p>
-            <div className="scrollable-panel max-h-64 divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#E5E8EB] bg-white">
+            <p className="text-[12px] font-bold text-ink-muted">전체 행사</p>
+            <div className="scrollable-panel max-h-64 divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-line bg-white">
               {termEvents.map((evt) => (
                 <button
                   key={evt.id}
@@ -523,17 +523,17 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     setTfEventPickerOpen(false);
                     onSelectEvent(evt.id, 'meetings');
                   }}
-                  className="flex w-full items-center justify-between gap-t2 px-3.5 py-2.5 text-left transition hover:bg-[#FAFBFD]"
+                  className="flex w-full items-center justify-between gap-t2 px-3.5 py-2.5 text-left transition hover:bg-surface-subtle"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13.5px] font-semibold text-[#191F28]">
+                    <p className="truncate text-[13.5px] font-semibold text-ink-primary">
                       {evt.title}
                     </p>
-                    <p className="text-[11.5px] text-[#8B95A1] tabular-nums">
+                    <p className="text-[11.5px] text-ink-subtle tabular-nums">
                       {formatKoreanShortDate(evt.startDate)}
                     </p>
                   </div>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#8B95A1]" />
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-subtle" />
                 </button>
               ))}
             </div>

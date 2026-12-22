@@ -28,9 +28,9 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
   if (isLoading && !resolvedSrc) {
     return (
       <div
-        className={`w-full ${fallbackHeightClass} rounded-xl bg-[#F2F4F6] flex flex-col items-center justify-center gap-t2 text-[#8B95A1]`}
+        className={`w-full ${fallbackHeightClass} rounded-xl bg-surface-canvas flex flex-col items-center justify-center gap-t2 text-ink-subtle`}
       >
-        <Loader2 className="w-5 h-5 animate-spin text-[#3182F6]" />
+        <Loader2 className="w-5 h-5 animate-spin text-brand-primary" />
         {!compactFallback && (
           <span className="text-[11.5px] font-medium">불러오는 중...</span>
         )}
@@ -41,15 +41,15 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
   if (hasError || !resolvedSrc) {
     return (
       <div
-        className={`w-full ${fallbackHeightClass} rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] flex flex-col items-center justify-center gap-t2 p-t3 text-center`}
+        className={`w-full ${fallbackHeightClass} rounded-xl bg-surface-subtle border border-line flex flex-col items-center justify-center gap-t2 p-t3 text-center`}
       >
-        <span className="text-[12px] font-semibold text-[#4E5968] break-words [word-break:keep-all]">
+        <span className="text-[12px] font-semibold text-ink-secondary break-words [word-break:keep-all]">
           {compactFallback
             ? '이미지 로드 실패'
             : '영수증 이미지를 불러오지 못했습니다'}
         </span>
         {!compactFallback && (
-          <span className="text-[11px] text-[#8B95A1] break-words [word-break:keep-all]">
+          <span className="text-[11px] text-ink-subtle break-words [word-break:keep-all]">
             구글 로그인 상태를 확인한 뒤 다시 시도해 주세요
           </span>
         )}
@@ -59,7 +59,7 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
             e.stopPropagation();
             retry();
           }}
-          className="h-8 px-3 rounded-lg bg-[#E8F3FF] text-[#1B64DA] text-[11.5px] font-bold inline-flex items-center gap-t1 active:scale-[0.97]"
+          className="h-8 px-3 rounded-lg bg-brand-soft text-brand-primary text-[11.5px] font-bold inline-flex items-center gap-t1 active:scale-[0.97]"
         >
           <RefreshCw className="w-3 h-3" />
           <span>다시 불러오기</span>

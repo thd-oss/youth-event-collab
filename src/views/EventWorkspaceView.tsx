@@ -730,7 +730,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   return (
     <div className="@container space-y-t5">
       {!activeEvent ? (
-        <div className="bg-white p-t4 md:rounded-3xl md:border md:border-[#E5E8EB]">
+        <div className="bg-white p-t4 md:rounded-3xl md:border md:border-line">
           <EmptyStateCard
             icon={<Calendar className="h-5 w-5" />}
             title="아직 등록된 행사가 없어요"
@@ -739,7 +739,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCreateEventOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[13px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[44px] items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[13px] font-bold text-white touch-manipulation select-none transition-transform duration-150 active:scale-[0.98] hover:bg-brand-primary-hover"
                 >
                   <Plus className="h-4 w-4 shrink-0" />
                   <span>새 행사 만들기</span>
@@ -803,7 +803,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               />
 
               {filteredTasks.length === 0 && hasAnyActiveTaskFilter ? (
-                <div className="bg-white p-t4 md:rounded-3xl md:border md:border-[#E5E8EB]">
+                <div className="bg-white p-t4 md:rounded-3xl md:border md:border-line">
                   <EmptyStateCard
                     compact
                     icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
@@ -820,7 +820,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       <button
                         type="button"
                         onClick={resetAllTaskFilters}
-                        className="min-h-[38px] whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
+                        className="min-h-[38px] whitespace-nowrap rounded-xl bg-ink-primary px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-ink-secondary"
                       >
                         전체 업무 보기
                       </button>
@@ -864,9 +864,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       return (
                         <section
                           key={phase.id}
-                          className="overflow-x-clip border-y border-[#E8ECEF] bg-white md:rounded-3xl md:border md:border-[#E5E8EB] md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
+                          className="overflow-x-clip border-y border-line bg-white md:rounded-3xl md:border md:border-line md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
                         >
-                          <div className="flex items-center justify-between gap-t2 bg-[#F7F9FC] px-4 py-2.5 md:rounded-t-3xl sm:px-5">
+                          <div className="flex items-center justify-between gap-t2 bg-surface-subtle px-4 py-2.5 md:rounded-t-3xl sm:px-5">
                             <button
                               type="button"
                               aria-expanded={isPhaseOpen}
@@ -887,19 +887,19 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                     : phasePal.bg,
                                 }}
                               />
-                              <h3 className="text-ko-wrap truncate text-[14.5px] font-bold tracking-tight text-[#191F28] group-hover:text-[#1B64DA]">
+                              <h3 className="text-ko-wrap truncate text-[14.5px] font-bold tracking-tight text-ink-primary group-hover:text-brand-primary">
                                 {phase.name}
                               </h3>
                               <span className="type-meta shrink-0 whitespace-nowrap tabular-nums">
                                 {phaseTasks.length}건
                               </span>
                               {phaseTasks.length > 0 && (
-                                <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold ring-1 ring-[#E6EAF0] tabular-nums">
+                                <span className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold ring-1 ring-line tabular-nums">
                                   <span
                                     className={
                                       isPhaseDone
                                         ? 'text-[#007A52]'
-                                        : 'text-[#1B64DA]'
+                                        : 'text-brand-primary'
                                     }
                                   >
                                     {isPhaseDone
@@ -909,10 +909,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                   {!isPhaseDone && (
                                     <span
                                       aria-hidden="true"
-                                      className="h-[3px] w-9 overflow-hidden rounded-full bg-[#E5E9F0]"
+                                      className="h-[3px] w-9 overflow-hidden rounded-full bg-line"
                                     >
                                       <span
-                                        className="block h-full w-full origin-left rounded-full bg-[#3182F6] transition-transform duration-200"
+                                        className="block h-full w-full origin-left rounded-full bg-gold-crust transition-transform duration-200"
                                         style={{
                                           transform: `scaleX(${
                                             phaseProgress.percent / 100
@@ -925,7 +925,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                               )}
                               <ChevronDown
                                 aria-hidden="true"
-                                className={`ml-auto h-4 w-4 shrink-0 text-[#8B95A1] transition-transform duration-150 ${
+                                className={`ml-auto h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150 ${
                                   isPhaseOpen ? 'rotate-180' : ''
                                 }`}
                               />
@@ -942,8 +942,8 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                 }
                                 className={`ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 ${
                                   inlineQuickAddPhaseId === phase.id
-                                    ? 'bg-[#EEF5FF] text-[#1B64DA]'
-                                    : 'text-[#6B7684] hover:bg-white hover:text-[#1B64DA]'
+                                    ? 'bg-brand-soft text-brand-primary'
+                                    : 'text-ink-muted hover:bg-white hover:text-brand-primary'
                                 }`}
                               >
                                 <Plus className="h-4 w-4" />
@@ -961,14 +961,14 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                     onSubmit={(e) =>
                                       handleQuickAddSubmit(e, phase.id)
                                     }
-                                    className={`border-b border-[#E6EFFC] bg-[#F5F9FF]/80 px-4 py-3 sm:px-5 ${
+                                    className={`border-b border-[#E6EFFC] bg-brand-soft/80 px-4 py-3 sm:px-5 ${
                                       phaseTasks.length === 0
                                         ? 'border-b-0 md:rounded-b-3xl'
                                         : ''
                                     }`}
                                   >
                                     <div className="flex flex-col gap-t2 sm:flex-row sm:items-center">
-                                      <div className="flex min-w-0 flex-1 items-center gap-t2 rounded-xl border border-[#CFE2FF] bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-[#3182F6] focus-within:ring-2 focus-within:ring-[#3182F6]/15">
+                                      <div className="flex min-w-0 flex-1 items-center gap-t2 rounded-xl border border-brand-border bg-white px-3 py-1.5 shadow-2xs transition-colors focus-within:border-brand-primary focus-within:ring-2 focus-within:ring-brand-primary/15">
                                         <span
                                           aria-hidden="true"
                                           className="h-2 w-2 shrink-0 rounded-full"
@@ -999,7 +999,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                             }
                                           }}
                                           placeholder={`${phase.name} 업무 제목 입력`}
-                                          className="min-w-0 flex-1 bg-transparent py-0.5 text-[16px] font-semibold text-[#191F28] placeholder:font-medium placeholder:text-[#8B95A1] outline-none sm:text-[13.5px]"
+                                          className="min-w-0 flex-1 bg-transparent py-0.5 text-[16px] font-semibold text-ink-primary placeholder:font-medium placeholder:text-ink-subtle outline-none sm:text-[13.5px]"
                                         />
                                       </div>
                                       <div className="flex items-center gap-t2">
@@ -1014,11 +1014,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                               dueDate: value,
                                             }));
                                           }}
-                                          className="min-w-0 flex-1 rounded-xl border border-[#CFE2FF] bg-white px-2.5 py-2 text-[16px] font-semibold tabular-nums text-[#191F28] outline-none focus:border-[#3182F6] sm:w-auto sm:flex-none sm:text-[12.5px]"
+                                          className="min-w-0 flex-1 rounded-xl border border-brand-border bg-white px-2.5 py-2 text-[16px] font-semibold tabular-nums text-ink-primary outline-none focus:border-brand-primary sm:w-auto sm:flex-none sm:text-[12.5px]"
                                         />
                                         <button
                                           type="submit"
-                                          className="shrink-0 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
+                                          className="shrink-0 whitespace-nowrap rounded-xl bg-brand-primary px-3.5 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover active:scale-[0.97]"
                                         >
                                           추가
                                         </button>
@@ -1027,11 +1027,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                           onClick={() =>
                                             openDetailModalFromInline(phase.id)
                                           }
-                                          className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-2.5 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+                                          className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-2.5 py-2 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border"
                                         >
                                           <span>상세</span>
                                           {inlineDraftDetailCount > 0 && (
-                                            <span className="rounded-full bg-[#3182F6] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                                            <span className="rounded-full bg-brand-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
                                               {inlineDraftDetailCount}
                                             </span>
                                           )}
@@ -1040,7 +1040,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                           type="button"
                                           onClick={closeComposerDiscard}
                                           aria-label="업무 빠른 추가 닫기"
-                                          className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#CFE2FF] bg-white text-[#6B7684] transition hover:text-[#191F28]"
+                                          className="ui-target-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-border bg-white text-ink-muted transition hover:text-ink-primary"
                                         >
                                           <X className="h-4 w-4" />
                                         </button>
@@ -1051,12 +1051,12 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
 
                               {phaseTasks.length === 0 ? (
                                 inlineQuickAddPhaseId !== phase.id && (
-                                  <p className="px-4 py-3 text-[12px] font-medium text-[#8B95A1] sm:px-5">
+                                  <p className="px-4 py-3 text-[12px] font-medium text-ink-subtle sm:px-5">
                                     등록된 업무가 없어요
                                   </p>
                                 )
                               ) : (
-                                <div className="divide-y divide-[#F2F4F6]">
+                                <div className="divide-y divide-surface-canvas">
                                   {phaseTasks.map((task) => {
                                     const owner = getTaskOwnerLabel(
                                       snapshot,

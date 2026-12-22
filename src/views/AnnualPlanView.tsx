@@ -936,7 +936,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           <button
             type="button"
             onClick={() => setAssigneeModalEventId(evt.id)}
-            className="inline-flex min-h-[24px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-[#F5F9FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1B64DA] touch-manipulation transition hover:border-[#3182F6] hover:bg-[#EEF5FF] active:scale-[0.97]"
+            className="inline-flex min-h-[24px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-brand-soft px-2.5 py-0.5 text-[11.5px] font-bold text-brand-primary touch-manipulation transition hover:border-brand-primary hover:bg-brand-soft active:scale-[0.97]"
           >
             <Plus className="h-3 w-3 shrink-0" />
             <span>{canManageEvtTf ? '담당자 추가' : 'TF 참여'}</span>
@@ -967,7 +967,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             aria-label={`${evt.title} 담당자 추가·편집`}
             title="담당자 추가·편집"
             onClick={() => setAssigneeModalEventId(evt.id)}
-            className="ui-target-btn inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white text-[#1B64DA] ring-1 ring-[#CFE2FF] touch-manipulation transition hover:bg-[#EEF5FF] active:scale-95"
+            className="ui-target-btn inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white text-brand-primary ring-1 ring-brand-border touch-manipulation transition hover:bg-brand-soft active:scale-95"
           >
             <Plus className="h-3 w-3" />
           </button>
@@ -1010,7 +1010,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
       return (
         <span
           key={tag.id}
-          className="inline-flex items-center rounded-md bg-[#EEF1F5] px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#4E5968]"
+          className="inline-flex items-center rounded-md bg-surface-recessed px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-ink-secondary"
         >
           {tag.label}
         </span>
@@ -1027,8 +1027,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         }}
         className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition ${
           isSelected
-            ? 'bg-[#191F28] font-semibold text-white'
-            : 'bg-[#EEF1F5] text-[#4E5968] hover:bg-[#E2E7EE]'
+            ? 'bg-ink-primary font-semibold text-white'
+            : 'bg-surface-recessed text-ink-secondary hover:bg-line'
         }`}
       >
         {tag.label}
@@ -1068,10 +1068,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         <section className="space-y-t3 bg-white px-4 pt-3.5 pb-3.5 @min-[680px]/main:hidden">
           <div className="flex items-start justify-between gap-t2">
             <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-semibold text-[#6B7684]">
+              <p className="text-[11.5px] font-semibold text-ink-muted">
                 {activeTerm.name} · {activeTerm.planAuthorLabel || '청년부 임원단'}
               </p>
-              <p className="text-ko-wrap mt-0.5 text-[15px] font-bold leading-snug text-[#191F28]">
+              <p className="text-ko-wrap mt-0.5 text-[15px] font-bold leading-snug text-ink-primary">
                 {activeTerm.themeTitle || '회기 연간 행사 계획안'}
               </p>
             </div>
@@ -1080,39 +1080,39 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 type="button"
                 onClick={openTermHeaderModal}
                 aria-label="연간계획안 표어 및 목표 편집"
-                className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F6] text-[#4E5968]"
+                className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-canvas text-ink-secondary"
               >
                 <Edit3 className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-3 divide-x divide-[#E5E8EB]/80 rounded-2xl bg-[#F7F8FA] py-2.5">
+          <div className="grid grid-cols-3 divide-x divide-line/80 rounded-2xl bg-surface-subtle py-2.5">
             <div className="min-w-0 px-2 text-center">
-              <p className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
+              <p className="whitespace-nowrap text-[11px] font-medium text-ink-muted">
                 전체 행사
               </p>
-              <p className="mt-0.5 whitespace-nowrap text-[15px] font-bold text-[#191F28] tabular-nums">
+              <p className="mt-0.5 whitespace-nowrap text-[15px] font-bold text-ink-primary tabular-nums">
                 {fullStats.totalEvents}건
               </p>
             </div>
             <div className="min-w-0 px-2 text-center">
-              <p className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
+              <p className="whitespace-nowrap text-[11px] font-medium text-ink-muted">
                 담당 확정
               </p>
               <p className="mt-0.5 flex items-center justify-center gap-t1 whitespace-nowrap text-[14px] font-bold tabular-nums">
-                <span className="text-[#1B64DA]">{fullStats.assignedCount}</span>
-                <span aria-hidden="true" className="text-[#D1D6DB]">
+                <span className="text-brand-primary">{fullStats.assignedCount}</span>
+                <span aria-hidden="true" className="text-line-strong">
                   /
                 </span>
-                <span className="text-[#4E5968]">{fullStats.totalEvents}</span>
+                <span className="text-ink-secondary">{fullStats.totalEvents}</span>
               </p>
             </div>
             <div className="min-w-0 px-2 text-center">
-              <p className="whitespace-nowrap text-[11px] font-medium text-[#6B7684]">
+              <p className="whitespace-nowrap text-[11px] font-medium text-ink-muted">
                 총 예산
               </p>
-              <p className="mt-0.5 whitespace-nowrap text-[13.5px] font-bold text-[#191F28] tabular-nums">
+              <p className="mt-0.5 whitespace-nowrap text-[13.5px] font-bold text-ink-primary tabular-nums">
                 {formatBudgetCompact(fullStats.totalBudgetKrw)}
               </p>
             </div>
@@ -1125,16 +1125,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 setExportTab('print');
                 setExportOpen(true);
               }}
-              className="inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-bold text-[#191F28] transition active:bg-[#F2F4F6]"
+              className="inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-3 py-2 text-[12.5px] font-bold text-ink-primary transition active:bg-surface-canvas"
             >
-              <Printer className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+              <Printer className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
               <span>서식 · 출력</span>
             </button>
             {canEditPlan && (
               <button
                 type="button"
                 onClick={() => openCreatePlanModal()}
-                className="inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-2 text-[12.5px] font-bold text-white transition active:bg-[#1B64DA]"
+                className="inline-flex min-h-[38px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3 py-2 text-[12.5px] font-bold text-white transition active:bg-brand-primary-hover"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>행사 추가</span>
@@ -1146,22 +1146,22 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
       {/* 풀 헤더 (>=680px 메인 컨테이너): 공식 연간계획안 헤더 + KPI + 5탭 전환 */}
       {!hideAnnualChrome && (
-        <section className="hidden space-y-t3 rounded-3xl border border-[#E5E8EB] bg-white p-t4 @min-[680px]/main:block">
+        <section className="hidden space-y-t3 rounded-3xl border border-line bg-white p-t4 @min-[680px]/main:block">
         <div className="flex flex-wrap items-start justify-between gap-t3">
           <div className="min-w-[min(100%,15rem)] flex-1">
             <div className="flex flex-wrap items-center gap-t2">
-              <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA]">
+              <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11.5px] font-bold text-brand-primary">
                 {activeTerm.name}
               </span>
-              <span className="whitespace-nowrap text-[12px] font-medium text-[#8B95A1] tabular-nums">
+              <span className="whitespace-nowrap text-[12px] font-medium text-ink-subtle tabular-nums">
                 {activeTerm.startDate} ~ {activeTerm.endDate}
               </span>
             </div>
-            <h2 className="text-ko-wrap mt-t1 text-[20px] font-extrabold tracking-tight text-[#191F28]">
+            <h2 className="text-ko-wrap mt-t1 text-[20px] font-extrabold tracking-tight text-ink-primary">
               {snapshot.workspace.name} 연간 행사 계획안
             </h2>
             {activeTerm.themeTitle && (
-              <p className="text-ko-wrap mt-0.5 text-[13px] font-semibold text-[#4E5968]">
+              <p className="text-ko-wrap mt-0.5 text-[13px] font-semibold text-ink-secondary">
                 {activeTerm.themeTitle}
               </p>
             )}
@@ -1172,7 +1172,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               <button
                 type="button"
                 onClick={openTermHeaderModal}
-                className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-3 py-2 text-[12.5px] font-semibold text-ink-secondary transition hover:bg-surface-subtle"
               >
                 <Edit3 className="h-3.5 w-3.5 shrink-0" />
                 <span>표어·목표</span>
@@ -1184,16 +1184,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 setExportTab('print');
                 setExportOpen(true);
               }}
-              className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[12.5px] font-bold text-[#191F28] transition hover:border-[#3182F6] hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+              className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[12.5px] font-bold text-ink-primary transition hover:border-brand-primary hover:bg-brand-soft hover:text-brand-primary"
             >
-              <Printer className="h-4 w-4 shrink-0 text-[#3182F6]" />
+              <Printer className="h-4 w-4 shrink-0 text-brand-primary" />
               <span>서식 · 내보내기</span>
             </button>
             {canEditPlan && (
               <button
                 type="button"
                 onClick={() => openCreatePlanModal()}
-                className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-primary-hover"
               >
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>행사 추가</span>
@@ -1202,7 +1202,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-t3 border-t border-[#F2F4F6] pt-3.5 @3xl/main:grid-cols-4">
+        <div className="grid grid-cols-2 gap-t3 border-t border-surface-canvas pt-3.5 @3xl/main:grid-cols-4">
           <KpiTile
             label="전체 연간 행사"
             value={`${fullStats.totalEvents}건`}
@@ -1259,7 +1259,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
         {/* 풀 헤더 5탭 전환 (onlyEventsMode에서는 상위 행사 허브 탭이 대체) */}
         {!onlyEventsMode && (
-          <div className="border-t border-[#F2F4F6] pt-3">
+          <div className="border-t border-surface-canvas pt-3">
             <ResponsiveTabStrip
               variant="pill"
               value={planSection}
@@ -1328,14 +1328,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           <section className="@container/ctrl space-y-t2 px-4 py-1 @min-[680px]/main:px-0.5 @min-[680px]/main:py-0">
             {/* 분기 미니맵은 풀 연간계획안(비-onlyEventsMode)에서만 유지; 행사 목록 탭에서는 아래 4분기 보드와 중복 제거 */}
             {!onlyEventsMode && (
-              <div className="hidden rounded-3xl border border-[#E2E7EE] bg-[#F7F9FC] p-t4 @min-[680px]/main:block">
+              <div className="hidden rounded-3xl border border-line bg-surface-subtle p-t4 @min-[680px]/main:block">
                 <div className="mb-t2 flex items-center justify-between gap-t2">
-                  <span className="text-[12px] font-bold text-[#4E5968]">분기별 흐름</span>
+                  <span className="text-[12px] font-bold text-ink-secondary">분기별 흐름</span>
                   {quarterFilter !== 'all' && (
                     <button
                       type="button"
                       onClick={() => setQuarterFilter('all')}
-                      className="whitespace-nowrap text-[11.5px] font-semibold text-[#3182F6] hover:underline"
+                      className="whitespace-nowrap text-[11.5px] font-semibold text-brand-primary hover:underline"
                     >
                       전체 분기 보기
                     </button>
@@ -1360,24 +1360,24 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                           }
                           className={`@container/qcard flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition ${
                             selected
-                              ? 'border-[#191F28] bg-[#191F28] text-white shadow-xs'
+                              ? 'border-ink-primary bg-ink-primary text-white shadow-xs'
                               : bucket.isCurrentQuarter
-                              ? 'border-[#BFDBFE] bg-white hover:border-[#3182F6]'
-                              : 'border-[#E5E8EB] bg-white/80 hover:border-[#B0B8C1] hover:bg-white'
+                              ? 'border-brand-border bg-white hover:border-brand-primary'
+                              : 'border-line bg-white/80 hover:border-ink-subtle hover:bg-white'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-t2">
                             <div className="flex min-w-0 items-baseline gap-t2">
                               <span
                                 className={`shrink-0 whitespace-nowrap text-[13px] font-extrabold ${
-                                  selected ? 'text-white' : 'text-[#191F28]'
+                                  selected ? 'text-white' : 'text-ink-primary'
                                 }`}
                               >
                                 {bucket.fullLabel}
                               </span>
                               <span
                                 className={`shrink-0 whitespace-nowrap text-[11px] font-medium ${
-                                  selected ? 'text-white/70' : 'text-[#8B95A1]'
+                                  selected ? 'text-white/70' : 'text-ink-subtle'
                                 }`}
                               >
                                 {bucket.monthsRange}
@@ -1396,12 +1396,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             )}
                           </div>
 
-                          <div className="mt-t2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E8EB]/70">
+                          <div className="mt-t2 flex h-1.5 w-full overflow-hidden rounded-full bg-line/70">
                             {total > 0 && (
                               <>
                                 {bucket.assignedCount > 0 && (
                                   <div
-                                    className="h-full bg-[#3182F6]"
+                                    className="h-full bg-brand-primary"
                                     style={{ width: `${assignedPct}%` }}
                                   />
                                 )}
@@ -1418,7 +1418,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                           <div className="mt-t2 flex items-center justify-between gap-t1 text-[11.5px] tabular-nums">
                             <span
                               className={`min-w-0 truncate whitespace-nowrap font-bold ${
-                                selected ? 'text-white' : 'text-[#333D4B]'
+                                selected ? 'text-white' : 'text-ink-secondary'
                               }`}
                             >
                               {total}건
@@ -1435,7 +1435,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             </span>
                             <span
                               className={`shrink-0 whitespace-nowrap font-semibold ${
-                                selected ? 'text-white/90' : 'text-[#6B7684]'
+                                selected ? 'text-white/90' : 'text-ink-muted'
                               }`}
                             >
                               {formatBudgetCompact(bucket.budgetKrw)}
@@ -1446,7 +1446,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         {idx < quarterlyBuckets.length - 1 && (
                           <ArrowRight
                             aria-hidden="true"
-                            className="pointer-events-none absolute top-1/2 -right-2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-[#C9CFD6] @min-[860px]/main:block"
+                            className="pointer-events-none absolute top-1/2 -right-2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-line-strong @min-[860px]/main:block"
                           />
                         )}
                       </div>
@@ -1471,8 +1471,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   aria-expanded={filterModalOpen}
                   className={`inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl px-2.5 text-[12px] font-semibold transition ${
                     activeConditionCount > 0
-                      ? 'bg-[#191F28] text-white'
-                      : 'bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] hover:bg-[#F9FAFB]'
+                      ? 'bg-ink-primary text-white'
+                      : 'bg-white text-ink-secondary ring-1 ring-line-strong hover:bg-surface-subtle'
                   }`}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
@@ -1489,7 +1489,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openCreatePlanModal()}
-                  className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA]"
+                  className="inline-flex h-8 shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3 text-[12px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span>추가</span>
@@ -1503,14 +1503,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     aria-label="행사 더보기"
                     aria-expanded={actionsMenuOpen}
                     onClick={() => setActionsMenuOpen((v) => !v)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#4E5968] ring-1 ring-[#DCE2EA] transition hover:bg-[#F9FAFB]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-ink-secondary ring-1 ring-line-strong transition hover:bg-surface-subtle"
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </button>
                   {actionsMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute top-full right-0 z-30 mt-t2 w-40 rounded-2xl border border-[#E5E8EB] bg-white p-1.5 shadow-lg"
+                      className="absolute top-full right-0 z-30 mt-t2 w-40 rounded-2xl border border-line bg-white p-1.5 shadow-lg"
                     >
                       <button
                         type="button"
@@ -1520,9 +1520,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                           setExportTab('print');
                           setExportOpen(true);
                         }}
-                        className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                        className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-ink-primary hover:bg-surface-canvas"
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#3182F6]" />
+                        <Printer className="h-3.5 w-3.5 text-brand-primary" />
                         <span>서식 · 출력</span>
                       </button>
                       {canEditPlan && (
@@ -1533,9 +1533,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             setActionsMenuOpen(false);
                             openTermHeaderModal();
                           }}
-                          className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-[#191F28] hover:bg-[#F2F4F6]"
+                          className="flex w-full items-center gap-t2 rounded-xl px-3 py-2 text-left text-[12.5px] font-semibold text-ink-primary hover:bg-surface-canvas"
                         >
-                          <Edit3 className="h-3.5 w-3.5 text-[#4E5968]" />
+                          <Edit3 className="h-3.5 w-3.5 text-ink-secondary" />
                           <span>표어 · 목표</span>
                         </button>
                       )}
@@ -1550,21 +1550,21 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   <div className="hidden items-center justify-between gap-t2 @min-[680px]/ctrl:flex">
                     <div className="flex min-w-0 items-center gap-t2">
                       <div className="relative w-52 shrink-0">
-                        <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+                        <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
                         <input
                           type="text"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="검색"
                           aria-label="연간 행사 검색"
-                          className="h-8 w-full rounded-xl border border-[#DCE2EA] bg-white pr-8 pl-8 text-[12.5px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
+                          className="h-8 w-full rounded-xl border border-line-strong bg-white pr-8 pl-8 text-[12.5px] text-ink-primary outline-none transition focus:border-brand-primary"
                         />
                         {searchQuery && (
                           <button
                             type="button"
                             onClick={() => setSearchQuery('')}
                             aria-label="검색어 지우기"
-                            className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
+                            className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-ink-subtle hover:text-ink-primary"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -1575,7 +1575,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         <button
                           type="button"
                           onClick={resetAllFilters}
-                          className="whitespace-nowrap rounded-lg px-2 py-1 text-[11.5px] font-semibold text-[#6B7684] transition hover:bg-[#E6EAF0]/70 hover:text-[#191F28]"
+                          className="whitespace-nowrap rounded-lg px-2 py-1 text-[11.5px] font-semibold text-ink-muted transition hover:bg-line/70 hover:text-ink-primary"
                         >
                           초기화
                         </button>
@@ -1589,15 +1589,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         <div
                           role="group"
                           aria-label="연간계획 보기 방식"
-                          className="hidden shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70 @min-[680px]/main:inline-flex"
+                          className="hidden shrink-0 items-center rounded-xl bg-line/90 p-0.5 ring-1 ring-inset ring-line-strong/70 @min-[680px]/main:inline-flex"
                         >
                           <button
                             type="button"
                             onClick={() => setDesktopViewMode('board')}
                             className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
                               effectiveDesktopViewMode === 'board'
-                                ? 'bg-white text-[#191F28] shadow-2xs'
-                                : 'text-[#6B7684] hover:text-[#191F28]'
+                                ? 'bg-white text-ink-primary shadow-2xs'
+                                : 'text-ink-muted hover:text-ink-primary'
                             }`}
                           >
                             <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
@@ -1608,8 +1608,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             onClick={() => setDesktopViewMode('table')}
                             className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
                               effectiveDesktopViewMode === 'table'
-                                ? 'bg-white text-[#191F28] shadow-2xs'
-                                : 'text-[#6B7684] hover:text-[#191F28]'
+                                ? 'bg-white text-ink-primary shadow-2xs'
+                                : 'text-ink-muted hover:text-ink-primary'
                             }`}
                           >
                             <Table2 className="h-3.5 w-3.5 shrink-0" />
@@ -1635,21 +1635,21 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       )}
                     </div>
                     <div className="relative min-w-0">
-                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]" />
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="검색"
                         aria-label="연간 행사 검색"
-                        className="h-9 w-full rounded-xl border border-[#DCE2EA] bg-white pr-8 pl-8 text-[13px] text-[#191F28] outline-none transition focus:border-[#3182F6]"
+                        className="h-9 w-full rounded-xl border border-line-strong bg-white pr-8 pl-8 text-[13px] text-ink-primary outline-none transition focus:border-brand-primary"
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           onClick={() => setSearchQuery('')}
                           aria-label="검색어 지우기"
-                          className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-[#8B95A1] hover:text-[#191F28]"
+                          className="ui-target-btn absolute top-1/2 right-2 -translate-y-1/2 text-ink-subtle hover:text-ink-primary"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1664,7 +1664,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           {filteredEvents.length === 0 ? (
             <div className="bg-white p-t4 @min-[680px]/main:bg-transparent @min-[680px]/main:p-0">
               <EmptyStateCard
-                icon={<CalendarDays className="h-5 w-5 text-[#3182F6]" />}
+                icon={<CalendarDays className="h-5 w-5 text-brand-primary" />}
                 title={
                   hasActiveFilters
                     ? '조건에 맞는 행사가 없어요'
@@ -1675,7 +1675,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     <button
                       type="button"
                       onClick={resetAllFilters}
-                      className="whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#333D4B]"
+                      className="whitespace-nowrap rounded-xl bg-ink-primary px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-ink-secondary"
                     >
                       필터 초기화
                     </button>
@@ -1683,7 +1683,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     <button
                       type="button"
                       onClick={() => openCreatePlanModal()}
-                      className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                      className="inline-flex items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-primary-hover"
                     >
                       <Plus className="h-4 w-4 shrink-0" />
                       <span>첫 행사 추가</span>
@@ -1705,21 +1705,21 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       {/* 분기 헤더 (예산·월범위 중복 제거) */}
                       <div
                         className={`flex items-center justify-between gap-t2 px-4 py-3 ${
-                          bucket.isCurrentQuarter ? 'bg-[#F2F7FF]' : 'bg-[#F6F8FB]'
+                          bucket.isCurrentQuarter ? 'bg-brand-soft' : 'bg-surface-subtle'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-t2">
-                          <h3 className="whitespace-nowrap text-[14.5px] font-extrabold tracking-tight text-[#191F28]">
+                          <h3 className="whitespace-nowrap text-[14.5px] font-extrabold tracking-tight text-ink-primary">
                             {bucket.fullLabel}
                           </h3>
                           {bucket.isCurrentQuarter && (
-                            <span className="shrink-0 whitespace-nowrap rounded-full bg-[#3182F6] px-2 py-0.5 text-[10.5px] font-bold text-white">
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-primary px-2 py-0.5 text-[10.5px] font-bold text-white">
                               현재
                             </span>
                           )}
                         </div>
                         <div className="flex shrink-0 items-center gap-t2 whitespace-nowrap text-[11.5px] font-semibold tabular-nums">
-                          <span className="text-[#4E5968]">{bucket.items.length}건</span>
+                          <span className="text-ink-secondary">{bucket.items.length}건</span>
                           {bucket.missingCount > 0 && (
                             <span className="rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[10.5px] font-bold text-[#C81E2B]">
                               담당 필요 {bucket.missingCount}
@@ -1732,7 +1732,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       <div className="space-y-t4 px-4 py-4">
                         {bucket.monthGroups.map((mg) => (
                           <div key={mg.month} className="space-y-t3">
-                            <h4 className="px-0.5 text-[14.5px] font-extrabold tracking-tight text-[#191F28] tabular-nums">
+                            <h4 className="px-0.5 text-[14.5px] font-extrabold tracking-tight text-ink-primary tabular-nums">
                               {mg.monthLabel}
                             </h4>
 
@@ -1752,8 +1752,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                     key={evt.id}
                                     className={`rounded-2xl p-t3 transition-colors duration-150 ${
                                       isDone
-                                        ? 'bg-[#FAFBFD] active:bg-[#F2F5FA]'
-                                        : 'bg-[#F6F8FB] active:bg-[#EDF2F9]'
+                                        ? 'bg-surface-subtle active:bg-[#F2F5FA]'
+                                        : 'bg-surface-subtle active:bg-[#EDF2F9]'
                                     }`}
                                   >
                                     <button
@@ -1774,10 +1774,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                             />
                                           )}
                                           <span
-                                            className={`text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug tracking-tight transition-colors group-hover:text-[#1B64DA] ${
+                                            className={`text-ko-wrap min-w-0 flex-1 text-[14.5px] font-bold leading-snug tracking-tight transition-colors group-hover:text-brand-primary ${
                                               isDone
-                                                ? 'text-[#6B7684]'
-                                                : 'text-[#191F28]'
+                                                ? 'text-ink-muted'
+                                                : 'text-ink-primary'
                                             }`}
                                           >
                                             {evt.title}
@@ -1785,12 +1785,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                         </div>
                                         <ChevronRight
                                           aria-hidden="true"
-                                          className="mt-0.5 h-4 w-4 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
+                                          className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-primary"
                                         />
                                       </div>
 
                                       {/* L3: 날짜 (월 중복 제거 + D-Day) */}
-                                      <div className="mt-t1 flex items-center justify-between gap-t2 pl-4 text-[12px] font-medium text-[#6B7684] tabular-nums">
+                                      <div className="mt-t1 flex items-center justify-between gap-t2 pl-4 text-[12px] font-medium text-ink-muted tabular-nums">
                                         <span className="truncate">
                                           {formatDateRangeInMonth(
                                             evt.startDate,
@@ -1798,7 +1798,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                           )}
                                         </span>
                                         {!isDone && (
-                                          <span className="shrink-0 whitespace-nowrap font-semibold text-[#1B64DA]">
+                                          <span className="shrink-0 whitespace-nowrap font-semibold text-brand-primary">
                                             {formatDDayLabel(evt.startDate, today)}
                                           </span>
                                         )}
@@ -1848,15 +1848,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white ${
                           bucket.isCurrentQuarter
                             ? 'border-[#C8DCFA] shadow-[0_2px_10px_rgba(49,130,246,0.07)]'
-                            : 'border-[#E5E8EB] shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                            : 'border-line shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
                         }`}
                       >
                         {/* 분기 컬럼 헤더 (예산·월범위 중복 제거) */}
                         <div
                           className={`px-3.5 py-3 ${
                             bucket.isCurrentQuarter
-                              ? 'bg-[#F2F7FF]'
-                              : 'bg-[#F6F8FB]'
+                              ? 'bg-brand-soft'
+                              : 'bg-surface-subtle'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-t2">
@@ -1874,11 +1874,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               }
                               className="flex min-w-0 items-center gap-t1 text-left transition hover:opacity-75"
                             >
-                              <h3 className="shrink-0 whitespace-nowrap text-[15px] font-extrabold tracking-tight text-[#191F28]">
+                              <h3 className="shrink-0 whitespace-nowrap text-[15px] font-extrabold tracking-tight text-ink-primary">
                                 {bucket.fullLabel}
                               </h3>
                               {bucket.isCurrentQuarter && (
-                                <span className="whitespace-nowrap rounded-full bg-[#3182F6] px-2 py-0.5 text-[10.5px] font-bold text-white">
+                                <span className="whitespace-nowrap rounded-full bg-brand-primary px-2 py-0.5 text-[10.5px] font-bold text-white">
                                   현재
                                 </span>
                               )}
@@ -1889,7 +1889,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                 onClick={() => openCreatePlanModal(bucket.quarter)}
                                 title={`${bucket.fullLabel} 행사 추가`}
                                 aria-label={`${bucket.fullLabel} 행사 추가`}
-                                className="ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-[#6B7684] ring-1 ring-[#E5E8EB] transition hover:text-[#3182F6] hover:ring-[#3182F6]"
+                                className="ui-target-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-ink-muted ring-1 ring-line transition hover:text-brand-primary hover:ring-brand-primary"
                               >
                                 <Plus className="h-3.5 w-3.5" />
                               </button>
@@ -1897,7 +1897,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                           </div>
 
                           <div className="mt-t2 flex items-center gap-t2 whitespace-nowrap text-[11.5px] font-semibold tabular-nums">
-                            <span className="text-[#4E5968]">
+                            <span className="text-ink-secondary">
                               행사 {bucket.items.length}건
                             </span>
                             {bucket.missingCount > 0 && (
@@ -1906,7 +1906,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               </span>
                             )}
                             {bucket.recruitingCount > 0 && (
-                              <span className="rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10.5px] font-bold text-brand-primary">
                                 모집 {bucket.recruitingCount}
                               </span>
                             )}
@@ -1920,7 +1920,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openCreatePlanModal(bucket.quarter)}
-                                className="flex h-28 w-full flex-col items-center justify-center gap-t1 rounded-2xl border border-dashed border-[#D8DDE3] bg-[#FAFBFD] px-3 text-center text-[12px] font-semibold text-[#6B7684] transition hover:border-[#3182F6] hover:bg-[#F5F9FF] hover:text-[#1B64DA]"
+                                className="flex h-28 w-full flex-col items-center justify-center gap-t1 rounded-2xl border border-dashed border-[#D8DDE3] bg-surface-subtle px-3 text-center text-[12px] font-semibold text-ink-muted transition hover:border-brand-primary hover:bg-brand-soft hover:text-brand-primary"
                               >
                                 <Plus className="h-4 w-4 shrink-0" />
                                 <span className="whitespace-nowrap">
@@ -1928,7 +1928,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                 </span>
                               </button>
                             ) : (
-                              <div className="flex h-28 items-center justify-center rounded-2xl border border-dashed border-[#E5E8EB] bg-[#FAFBFD] px-3 text-center text-[12px] text-[#8B95A1]">
+                              <div className="flex h-28 items-center justify-center rounded-2xl border border-dashed border-line bg-surface-subtle px-3 text-center text-[12px] text-ink-subtle">
                                 일정 없음
                               </div>
                             )
@@ -1936,7 +1936,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             bucket.monthGroups.map((mg) => (
                               <div key={mg.month} className="space-y-t2">
                                 {/* L1: 월 (헤어라인 없이 순수 타이포 앵커) */}
-                                <h4 className="px-1 text-[14.5px] font-extrabold tracking-tight text-[#191F28] tabular-nums">
+                                <h4 className="px-1 text-[14.5px] font-extrabold tracking-tight text-ink-primary tabular-nums">
                                   {mg.monthLabel}
                                 </h4>
 
@@ -1962,8 +1962,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                         key={evt.id}
                                         className={`@container/ecard rounded-2xl p-t3 transition-colors duration-150 ${
                                           isDone
-                                            ? 'bg-[#FAFBFD] hover:bg-[#F2F5FA]'
-                                            : 'bg-[#F6F8FB] hover:bg-[#EDF2F9]'
+                                            ? 'bg-surface-subtle hover:bg-[#F2F5FA]'
+                                            : 'bg-surface-subtle hover:bg-[#EDF2F9]'
                                         }`}
                                       >
                                         <button
@@ -1984,10 +1984,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                                 />
                                               )}
                                               <h5
-                                                className={`text-ko-wrap min-w-0 flex-1 text-[14px] font-bold leading-snug tracking-tight transition-colors group-hover:text-[#1B64DA] ${
+                                                className={`text-ko-wrap min-w-0 flex-1 text-[14px] font-bold leading-snug tracking-tight transition-colors group-hover:text-brand-primary ${
                                                   isDone
-                                                    ? 'text-[#6B7684]'
-                                                    : 'text-[#191F28]'
+                                                    ? 'text-ink-muted'
+                                                    : 'text-ink-primary'
                                                 }`}
                                               >
                                                 {evt.title}
@@ -1995,12 +1995,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                             </div>
                                             <ChevronRight
                                               aria-hidden="true"
-                                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
+                                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-primary"
                                             />
                                           </div>
 
                                           {/* L3: 날짜 (월 중복 생략 + 예정 행사 D-Day) */}
-                                          <div className="mt-t1 flex items-center justify-between gap-t2 pl-4 text-[12px] font-medium text-[#6B7684] tabular-nums">
+                                          <div className="mt-t1 flex items-center justify-between gap-t2 pl-4 text-[12px] font-medium text-ink-muted tabular-nums">
                                             <span className="truncate">
                                               {formatDateRangeInMonth(
                                                 evt.startDate,
@@ -2008,7 +2008,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                               )}
                                             </span>
                                             {!isDone && (
-                                              <span className="shrink-0 whitespace-nowrap font-semibold text-[#1B64DA]">
+                                              <span className="shrink-0 whitespace-nowrap font-semibold text-brand-primary">
                                                 {formatDDayLabel(evt.startDate, today)}
                                               </span>
                                             )}
@@ -2043,54 +2043,54 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 /* 풀 뷰(>=680px) 보조: 분기 구분선 + Sticky 1열 상세 표      */
                 /* (총 최소폭 866px <= 984px — 1280/1440px 가로 스크롤 0px)   */
                 /* ========================================================== */
-                <section className="hidden overflow-hidden rounded-3xl border border-[#E5E8EB] bg-white @min-[680px]/main:block">
+                <section className="hidden overflow-hidden rounded-3xl border border-line bg-white @min-[680px]/main:block">
                   <div className="matrix-table-wrapper scrollable-panel" tabIndex={0}>
                     <table className="matrix-table text-left text-[12.5px]">
                       <thead>
-                        <tr className="border-b border-[#E5E8EB] bg-[#F9FAFB] text-[11.5px] font-bold text-[#4E5968]">
-                          <th className="w-[56px] border-b border-[#E5E8EB] bg-[#F9FAFB] px-3 py-3 text-center whitespace-nowrap">
+                        <tr className="border-b border-line bg-surface-subtle text-[11.5px] font-bold text-ink-secondary">
+                          <th className="w-[56px] border-b border-line bg-surface-subtle px-3 py-3 text-center whitespace-nowrap">
                             월
                           </th>
-                          <th className="min-w-[210px] border-b border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-3">
+                          <th className="min-w-[210px] border-b border-line bg-surface-subtle px-2.5 py-3">
                             행사명
                           </th>
-                          <th className="w-[148px] border-b border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-3 whitespace-nowrap">
+                          <th className="w-[148px] border-b border-line bg-surface-subtle px-2.5 py-3 whitespace-nowrap">
                             날짜
                           </th>
-                          <th className="min-w-[180px] border-b border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-3">
+                          <th className="min-w-[180px] border-b border-line bg-surface-subtle px-2.5 py-3">
                             담당자
                           </th>
-                          <th className="w-[126px] border-b border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-3 whitespace-nowrap">
+                          <th className="w-[126px] border-b border-line bg-surface-subtle px-2.5 py-3 whitespace-nowrap">
                             예산
                           </th>
-                          <th className="w-[88px] border-b border-[#E5E8EB] bg-[#F9FAFB] px-3 py-3 text-right whitespace-nowrap">
+                          <th className="w-[88px] border-b border-line bg-surface-subtle px-3 py-3 text-right whitespace-nowrap">
                             관리
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F2F4F6]">
+                      <tbody className="divide-y divide-surface-canvas">
                         {visibleQuarters
                           .filter((b) => b.items.length > 0)
                           .map((bucket) => (
                             <React.Fragment key={bucket.key}>
-                              <tr className="bg-[#FAFBFD]">
+                              <tr className="bg-surface-subtle">
                                 <td
                                   colSpan={6}
-                                  className="px-3.5 py-2 text-[12px] font-extrabold text-[#191F28]"
+                                  className="px-3.5 py-2 text-[12px] font-extrabold text-ink-primary"
                                 >
                                   <div className="flex flex-wrap items-center justify-between gap-t2">
                                     <div className="flex flex-wrap items-center gap-t2">
                                       <span className="whitespace-nowrap">
                                         {bucket.fullLabel}
                                       </span>
-                                      <span className="whitespace-nowrap font-semibold text-[#6B7684] tabular-nums">
+                                      <span className="whitespace-nowrap font-semibold text-ink-muted tabular-nums">
                                         {bucket.items.length}건 · 확정 {bucket.assignedCount}
                                         {bucket.missingCount > 0
                                           ? ` · 담당 필요 ${bucket.missingCount}`
                                           : ''}
                                       </span>
                                     </div>
-                                    <span className="whitespace-nowrap font-bold text-[#1B64DA] tabular-nums">
+                                    <span className="whitespace-nowrap font-bold text-brand-primary tabular-nums">
                                       소계 {formatKrw(bucket.budgetKrw)}
                                     </span>
                                   </div>
@@ -2109,14 +2109,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                 return (
                                   <tr
                                     key={evt.id}
-                                    className="align-top transition hover:bg-[#FAFBFD]"
+                                    className="align-top transition hover:bg-surface-subtle"
                                   >
                                     {/* L1: 월 */}
                                     <th
                                       scope="row"
                                       className="px-3 py-3 text-center font-extrabold whitespace-nowrap"
                                     >
-                                      <div className="text-[13px] font-extrabold text-[#191F28] tabular-nums">
+                                      <div className="text-[13px] font-extrabold text-ink-primary tabular-nums">
                                         {q.monthLabel}
                                       </div>
                                     </th>
@@ -2133,12 +2133,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                           className="mt-t2 h-2 w-2 shrink-0 rounded-full"
                                           style={{ backgroundColor: pal.dot }}
                                         />
-                                        <span className="text-ko-wrap text-[13.5px] font-bold leading-snug text-[#191F28] group-hover:text-[#1B64DA]">
+                                        <span className="text-ko-wrap text-[13.5px] font-bold leading-snug text-ink-primary group-hover:text-brand-primary">
                                           {evt.title}
                                         </span>
                                       </button>
                                       {(evt.planMeta?.purpose || evt.description) && (
-                                        <p className="text-ko-wrap mt-t1 pl-4 text-[12px] leading-relaxed text-[#6B7684]">
+                                        <p className="text-ko-wrap mt-t1 pl-4 text-[12px] leading-relaxed text-ink-muted">
                                           {evt.planMeta?.purpose || evt.description}
                                         </p>
                                       )}
@@ -2146,18 +2146,18 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
                                     {/* L3: 날짜 (+ 장소) */}
                                     <td className="px-2.5 py-3">
-                                      <div className="whitespace-nowrap text-[12.5px] font-semibold text-[#333D4B] tabular-nums">
+                                      <div className="whitespace-nowrap text-[12.5px] font-semibold text-ink-secondary tabular-nums">
                                         {formatDateRangeInMonth(
                                           evt.startDate,
                                           evt.endDate
                                         )}
                                       </div>
                                       {evt.location && (
-                                        <div className="text-ko-wrap mt-0.5 line-clamp-2 text-[11.5px] text-[#6B7684]">
+                                        <div className="text-ko-wrap mt-0.5 line-clamp-2 text-[11.5px] text-ink-muted">
                                           {evt.location}
                                         </div>
                                       )}
-                                      <div className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-[#8B95A1] tabular-nums">
+                                      <div className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-ink-subtle tabular-nums">
                                         {formatDDayLabel(evt.startDate, today)}
                                       </div>
                                     </td>
@@ -2173,11 +2173,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
                                     {/* 예산 (상세 표 전용 노출) */}
                                     <td className="px-2.5 py-3">
-                                      <div className="whitespace-nowrap text-[12.5px] font-bold text-[#191F28] tabular-nums">
+                                      <div className="whitespace-nowrap text-[12.5px] font-bold text-ink-primary tabular-nums">
                                         {formatKrw(evt.planMeta?.estimatedBudgetKrw)}
                                       </div>
                                       {evt.planMeta?.expectedHeadcount ? (
-                                        <div className="mt-0.5 whitespace-nowrap text-[11.5px] text-[#6B7684] tabular-nums">
+                                        <div className="mt-0.5 whitespace-nowrap text-[11.5px] text-ink-muted tabular-nums">
                                           약 {evt.planMeta.expectedHeadcount}명
                                         </div>
                                       ) : null}
@@ -2189,7 +2189,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                           <button
                                             type="button"
                                             onClick={() => openEditPlanModal(evt)}
-                                            className="whitespace-nowrap rounded-lg bg-[#F2F4F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#333D4B] transition hover:bg-[#E5E8EB]"
+                                            className="whitespace-nowrap rounded-lg bg-surface-canvas px-2.5 py-1 text-[11.5px] font-semibold text-ink-secondary transition hover:bg-line"
                                           >
                                             계획 수정
                                           </button>
@@ -2197,7 +2197,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                         <button
                                           type="button"
                                           onClick={() => onSelectEvent(evt.id)}
-                                          className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11.5px] font-semibold text-[#3182F6] hover:underline"
+                                          className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11.5px] font-semibold text-brand-primary hover:underline"
                                         >
                                           <span>상세</span>
                                           <ArrowUpRight className="h-3 w-3 shrink-0" />
@@ -2211,7 +2211,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                           ))}
                       </tbody>
                       <tfoot>
-                        <tr className="border-t border-[#E5E8EB] bg-[#FAFBFD] text-[12px] font-bold text-[#191F28]">
+                        <tr className="border-t border-line bg-surface-subtle text-[12px] font-bold text-ink-primary">
                           <td colSpan={4} className="px-3.5 py-3 tabular-nums">
                             합계 · {filteredStats.totalEvents}건 (담당 확정{' '}
                             {filteredStats.assignedCount}건
@@ -2221,11 +2221,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             )
                           </td>
                           <td className="px-2.5 py-3 tabular-nums whitespace-nowrap">
-                            <div className="text-[#1B64DA]">
+                            <div className="text-brand-primary">
                               {formatKrw(filteredStats.totalBudgetKrw)}
                             </div>
                             {filteredStats.totalHeadcount > 0 && (
-                              <div className="text-[11px] font-medium text-[#6B7684]">
+                              <div className="text-[11px] font-medium text-ink-muted">
                                 총 {filteredStats.totalHeadcount.toLocaleString('ko-KR')}명
                               </div>
                             )}
@@ -2234,7 +2234,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                             <button
                               type="button"
                               onClick={onOpenRoster}
-                              className="inline-flex items-center gap-t1 whitespace-nowrap text-[12px] font-semibold text-[#3182F6] hover:underline"
+                              className="inline-flex items-center gap-t1 whitespace-nowrap text-[12px] font-semibold text-brand-primary hover:underline"
                             >
                               <Users className="h-3.5 w-3.5 shrink-0" />
                               <span>TF 관리</span>
@@ -2259,10 +2259,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         title="연간계획안 내보내기"
         contextMeta={
           <>
-            <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+            <span className="whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
               {activeTerm.name}
             </span>
-            <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+            <span className="whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
               {exportTargetEvents.length}건
             </span>
           </>
@@ -2274,15 +2274,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             <div
               role="group"
               aria-label="출력 대상 범위"
-              className="grid grid-cols-2 gap-t1 rounded-2xl bg-[#F2F4F6] p-1"
+              className="grid grid-cols-2 gap-t1 rounded-2xl bg-surface-canvas p-1"
             >
               <button
                 type="button"
                 onClick={() => setExportFilteredOnly(false)}
                 className={`whitespace-nowrap rounded-xl px-3 py-2 text-[12.5px] font-bold tabular-nums transition ${
                   !exportFilteredOnly
-                    ? 'bg-white text-[#191F28] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-white text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 전체 {termEvents.length}건
@@ -2292,8 +2292,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 onClick={() => setExportFilteredOnly(true)}
                 className={`whitespace-nowrap rounded-xl px-3 py-2 text-[12.5px] font-bold tabular-nums transition ${
                   exportFilteredOnly
-                    ? 'bg-white text-[#1B64DA] shadow-2xs'
-                    : 'text-[#6B7684] hover:text-[#191F28]'
+                    ? 'bg-white text-brand-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 필터 적용 {filteredEvents.length}건
@@ -2318,22 +2318,22 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'print' && (
             <div className="space-y-t4">
-              <div className="rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
-                <div className="flex flex-wrap items-start justify-between gap-t3 border-b border-[#E5E8EB] pb-3">
+              <div className="rounded-2xl border border-line bg-surface-subtle p-t3">
+                <div className="flex flex-wrap items-start justify-between gap-t3 border-b border-line pb-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold text-[#3182F6]">
+                    <p className="text-[11px] font-bold text-brand-primary">
                       A4 가로 공문서
                     </p>
-                    <h3 className="text-ko-wrap mt-0.5 text-[16px] font-extrabold text-[#191F28]">
+                    <h3 className="text-ko-wrap mt-0.5 text-[16px] font-extrabold text-ink-primary">
                       {activeTerm.name} 연간 행사 계획안
                     </h3>
                     {activeTerm.themeTitle && (
-                      <p className="text-ko-wrap mt-0.5 text-[12px] text-[#4E5968]">
+                      <p className="text-ko-wrap mt-0.5 text-[12px] text-ink-secondary">
                         {activeTerm.themeTitle}
                       </p>
                     )}
                   </div>
-                  <div className="grid shrink-0 grid-cols-3 divide-x divide-[#D1D6DB] rounded-lg border border-[#D1D6DB] bg-white text-center text-[10.5px] text-[#6B7684]">
+                  <div className="grid shrink-0 grid-cols-3 divide-x divide-line-strong rounded-lg border border-line-strong bg-white text-center text-[10.5px] text-ink-muted">
                     <div className="px-2.5 py-1 whitespace-nowrap">
                       <div className="font-semibold">작성</div>
                       <div className="h-5" />
@@ -2350,26 +2350,26 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 </div>
 
                 <div className="mt-t3 flex flex-wrap items-center justify-between gap-t2">
-                  <div className="flex flex-wrap items-center gap-t2 text-[11px] font-semibold text-[#4E5968]">
-                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-[#E5E8EB]">
+                  <div className="flex flex-wrap items-center gap-t2 text-[11px] font-semibold text-ink-secondary">
+                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-line">
                       결재란
                     </span>
-                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-[#E5E8EB]">
+                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-line">
                       표어·목표
                     </span>
-                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-[#E5E8EB]">
+                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-line">
                       분기 일정표
                     </span>
-                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-[#E5E8EB]">
+                    <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 ring-1 ring-line">
                       연동 태그
                     </span>
                     {termRotations.length > 0 && (
-                      <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 tabular-nums ring-1 ring-[#E5E8EB]">
+                      <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 tabular-nums ring-1 ring-line">
                         순번표 {termRotations.length}종
                       </span>
                     )}
                   </div>
-                  <span className="shrink-0 whitespace-nowrap text-[12px] font-bold text-[#191F28] tabular-nums">
+                  <span className="shrink-0 whitespace-nowrap text-[12px] font-bold text-ink-primary tabular-nums">
                     {exportTargetEvents.length}건 ·{' '}
                     {formatKrw(
                       exportTargetEvents.reduce(
@@ -2396,7 +2396,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         : '팝업이 차단되어 A4 HTML 문서로 저장했습니다.'
                     );
                   }}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-[#3182F6] px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-brand-primary px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-brand-primary-hover"
                 >
                   <Printer className="h-4 w-4 shrink-0" />
                   <span>A4 인쇄 / PDF 저장</span>
@@ -2407,7 +2407,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     downloadAnnualPlanHtml(snapshot, activeTerm, exportTargetEvents);
                     onToast('A4 공문서 HTML 파일을 다운로드했습니다.');
                   }}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-t2 whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-bold text-[#191F28] transition hover:bg-[#F9FAFB]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-t2 whitespace-nowrap rounded-2xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-bold text-ink-primary transition hover:bg-surface-subtle"
                 >
                   <FileText className="h-4 w-4 shrink-0" />
                   <span>HTML 문서 다운로드</span>
@@ -2418,13 +2418,13 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'kakao' && (
             <div className="space-y-t3">
-              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] p-t3 text-[12px] leading-relaxed whitespace-pre-wrap text-[#191F28]">
+              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl border border-line bg-surface-subtle p-t3 text-[12px] leading-relaxed whitespace-pre-wrap text-ink-primary">
                 {kakaoPreview}
               </pre>
               <button
                 type="button"
                 onClick={() => void handleCopyText(kakaoPreview, '카톡·주보 공지용')}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-[#3182F6] px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-brand-primary px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-brand-primary-hover"
               >
                 <Copy className="h-4 w-4 shrink-0" />
                 <span>카톡 · 주보 서식 복사</span>
@@ -2434,7 +2434,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'markdown' && (
             <div className="space-y-t3">
-              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl border border-[#E5E8EB] bg-[#F9FAFB] p-t3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-[#191F28]">
+              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl border border-line bg-surface-subtle p-t3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-ink-primary">
                 {markdownPreview}
               </pre>
               <button
@@ -2442,7 +2442,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 onClick={() =>
                   void handleCopyText(markdownPreview, '노션·회의록 마크다운')
                 }
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-[#191F28] px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#333D4B]"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-t2 whitespace-nowrap rounded-2xl bg-ink-primary px-4 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-ink-secondary"
               >
                 <Copy className="h-4 w-4 shrink-0" />
                 <span>노션 · 마크다운 표 복사</span>
@@ -2452,40 +2452,40 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'csv' && (
             <div className="space-y-t4">
-              <div className="overflow-hidden rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD]">
-                <div className="flex flex-wrap items-center justify-between gap-t2 border-b border-[#E5E8EB] px-3.5 py-2.5 text-[11.5px] font-semibold text-[#4E5968]">
+              <div className="overflow-hidden rounded-2xl border border-line bg-surface-subtle">
+                <div className="flex flex-wrap items-center justify-between gap-t2 border-b border-line px-3.5 py-2.5 text-[11.5px] font-semibold text-ink-secondary">
                   <span className="whitespace-nowrap">엑셀 · 구글시트 호환</span>
-                  <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-[#191F28] tabular-nums ring-1 ring-[#E5E8EB]">
+                  <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-ink-primary tabular-nums ring-1 ring-line">
                     16개 열 · {exportTargetEvents.length}행
                   </span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-[11.5px]">
                     <thead>
-                      <tr className="border-b border-[#E5E8EB] bg-white text-[#8B95A1]">
+                      <tr className="border-b border-line bg-white text-ink-subtle">
                         <th className="px-3 py-2 whitespace-nowrap">일정</th>
                         <th className="px-3 py-2 whitespace-nowrap">행사명</th>
                         <th className="px-3 py-2 whitespace-nowrap">분류</th>
                         <th className="px-3 py-2 text-right whitespace-nowrap">예산</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F2F4F6] bg-white/70">
+                    <tbody className="divide-y divide-surface-canvas bg-white/70">
                       {exportTargetEvents.slice(0, 3).map((evt) => {
                         const catMeta =
                           EVENT_CATEGORY_META[evt.planMeta?.category || 'ETC'] ||
                           EVENT_CATEGORY_META.ETC;
                         return (
                           <tr key={evt.id}>
-                            <td className="px-3 py-2 whitespace-nowrap text-[#6B7684] tabular-nums">
+                            <td className="px-3 py-2 whitespace-nowrap text-ink-muted tabular-nums">
                               {formatDateRangeShort(evt.startDate, evt.endDate)}
                             </td>
-                            <td className="px-3 py-2 font-semibold text-[#191F28]">
+                            <td className="px-3 py-2 font-semibold text-ink-primary">
                               {evt.title}
                             </td>
-                            <td className="px-3 py-2 whitespace-nowrap text-[#4E5968]">
+                            <td className="px-3 py-2 whitespace-nowrap text-ink-secondary">
                               {catMeta.label}
                             </td>
-                            <td className="px-3 py-2 text-right whitespace-nowrap font-semibold text-[#191F28] tabular-nums">
+                            <td className="px-3 py-2 text-right whitespace-nowrap font-semibold text-ink-primary tabular-nums">
                               {formatBudgetCompact(evt.planMeta?.estimatedBudgetKrw)}
                             </td>
                           </tr>
@@ -2495,7 +2495,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                         <tr>
                           <td
                             colSpan={4}
-                            className="px-3 py-1.5 text-center text-[11px] font-medium text-[#8B95A1] tabular-nums"
+                            className="px-3 py-1.5 text-center text-[11px] font-medium text-ink-subtle tabular-nums"
                           >
                             외 {exportTargetEvents.length - 3}건 포함
                           </td>
@@ -2527,7 +2527,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         onClose={() => setTermHeaderOpen(false)}
         title="표어 · 목표 편집"
         contextMeta={
-          <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+          <span className="whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
             {activeTerm.name}
           </span>
         }
@@ -2537,7 +2537,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               <button
                 type="submit"
                 form="annual-term-header-form"
-                className="min-h-[44px] w-full rounded-2xl bg-[#191F28] px-4 py-3 text-[14px] font-bold text-white transition hover:bg-[#333D4B]"
+                className="min-h-[44px] w-full rounded-2xl bg-ink-primary px-4 py-3 text-[14px] font-bold text-white transition hover:bg-ink-secondary"
               >
                 표어 · 목표 저장
               </button>
@@ -2559,7 +2559,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           className="space-y-t4"
         >
           <div className="min-w-0">
-            <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+            <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
               회기 표어 / 주제 말씀
             </label>
             <input
@@ -2567,11 +2567,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               value={draftTheme}
               onChange={(e) => setDraftTheme(e.target.value)}
               placeholder="예: 복음으로 하나 되어 함께 세워가는 청년 공동체"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-semibold outline-none focus:border-[#3182F6] focus:bg-white"
+              className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] font-semibold outline-none focus:border-brand-primary focus:bg-white"
             />
           </div>
           <div className="min-w-0">
-            <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+            <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
               연간 핵심 사역 목표
             </label>
             <textarea
@@ -2579,11 +2579,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               value={draftGoal}
               onChange={(e) => setDraftGoal(e.target.value)}
               placeholder="연간 사역 목표를 입력해 주세요."
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+              className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[13px] outline-none focus:border-brand-primary focus:bg-white"
             />
           </div>
           <div className="min-w-0">
-            <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+            <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
               작성 부서 / 작성자 표기
             </label>
             <input
@@ -2591,7 +2591,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               value={draftAuthor}
               onChange={(e) => setDraftAuthor(e.target.value)}
               placeholder="예: 등주교회 청년부 임원단"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+              className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[13px] outline-none focus:border-brand-primary focus:bg-white"
             />
           </div>
         </form>
@@ -2604,7 +2604,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         title={editingEvent ? '행사 연간계획 편집' : '새 행사 추가'}
         contextMeta={
           <>
-            <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+            <span className="whitespace-nowrap rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
               {activeTerm.name}
             </span>
             <RolePill
@@ -2636,7 +2636,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       setEventModalOpen(false);
                       onSelectEvent(editingEvent.id);
                     }}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-t1 rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#333D4B] transition hover:bg-[#F9FAFB]"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-t1 rounded-2xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-semibold text-ink-secondary transition hover:bg-surface-subtle"
                   >
                     <span>행사 상세</span>
                     <ArrowUpRight className="h-4 w-4 shrink-0" />
@@ -2648,7 +2648,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               <button
                 type="submit"
                 form="annual-event-form"
-                className="min-h-[44px] rounded-2xl bg-[#3182F6] px-5 py-3 text-[14px] font-bold text-white transition hover:bg-[#1B64DA]"
+                className="min-h-[44px] rounded-2xl bg-brand-primary px-5 py-3 text-[14px] font-bold text-white transition hover:bg-brand-primary-hover"
               >
                 {editingEvent
                   ? fPushEnabled
@@ -2663,7 +2663,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         <form id="annual-event-form" onSubmit={handleSaveEventPlan} className="space-y-t4">
           <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-[minmax(0,1fr)_9.5rem]">
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 행사 이름
               </label>
               <input
@@ -2672,17 +2672,17 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 value={fTitle}
                 onChange={(e) => setFTitle(e.target.value)}
                 placeholder="예: 여름 수련회 / 상반기 정기 총회"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[14px] font-bold outline-none focus:border-[#3182F6] focus:bg-white"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[14px] font-bold outline-none focus:border-brand-primary focus:bg-white"
               />
             </div>
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 행사 분류
               </label>
               <select
                 value={fCategory}
                 onChange={(e) => setFCategory(e.target.value as EventCategory)}
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-semibold"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[13px] font-semibold"
               >
                 {EVENT_CATEGORY_LIST.map((cat) => (
                   <option key={cat} value={cat}>
@@ -2695,7 +2695,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-2 @min-[580px]:grid-cols-[minmax(9.5rem,1fr)_minmax(9.5rem,1fr)_minmax(0,1.1fr)]">
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 시작일 (D-Day)
               </label>
               <input
@@ -2712,11 +2712,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     setFEndDate(nextStart);
                   }
                 }}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold tabular-nums"
               />
             </div>
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 종료일
               </label>
               <input
@@ -2724,11 +2724,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 required
                 value={fEndDate}
                 onChange={(e) => setFEndDate(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] font-semibold tabular-nums"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold tabular-nums"
               />
             </div>
             <div className="min-w-0 @min-[420px]:col-span-2 @min-[580px]:col-span-1">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 장소
               </label>
               <input
@@ -2736,7 +2736,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 value={fLocation}
                 onChange={(e) => setFLocation(e.target.value)}
                 placeholder="예: 본당 3층 / 수양관"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px]"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px]"
               />
             </div>
           </div>
@@ -2752,7 +2752,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-3">
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 참여 대상
               </label>
               <input
@@ -2760,11 +2760,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 value={fTargetAudience}
                 onChange={(e) => setFTargetAudience(e.target.value)}
                 placeholder="예: 청년부 전체"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px]"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px]"
               />
             </div>
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 예상 인원 (명)
               </label>
               <input
@@ -2773,11 +2773,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 value={fHeadcount}
                 onChange={(e) => setFHeadcount(e.target.value)}
                 placeholder="예: 80"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] tabular-nums"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] tabular-nums"
               />
             </div>
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 예상 예산 (원)
               </label>
               <input
@@ -2787,13 +2787,13 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 value={fBudget}
                 onChange={(e) => setFBudget(e.target.value)}
                 placeholder="예: 1200000"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px] tabular-nums"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] tabular-nums"
               />
             </div>
           </div>
 
           <div className="min-w-0">
-            <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+            <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
               행사 목적 및 주요 내용
             </label>
             <textarea
@@ -2801,14 +2801,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               value={fPurpose}
               onChange={(e) => setFPurpose(e.target.value)}
               placeholder="핵심 목적과 주요 프로그램 구성"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2 text-[13px] outline-none focus:border-[#3182F6] focus:bg-white"
+              className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[13px] outline-none focus:border-brand-primary focus:bg-white"
             />
           </div>
 
           {/* 담당자 배정 */}
           {!editingEvent ? (
             <div className="space-y-t2">
-              <label className="block text-[12px] font-semibold text-[#6B7684]">
+              <label className="block text-[12px] font-semibold text-ink-muted">
                 담당자 배정 (선택)
               </label>
               <MemberMultiSelectPicker
@@ -2824,9 +2824,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           ) : (
             onAssignTf &&
             onRemoveTf && (
-              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3">
                 <div className="min-w-0 flex-1 space-y-t1">
-                  <span className="block text-[12px] font-semibold text-[#6B7684]">
+                  <span className="block text-[12px] font-semibold text-ink-muted">
                     행사 담당자
                   </span>
                   <ExpandableMemberChips
@@ -2845,7 +2845,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setAssigneeModalEventId(editingEvent.id)}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] touch-manipulation transition hover:bg-[#DCEBFF]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary touch-manipulation transition hover:bg-brand-border"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span>담당자 추가 · 편집</span>
@@ -2855,16 +2855,16 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           )}
 
           {/* 플레이북 템플릿 · TF 자원 모집 설정 */}
-          <div className="space-y-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
+          <div className="space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3">
             {!editingEvent && (
               <div className="min-w-0">
-                <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+                <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                   플레이북 템플릿 (선택)
                 </label>
                 <select
                   value={fTemplateId}
                   onChange={(e) => setFTemplateId(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] font-semibold"
+                  className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-2 text-[13px] font-semibold"
                 >
                   <option value="">빈 행사로 시작</option>
                   {templates.map((tpl) => (
@@ -2883,9 +2883,9 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
             />
 
             {(fRecruitTf || fCapacity.trim() !== '' || fSuggestedRolesText.trim() !== '') && (
-              <div className="grid grid-cols-1 gap-t3 border-t border-[#ECEFF2] pt-3 @min-[440px]:grid-cols-[8.5rem_minmax(0,1fr)]">
+              <div className="grid grid-cols-1 gap-t3 border-t border-surface-recessed pt-3 @min-[440px]:grid-cols-[8.5rem_minmax(0,1fr)]">
                 <div className="min-w-0">
-                  <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+                  <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                     권장 인원 (선택)
                   </label>
                   <input
@@ -2895,11 +2895,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     value={fCapacity}
                     onChange={(e) => setFCapacity(e.target.value)}
                     placeholder="예: 4"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[13px] tabular-nums"
+                    className="w-full rounded-xl border border-line bg-white px-3 py-2 text-[13px] tabular-nums"
                   />
                 </div>
                 <div className="min-w-0">
-                  <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+                  <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                     추천 모집 역할 칩 (쉼표 구분)
                   </label>
                   <input
@@ -2907,7 +2907,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     value={fSuggestedRolesText}
                     onChange={(e) => setFSuggestedRolesText(e.target.value)}
                     placeholder="예: TF장, 예배·찬양, 차량·음향, 디자인·홍보"
-                    className="w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 text-[12.5px]"
+                    className="w-full rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"
                   />
                 </div>
               </div>
@@ -2916,7 +2916,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           <div className="grid grid-cols-1 gap-t3 @min-[440px]:grid-cols-2">
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 비고 (선택)
               </label>
               <input
@@ -2924,11 +2924,11 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 value={fNotes}
                 onChange={(e) => setFNotes(e.target.value)}
                 placeholder="예: 우천 시 실내 대체, 교역자 확인 필요"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px]"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px]"
               />
             </div>
             <div className="min-w-0">
-              <label className="mb-t2 block text-[12px] font-semibold text-[#6B7684]">
+              <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">
                 추가 태그 (선택)
               </label>
               <input
@@ -2936,14 +2936,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 value={fCustomTagsText}
                 onChange={(e) => setFCustomTagsText(e.target.value)}
                 placeholder="쉼표로 구분 (예: 연합집회, 외부강사)"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 text-[13px]"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px]"
               />
             </div>
           </div>
 
           {/* 실시간 연동 태그 미리보기 */}
-          <div className="rounded-2xl bg-[#F7F8FA] px-3.5 py-3">
-            <p className="text-[11.5px] font-semibold text-[#6B7684]">적용될 태그</p>
+          <div className="rounded-2xl bg-surface-subtle px-3.5 py-3">
+            <p className="text-[11.5px] font-semibold text-ink-muted">적용될 태그</p>
             <div className="mt-t2 flex flex-wrap gap-t1">
               {previewModalTags.map((tag) => renderTagPill(tag, false))}
             </div>
@@ -2959,17 +2959,17 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   meta={
                     fStartDate && fStartDate !== editingEvent.startDate ? (
                       <>
-                        <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-bold text-[#1B64DA] tabular-nums">
+                        <span className="whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-bold text-brand-primary tabular-nums">
                           연동 {editingEventLinkCounts.linked}건
                         </span>
                         {editingEventLinkCounts.independent > 0 && (
-                          <span className="whitespace-nowrap rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-semibold text-[#4E5968] tabular-nums">
+                          <span className="whitespace-nowrap rounded-md bg-surface-canvas px-1.5 py-0.5 text-[11px] font-semibold text-ink-secondary tabular-nums">
                             독립 {editingEventLinkCounts.independent}건
                           </span>
                         )}
                       </>
                     ) : (
-                      <span className="whitespace-nowrap rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#1B64DA] tabular-nums">
+                      <span className="whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-primary tabular-nums">
                         연동 {editingEventLinkCounts.linked}건
                       </span>
                     )
@@ -3028,7 +3028,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="min-h-[44px] whitespace-nowrap rounded-2xl border border-[#E5E8EB] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#4E5968] transition hover:bg-[#F9FAFB]"
+                className="min-h-[44px] whitespace-nowrap rounded-2xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-semibold text-ink-secondary transition hover:bg-surface-subtle"
               >
                 초기화
               </button>
@@ -3037,7 +3037,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
               <button
                 type="button"
                 onClick={() => setFilterModalOpen(false)}
-                className="min-h-[44px] whitespace-nowrap rounded-2xl bg-[#191F28] px-5 py-2.5 text-[14px] font-bold text-white tabular-nums transition hover:bg-[#333D4B]"
+                className="min-h-[44px] whitespace-nowrap rounded-2xl bg-ink-primary px-5 py-2.5 text-[14px] font-bold text-white tabular-nums transition hover:bg-ink-secondary"
               >
                 적용 ({filteredEvents.length}건)
               </button>
@@ -3048,7 +3048,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
         <div className="space-y-t4">
           {/* 배정 · 모집 상태 */}
           <div className="space-y-t2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">배정 · 모집 상태</p>
+            <p className="text-[12px] font-semibold text-ink-subtle">배정 · 모집 상태</p>
             <div className="flex flex-wrap gap-t2">
               {(
                 [
@@ -3066,8 +3066,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     onClick={() => setStaffingFilter(key)}
                     className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
                       active
-                        ? 'bg-[#191F28] text-white'
-                        : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                        ? 'bg-ink-primary text-white'
+                        : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                     }`}
                   >
                     {label}
@@ -3079,7 +3079,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {/* 분기 */}
           <div className="space-y-t2">
-            <p className="text-[12px] font-semibold text-[#8B95A1]">분기</p>
+            <p className="text-[12px] font-semibold text-ink-subtle">분기</p>
             <div className="flex flex-wrap gap-t2">
               <button
                 type="button"
@@ -3087,8 +3087,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 onClick={() => setQuarterFilter('all')}
                 className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
                   quarterFilter === 'all'
-                    ? 'bg-[#191F28] text-white'
-                    : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                    ? 'bg-ink-primary text-white'
+                    : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                 }`}
               >
                 전체
@@ -3109,8 +3109,8 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     }
                     className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
                       active
-                        ? 'bg-[#191F28] text-white'
-                        : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                        ? 'bg-ink-primary text-white'
+                        : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                     }`}
                   >
                     <span>
@@ -3122,7 +3122,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       <span
                         aria-label="현재 분기"
                         className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          active ? 'bg-[#60A5FA]' : 'bg-[#3182F6]'
+                          active ? 'bg-[#60A5FA]' : 'bg-brand-primary'
                         }`}
                       />
                     )}
@@ -3135,7 +3135,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           {/* 태그 */}
           {tagCloud.length > 0 && (
             <div className="space-y-t2">
-              <p className="text-[12px] font-semibold text-[#8B95A1]">태그</p>
+              <p className="text-[12px] font-semibold text-ink-subtle">태그</p>
               <div className="flex flex-wrap gap-t2">
                 {tagCloud
                   .slice(0, 20)
@@ -3153,15 +3153,15 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                       }
                       className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
                         active
-                          ? 'bg-[#191F28] text-white'
-                          : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                          ? 'bg-ink-primary text-white'
+                          : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                       }`}
                     >
                       <span>{tag.label}</span>
                       {tag.count > 1 && (
                         <span
                           className={`tabular-nums ${
-                            active ? 'text-white/75' : 'text-[#8B95A1]'
+                            active ? 'text-white/75' : 'text-ink-subtle'
                           }`}
                         >
                           {tag.count}

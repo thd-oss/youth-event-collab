@@ -658,7 +658,7 @@ export function downloadMasterWorkbookFile(
   <Styles>
     <Style ss:ID="Header">
       <Font ss:Bold="1" ss:Color="#191F28"/>
-      <Interior ss:Color="#EEF5FF" ss:Pattern="Solid"/>
+      <Interior ss:Color="#F7EAEB" ss:Pattern="Solid"/>
     </Style>
   </Styles>
   ${worksheetsXml}

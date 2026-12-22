@@ -52,7 +52,7 @@ export const AppModeSwitch: React.FC<AppModeSwitchProps> = ({
     <div
       role="tablist"
       aria-label="앱 모드 전환"
-      className="relative inline-grid shrink-0 grid-cols-2 items-center rounded-full bg-[#E8ECF1] p-0.5"
+      className="relative inline-grid shrink-0 grid-cols-2 items-center rounded-full bg-surface-recessed p-0.5"
     >
       <span
         aria-hidden="true"
@@ -64,9 +64,9 @@ export const AppModeSwitch: React.FC<AppModeSwitchProps> = ({
         const Icon = option.icon;
         const selected = mode === option.id;
         const activeTextClass =
-          option.id === 'finance' ? 'text-[#1B64DA]' : 'text-[#191F28]';
+          option.id === 'finance' ? 'text-brand-primary' : 'text-ink-primary';
         const iconAccentClass =
-          selected && option.id === 'collab' ? 'text-[#3182F6]' : '';
+          selected && option.id === 'collab' ? 'text-brand-primary' : '';
 
         return (
           <button
@@ -83,7 +83,7 @@ export const AppModeSwitch: React.FC<AppModeSwitchProps> = ({
             className={`relative z-10 inline-flex items-center justify-center gap-t1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold leading-none transition-colors duration-200 sm:gap-t1 sm:px-3 sm:py-1.5 sm:text-[12.5px] ${
               selected
                 ? activeTextClass
-                : 'text-[#6B7684] hover:text-[#191F28]'
+                : 'text-ink-muted hover:text-ink-primary'
             }`}
           >
             <Icon

@@ -55,7 +55,7 @@ import { StandingRoleEditModal } from './StandingRoleEditModal';
 const PermissionTag: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => (
-  <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4E5968] ring-1 ring-[#E5E8EB]">
+  <span className="shrink-0 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-secondary ring-1 ring-line">
     {children}
   </span>
 );
@@ -207,7 +207,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
     {
       id: 'invites',
       label: `초대 코드 관리 (${snapshot.inviteCodes.length})`,
-      icon: <KeyRound className="h-4 w-4 text-[#1B64DA]" />,
+      icon: <KeyRound className="h-4 w-4 text-brand-primary" />,
       onClick: () => setInviteModalOpen(true),
     },
   ];
@@ -249,7 +249,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         <SectionHeader
           title="리더십"
           badge={
-            <span className="rounded-md bg-[#EEF5FF] px-2 py-0.5 text-[11.5px] font-bold text-[#1B64DA] tabular-nums">
+            <span className="rounded-md bg-brand-soft px-2 py-0.5 text-[11.5px] font-bold text-brand-primary tabular-nums">
               {snapshot.members.length}명
             </span>
           }
@@ -275,7 +275,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                     setBulkSelectMode(false);
                     setSelectedDeleteIds([]);
                   }}
-                  className="min-h-[34px] shrink-0 whitespace-nowrap rounded-xl bg-[#F2F4F6] px-3 py-1.5 text-[12px] font-bold text-[#4E5968] transition hover:bg-[#E5E8EB]"
+                  className="min-h-[34px] shrink-0 whitespace-nowrap rounded-xl bg-surface-canvas px-3 py-1.5 text-[12px] font-bold text-ink-secondary transition hover:bg-line"
                 >
                   취소
                 </button>
@@ -285,7 +285,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setAddMemberOpen(true)}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-[#1B64DA] active:scale-[0.97]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3 py-1.5 text-[12px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover active:scale-[0.97]"
                 >
                   <UserPlus className="h-3.5 w-3.5 shrink-0" />
                   <span>리더 추가</span>
@@ -303,7 +303,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
           <div className="relative">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
             />
             <input
               type="text"
@@ -311,14 +311,14 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
               value={memberSearch}
               onChange={(e) => setMemberSearch(e.target.value)}
               placeholder="이름, 이메일, 직책 검색"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[16px] text-[#191F28] outline-none transition focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+              className="w-full rounded-xl border border-line bg-surface-subtle py-2 pr-9 pl-8 text-[16px] text-ink-primary outline-none transition focus:border-brand-primary focus:bg-white sm:text-[13px]"
             />
             {memberSearch && (
               <button
                 type="button"
                 onClick={() => setMemberSearch('')}
                 aria-label="검색어 지우기"
-                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:text-[#191F28]"
+                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-ink-subtle hover:text-ink-primary"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -329,7 +329,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
         {filteredMembers.length === 0 ? (
           <EmptyStateCard compact title="일치하는 리더가 없어요" />
         ) : (
-          <div className="divide-y divide-[#F2F4F6] md:grid md:grid-cols-2 md:gap-x-t4 md:divide-y-0">
+          <div className="divide-y divide-surface-canvas md:grid md:grid-cols-2 md:gap-x-t4 md:divide-y-0">
             {filteredMembers.map((m) => {
               const isSelf = m.id === currentMemberId;
               const canDelete = !isSelf && snapshot.members.length > 1;
@@ -342,7 +342,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
               return (
                 <div
                   key={m.id}
-                  className="flex items-center gap-t2 py-2.5 md:border-b md:border-[#F2F4F6]"
+                  className="flex items-center gap-t2 py-2.5 md:border-b md:border-surface-canvas"
                 >
                   {bulkSelectMode && (
                     <button
@@ -356,12 +356,12 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                         )
                       }
                       aria-label={`${m.name} 삭제 선택`}
-                      className="ui-target-btn shrink-0 text-[#4E5968] disabled:opacity-30"
+                      className="ui-target-btn shrink-0 text-ink-secondary disabled:opacity-30"
                     >
                       {isChecked ? (
                         <CheckSquare className="h-4 w-4 text-[#C81E2B]" />
                       ) : (
-                        <Square className="h-4 w-4 text-[#B0B8C1]" />
+                        <Square className="h-4 w-4 text-ink-subtle" />
                       )}
                     </button>
                   )}
@@ -374,11 +374,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-t2">
-                      <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-[#191F28]">
+                      <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-ink-primary">
                         {m.name}
                       </span>
                       {isSelf && (
-                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#E8F3FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                        <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-bold text-brand-primary">
                           나
                         </span>
                       )}
@@ -395,12 +395,12 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                         <RolePill label="리더" colorToken="slate" />
                       )}
                       {tfCount > 0 && (
-                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF2F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4E5968] tabular-nums">
+                        <span className="shrink-0 whitespace-nowrap rounded-md bg-[#EEF2F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-secondary tabular-nums">
                           TF {tfCount}
                         </span>
                       )}
                     </div>
-                    <p className="truncate text-[11.5px] text-[#6B7684]">
+                    <p className="truncate text-[11.5px] text-ink-muted">
                       {m.email}
                     </p>
                   </div>
@@ -444,7 +444,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
           title={ROLE_TERMS.standingPosition}
           tone="reference"
           badge={
-            <span className="rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold text-[#4E5968] ring-1 ring-[#E2E7EE] tabular-nums">
+            <span className="rounded-md bg-white px-2 py-0.5 text-[11.5px] font-bold text-ink-secondary ring-1 ring-line tabular-nums">
               {standingRoles.length}개
             </span>
           }
@@ -452,7 +452,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
             <button
               type="button"
               onClick={openNewStandingRole}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span>직책 추가</span>
@@ -477,7 +477,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
               return (
                 <div
                   key={role.id}
-                  className="space-y-t3 rounded-2xl border border-[#E5E8EB] bg-white p-t3"
+                  className="space-y-t3 rounded-2xl border border-line bg-white p-t3"
                 >
                   <div className="flex items-start justify-between gap-t2">
                     <div className="min-w-0 flex-1 space-y-t1">
@@ -488,12 +488,12 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                           size="sm"
                           prefixDot
                         />
-                        <span className="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">
+                        <span className="text-[11.5px] font-semibold text-ink-subtle tabular-nums">
                           {assignedNames.length}명
                         </span>
                       </div>
                       {role.description && (
-                        <p className="text-ko-wrap text-[12px] text-[#6B7684]">
+                        <p className="text-ko-wrap text-[12px] text-ink-muted">
                           {role.description}
                         </p>
                       )}
@@ -547,7 +547,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
                     )}
                   </div>
 
-                  <div className="border-t border-[#F2F4F6] pt-2">
+                  <div className="border-t border-surface-canvas pt-2">
                     <ExpandableMemberChips
                       names={assignedNames}
                       emptyText="담당자 미배정"

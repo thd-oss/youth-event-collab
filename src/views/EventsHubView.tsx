@@ -376,7 +376,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
     <div
       role="group"
       aria-label="행사 보기 방식"
-      className="inline-flex shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 ring-1 ring-inset ring-[#DCE2EA]/70"
+      className="inline-flex shrink-0 items-center rounded-xl bg-line/90 p-0.5 ring-1 ring-inset ring-line-strong/70"
     >
       <button
         type="button"
@@ -384,8 +384,8 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onClick={() => handleSelectDisplayMode('board')}
         className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
           eventsDisplayMode === 'board'
-            ? 'bg-white text-[#191F28] shadow-2xs'
-            : 'text-[#6B7684] hover:text-[#191F28]'
+            ? 'bg-white text-ink-primary shadow-2xs'
+            : 'text-ink-muted hover:text-ink-primary'
         }`}
       >
         <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
@@ -397,8 +397,8 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onClick={() => handleSelectDisplayMode('calendar')}
         className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${
           eventsDisplayMode === 'calendar'
-            ? 'bg-white text-[#191F28] shadow-2xs'
-            : 'text-[#6B7684] hover:text-[#191F28]'
+            ? 'bg-white text-ink-primary shadow-2xs'
+            : 'text-ink-muted hover:text-ink-primary'
         }`}
       >
         <CalendarRange className="h-3.5 w-3.5 shrink-0" />
@@ -410,8 +410,8 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onClick={() => handleSelectDisplayMode('table')}
         className={`hidden items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition @min-[680px]/main:inline-flex ${
           eventsDisplayMode === 'table'
-            ? 'bg-white text-[#191F28] shadow-2xs'
-            : 'text-[#6B7684] hover:text-[#191F28]'
+            ? 'bg-white text-ink-primary shadow-2xs'
+            : 'text-ink-muted hover:text-ink-primary'
         }`}
       >
         <Table2 className="h-3.5 w-3.5 shrink-0" />
@@ -425,7 +425,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
       <PageHeaderChrome
         title="행사"
         badge={
-          <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-[#6B7684] ring-1 ring-[#E2E7EE] tabular-nums">
+          <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11.5px] font-semibold text-ink-muted ring-1 ring-line tabular-nums">
             {termEventsCount}
           </span>
         }

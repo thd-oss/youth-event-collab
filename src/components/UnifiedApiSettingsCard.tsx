@@ -295,11 +295,11 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={accessCodeInputId}
-              className="inline-flex min-w-0 items-center gap-t1 text-[13.5px] font-bold text-[#191F28]"
+              className="inline-flex min-w-0 items-center gap-t1 text-[13.5px] font-bold text-ink-primary"
             >
               <ShieldCheck
                 aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-[#3182F6]"
+                className="h-4 w-4 shrink-0 text-brand-primary"
               />
               <span>부서 공용 AI 접근 코드</span>
             </label>
@@ -307,7 +307,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
                 isSharedAiReady
                   ? 'bg-[#E6F9F1] text-[#007A52]'
-                  : 'bg-[#F2F4F6] text-[#8B95A1]'
+                  : 'bg-surface-canvas text-ink-subtle'
               }`}
             >
               <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -329,14 +329,14 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               onChange={(e) => setAccessCode(e.target.value)}
               placeholder="예: DJYOUTH2027"
               autoComplete="off"
-              className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-white px-3 py-2 font-mono text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:outline-none sm:text-[13px]"
+              className="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-2 font-mono text-[16px] font-semibold text-ink-primary focus:border-brand-primary focus:outline-none sm:text-[13px]"
             />
             <div className="flex shrink-0 items-center gap-t2">
               <button
                 type="button"
                 disabled={verifyingCode}
                 onClick={() => void handleVerifyAccessCode()}
-                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-1.5 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50 sm:flex-none"
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border disabled:opacity-50 sm:flex-none"
               >
                 {verifyingCode ? (
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -347,7 +347,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               </button>
               <button
                 type="submit"
-                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-3.5 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#333D4B] sm:flex-none"
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3.5 py-1.5 text-[12px] font-bold text-white transition hover:bg-ink-secondary sm:flex-none"
               >
                 <Save className="h-3.5 w-3.5 shrink-0" />
                 <span>AI 설정 저장</span>
@@ -358,12 +358,12 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           <button
             type="button"
             onClick={() => void handleCopyAccessShareLink()}
-            className="inline-flex min-h-[34px] items-center gap-t1 rounded-xl bg-white px-3 py-1.5 text-[12px] font-semibold text-[#333D4B] ring-1 ring-[#E5E8EB] transition hover:bg-[#F2F4F6]"
+            className="inline-flex min-h-[34px] items-center gap-t1 rounded-xl bg-white px-3 py-1.5 text-[12px] font-semibold text-ink-secondary ring-1 ring-line transition hover:bg-surface-canvas"
           >
             {copiedShareLink ? (
               <Check className="h-3.5 w-3.5 shrink-0 text-[#007A52]" />
             ) : (
-              <Link2 className="h-3.5 w-3.5 shrink-0 text-[#3182F6]" />
+              <Link2 className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
             )}
             <span>
               {copiedShareLink
@@ -380,9 +380,9 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           <div className="space-y-t3">
             <label
               htmlFor={geminiKeyInputId}
-              className="inline-flex items-center gap-t1 text-[13px] font-bold text-[#191F28]"
+              className="inline-flex items-center gap-t1 text-[13px] font-bold text-ink-primary"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#3182F6]" />
+              <Sparkles className="h-3.5 w-3.5 text-brand-primary" />
               <span>개인 Gemini API 키 (선택)</span>
             </label>
 
@@ -394,14 +394,14 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
                 onChange={(e) => setGeminiKey(e.target.value)}
                 placeholder="AIzaSy..."
                 autoComplete="off"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-10 pl-3 text-[16px] font-medium text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+                className="w-full rounded-xl border border-line bg-surface-subtle py-2 pr-10 pl-3 text-[16px] font-medium text-ink-primary focus:border-brand-primary focus:bg-white sm:text-[13px]"
               />
               <button
                 type="button"
                 onClick={() => setShowKey((v) => !v)}
                 aria-label={showKey ? 'API 키 숨기기' : 'API 키 보기'}
                 aria-pressed={showKey}
-                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-lg p-1 text-[#8B95A1] transition hover:text-[#333D4B]"
+                className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-lg p-1 text-ink-subtle transition hover:text-ink-secondary"
               >
                 {showKey ? (
                   <EyeOff className="h-4 w-4" />
@@ -417,7 +417,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
                 aria-label="Gemini 모델 선택"
                 value={geminiModel}
                 onChange={(e) => setGeminiModel(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2 text-[16px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-2.5 py-2 text-[16px] font-semibold text-ink-primary focus:border-brand-primary focus:bg-white sm:text-[12.5px]"
               >
                 {models.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -429,7 +429,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
                 type="button"
                 disabled={testing || loadingModels}
                 onClick={() => void handleFetchModelsAndTest()}
-                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#EEF5FF] px-3 py-2 text-[12px] font-bold text-[#1B64DA] transition hover:bg-[#DCEBFF] disabled:opacity-50"
+                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-2 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border disabled:opacity-50"
               >
                 {testing ? (
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -442,16 +442,16 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
           </div>
 
           {/* Google OAuth Client ID */}
-          <div className="space-y-t3 border-t border-[#EFF2F5] pt-4">
+          <div className="space-y-t3 border-t border-surface-recessed pt-4">
             <div className="flex flex-wrap items-center justify-between gap-t2">
               <label
                 htmlFor={googleClientInputId}
-                className="inline-flex items-center gap-t1 text-[13px] font-bold text-[#191F28]"
+                className="inline-flex items-center gap-t1 text-[13px] font-bold text-ink-primary"
               >
-                <Cloud className="h-3.5 w-3.5 text-[#3182F6]" />
+                <Cloud className="h-3.5 w-3.5 text-brand-primary" />
                 <span>Google OAuth Client ID</span>
               </label>
-              <span className="rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#4E5968]">
+              <span className="rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
                 {oauthSourceLabel}
               </span>
             </div>
@@ -462,7 +462,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
               value={googleClientId}
               onChange={(e) => setGoogleClientId(e.target.value)}
               placeholder="사용자 지정 Client ID (선택)"
-              className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2 font-mono text-[16px] text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+              className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2 font-mono text-[16px] text-ink-primary focus:border-brand-primary focus:bg-white sm:text-[12.5px]"
             />
 
             {isCustomOAuthOverride && hasBuiltinGoogleOAuth && (
@@ -471,7 +471,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
                 <button
                   type="button"
                   onClick={handleRestoreBuiltinOAuth}
-                  className="inline-flex items-center gap-t1 rounded-md bg-white px-2 py-1 font-bold text-[#1B64DA] ring-1 ring-[#DBEAFE]"
+                  className="inline-flex items-center gap-t1 rounded-md bg-white px-2 py-1 font-bold text-brand-primary ring-1 ring-brand-border"
                 >
                   <RotateCcw className="h-3 w-3" />
                   <span>기본값 복원</span>
@@ -480,14 +480,14 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
             )}
 
             {currentOrigin && (
-              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-[#F7F9FC] px-3 py-2 text-[11.5px] text-[#6B7684]">
-                <span className="min-w-0 flex-1 break-all font-mono font-semibold text-[#333D4B]">
+              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-surface-subtle px-3 py-2 text-[11.5px] text-ink-muted">
+                <span className="min-w-0 flex-1 break-all font-mono font-semibold text-ink-secondary">
                   {currentOrigin}
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleCopyOrigin()}
-                  className="inline-flex shrink-0 items-center gap-t1 rounded-md bg-white px-2 py-1 font-bold text-[#333D4B] ring-1 ring-[#E5E8EB] hover:bg-[#F2F4F6]"
+                  className="inline-flex shrink-0 items-center gap-t1 rounded-md bg-white px-2 py-1 font-bold text-ink-secondary ring-1 ring-line hover:bg-surface-canvas"
                 >
                   <Copy className="h-3 w-3" />
                   <span>원본 복사</span>
@@ -498,7 +498,7 @@ export const UnifiedApiSettingsCard: React.FC<UnifiedApiSettingsCardProps> = ({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="inline-flex min-h-[38px] items-center gap-t1 whitespace-nowrap rounded-xl bg-[#191F28] px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-[#333D4B]"
+                className="inline-flex min-h-[38px] items-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-ink-secondary"
               >
                 <Save className="h-3.5 w-3.5 shrink-0" />
                 <span>고급 설정 저장</span>

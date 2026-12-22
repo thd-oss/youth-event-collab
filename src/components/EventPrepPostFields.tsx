@@ -67,10 +67,10 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
     return (
       <div className="@container w-full min-w-0">
         <div className="flex flex-wrap items-center gap-t2 text-[0.71875rem]">
-          <div className="inline-flex items-center gap-t1 rounded-xl border border-[#DBEAFE] bg-white px-2 py-1">
+          <div className="inline-flex items-center gap-t1 rounded-xl border border-brand-border bg-white px-2 py-1">
             <label
               htmlFor={prepInputId}
-              className="shrink-0 whitespace-nowrap font-semibold text-[#4E5968]"
+              className="shrink-0 whitespace-nowrap font-semibold text-ink-secondary"
             >
               준비
             </label>
@@ -84,9 +84,9 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
               onChange={(e) =>
                 onChangePrepDays(clampDays(Number(e.target.value), MAX_PREP_LEAD_DAYS))
               }
-              className="w-[4.5rem] rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-center font-bold text-[#191F28] tabular-nums focus:bg-[#EEF5FF] focus:ring-1 focus:ring-[#3182F6]"
+              className="w-[4.5rem] rounded-md bg-surface-canvas px-1.5 py-0.5 text-center font-bold text-ink-primary tabular-nums focus:bg-brand-soft focus:ring-1 focus:ring-brand-primary"
             />
-            <span className="shrink-0 whitespace-nowrap text-[#6B7684]">일</span>
+            <span className="shrink-0 whitespace-nowrap text-ink-muted">일</span>
             <div className="ml-0.5 hidden items-center gap-0.5 @min-[380px]:inline-flex">
               {[14, DEFAULT_EVENT_PREP_DAYS, 60].map((preset) => (
                 <button
@@ -96,8 +96,8 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
                   onClick={() => onChangePrepDays(preset)}
                   className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.6875rem] font-bold tabular-nums transition ${
                     safePrep === preset
-                      ? 'bg-[#3182F6] text-white'
-                      : 'bg-[#F2F4F6] text-[#6B7684] hover:bg-[#E5E8EB]'
+                      ? 'bg-brand-primary text-white'
+                      : 'bg-surface-canvas text-ink-muted hover:bg-line'
                   }`}
                 >
                   {preset}일
@@ -106,10 +106,10 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-t1 rounded-xl border border-[#DBEAFE] bg-white px-2 py-1">
+          <div className="inline-flex items-center gap-t1 rounded-xl border border-brand-border bg-white px-2 py-1">
             <label
               htmlFor={postInputId}
-              className="shrink-0 whitespace-nowrap font-semibold text-[#4E5968]"
+              className="shrink-0 whitespace-nowrap font-semibold text-ink-secondary"
             >
               정산
             </label>
@@ -123,9 +123,9 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
               onChange={(e) =>
                 onChangePostDays(clampDays(Number(e.target.value), MAX_POST_SETTLE_DAYS))
               }
-              className="w-[4.5rem] rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-center font-bold text-[#191F28] tabular-nums focus:bg-[#EEF5FF] focus:ring-1 focus:ring-[#3182F6]"
+              className="w-[4.5rem] rounded-md bg-surface-canvas px-1.5 py-0.5 text-center font-bold text-ink-primary tabular-nums focus:bg-brand-soft focus:ring-1 focus:ring-brand-primary"
             />
-            <span className="shrink-0 whitespace-nowrap text-[#6B7684]">일</span>
+            <span className="shrink-0 whitespace-nowrap text-ink-muted">일</span>
             <div className="ml-0.5 hidden items-center gap-0.5 @min-[380px]:inline-flex">
               {[0, DEFAULT_EVENT_POST_DAYS, 14].map((preset) => (
                 <button
@@ -135,8 +135,8 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
                   onClick={() => onChangePostDays(preset)}
                   className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.6875rem] font-bold tabular-nums transition ${
                     safePost === preset
-                      ? 'bg-[#191F28] text-white'
-                      : 'bg-[#F2F4F6] text-[#6B7684] hover:bg-[#E5E8EB]'
+                      ? 'bg-ink-primary text-white'
+                      : 'bg-surface-canvas text-ink-muted hover:bg-line'
                   }`}
                 >
                   {preset}일
@@ -150,13 +150,13 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
   }
 
   return (
-    <div className="@container space-y-t3 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-t3">
+    <div className="@container space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3">
       <div className="flex flex-wrap items-center justify-between gap-t2">
-        <p className="text-ko-wrap text-[0.78125rem] font-bold text-[#191F28]">
+        <p className="text-ko-wrap text-[0.78125rem] font-bold text-ink-primary">
           준비 · 정산 기간
         </p>
         {previewPrepStart && previewPostEnd && (
-          <span className="shrink-0 whitespace-nowrap rounded-lg bg-[#EEF5FF] px-2 py-1 text-[0.6875rem] font-bold text-[#1B64DA] tabular-nums">
+          <span className="shrink-0 whitespace-nowrap rounded-lg bg-brand-soft px-2 py-1 text-[0.6875rem] font-bold text-brand-primary tabular-nums">
             공정 {previewPrepStart} ~ {previewPostEnd}
           </span>
         )}
@@ -164,11 +164,11 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
 
       <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-2">
         {/* 사전 준비 */}
-        <div className="min-w-0 space-y-t2 rounded-xl border border-[#E5E8EB] bg-white p-t3">
+        <div className="min-w-0 space-y-t2 rounded-xl border border-line bg-white p-t3">
           <div className="flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={prepInputId}
-              className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-[#4E5968]"
+              className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-ink-secondary"
             >
               사전 준비
             </label>
@@ -184,9 +184,9 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
                     clampDays(Number(e.target.value), MAX_PREP_LEAD_DAYS)
                   )
                 }
-                className="w-[4.5rem] rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2 py-1 text-right text-[0.8125rem] font-bold text-[#191F28] tabular-nums focus:border-[#3182F6] focus:bg-white"
+                className="w-[4.5rem] rounded-lg border border-line bg-surface-subtle px-2 py-1 text-right text-[0.8125rem] font-bold text-ink-primary tabular-nums focus:border-brand-primary focus:bg-white"
               />
-              <span className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-[#6B7684]">
+              <span className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-ink-muted">
                 일
               </span>
             </div>
@@ -202,8 +202,8 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
                   onClick={() => onChangePrepDays(preset)}
                   className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[0.6875rem] font-bold tabular-nums transition ${
                     active
-                      ? 'bg-[#3182F6] text-white'
-                      : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                      ? 'bg-brand-primary text-white'
+                      : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                   }`}
                 >
                   {preset === DEFAULT_EVENT_PREP_DAYS
@@ -216,11 +216,11 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
         </div>
 
         {/* 사후 정산 */}
-        <div className="min-w-0 space-y-t2 rounded-xl border border-[#E5E8EB] bg-white p-t3">
+        <div className="min-w-0 space-y-t2 rounded-xl border border-line bg-white p-t3">
           <div className="flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={postInputId}
-              className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-[#4E5968]"
+              className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-ink-secondary"
             >
               사후 정산
             </label>
@@ -236,9 +236,9 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
                     clampDays(Number(e.target.value), MAX_POST_SETTLE_DAYS)
                   )
                 }
-                className="w-[4.5rem] rounded-lg border border-[#E5E8EB] bg-[#F9FAFB] px-2 py-1 text-right text-[0.8125rem] font-bold text-[#191F28] tabular-nums focus:border-[#3182F6] focus:bg-white"
+                className="w-[4.5rem] rounded-lg border border-line bg-surface-subtle px-2 py-1 text-right text-[0.8125rem] font-bold text-ink-primary tabular-nums focus:border-brand-primary focus:bg-white"
               />
-              <span className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-[#6B7684]">
+              <span className="shrink-0 whitespace-nowrap text-[0.75rem] font-semibold text-ink-muted">
                 일
               </span>
             </div>
@@ -254,8 +254,8 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
                   onClick={() => onChangePostDays(preset)}
                   className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[0.6875rem] font-bold tabular-nums transition ${
                     active
-                      ? 'bg-[#191F28] text-white'
-                      : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                      ? 'bg-ink-primary text-white'
+                      : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                   }`}
                 >
                   {preset === DEFAULT_EVENT_POST_DAYS

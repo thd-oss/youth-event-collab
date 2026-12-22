@@ -115,7 +115,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
       onClose={onClose}
       title="TF Drive 폴더 권한"
       contextMeta={
-        <span className="truncate font-semibold text-[#333D4B]">
+        <span className="truncate font-semibold text-ink-secondary">
           {event.title}
         </span>
       }
@@ -125,7 +125,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl bg-[#191F28] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#333D4B]"
+              className="rounded-xl bg-ink-primary px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-ink-secondary"
             >
               완료
             </button>
@@ -134,10 +134,10 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
       }
     >
       <div className="space-y-t3">
-        <div className="flex items-center justify-between gap-t2 rounded-2xl bg-[#F7F9FC] px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-t2 rounded-2xl bg-surface-subtle px-3.5 py-2.5">
           <div className="min-w-0 text-[12.5px]">
-            <span className="font-semibold text-[#6B7684]">접근 현황</span>
-            <span className="ml-2 whitespace-nowrap font-bold text-[#191F28] tabular-nums">
+            <span className="font-semibold text-ink-muted">접근 현황</span>
+            <span className="ml-2 whitespace-nowrap font-bold text-ink-primary tabular-nums">
               편집 {accessSummary.writers} · 보기 {accessSummary.readers} · 없음{' '}
               {accessSummary.blocked}
             </span>
@@ -149,14 +149,14 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
               {
                 id: 'tf_writers',
                 label: 'TF 전원 편집 허용',
-                icon: <Users className="h-4 w-4 text-[#1B64DA]" />,
+                icon: <Users className="h-4 w-4 text-brand-primary" />,
                 disabled: bulkPermBusy,
                 onClick: () => void handleBulkPreset('tf_writers'),
               },
               {
                 id: 'all_readers',
                 label: '전체 리더 보기 허용',
-                icon: <ShieldCheck className="h-4 w-4 text-[#4E5968]" />,
+                icon: <ShieldCheck className="h-4 w-4 text-ink-secondary" />,
                 disabled: bulkPermBusy,
                 onClick: () => void handleBulkPreset('all_readers'),
               },
@@ -178,7 +178,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
           </label>
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8B95A1]"
+            className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
           />
           <input
             id={accessSearchId}
@@ -186,21 +186,21 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
             value={accessSearch}
             onChange={(e) => setAccessSearch(e.target.value)}
             placeholder="이름, 이메일, 직책 검색"
-            className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] py-2 pr-9 pl-8 text-[16px] text-[#191F28] focus:border-[#3182F6] focus:bg-white sm:text-[13px]"
+            className="w-full rounded-xl border border-line bg-surface-subtle py-2 pr-9 pl-8 text-[16px] text-ink-primary focus:border-brand-primary focus:bg-white sm:text-[13px]"
           />
           {accessSearch && (
             <button
               type="button"
               onClick={() => setAccessSearch('')}
               aria-label="검색어 지우기"
-              className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-[#8B95A1] hover:bg-[#F2F4F6] hover:text-[#4E5968]"
+              className="ui-target-btn absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-ink-subtle hover:bg-surface-canvas hover:text-ink-secondary"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <div className="scrollable-panel max-h-[min(19rem,48dvh)] divide-y divide-[#F2F4F6] overflow-y-auto rounded-2xl border border-[#E5E8EB] bg-white">
+        <div className="scrollable-panel max-h-[min(19rem,48dvh)] divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-line bg-white">
           {filteredAccessMembers.map(({ member, access, roleLabel }) => {
             const isRowBusy = busyPermMemberId === member.id || bulkPermBusy;
             return (
@@ -220,7 +220,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
                       />
                     }
                   />
-                  <p className="truncate pl-8 text-[11.5px] text-[#8B95A1]">
+                  <p className="truncate pl-8 text-[11.5px] text-ink-subtle">
                     {member.email}
                   </p>
                 </div>
@@ -238,15 +238,15 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
                     <div
                       role="group"
                       aria-label={`${member.name} 폴더 접근 권한`}
-                      className="inline-flex w-full rounded-xl bg-[#F2F4F6] p-0.5 @min-[440px]:w-auto"
+                      className="inline-flex w-full rounded-xl bg-surface-canvas p-0.5 @min-[440px]:w-auto"
                     >
                       {ACCESS_ROLE_OPTIONS.map((opt) => {
                         const active = access.role === opt;
                         const activeClass =
                           opt === 'writer'
-                            ? 'bg-[#3182F6] text-white'
+                            ? 'bg-brand-primary text-white'
                             : opt === 'reader'
-                            ? 'bg-[#191F28] text-white'
+                            ? 'bg-ink-primary text-white'
                             : 'bg-white text-[#C81E2B] shadow-2xs';
                         return (
                           <button
@@ -270,7 +270,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
                             className={`min-h-[32px] flex-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition disabled:opacity-60 @min-[440px]:flex-none ${
                               active
                                 ? activeClass
-                                : 'text-[#6B7684] hover:text-[#191F28]'
+                                : 'text-ink-muted hover:text-ink-primary'
                             }`}
                           >
                             {opt === 'none'

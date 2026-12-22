@@ -197,8 +197,8 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
           onClick={() => setRoleFilter('ALL')}
           className={`rounded-full px-2.5 py-1 text-[12px] font-bold transition ${
             roleFilter === 'ALL'
-              ? 'bg-[#191F28] text-white'
-              : 'border border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6]'
+              ? 'bg-ink-primary text-white'
+              : 'border border-line bg-white text-ink-secondary hover:bg-surface-canvas'
           }`}
         >
           전체 ({roleNotes.length})
@@ -210,8 +210,8 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
             onClick={() => setRoleFilter('MINE')}
             className={`rounded-full px-2.5 py-1 text-[12px] font-bold transition ${
               roleFilter === 'MINE'
-                ? 'bg-[#3182F6] text-white'
-                : 'border border-[#BFDBFE] bg-[#EEF5FF] text-[#1B64DA] hover:bg-[#DCEBFF]'
+                ? 'bg-brand-primary text-white'
+                : 'border border-brand-border bg-brand-soft text-brand-primary hover:bg-brand-border'
             }`}
           >
             내 역할
@@ -228,8 +228,8 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
               onClick={() => setRoleFilter(active ? 'ALL' : role.roleKey)}
               className={`inline-flex items-center gap-t1 rounded-full px-2.5 py-1 text-[12px] font-semibold transition ${
                 active
-                  ? 'bg-[#191F28] text-white'
-                  : 'border border-[#E5E8EB] bg-white text-[#4E5968] hover:bg-[#F2F4F6]'
+                  ? 'bg-ink-primary text-white'
+                  : 'border border-line bg-white text-ink-secondary hover:bg-surface-canvas'
               }`}
             >
               <span>{role.roleLabel}</span>
@@ -243,7 +243,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
         })}
 
         {addingRoleOpen ? (
-          <div className="inline-flex items-center gap-t1 rounded-full border border-[#3182F6] bg-white px-2 py-0.5">
+          <div className="inline-flex items-center gap-t1 rounded-full border border-brand-primary bg-white px-2 py-0.5">
             <input
               type="text"
               autoFocus
@@ -258,12 +258,12 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                 }
               }}
               placeholder="역할명"
-              className="w-24 bg-transparent text-[16px] font-semibold text-[#191F28] outline-none sm:text-[12px]"
+              className="w-24 bg-transparent text-[16px] font-semibold text-ink-primary outline-none sm:text-[12px]"
             />
             <button
               type="button"
               onClick={handleAddCustomRole}
-              className="rounded-full bg-[#191F28] px-2.5 py-0.5 text-[11px] font-bold text-white"
+              className="rounded-full bg-ink-primary px-2.5 py-0.5 text-[11px] font-bold text-white"
             >
               추가
             </button>
@@ -271,7 +271,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
               type="button"
               aria-label="역할 추가 취소"
               onClick={() => setAddingRoleOpen(false)}
-              className="ui-target-btn flex h-6 w-6 items-center justify-center text-[#8B95A1] hover:text-[#191F28]"
+              className="ui-target-btn flex h-6 w-6 items-center justify-center text-ink-subtle hover:text-ink-primary"
             >
               <X className="h-3 w-3" />
             </button>
@@ -280,7 +280,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
           <button
             type="button"
             onClick={() => setAddingRoleOpen(true)}
-            className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-[#D1D6DB] px-2.5 py-1 text-[11.5px] font-semibold text-[#6B7684] transition hover:border-[#3182F6] hover:text-[#3182F6]"
+            className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-line-strong px-2.5 py-1 text-[11.5px] font-semibold text-ink-muted transition hover:border-brand-primary hover:text-brand-primary"
           >
             <Plus className="h-3 w-3" />
             <span>역할</span>
@@ -304,36 +304,36 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
               data-role-key={role.roleKey}
               className={`flex flex-col gap-t2 rounded-2xl border bg-white p-t3 transition-all duration-300 ${
                 isSyncedPulse
-                  ? 'border-[#3182F6] ring-2 ring-[#3182F6]/20'
+                  ? 'border-brand-primary ring-2 ring-brand-primary/20'
                   : isMine
-                    ? 'border-[#BFDBFE]'
-                    : 'border-[#E5E8EB]'
+                    ? 'border-brand-border'
+                    : 'border-line'
               }`}
             >
               {/* 카드 헤더 */}
               <div className="flex items-center justify-between gap-t2">
                 <div className="flex min-w-0 items-center gap-t2">
-                  <h4 className="truncate text-[13.5px] font-extrabold text-[#191F28]">
+                  <h4 className="truncate text-[13.5px] font-extrabold text-ink-primary">
                     {role.roleLabel}
                   </h4>
                   {isMine && (
-                    <span className="shrink-0 rounded-md bg-[#EEF5FF] px-1.5 py-0.5 text-[10.5px] font-bold text-[#1B64DA]">
+                    <span className="shrink-0 rounded-md bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-bold text-brand-primary">
                       내 역할
                     </span>
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-t2 text-[11.5px] font-semibold text-[#6B7684]">
+                <div className="flex shrink-0 items-center gap-t2 text-[11.5px] font-semibold text-ink-muted">
                   {assigneeNames.length > 0 && (
                     <span className="inline-flex max-w-[120px] items-center gap-t1 truncate">
-                      <Users className="h-3 w-3 shrink-0 text-[#8B95A1]" />
+                      <Users className="h-3 w-3 shrink-0 text-ink-subtle" />
                       <span className="truncate">
                         {assigneeNames.slice(0, 3).join(', ')}
                       </span>
                     </span>
                   )}
                   {role.checklist.length > 0 && (
-                    <span className="rounded-md bg-[#F2F4F6] px-1.5 py-0.5 text-[11px] font-bold text-[#4E5968] tabular-nums">
+                    <span className="rounded-md bg-surface-canvas px-1.5 py-0.5 text-[11px] font-bold text-ink-secondary tabular-nums">
                       {doneCount}/{role.checklist.length}
                     </span>
                   )}
@@ -345,7 +345,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                 {role.checklist.map((item) => (
                   <div
                     key={item.id}
-                    className="group flex items-start gap-t2 rounded-xl px-1.5 py-1 hover:bg-[#FAFBFD]"
+                    className="group flex items-start gap-t2 rounded-xl px-1.5 py-1 hover:bg-surface-subtle"
                   >
                     <button
                       type="button"
@@ -354,19 +354,19 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                       onClick={() =>
                         handleToggleChecklistItem(role.roleKey, item.id)
                       }
-                      className="ui-target-btn mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[#3182F6]"
+                      className="ui-target-btn mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-brand-primary"
                     >
                       {item.done ? (
                         <CheckCircle2 className="h-4 w-4 text-[#00A870]" />
                       ) : (
-                        <Circle className="h-4 w-4 text-[#B0B8C1]" />
+                        <Circle className="h-4 w-4 text-ink-subtle" />
                       )}
                     </button>
                     <span
                       className={`text-ko-wrap min-w-0 flex-1 text-[13px] leading-snug ${
                         item.done
-                          ? 'text-[#8B95A1] line-through'
-                          : 'font-medium text-[#191F28]'
+                          ? 'text-ink-subtle line-through'
+                          : 'font-medium text-ink-primary'
                       }`}
                     >
                       {item.text}
@@ -398,7 +398,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                                 item
                               )
                             }
-                            className="ui-target-btn inline-flex min-h-[26px] items-center rounded-md bg-[#F2F4F6] px-2 py-0.5 text-[11px] font-bold text-[#4E5968] transition hover:bg-[#EEF5FF] hover:text-[#1B64DA]"
+                            className="ui-target-btn inline-flex min-h-[26px] items-center rounded-md bg-surface-canvas px-2 py-0.5 text-[11px] font-bold text-ink-secondary transition hover:bg-brand-soft hover:text-brand-primary"
                           >
                             작업실 등록
                           </button>
@@ -410,7 +410,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                         onClick={() =>
                           handleRemoveChecklistItem(role.roleKey, item.id)
                         }
-                        className="ui-target-btn flex h-6 w-6 items-center justify-center rounded text-[#B0B8C1] opacity-75 hover:bg-[#FFF0F1] hover:text-[#C81E2B] group-hover:opacity-100"
+                        className="ui-target-btn flex h-6 w-6 items-center justify-center rounded text-ink-subtle opacity-75 hover:bg-[#FFF0F1] hover:text-[#C81E2B] group-hover:opacity-100"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -437,13 +437,13 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                       }
                     }}
                     placeholder="체크 항목 추가"
-                    className="min-w-0 flex-1 rounded-xl border border-transparent bg-[#F7F8FA] px-2.5 py-1.5 text-[16px] text-[#191F28] outline-none placeholder:text-[#8B95A1] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                    className="min-w-0 flex-1 rounded-xl border border-transparent bg-surface-subtle px-2.5 py-1.5 text-[16px] text-ink-primary outline-none placeholder:text-ink-subtle focus:border-brand-primary focus:bg-white sm:text-[12.5px]"
                   />
                   {(draftChecklistByRole[role.roleKey] || '').trim() && (
                     <button
                       type="button"
                       onClick={() => handleAddChecklistItem(role.roleKey)}
-                      className="shrink-0 rounded-xl bg-[#191F28] px-2.5 py-1.5 text-[11.5px] font-bold text-white"
+                      className="shrink-0 rounded-xl bg-ink-primary px-2.5 py-1.5 text-[11.5px] font-bold text-white"
                     >
                       추가
                     </button>
@@ -460,7 +460,7 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
                 onBlur={() => onActiveMemoRoleChange(null)}
                 onChange={(e) => handleMemoChange(role.roleKey, e.target.value)}
                 placeholder={`${role.roleLabel} 메모`}
-                className="w-full resize-y rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 py-2 text-[16px] leading-relaxed text-[#191F28] outline-none placeholder:text-[#8B95A1] focus:border-[#3182F6] focus:bg-white sm:text-[12.5px]"
+                className="w-full resize-y rounded-xl border border-line bg-surface-subtle px-2.5 py-2 text-[16px] leading-relaxed text-ink-primary outline-none placeholder:text-ink-subtle focus:border-brand-primary focus:bg-white sm:text-[12.5px]"
               />
             </section>
           );

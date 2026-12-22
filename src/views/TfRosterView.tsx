@@ -312,7 +312,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-2.5 py-1 font-bold ${
               myTfEvents.length >= activeTerm.advisoryTfCount
                 ? 'bg-[#E9F9F1] text-[#007A52]'
-                : 'bg-white text-[#191F28] ring-1 ring-[#E2E7EE]'
+                : 'bg-white text-ink-primary ring-1 ring-line'
             }`}
           >
             내 참여 {myTfEvents.length}/{activeTerm.advisoryTfCount}
@@ -342,7 +342,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
           <div
             role="tablist"
             aria-label="TF 보기 전환"
-            className="inline-flex shrink-0 items-center rounded-xl bg-[#E6EAF0]/90 p-0.5 text-[12px] font-bold ring-1 ring-inset ring-[#DCE2EA]/70"
+            className="inline-flex shrink-0 items-center rounded-xl bg-line/90 p-0.5 text-[12px] font-bold ring-1 ring-inset ring-line-strong/70"
           >
             <button
               type="button"
@@ -351,8 +351,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               onClick={() => setViewMode('volunteer')}
               className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
                 effectiveViewMode === 'volunteer'
-                  ? 'bg-white text-[#191F28] shadow-2xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
+                  ? 'bg-white text-ink-primary shadow-2xs'
+                  : 'text-ink-muted hover:text-ink-primary'
               }`}
             >
               <HandHeart className="h-3.5 w-3.5 shrink-0" />
@@ -365,8 +365,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               onClick={() => setViewMode('matrix')}
               className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
                 effectiveViewMode === 'matrix'
-                  ? 'bg-white text-[#191F28] shadow-2xs'
-                  : 'text-[#6B7684] hover:text-[#191F28]'
+                  ? 'bg-white text-ink-primary shadow-2xs'
+                  : 'text-ink-muted hover:text-ink-primary'
               }`}
             >
               <Grid3X3 className="h-3.5 w-3.5 shrink-0" />
@@ -378,17 +378,17 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
 
       {effectiveViewMode === 'volunteer' ? (
         volunteerEvents.length === 0 ? (
-          <div className="bg-white p-t4 md:rounded-3xl md:border md:border-[#E5E8EB]">
+          <div className="bg-white p-t4 md:rounded-3xl md:border md:border-line">
             <EmptyStateCard
               compact
-              icon={<HandHeart className="h-5 w-5 text-[#3182F6]" />}
+              icon={<HandHeart className="h-5 w-5 text-brand-primary" />}
               title="현재 열려 있는 TF 자원 모집 행사가 없어요"
             />
           </div>
         ) : (
         <div className="space-y-t5">
           {/* 모바일: 풀블리드 ListRow 자원 목록 (모집 열림 또는 내 참여 행사) */}
-          <section className="divide-y divide-[#F2F4F6] bg-white md:hidden">
+          <section className="divide-y divide-surface-canvas bg-white md:hidden">
             {volunteerEvents.map((evt) => {
               const eventMembers = snapshot.tfAssignments.filter(
                 (a) => a.eventId === evt.id
@@ -419,7 +419,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                     tone: isLead ? 'lead' : isMe ? 'me' : 'default',
                     leadingIcon: isLead ? (
                       <Crown
-                        className="h-3 w-3 shrink-0 text-[#1B64DA]"
+                        className="h-3 w-3 shrink-0 text-brand-primary"
                         aria-hidden="true"
                       />
                     ) : undefined,
@@ -445,31 +445,31 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                           onClick={() => onSelectEvent(evt.id)}
                           className="group inline-flex min-w-0 items-center gap-t1 text-left touch-manipulation"
                         >
-                          <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28] group-active:text-[#1B64DA]">
+                          <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-ink-primary group-active:text-brand-primary">
                             {evt.title}
                           </h3>
                           <ChevronRight
                             aria-hidden="true"
-                            className="h-4 w-4 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
+                            className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-primary"
                           />
                         </button>
                       ) : (
-                        <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-[#191F28]">
+                        <h3 className="text-ko-wrap line-clamp-2 min-w-0 text-[15px] font-bold leading-snug text-ink-primary">
                           {evt.title}
                         </h3>
                       )}
                     </div>
-                    <div className="mt-t1 flex flex-wrap items-center gap-x-t2 gap-y-0.5 text-[12px] text-[#6B7684] tabular-nums">
+                    <div className="mt-t1 flex flex-wrap items-center gap-x-t2 gap-y-0.5 text-[12px] text-ink-muted tabular-nums">
                       <span className="shrink-0 whitespace-nowrap">
                         {formatKoreanShortDate(evt.startDate).replace(/\s*\(.+\)/, '')}
                       </span>
-                      <span aria-hidden="true" className="text-[#D1D6DB]">
+                      <span aria-hidden="true" className="text-line-strong">
                         ·
                       </span>
-                      <span className="shrink-0 whitespace-nowrap font-semibold text-[#4E5968]">
+                      <span className="shrink-0 whitespace-nowrap font-semibold text-ink-secondary">
                         {formatDDayLabel(evt.startDate, today)}
                       </span>
-                      <span aria-hidden="true" className="text-[#D1D6DB]">
+                      <span aria-hidden="true" className="text-line-strong">
                         ·
                       </span>
                       <span className="shrink-0 whitespace-nowrap">
@@ -478,7 +478,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       </span>
                       {!hasLead && (
                         <>
-                          <span aria-hidden="true" className="text-[#D1D6DB]">
+                          <span aria-hidden="true" className="text-line-strong">
                             ·
                           </span>
                           <span className="shrink-0 whitespace-nowrap font-semibold text-[#C81E2B]">
@@ -514,8 +514,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       onClick={() => openRoleEditorModal(evt.id, currentMember.id)}
                       className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12.5px] font-bold transition ${
                         evt.isRecruitingTf
-                          ? 'bg-[#EBF3FE] text-[#1B64DA] active:bg-[#DCEAFE]'
-                          : 'bg-[#F2F4F6] text-[#8B95A1] active:bg-[#E5E8EB]'
+                          ? 'bg-[#EBF3FE] text-brand-primary active:bg-[#DCEAFE]'
+                          : 'bg-surface-canvas text-ink-subtle active:bg-line'
                       }`}
                     >
                       {evt.isRecruitingTf ? '자원하기' : '마감'}
@@ -582,7 +582,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               return (
                 <article
                   key={evt.id}
-                  className="@container flex min-w-0 flex-col justify-between rounded-3xl border border-[#E5E8EB] bg-white p-t4 transition hover:border-[#D1D6DB]"
+                  className="@container flex min-w-0 flex-col justify-between rounded-3xl border border-line bg-white p-t4 transition hover:border-line-strong"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-t2">
@@ -605,7 +605,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                             TF장 필요
                           </span>
                         )}
-                        <span className="text-[#6B7684]">
+                        <span className="text-ink-muted">
                           {eventMembers.length}명
                           {evt.advisoryTfCapacity ? `/${evt.advisoryTfCapacity}` : ''}
                         </span>
@@ -618,21 +618,21 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         onClick={() => onSelectEvent(evt.id)}
                         className="group mt-t3 inline-flex max-w-full items-center gap-t1 text-left"
                       >
-                        <h3 className="text-ko-wrap text-[16px] font-extrabold tracking-tight text-[#191F28] transition-colors group-hover:text-[#1B64DA]">
+                        <h3 className="text-ko-wrap text-[16px] font-extrabold tracking-tight text-ink-primary transition-colors group-hover:text-brand-primary">
                           {evt.title}
                         </h3>
                         <ChevronRight
                           aria-hidden="true"
-                          className="h-4 w-4 shrink-0 text-[#B0B8C1] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#3182F6]"
+                          className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-primary"
                         />
                       </button>
                     ) : (
-                      <h3 className="text-ko-wrap mt-t3 text-[16px] font-extrabold tracking-tight text-[#191F28]">
+                      <h3 className="text-ko-wrap mt-t3 text-[16px] font-extrabold tracking-tight text-ink-primary">
                         {evt.title}
                       </h3>
                     )}
                     {evt.description && (
-                      <p className="text-ko-wrap mt-t1 line-clamp-2 text-[12.5px] leading-relaxed text-[#6B7684]">
+                      <p className="text-ko-wrap mt-t1 line-clamp-2 text-[12.5px] leading-relaxed text-ink-muted">
                         {evt.description}
                       </p>
                     )}
@@ -657,7 +657,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                               tone: isLead ? 'lead' : isMe ? 'me' : 'default',
                               leadingIcon: isLead ? (
                                 <Crown
-                                  className="h-3 w-3 shrink-0 text-[#1B64DA]"
+                                  className="h-3 w-3 shrink-0 text-brand-primary"
                                   aria-hidden="true"
                                 />
                               ) : undefined,
@@ -675,10 +675,10 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                   </div>
 
                   {/* 자유 역할 입력 + 추천 칩 + TF장 체크박스 + 자원/수정 액션 */}
-                  <div className="mt-t4 space-y-t3 border-t border-[#F2F4F6] pt-3.5">
+                  <div className="mt-t4 space-y-t3 border-t border-surface-canvas pt-3.5">
                     {suggestedRoles.length > 0 && (
                       <div className="flex flex-wrap items-center gap-t1">
-                        <span className="mr-0.5 text-[10.5px] font-semibold text-[#8B95A1]">
+                        <span className="mr-0.5 text-[10.5px] font-semibold text-ink-subtle">
                           추천 역할:
                         </span>
                         {suggestedRoles.slice(0, 6).map((chip) => {
@@ -704,8 +704,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                               }}
                               className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
                                 isSelectedChip
-                                  ? 'bg-[#191F28] text-white'
-                                  : 'bg-[#F2F4F6] text-[#4E5968] hover:bg-[#E5E8EB]'
+                                  ? 'bg-ink-primary text-white'
+                                  : 'bg-surface-canvas text-ink-secondary hover:bg-line'
                               }`}
                             >
                               {chip}
@@ -727,10 +727,10 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                           }))
                         }
                         placeholder="역할 자유 입력 (예: 차량·음향)"
-                        className="min-h-[38px] w-full min-w-0 flex-1 rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-1.5 text-[12.5px] font-semibold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+                        className="min-h-[38px] w-full min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-1.5 text-[12.5px] font-semibold text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none"
                       />
 
-                      <label className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-t1 whitespace-nowrap rounded-xl border border-[#E5E8EB] bg-[#FAFBFD] px-2.5 text-[12px] font-bold text-[#333D4B]">
+                      <label className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-surface-subtle px-2.5 text-[12px] font-bold text-ink-secondary">
                         <input
                           type="checkbox"
                           checked={currentIsLead}
@@ -740,7 +740,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                               [evt.id]: e.target.checked,
                             }))
                           }
-                          className="h-3.5 w-3.5 rounded accent-[#3182F6]"
+                          className="h-3.5 w-3.5 rounded accent-brand-primary"
                         />
                         <span>TF장</span>
                       </label>
@@ -753,7 +753,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                             <button
                               type="button"
                               onClick={commitVolunteerRole}
-                              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-[#3182F6] px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-[#1B64DA]"
+                              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-brand-primary-hover"
                             >
                               <Check className="h-4 w-4 shrink-0" />
                               <span>역할 변경 저장</span>
@@ -775,8 +775,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                           onClick={commitVolunteerRole}
                           className={`inline-flex min-h-[38px] w-full items-center justify-center gap-t1 whitespace-nowrap rounded-xl px-4 py-1.5 text-[12.5px] font-bold transition disabled:opacity-60 ${
                             evt.isRecruitingTf
-                              ? 'bg-[#EBF3FE] text-[#1B64DA] hover:bg-[#3182F6] hover:text-white'
-                              : 'bg-[#F2F4F6] text-[#6B7684] hover:bg-[#E5E8EB]'
+                              ? 'bg-[#EBF3FE] text-brand-primary hover:bg-brand-primary hover:text-white'
+                              : 'bg-surface-canvas text-ink-muted hover:bg-line'
                           }`}
                         >
                           {evt.isRecruitingTf && <Check className="h-4 w-4 shrink-0" />}
@@ -796,11 +796,11 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
         )
       ) : (
         /* 임원 전용 전체 매칭 매트릭스 테이블 */
-        <section className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-[#E5E8EB] md:p-t4">
+        <section className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4">
           <div className="mb-t3 flex flex-col gap-t2 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between">
             <h3
               id={tableCaptionId}
-              className="text-ko-wrap min-w-0 text-[15px] font-extrabold text-[#191F28]"
+              className="text-ko-wrap min-w-0 text-[15px] font-extrabold text-ink-primary"
             >
               TF 배정표
             </h3>
@@ -825,17 +825,17 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             tabIndex={0}
             role="region"
             aria-labelledby={tableCaptionId}
-            className="matrix-table-wrapper border border-[#E5E8EB]"
+            className="matrix-table-wrapper border border-line"
           >
             <table className="matrix-table text-left text-[13px]">
               <caption className="sr-only">
                 청년부 리더십별 행사 TF 배정 및 참여 현황 매트릭스
               </caption>
               <thead>
-                <tr className="bg-[#F9FAFB] text-[12px] font-bold text-[#4E5968]">
+                <tr className="bg-surface-subtle text-[12px] font-bold text-ink-secondary">
                   <th
                     scope="col"
-                    className="w-[104px] min-w-[104px] max-w-[112px] whitespace-nowrap border-b border-r border-[#E5E8EB] bg-[#F9FAFB] px-2 py-2.5 sm:w-[176px] sm:min-w-[176px] sm:max-w-none sm:px-4 sm:py-3"
+                    className="w-[104px] min-w-[104px] max-w-[112px] whitespace-nowrap border-b border-r border-line bg-surface-subtle px-2 py-2.5 sm:w-[176px] sm:min-w-[176px] sm:max-w-none sm:px-4 sm:py-3"
                   >
                     <span className="sm:hidden">리더</span>
                     <span className="hidden sm:inline">리더십 · 참여 수</span>
@@ -853,15 +853,15 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       <th
                         key={evt.id}
                         scope="col"
-                        className="min-w-[124px] border-b border-r border-[#E5E8EB] bg-[#F9FAFB] px-2.5 py-2.5 last:border-r-0 sm:min-w-[152px] sm:px-3.5 sm:py-3"
+                        className="min-w-[124px] border-b border-r border-line bg-surface-subtle px-2.5 py-2.5 last:border-r-0 sm:min-w-[152px] sm:px-3.5 sm:py-3"
                       >
                         <div
                           title={evt.title}
-                          className="max-w-[116px] truncate text-[12.5px] font-bold text-[#191F28] sm:max-w-[148px]"
+                          className="max-w-[116px] truncate text-[12.5px] font-bold text-ink-primary sm:max-w-[148px]"
                         >
                           {evt.title}
                         </div>
-                        <div className="mt-t1 flex items-center justify-between gap-t2 whitespace-nowrap text-[11px] font-medium text-[#8B95A1] tabular-nums">
+                        <div className="mt-t1 flex items-center justify-between gap-t2 whitespace-nowrap text-[11px] font-medium text-ink-subtle tabular-nums">
                           <span>
                             {formatKoreanShortDate(evt.startDate).replace(/\s*\(.+\)/, '')}{' '}
                             · {evtAssigns.length}명
@@ -902,20 +902,20 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       ? 'bg-[#FEF3C7] text-[#B45309]'
                       : memberTfCount >= activeTerm.advisoryTfCount
                       ? 'bg-[#E6F9F1] text-[#007A52]'
-                      : 'bg-[#F2F4F6] text-[#4E5968]';
+                      : 'bg-surface-canvas text-ink-secondary';
 
                   return (
                     <tr
                       key={member.id}
-                      className={`hover:bg-[#F9FAFB]/60 ${
+                      className={`hover:bg-surface-subtle/60 ${
                         !canEditRow ? 'opacity-75' : ''
                       }`}
                     >
                       <th
                         scope="row"
-                        className={`w-[104px] min-w-[104px] max-w-[112px] border-b border-r border-[#E5E8EB] px-2 py-2.5 font-normal sm:w-[176px] sm:min-w-[176px] sm:max-w-none sm:px-4 sm:py-3 ${
+                        className={`w-[104px] min-w-[104px] max-w-[112px] border-b border-r border-line px-2 py-2.5 font-normal sm:w-[176px] sm:min-w-[176px] sm:max-w-none sm:px-4 sm:py-3 ${
                           isMe
-                            ? 'border-l-[3px] border-l-[#3182F6] bg-[#F5F9FF]'
+                            ? 'border-l-[3px] border-l-brand-primary bg-brand-soft'
                             : ''
                         }`}
                       >
@@ -930,17 +930,17 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                             </span>
                             <div className="min-w-0">
                               <div className="flex items-center gap-t1">
-                                <span className="shrink-0 whitespace-nowrap text-[12px] font-bold text-[#191F28] sm:text-[13px]">
+                                <span className="shrink-0 whitespace-nowrap text-[12px] font-bold text-ink-primary sm:text-[13px]">
                                   {member.name}
                                 </span>
                                 {isMe && (
-                                  <span className="shrink-0 whitespace-nowrap rounded bg-[#3182F6] px-1 py-0.2 text-[9px] font-bold text-white">
+                                  <span className="shrink-0 whitespace-nowrap rounded bg-brand-primary px-1 py-0.2 text-[9px] font-bold text-white">
                                     나
                                   </span>
                                 )}
                               </div>
                               {standingRoles.length > 0 && (
-                                <div className="truncate text-[10px] text-[#6B7684] sm:text-[11px]">
+                                <div className="truncate text-[10px] text-ink-muted sm:text-[11px]">
                                   {standingRoles.map((r) => r.name).join('·')}
                                 </div>
                               )}
@@ -972,7 +972,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         return (
                           <td
                             key={evt.id}
-                            className="border-b border-r border-[#F2F4F6] px-2 py-2 last:border-r-0 sm:px-3 sm:py-2.5"
+                            className="border-b border-r border-surface-canvas px-2 py-2 last:border-r-0 sm:px-3 sm:py-2.5"
                           >
                             <button
                               type="button"
@@ -983,10 +983,10 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                               onClick={() => openRoleEditorModal(evt.id, member.id)}
                               className={`flex min-h-[36px] w-full items-center justify-center rounded-xl px-2 py-1.5 text-[12px] font-bold transition ${
                                 assign
-                                  ? 'bg-[#F9FAFB] hover:ring-2 hover:ring-[#3182F6]/30'
+                                  ? 'bg-surface-subtle hover:ring-2 hover:ring-brand-primary/30'
                                   : canEditRow
-                                  ? 'border border-dashed border-[#D1D6DB] text-[#8B95A1] hover:border-[#3182F6] hover:bg-[#F5F9FF] hover:text-[#3182F6]'
-                                  : 'border border-dashed border-[#F2F4F6] text-[#D1D6DB]'
+                                  ? 'border border-dashed border-line-strong text-ink-subtle hover:border-brand-primary hover:bg-brand-soft hover:text-brand-primary'
+                                  : 'border border-dashed border-surface-canvas text-line-strong'
                               } disabled:cursor-default`}
                             >
                               {assign ? (
@@ -1026,7 +1026,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                 />
               )}
               {editCellEvent && (
-                <span className="truncate font-semibold text-[#4E5968]">
+                <span className="truncate font-semibold text-ink-secondary">
                   {editCellEvent.title}
                 </span>
               )}
@@ -1075,7 +1075,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                     });
                     setEditCell(null);
                   }}
-                  className="whitespace-nowrap rounded-xl bg-[#3182F6] px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-[#1B64DA] disabled:opacity-50"
+                  className="whitespace-nowrap rounded-xl bg-brand-primary px-5 py-2.5 text-[13px] font-bold text-white transition hover:bg-brand-primary-hover disabled:opacity-50"
                 >
                   저장하기
                 </button>
@@ -1091,7 +1091,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               <div>
                 <label
                   htmlFor={memberSelectId}
-                  className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
+                  className="mb-t2 block text-[12px] font-bold text-ink-secondary"
                 >
                   배정할 리더 선택
                 </label>
@@ -1110,7 +1110,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                       setCellRoleId(ex.tfRoleId);
                     }
                   }}
-                  className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3 py-2.5 text-[13px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[13px] font-bold text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none"
                 >
                   {sortedModalCandidates.map((m) => {
                     const cnt = getMemberTermTfEvents(snapshot, activeTerm.id, m.id).length;
@@ -1131,7 +1131,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             <div>
               <label
                 htmlFor={roleInputId}
-                className="mb-t2 block text-[12px] font-bold text-[#4E5968]"
+                className="mb-t2 block text-[12px] font-bold text-ink-secondary"
               >
                 담당 역할
               </label>
@@ -1141,14 +1141,14 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                 value={cellCustomLabel}
                 onChange={(e) => setCellCustomLabel(e.target.value)}
                 placeholder="역할 입력"
-                className="w-full rounded-xl border border-[#E5E8EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[13.5px] font-bold text-[#191F28] focus:border-[#3182F6] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5 text-[13.5px] font-bold text-ink-primary focus:border-brand-primary focus:bg-white focus:outline-none"
               />
             </div>
 
             {/* 추천 역할 칩 */}
             {modalSuggestedRoles.length > 0 && (
               <div className="space-y-t2">
-                <span className="block text-[11.5px] font-bold text-[#6B7684]">
+                <span className="block text-[11.5px] font-bold text-ink-muted">
                   추천 역할
                 </span>
                 <div className="flex flex-wrap gap-t2">
@@ -1170,8 +1170,8 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
                         }}
                         className={`inline-flex items-center gap-t1 rounded-xl px-3 py-1.5 text-[12px] font-bold transition ${
                           selected
-                            ? 'bg-[#191F28] text-white'
-                            : 'border border-[#E5E8EB] bg-white text-[#333D4B] hover:border-[#3182F6] hover:text-[#1B64DA]'
+                            ? 'bg-ink-primary text-white'
+                            : 'border border-line bg-white text-ink-secondary hover:border-brand-primary hover:text-brand-primary'
                         }`}
                       >
                         {selected && <Check className="h-3 w-3 shrink-0" />}
@@ -1184,16 +1184,16 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             )}
 
             {/* TF장 관리 권한 분리 체크박스 */}
-            <label className="flex cursor-pointer items-start gap-t2 rounded-2xl border border-[#E5E8EB] bg-[#FAFBFD] p-3.5 transition hover:border-[#BFDBFE] hover:bg-[#F5F9FF]">
+            <label className="flex cursor-pointer items-start gap-t2 rounded-2xl border border-line bg-surface-subtle p-3.5 transition hover:border-brand-border hover:bg-brand-soft">
               <input
                 type="checkbox"
                 checked={cellIsTfLead}
                 onChange={(e) => setCellIsTfLead(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#3182F6]"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded accent-brand-primary"
               />
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-t1 text-[13px] font-extrabold text-[#191F28]">
-                  <Crown className="h-3.5 w-3.5 text-[#3182F6]" aria-hidden="true" />
+                <p className="flex items-center gap-t1 text-[13px] font-extrabold text-ink-primary">
+                  <Crown className="h-3.5 w-3.5 text-brand-primary" aria-hidden="true" />
                   <span>TF장 권한</span>
                 </p>
               </div>
