@@ -354,8 +354,8 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
         {/* 2c. 브랜드 워드마크 */}
         <div
           ref={wordmarkRef}
-          className="mt-t4 text-center"
-          style={{ willChange: 'transform, opacity' }}
+          className="text-center"
+          style={{ marginTop: '16px', willChange: 'transform, opacity' }}
         >
           <div
             style={{
