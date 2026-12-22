@@ -6,16 +6,17 @@
     </radialGradient>
     <mask id="cupCutout">
       <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
-      <circle cx="718" cy="286" r="176" fill="#000000" />
+      <circle cx="744" cy="297" r="178" fill="#000000" />
     </mask>
   </defs>
   <rect width="1024" height="1024" fill="#FBF7F4" />
   <rect width="1024" height="1024" fill="url(#warmGlow)" />
-  <g transform="translate(512 512) scale(0.76) translate(-493 -516)">
+  <g transform="translate(512 512) scale(0.76) translate(-493 -535.5)">
     <g mask="url(#cupCutout)">
-      <circle cx="456" cy="558" r="328" fill="#C28443" />
-      <path d="M 456,348 Q 480,532 646,558 Q 480,584 456,768 Q 432,584 266,558 Q 432,532 456,348 Z" fill="#FBF7F4" />
+      <circle cx="456" cy="560" r="340" fill="#C28443" />
+      <path d="M 456,308 C 468,338 486,460 487,560 C 486,660 468,782 456,812 C 444,782 426,660 425,560 C 426,460 444,338 456,308 Z" fill="#FBF7F4" />
+      <path d="M 204,560 C 234,548 356,530 456,529 C 556,530 678,548 708,560 C 678,572 556,590 456,591 C 356,590 234,572 204,560 Z" fill="#FBF7F4" />
     </g>
-    <circle cx="718" cy="286" r="140" fill="#661926" />
+    <circle cx="744" cy="297" r="126" fill="#661926" />
   </g>
 </svg>

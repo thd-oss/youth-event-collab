@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   BRAND_BREAD_COLOR,
-  BRAND_CROSS_PATH,
+  BRAND_CROSS_H_PATH,
+  BRAND_CROSS_V_PATH,
   BRAND_CUP_COLOR,
   BRAND_OFFWHITE_COLOR,
 } from './AppBrandMark';
@@ -332,21 +333,22 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              viewBox="112 130 762 772"
+              viewBox="98 140 790 790"
               fill="none"
               className="yh-splash-symbol-glow h-full w-full"
             >
               <defs>
                 <mask id={maskId}>
                   <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
-                  <circle cx="718" cy="286" r="176" fill="#000000" />
+                  <circle cx="744" cy="297" r="178" fill="#000000" />
                 </mask>
               </defs>
               <g mask={`url(#${maskId})`}>
-                <circle cx="456" cy="558" r="328" fill={BRAND_BREAD_COLOR} />
-                <path d={BRAND_CROSS_PATH} fill={BRAND_OFFWHITE_COLOR} />
+                <circle cx="456" cy="560" r="340" fill={BRAND_BREAD_COLOR} />
+                <path d={BRAND_CROSS_V_PATH} fill={BRAND_OFFWHITE_COLOR} />
+                <path d={BRAND_CROSS_H_PATH} fill={BRAND_OFFWHITE_COLOR} />
               </g>
-              <circle cx="718" cy="286" r="140" fill={BRAND_CUP_COLOR} />
+              <circle cx="744" cy="297" r="126" fill={BRAND_CUP_COLOR} />
             </svg>
           </div>
         </div>

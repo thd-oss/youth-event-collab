@@ -1,6 +1,6 @@
 /* Service Worker for Youth Event TF Collaboration PWA (Web Push + Deep-link + Immutable Assets Cache) */
 
-const CACHE_NAME = 'youth-hub-assets-v2';
+const CACHE_NAME = 'youth-hub-assets-v3';
 const ASSET_CACHE_PREFIX = 'youth-hub-assets-';
 
 self.addEventListener('install', () => {

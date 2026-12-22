@@ -8,13 +8,16 @@ export interface AppBrandMarkProps {
   isSplashAnchor?: boolean;
 }
 
-/** 2027 빵빵한 청년부 · FULL OF GRACE 공식 컬러 & 벡터 상수 (1024×1024 좌표계) */
+/** 2027 빵빵한 청년부 · FULL OF GRACE 공식 브랜딩 보드 실측 벡터 상수 (1024×1024 좌표계) */
 export const BRAND_BREAD_COLOR = '#C28443';
 export const BRAND_CUP_COLOR = '#661926';
 export const BRAND_OFFWHITE_COLOR = '#FBF7F4';
 
-export const BRAND_CROSS_PATH =
-  'M 456,348 Q 480,532 646,558 Q 480,584 456,768 Q 432,584 266,558 Q 432,532 456,348 Z';
+export const BRAND_CROSS_V_PATH =
+  'M 456,308 C 468,338 486,460 487,560 C 486,660 468,782 456,812 C 444,782 426,660 425,560 C 426,460 444,338 456,308 Z';
+
+export const BRAND_CROSS_H_PATH =
+  'M 204,560 C 234,548 356,530 456,529 C 556,530 678,548 708,560 C 678,572 556,590 456,591 C 356,590 234,572 204,560 Z';
 
 export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
   variant = 'symbol',
@@ -28,7 +31,7 @@ export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="112 130 762 772"
+        viewBox="98 140 790 790"
         fill="none"
         aria-hidden="true"
         data-brand-mark-anchor={isSplashAnchor ? 'true' : undefined}
@@ -37,14 +40,15 @@ export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
         <defs>
           <mask id={maskId}>
             <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
-            <circle cx="718" cy="286" r="176" fill="#000000" />
+            <circle cx="744" cy="297" r="178" fill="#000000" />
           </mask>
         </defs>
         <g mask={`url(#${maskId})`}>
-          <circle cx="456" cy="558" r="328" fill={BRAND_BREAD_COLOR} />
-          <path d={BRAND_CROSS_PATH} fill={BRAND_OFFWHITE_COLOR} />
+          <circle cx="456" cy="560" r="340" fill={BRAND_BREAD_COLOR} />
+          <path d={BRAND_CROSS_V_PATH} fill={BRAND_OFFWHITE_COLOR} />
+          <path d={BRAND_CROSS_H_PATH} fill={BRAND_OFFWHITE_COLOR} />
         </g>
-        <circle cx="718" cy="286" r="140" fill={BRAND_CUP_COLOR} />
+        <circle cx="744" cy="297" r="126" fill={BRAND_CUP_COLOR} />
       </svg>
     );
   }
@@ -76,19 +80,20 @@ export const AppBrandMark: React.FC<AppBrandMarkProps> = ({
         </radialGradient>
         <mask id={maskId}>
           <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
-          <circle cx="718" cy="286" r="176" fill="#000000" />
+          <circle cx="744" cy="297" r="178" fill="#000000" />
         </mask>
       </defs>
 
       <g clipPath={`url(#${squircleId})`}>
         <rect width="1024" height="1024" fill={BRAND_OFFWHITE_COLOR} />
         <rect width="1024" height="1024" fill={`url(#${warmGlowId})`} />
-        <g transform="translate(512 512) scale(0.84) translate(-493 -516)">
+        <g transform="translate(512 512) scale(0.84) translate(-493 -535.5)">
           <g mask={`url(#${maskId})`}>
-            <circle cx="456" cy="558" r="328" fill={BRAND_BREAD_COLOR} />
-            <path d={BRAND_CROSS_PATH} fill={BRAND_OFFWHITE_COLOR} />
+            <circle cx="456" cy="560" r="340" fill={BRAND_BREAD_COLOR} />
+            <path d={BRAND_CROSS_V_PATH} fill={BRAND_OFFWHITE_COLOR} />
+            <path d={BRAND_CROSS_H_PATH} fill={BRAND_OFFWHITE_COLOR} />
           </g>
-          <circle cx="718" cy="286" r="140" fill={BRAND_CUP_COLOR} />
+          <circle cx="744" cy="297" r="126" fill={BRAND_CUP_COLOR} />
         </g>
         <path
           d="M 320,2 L 704,2 C 946,2 1022,78 1022,320 L 1022,704 C 1022,946 946,1022 704,1022 L 320,1022 C 78,1022 2,946 2,704 L 2,320 C 2,78 78,2 320,2 Z"
