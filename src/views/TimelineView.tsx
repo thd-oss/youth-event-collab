@@ -136,7 +136,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const [inProgressOnly, setInProgressOnly] = useState(false);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
 
-  const [filterKind, setFilterKind] = useState<'all' | 'mine' | 'standing' | 'member'>('all');
+  const [filterKind, setFilterKind] = useState<
+    'all' | 'events_only' | 'mine' | 'standing' | 'member'
+  >('all');
+  const eventsOnly = filterKind === 'events_only';
   const [selectedStandingRoleId, setSelectedStandingRoleId] = useState<string>('');
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
@@ -177,6 +180,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   );
 
   const taskMatchesFilter = (task: TaskItem): boolean => {
+    if (filterKind === 'events_only') return false;
     if (filterKind === 'all') return true;
     if (filterKind === 'mine') {
       return resolveTaskAndChecklistOwnerMembers(
@@ -262,9 +266,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     return termEvents.filter((evt) => {
       const span = spanByEventId.get(evt.id);
       if (!span) return false;
+      const spanStart = eventsOnly ? span.eventStart : span.prepStart;
+      const spanEnd = eventsOnly ? span.eventEnd : span.postEnd;
       const inWindow =
-        compareIsoDates(span.prepStart, ganttBounds.endIso) <= 0 &&
-        compareIsoDates(span.postEnd, ganttBounds.startIso) >= 0;
+        compareIsoDates(spanStart, ganttBounds.endIso) <= 0 &&
+        compareIsoDates(spanEnd, ganttBounds.startIso) >= 0;
       if (!inWindow) return false;
       if (inProgressOnly && !stageByEventId.get(evt.id)?.isInProgress) {
         return false;
@@ -277,6 +283,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     ganttBounds.startIso,
     ganttBounds.endIso,
     inProgressOnly,
+    eventsOnly,
     stageByEventId,
   ]);
 
@@ -455,7 +462,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       : '';
 
   const hasActiveModalFilter =
-    inProgressOnly || filterKind === 'standing' || filterKind === 'member';
+    eventsOnly ||
+    inProgressOnly ||
+    filterKind === 'standing' ||
+    filterKind === 'member';
   const hasAnyMobileFilter =
     hasActiveModalFilter || filterKind === 'mine' || mobileQuarter !== 'all';
 
@@ -576,7 +586,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             >
               <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden @min-[680px]/tctrl:inline">
-                {activeRoleLabel || (inProgressOnly ? '진행 중' : '필터')}
+                {activeRoleLabel ||
+                  (eventsOnly
+                    ? '행사만'
+                    : inProgressOnly
+                    ? '진행 중'
+                    : '필터')}
               </span>
             </button>
           </div>
@@ -614,10 +629,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           <div className="space-y-t2 @min-[700px]/main:hidden">
             {/* 2톤 막대 간결 범례 */}
             <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 rounded-2xl bg-white px-4 py-2 text-[11px] font-semibold text-ink-muted shadow-card-soft">
-              <span className="inline-flex items-center gap-t2 whitespace-nowrap">
-                <span className="h-2 w-4 shrink-0 rounded-xs border border-brand-border bg-brand-soft" />
-                <span>준비·정산</span>
-              </span>
+              {!eventsOnly && (
+                <span className="inline-flex items-center gap-t2 whitespace-nowrap">
+                  <span className="h-2 w-4 shrink-0 rounded-xs border border-brand-border bg-brand-soft" />
+                  <span>준비·정산</span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-t2 whitespace-nowrap">
                 <span className="h-2 w-2.5 shrink-0 rounded-xs bg-brand-primary" />
                 <span>행사 당일</span>
@@ -749,7 +766,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               {/* 2단: 전체 기간 + 진척률 */}
                               <div className="mt-0.5 flex items-center justify-between gap-t2 pl-3.5 text-[11px] font-semibold text-ink-muted tabular-nums">
                                 <span className="whitespace-nowrap">
-                                  {formatCompactSpan(span.prepStart, span.postEnd)}
+                                  {eventsOnly
+                                    ? formatCompactSpan(span.eventStart, span.eventEnd)
+                                    : formatCompactSpan(span.prepStart, span.postEnd)}
                                 </span>
                                 <span className="whitespace-nowrap text-ink-subtle">
                                   {progress.percent}%
@@ -775,7 +794,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                 )}
 
                                 {/* 연한 준비~정산 전체 막대 */}
-                                {outerGeo.visible && (
+                                {!eventsOnly && outerGeo.visible && (
                                   <div
                                     className="absolute top-0.5 bottom-0.5 rounded-sm border"
                                     style={{
@@ -799,7 +818,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   />
                                 )}
 
-                                {outerGeo.clippedLeft && (
+                                {(eventsOnly ? coreGeo : outerGeo).clippedLeft && (
                                   <span className="absolute top-1/2 left-1 z-20 -translate-y-1/2 text-[9px] font-bold text-ink-secondary">
                                     ◀
                                   </span>
@@ -933,9 +952,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         );
 
                         // 3영역 기반 안전한 날짜 라벨 배치 (우측 클리핑 & 좌측 sticky 매몰 방지)
+                        const labelGeo = eventsOnly ? coreGeo : outerGeo;
+                        const labelSpanText = eventsOnly
+                          ? formatCompactSpan(span.eventStart, span.eventEnd)
+                          : formatCompactSpan(span.prepStart, span.postEnd);
                         const spaceRight =
-                          100 - (outerGeo.leftPct + outerGeo.widthPct);
-                        const spaceLeft = outerGeo.leftPct;
+                          100 - (labelGeo.leftPct + labelGeo.widthPct);
+                        const spaceLeft = labelGeo.leftPct;
                         const labelPlacement: 'right' | 'left' | 'inside' =
                           spaceRight >= 18
                             ? 'right'
@@ -1028,7 +1051,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               )}
 
                               {/* 1) 준비 시작 ~ 최종 정산 연한 바 */}
-                              {outerGeo.visible && (
+                              {!eventsOnly && outerGeo.visible && (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1066,7 +1089,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                               )}
 
                               {/* 3) 3영역 안전 날짜 표기 (우측 / 좌측 / 내부 오버레이) */}
-                              {outerGeo.visible && (
+                              {labelGeo.visible && (
                                 <span
                                   className={`pointer-events-none absolute z-10 truncate whitespace-nowrap text-[10px] font-semibold tabular-nums ${
                                     labelPlacement === 'inside'
@@ -1076,21 +1099,21 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                   style={
                                     labelPlacement === 'right'
                                       ? {
-                                          left: `${outerGeo.leftPct + outerGeo.widthPct + 0.8}%`,
+                                          left: `${labelGeo.leftPct + labelGeo.widthPct + 0.8}%`,
                                           maxWidth: `${Math.max(8, spaceRight - 1.2)}%`,
                                         }
                                       : labelPlacement === 'left'
                                       ? {
-                                          right: `${100 - outerGeo.leftPct + 0.8}%`,
+                                          right: `${100 - labelGeo.leftPct + 0.8}%`,
                                           maxWidth: `${Math.max(8, spaceLeft - 1.2)}%`,
                                         }
                                       : {
-                                          left: `${Math.max(1, outerGeo.leftPct + 0.8)}%`,
-                                          maxWidth: `${Math.max(12, outerGeo.widthPct - 1.6)}%`,
+                                          left: `${Math.max(1, labelGeo.leftPct + 0.8)}%`,
+                                          maxWidth: `${Math.max(12, labelGeo.widthPct - 1.6)}%`,
                                         }
                                   }
                                 >
-                                  {formatCompactSpan(span.prepStart, span.postEnd)}
+                                  {labelSpanText}
                                 </span>
                               )}
 
@@ -1132,7 +1155,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                                       backgroundColor:
                                         filterKind !== 'all'
                                           ? ownerPal.bg
-                                          : '#191F28',
+                                          : '#1C1917',
                                     }}
                                   />
                                 );
@@ -1234,6 +1257,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </section>
 
           {/* 하단 마일스톤 패널 (@container/milestones 반응형 2열) */}
+          {!eventsOnly && (
           <section className="@container/milestones space-y-t3 rounded-[22px] bg-white px-4 py-4 shadow-card @min-[700px]/main:rounded-3xl @min-[700px]/main:p-t4">
             <SectionHeader
               title={
@@ -1337,6 +1361,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </div>
             )}
           </section>
+          )}
         </div>
       ) : (
         /* 월간 캘린더 뷰 (@container/cal 기반 셀 표시 모드 자동 전환) */
@@ -1524,7 +1549,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 {formatKoreanShortDate(selectedDateIso)} 일정
               </h3>
               <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-ink-subtle tabular-nums">
-                행사 {selectedDayEvents.length} · 마감 {selectedDayTasks.length}
+                {eventsOnly
+                  ? `행사 ${selectedDayEvents.length}`
+                  : `행사 ${selectedDayEvents.length} · 마감 ${selectedDayTasks.length}`}
               </span>
             </div>
 
@@ -1596,7 +1623,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               })}
 
               {selectedDayEvents.length === 0 && selectedDayTasks.length === 0 && (
-                <EmptyStateCard compact title="등록된 일정이 없어요" />
+                <EmptyStateCard
+                  compact
+                  title={eventsOnly ? '등록된 행사가 없어요' : '등록된 일정이 없어요'}
+                />
               )}
             </div>
           </aside>
@@ -1609,9 +1639,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         onClose={() => setFilterSheetOpen(false)}
         title="일정 필터"
         contextMeta={
-          activeRoleLabel ? (
+          activeRoleLabel || eventsOnly ? (
             <span className="whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-primary">
-              {activeRoleLabel}
+              {activeRoleLabel || '행사만 보기'}
             </span>
           ) : undefined
         }
@@ -1638,7 +1668,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 onClick={() => setFilterSheetOpen(false)}
                 className="min-h-[44px] whitespace-nowrap rounded-2xl bg-ink-primary px-5 py-3 text-[14px] font-bold text-white tabular-nums transition hover:bg-ink-secondary"
               >
-                적용 ({filteredTasks.length}건)
+                적용 ({eventsOnly ? `행사 ${termEvents.length}건` : `${filteredTasks.length}건`})
               </button>
             }
           />
@@ -1648,6 +1678,26 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-ink-subtle">빠른 필터</p>
             <div className="flex flex-wrap gap-t2">
+              <button
+                type="button"
+                aria-pressed={eventsOnly}
+                onClick={() => {
+                  if (eventsOnly) {
+                    setFilterKind('all');
+                  } else {
+                    setFilterKind('events_only');
+                    setSelectedStandingRoleId('');
+                    setSelectedMemberId('');
+                  }
+                }}
+                className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                  eventsOnly
+                    ? 'bg-brand-primary text-white'
+                    : 'bg-surface-canvas text-ink-secondary'
+                }`}
+              >
+                <span>행사만 보기</span>
+              </button>
               <button
                 type="button"
                 aria-pressed={filterKind === 'mine'}
