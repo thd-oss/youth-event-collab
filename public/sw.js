@@ -1,6 +1,6 @@
 /* Service Worker for Youth Event TF Collaboration PWA (Web Push + Deep-link + Immutable Assets Cache) */
 
-const CACHE_NAME = 'youth-hub-assets-v3';
+const CACHE_NAME = 'youth-hub-assets-v4';
 const ASSET_CACHE_PREFIX = 'youth-hub-assets-';
 
 self.addEventListener('install', () => {
@@ -74,7 +74,7 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const iconUrl = new URL('./icon-192.png', self.registration.scope).href;
+  const iconUrl = new URL('./icon-192.png?v=2027', self.registration.scope).href;
 
   event.waitUntil(
     self.registration.showNotification(payload.title, {

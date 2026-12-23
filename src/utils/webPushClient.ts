@@ -249,8 +249,8 @@ export async function triggerLocalTestNotification(): Promise<boolean> {
       if (reg) {
         await reg.showNotification('빵빵한 청년부 테스트 알림', {
           body: '이 기기에서 알림 배너가 정상 표시되고 있습니다.',
-          icon: './icon-192.png',
-          badge: './icon-192.png',
+          icon: './icon-192.png?v=2027',
+          badge: './icon-192.png?v=2027',
           tag: 'youth-collab-test',
         });
         return true;
@@ -258,7 +258,7 @@ export async function triggerLocalTestNotification(): Promise<boolean> {
     }
     new window.Notification('빵빵한 청년부 테스트 알림', {
       body: '이 기기에서 알림 배너가 정상 표시되고 있습니다.',
-      icon: './icon-192.png',
+      icon: './icon-192.png?v=2027',
     });
     return true;
   } catch {
