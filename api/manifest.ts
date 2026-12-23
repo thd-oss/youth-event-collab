@@ -29,9 +29,10 @@ export async function GET(request: Request): Promise<Response> {
   const startParams = new URLSearchParams();
   if (folder) startParams.set('folder', folder);
   if (code) startParams.set('code', code);
+  startParams.set('icon_v', '2027');
 
   const startQuery = startParams.toString();
-  const startUrl = startQuery ? `/?${startQuery}` : '/';
+  const startUrl = `/?${startQuery}`;
 
   const manifest = {
     id: '/',

@@ -162,6 +162,7 @@ import {
 import { MyHubView } from './views/MyHubView';
 import type { ManualReminderPayload } from './components/ManualReminderModal';
 import { PushOnboardingModal } from './components/PushOnboardingModal';
+import { IosIconUpdateModal } from './components/IosIconUpdateModal';
 import { usePushDevice } from './hooks/usePushDevice';
 import type { OrgChartSaveBundle } from './components/OrgChartPanel';
 import { ModalActionBar, TdsModal } from './components/TdsModal';
@@ -172,7 +173,12 @@ import {
   shouldShowLaunchSplash,
 } from './components/AppLaunchSplash';
 import { MobilePwaInstallGate } from './components/MobilePwaInstallGate';
-import { shouldEnforceMobilePwaGate } from './utils/pwaInstallGate';
+import {
+  captureIosIconVersionFromLocation,
+  dismissIosIconUpdateNotice,
+  shouldEnforceMobilePwaGate,
+  shouldShowIosIconUpdateNotice,
+} from './utils/pwaInstallGate';
 import { TermSwitcherModal } from './components/TermSwitcherModal';
 import { MeetingRecorderBar } from './components/MeetingRecorderBar';
 import { PersonalDeviceCalendarPanel } from './components/PersonalDeviceCalendarPanel';
@@ -400,6 +406,14 @@ function AppShell() {
   const [launchSplashVisible, setLaunchSplashVisible] = useState<boolean>(() =>
     shouldShowLaunchSplash()
   );
+  const [shouldShowIosIconNotice, setShouldShowIosIconNotice] = useState<boolean>(
+    () => {
+      captureIosIconVersionFromLocation();
+      return shouldShowIosIconUpdateNotice();
+    }
+  );
+  const [iosIconNoticeDismissedThisVisit, setIosIconNoticeDismissedThisVisit] =
+    useState<boolean>(false);
   const prevWorkspaceReadyRef = useRef<boolean>(false);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
@@ -5807,6 +5821,22 @@ function AppShell() {
         open={shouldOpenPushOnboarding && !launchSplashVisible}
         onDismissForThisVisit={() => setPushOnboardingDismissedThisVisit(true)}
         pushDevice={pushDevice}
+        onToast={showToast}
+      />
+
+      {/* 구버전 iOS 홈 화면 아이콘 실행자 대상 비강제 재설치 안내 모달 */}
+      <IosIconUpdateModal
+        open={
+          shouldShowIosIconNotice &&
+          !iosIconNoticeDismissedThisVisit &&
+          !launchSplashVisible &&
+          !shouldOpenPushOnboarding
+        }
+        onDismissForThisVisit={() => setIosIconNoticeDismissedThisVisit(true)}
+        onDismissPermanently={() => {
+          dismissIosIconUpdateNotice(true);
+          setShouldShowIosIconNotice(false);
+        }}
         onToast={showToast}
       />
 

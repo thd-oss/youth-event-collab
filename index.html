@@ -130,6 +130,12 @@
         (function(){
           try {
             var isIosStandalone = Boolean(window.navigator && window.navigator.standalone === true);
+            if (isIosStandalone && window.location.search) {
+              var iconParams = new URLSearchParams(window.location.search);
+              if (iconParams.get('icon_v') === '2027') {
+                window.localStorage.setItem('yh_ios_icon_installed_v', '2027');
+              }
+            }
             if (isIosStandalone && window.screen) {
               var screenVertical = window.innerWidth > window.innerHeight
                 ? Math.min(window.screen.width, window.screen.height)

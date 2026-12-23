@@ -2,7 +2,7 @@
   "name": "빵빵한 청년부",
   "short_name": "빵빵한 청년부",
   "description": "청년부 행사별 TF와 맞춤형 임원단의 일정 공유 · 핸드오프 · 역할별 알림 협업 툴",
-  "start_url": "./",
+  "start_url": "./?icon_v=2027",
   "scope": "./",
   "display": "standalone",
   "background_color": "#FBF7F4",

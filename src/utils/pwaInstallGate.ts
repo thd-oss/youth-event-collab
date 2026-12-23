@@ -17,6 +17,11 @@ declare global {
 export const PWA_INSTALL_PROMPT_READY_EVENT = 'yh-pwa-install-prompt-ready';
 export const PWA_APP_INSTALLED_EVENT = 'yh-pwa-app-installed';
 
+export const CURRENT_IOS_ICON_VERSION = '2027';
+export const IOS_ICON_VERSION_QUERY_PARAM = 'icon_v';
+const IOS_ICON_INSTALLED_VERSION_KEY = 'yh_ios_icon_installed_v';
+const IOS_ICON_DISMISSED_VERSION_KEY = 'yh_ios_icon_notice_dismissed_v';
+
 export type PwaInstallScenario =
   | 'in_app_android'
   | 'in_app_ios'
@@ -283,5 +288,107 @@ export function syncDynamicManifestLink(): void {
     }
   } catch {
     // ignore
+  }
+}
+
+/**
+ * iOS 홈 화면 웹앱 실행 시 URL의 icon_v 마커를 localStorage에 기록하고 주소창에서 제거한다.
+ */
+export function captureIosIconVersionFromLocation(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!isIosOrIpadOs() || !isStandalonePwa()) return;
+    const url = new URL(window.location.href);
+    const marker = url.searchParams.get(IOS_ICON_VERSION_QUERY_PARAM);
+    if (!marker) return;
+
+    if (marker === CURRENT_IOS_ICON_VERSION) {
+      window.localStorage.setItem(
+        IOS_ICON_INSTALLED_VERSION_KEY,
+        CURRENT_IOS_ICON_VERSION
+      );
+    }
+
+    url.searchParams.delete(IOS_ICON_VERSION_QUERY_PARAM);
+    const nextSearch = url.searchParams.toString();
+    const nextPath = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`;
+    window.history.replaceState(window.history.state, '', nextPath);
+  } catch {
+    // ignore storage or history restrictions
+  }
+}
+
+/**
+ * iOS 일반 브라우저(설치 게이트)에서 현재 URL에 icon_v=2027을 보장한다.
+ * - iOS 버전별로 start_url 대신 현재 주소창 URL을 WebClip에 저장하는 경우에도 신규 버전을 정확히 판별한다.
+ */
+export function ensureInstallUrlHasIconVersion(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!isIosOrIpadOs() || isStandalonePwa()) return;
+    const url = new URL(window.location.href);
+    if (
+      url.searchParams.get(IOS_ICON_VERSION_QUERY_PARAM) ===
+      CURRENT_IOS_ICON_VERSION
+    ) {
+      return;
+    }
+    url.searchParams.set(IOS_ICON_VERSION_QUERY_PARAM, CURRENT_IOS_ICON_VERSION);
+    const nextPath = `${url.pathname}?${url.searchParams.toString()}${url.hash}`;
+    window.history.replaceState(window.history.state, '', nextPath);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 구버전 iOS 홈 화면 아이콘 실행자에게 비강제 재설치 안내 모달을 보여줄지 판별한다.
+ */
+export function shouldShowIosIconUpdateNotice(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.location.search.includes('popout=')) return false;
+    if (!isIosOrIpadOs() || !isStandalonePwa()) return false;
+    const installed = window.localStorage.getItem(IOS_ICON_INSTALLED_VERSION_KEY);
+    if (installed === CURRENT_IOS_ICON_VERSION) return false;
+    const dismissed = window.localStorage.getItem(IOS_ICON_DISMISSED_VERSION_KEY);
+    if (dismissed === CURRENT_IOS_ICON_VERSION) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * iOS 아이콘 재설치 안내를 영구 닫기('이미 바꿨어요')로 기록한다.
+ */
+export function dismissIosIconUpdateNotice(permanent: boolean): void {
+  if (!permanent || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      IOS_ICON_DISMISSED_VERSION_KEY,
+      CURRENT_IOS_ICON_VERSION
+    );
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Safari에 붙여넣어 재설치할 URL을 반환한다. (folder/code 공유 파라미터 보존 + icon_v=2027)
+ */
+export function buildIosReinstallUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const current = new URL(window.location.href);
+    const next = new URL('/', current.origin);
+    const folder = current.searchParams.get('folder')?.trim();
+    const code = current.searchParams.get('code')?.trim();
+    if (folder) next.searchParams.set('folder', folder);
+    if (code) next.searchParams.set('code', code);
+    next.searchParams.set(IOS_ICON_VERSION_QUERY_PARAM, CURRENT_IOS_ICON_VERSION);
+    return next.toString();
+  } catch {
+    return window.location.origin;
   }
 }

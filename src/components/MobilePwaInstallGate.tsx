@@ -8,6 +8,7 @@ import {
   MoreVertical,
 } from 'lucide-react';
 import {
+  ensureInstallUrlHasIconVersion,
   getPwaDeviceContext,
   openCurrentUrlInExternalBrowser,
   PWA_APP_INSTALLED_EVENT,
@@ -59,6 +60,7 @@ export const MobilePwaInstallGate: React.FC = () => {
 
   useEffect(() => {
     syncDynamicManifestLink();
+    ensureInstallUrlHasIconVersion();
 
     const meta = document.querySelector<HTMLMetaElement>(
       'meta[name="theme-color"]'
