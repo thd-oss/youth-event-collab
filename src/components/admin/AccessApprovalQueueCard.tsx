@@ -365,7 +365,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
       {/* 대기자 리스트 */}
       {pendingRequests.length > 0 && (
         <div className="space-y-t3">
-          <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-line bg-white">
+          <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl bg-white shadow-tile">
             {pendingRequests.map((req) => {
               const checked = selectedEmails.includes(req.email);
               const displayName = req.name?.trim() || req.email.split('@')[0];
@@ -551,7 +551,7 @@ export const AccessApprovalQueueCard: React.FC<AccessApprovalQueueCardProps> = (
           <summary className="text-[12px] font-semibold text-ink-muted tabular-nums">
             처리 이력 {historyRequests.length}건
           </summary>
-          <div className="mt-t2 divide-y divide-line/60 rounded-2xl border border-line bg-white px-3 py-1">
+          <div className="mt-t2 divide-y divide-line/60 rounded-2xl bg-white px-3 py-1 shadow-tile">
             {historyRequests.map((req) => {
               const displayName = req.name?.trim() || req.email.split('@')[0];
               const reviewedTime = formatCompactRequestTime(

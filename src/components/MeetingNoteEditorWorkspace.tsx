@@ -1197,7 +1197,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
       className={`@container flex flex-col bg-white ${
         isPopout
           ? 'min-h-screen'
-          : 'fixed inset-0 z-50 overflow-y-auto safe-area-bottom md:static md:z-auto md:overflow-visible md:rounded-3xl md:border md:border-line md:pb-0 md:shadow-xs'
+          : 'fixed inset-0 z-50 overflow-y-auto safe-area-bottom md:static md:z-auto md:overflow-visible md:rounded-3xl md:pb-0 md:shadow-card'
       }`}
     >
       {/* 상단 고정 헤더 바 (데스크톱 전역 헤더 아래 정렬 + 모바일 safe-area-top 적용) */}
@@ -1594,7 +1594,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
               return (
                 <div
                   key={act.id}
-                  className="flex items-center justify-between gap-t2 rounded-xl border border-line bg-surface-subtle px-2.5 py-1.5 text-[12.5px]"
+                  className="flex items-center justify-between gap-t2 rounded-xl bg-surface-subtle px-2.5 py-1.5 text-[12.5px]"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-ink-primary">{act.text}</p>

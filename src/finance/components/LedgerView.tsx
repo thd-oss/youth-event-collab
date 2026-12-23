@@ -229,7 +229,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
       <PageHeaderChrome title="출납 장부" />
 
       {/* 1. 통장 쪼개기 계정 필터 */}
-      <div className="px-4 md:px-0">
+      <div className="px-0.5 md:px-0">
         <ResponsiveTabStrip
           variant="pill"
           surface="canvas"
@@ -245,10 +245,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
       {/* 실제 서비스 전환 안내 배너 (데모 샘플 모드일 때만 표시) */}
       {!isProductionMode && (
-        <div className="px-4 md:px-0">
-          <div className="rounded-2xl border border-brand-border bg-brand-soft px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-t3">
+        <div className="px-0.5 md:px-0">
+          <div className="rounded-2xl bg-brand-soft px-4 py-3 shadow-tile flex flex-col sm:flex-row sm:items-center justify-between gap-t3">
             <div className="flex items-center gap-t2 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-white text-brand-primary ring-1 ring-brand-border flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-white text-brand-primary shadow-tile flex items-center justify-center shrink-0">
                 <Rocket className="w-4 h-4" />
               </div>
               <div className="text-[13.5px] font-bold text-ink-primary break-words [word-break:keep-all]">
@@ -285,21 +285,21 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
         {/* 전월 이월금 / 이번 달 수입 / 이번 달 지출 요약 캡슐 (모바일 컴팩트 3열) */}
         <div className="mt-t4 grid grid-cols-3 gap-t2 sm:gap-t3">
-          <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3 min-w-0">
+          <div className="bg-white shadow-tile rounded-2xl p-t3 min-w-0">
             <div className="type-meta truncate">전월 이월</div>
             <div className="mt-t1 text-[13px] sm:text-[15px] font-bold text-ink-secondary tabular-nums tracking-tight whitespace-nowrap truncate">
               {formatWon(carryoverAmount)}
             </div>
           </div>
 
-          <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3 min-w-0">
+          <div className="bg-white shadow-tile rounded-2xl p-t3 min-w-0">
             <div className="type-meta truncate">이번 달 수입</div>
             <div className="mt-t1 text-[13px] sm:text-[15px] font-bold text-brand-primary tabular-nums tracking-tight whitespace-nowrap truncate">
               +{formatWon(monthlyIncome)}
             </div>
           </div>
 
-          <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3 min-w-0">
+          <div className="bg-white shadow-tile rounded-2xl p-t3 min-w-0">
             <div className="type-meta truncate">이번 달 지출</div>
             <div className="mt-t1 text-[13px] sm:text-[15px] font-bold text-ink-primary tabular-nums tracking-tight whitespace-nowrap truncate">
               -{formatWon(monthlyExpense)}
@@ -340,7 +340,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
       {/* 3. 영수증 미증빙 알림 배너 */}
       {missingReceiptCount > 0 && (
-        <div className="px-4 md:px-0">
+        <div className="px-0.5 md:px-0">
           <button
             type="button"
             onClick={() =>
@@ -348,7 +348,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                 prev === 'missing_receipt' ? 'all' : 'missing_receipt'
               )
             }
-            className="w-full rounded-2xl border border-[#FFD6D9] bg-[#FFF0F1] px-4 py-3 flex items-center justify-between gap-t3 text-left hover:bg-[#FFE4E6] active:scale-[0.99] transition"
+            className="w-full rounded-2xl bg-[#FFF0F1] px-4 py-3 shadow-tile flex items-center justify-between gap-t3 text-left hover:bg-[#FFE4E6] hover:shadow-card active:scale-[0.99] transition"
           >
             <div className="flex items-center gap-t2 min-w-0">
               <span
@@ -401,7 +401,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
               return (
                 <div
                   key={item.category}
-                  className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl overflow-hidden tabular-nums min-w-0"
+                  className="bg-white shadow-tile rounded-2xl overflow-hidden tabular-nums min-w-0"
                 >
                   {/* 1차 사역 헤더 (터치 시 하위 2·3차 세부 항목 펼침/접힘) */}
                   <button

@@ -730,7 +730,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   return (
     <div className="@container space-y-t5">
       {!activeEvent ? (
-        <div className="bg-white p-t4 md:rounded-3xl md:border md:border-line">
+        <div className="rounded-[22px] bg-white p-t4 shadow-card md:rounded-3xl">
           <EmptyStateCard
             icon={<Calendar className="h-5 w-5" />}
             title="아직 등록된 행사가 없어요"
@@ -803,7 +803,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               />
 
               {filteredTasks.length === 0 && hasAnyActiveTaskFilter ? (
-                <div className="bg-white p-t4 md:rounded-3xl md:border md:border-line">
+                <div className="rounded-[22px] bg-white p-t4 shadow-card md:rounded-3xl">
                   <EmptyStateCard
                     compact
                     icon={<CheckCircle2 className="h-5 w-5 text-[#00A870]" />}
@@ -864,9 +864,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                       return (
                         <section
                           key={phase.id}
-                          className="overflow-x-clip border-y border-line bg-white md:rounded-3xl md:border md:border-line md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
+                          className="overflow-x-clip rounded-[22px] bg-white shadow-card md:rounded-3xl"
                         >
-                          <div className="flex items-center justify-between gap-t2 bg-surface-subtle px-4 py-2.5 md:rounded-t-3xl sm:px-5">
+                          <div className="flex items-center justify-between gap-t2 rounded-t-[22px] bg-surface-subtle px-4 py-2.5 md:rounded-t-3xl sm:px-5">
                             <button
                               type="button"
                               aria-expanded={isPhaseOpen}

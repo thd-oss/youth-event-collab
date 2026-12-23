@@ -41,7 +41,7 @@ export const ReceiptImg: React.FC<ReceiptImgProps> = ({
   if (hasError || !resolvedSrc) {
     return (
       <div
-        className={`w-full ${fallbackHeightClass} rounded-xl bg-surface-subtle border border-line flex flex-col items-center justify-center gap-t2 p-t3 text-center`}
+        className={`w-full ${fallbackHeightClass} rounded-xl bg-surface-subtle flex flex-col items-center justify-center gap-t2 p-t3 text-center`}
       >
         <span className="text-[12px] font-semibold text-ink-secondary break-words [word-break:keep-all]">
           {compactFallback

@@ -142,7 +142,7 @@ export const AudienceGroupSelector: React.FC<AudienceGroupSelectorProps> = ({
       </div>
 
       {(resolved.members.length > 0 || resolved.excludedSelfMember) && (
-        <div className="flex flex-wrap items-center gap-t1 rounded-xl bg-white/80 px-2.5 py-1.5 text-[0.6875rem] text-ink-secondary ring-1 ring-line">
+        <div className="flex flex-wrap items-center gap-t1 rounded-xl bg-white px-2.5 py-1.5 text-[0.6875rem] text-ink-secondary shadow-tile">
           <span className="shrink-0 whitespace-nowrap font-semibold text-ink-subtle">
             발송 대상:
           </span>
@@ -228,10 +228,10 @@ export const ChangePushComposer: React.FC<ChangePushComposerProps> = ({
 
   return (
     <div
-      className={`@container space-y-t3 rounded-2xl border p-t3 transition ${
+      className={`@container space-y-t3 rounded-2xl p-t3 shadow-tile transition ${
         enabled
-          ? 'border-brand-border bg-brand-soft'
-          : 'border-line bg-surface-subtle'
+          ? 'bg-brand-soft'
+          : 'bg-surface-subtle'
       }`}
     >
       <TdsSwitch

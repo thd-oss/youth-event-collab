@@ -127,7 +127,7 @@ export const RotationSheetDemoModal: React.FC<RotationSheetDemoModalProps> = ({
           </button>
         </div>
 
-        <div className="max-h-[55vh] overflow-auto rounded-2xl border border-line">
+        <div className="max-h-[55vh] overflow-auto rounded-2xl bg-white shadow-tile">
           <table className="w-full min-w-[780px] border-collapse text-left text-[12px]">
             <thead className="sticky top-0 z-10 bg-surface-canvas text-ink-secondary">
               <tr>

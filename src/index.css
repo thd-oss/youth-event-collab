@@ -38,6 +38,13 @@
   --color-gold-ink: #8A531C;
   --color-gold-soft: #FAF1E4;
   --color-gold-border: #E8CFAF;
+
+  /* 토스식(TDS) 웜 스톤 확산 음영 토큰 (SSOT) */
+  --shadow-card: 0 8px 24px rgba(28, 25, 23, 0.085), 0 2px 6px rgba(28, 25, 23, 0.055);
+  --shadow-card-hover: 0 12px 32px rgba(28, 25, 23, 0.13), 0 4px 10px rgba(28, 25, 23, 0.075);
+  --shadow-card-soft: 0 5px 18px rgba(28, 25, 23, 0.07), 0 1px 4px rgba(28, 25, 23, 0.05);
+  --shadow-tile: 0 3px 12px rgba(28, 25, 23, 0.075), 0 1px 3px rgba(28, 25, 23, 0.05);
+  --shadow-float: 0 16px 40px rgba(28, 25, 23, 0.16), 0 4px 12px rgba(28, 25, 23, 0.08);
 }
 
 @layer base {
@@ -288,17 +295,17 @@
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0.375rem;
-    border: 1px solid var(--border-hairline);
+    border: none;
     border-radius: 1rem;
     background-color: #FFFFFF;
     color: var(--ink-primary);
-    box-shadow: 0 12px 32px rgba(28, 25, 23, 0.14);
+    box-shadow: var(--shadow-float);
   }
 
   .tds-toggletip {
     max-inline-size: min(20rem, calc(100vw - 2rem));
     padding: 0.625rem 0.75rem;
-    border: 1px solid var(--border-hairline);
+    border: none;
     border-radius: 0.875rem;
     background-color: var(--ink-primary);
     color: #FFFFFF;
@@ -642,7 +649,7 @@ progress.tds-progress::-moz-progress-bar {
 /* Native <details>/<summary> progressive disclosure per modern-web-guidance (accordion) */
 details.tds-details {
   border-radius: 16px;
-  border: 1px solid var(--border-hairline);
+  border: none;
   background: var(--surface-reference);
 }
 
@@ -913,8 +920,8 @@ details.tds-details:not([open])::details-content {
   box-sizing: border-box;
   background: #FFFFFF;
   box-shadow:
-    0 0 0 1px #E6DDD4,
-    0 8px 24px rgba(28, 25, 23, 0.06);
+    0 4px 24px rgba(28, 25, 23, 0.08),
+    0 1px 3px rgba(28, 25, 23, 0.04);
   position: relative;
 }
 

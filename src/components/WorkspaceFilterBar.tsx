@@ -25,7 +25,7 @@ export const WorkspaceFilterBar: React.FC<WorkspaceFilterBarProps> = ({
   onToggleAllChecklists,
 }) => {
   return (
-    <section className="flex items-center justify-between gap-t2 px-4 py-0.5 md:px-0.5 md:py-0">
+    <section className="flex items-center justify-between gap-t2 px-0.5 py-0.5 md:py-0">
       <div className="flex items-center gap-t2">
         <button
           type="button"

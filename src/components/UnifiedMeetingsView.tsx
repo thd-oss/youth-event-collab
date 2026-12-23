@@ -331,7 +331,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       ) : (
         /* TF 회의록 모아보기: 캔버스 컨트롤 레일 + 순백 문서 피드 */
         <div className="space-y-t5">
-          <div className="flex flex-wrap items-center justify-between gap-t2 px-4 md:px-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-t2 px-0.5">
             <div
               role="tablist"
               aria-label="TF 회의록 범위"
@@ -486,7 +486,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           {myTfEntries.length > 0 && (
             <div className="space-y-t2">
               <p className="text-[12px] font-bold text-brand-primary">내 참여 행사 TF</p>
-              <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-brand-border bg-brand-soft">
+              <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl bg-brand-soft shadow-tile">
                 {myTfEntries.map(({ event }) => (
                   <button
                     key={event.id}
@@ -514,7 +514,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
 
           <div className="space-y-t2">
             <p className="text-[12px] font-bold text-ink-muted">전체 행사</p>
-            <div className="scrollable-panel max-h-64 divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-line bg-white">
+            <div className="scrollable-panel max-h-64 divide-y divide-surface-canvas overflow-y-auto rounded-2xl bg-white shadow-tile">
               {termEvents.map((evt) => (
                 <button
                   key={evt.id}

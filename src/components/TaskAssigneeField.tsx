@@ -208,7 +208,7 @@ export const TaskAssigneeField: React.FC<TaskAssigneeFieldProps> = ({
       className={
         frameless
           ? 'space-y-t3 border-t border-surface-recessed pt-4'
-          : 'space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3'
+          : 'space-y-t3 rounded-2xl bg-surface-subtle p-t3 shadow-tile'
       }
     >
       {/* 1. 현재 배정된 담당자 요약 */}

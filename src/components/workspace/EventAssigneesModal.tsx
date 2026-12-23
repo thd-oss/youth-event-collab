@@ -299,7 +299,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
               <p className="text-[12px] font-bold text-ink-secondary tabular-nums">
                 배정된 담당자 ({assignments.length}명)
               </p>
-              <div className="divide-y divide-surface-canvas rounded-2xl border border-line bg-surface-subtle px-3">
+              <div className="divide-y divide-surface-canvas rounded-2xl bg-white px-3 shadow-tile">
                 {assignments.map((assign) => {
                   const member = memberMap.get(assign.memberId);
                   if (!member) return null;
@@ -449,7 +449,7 @@ export const EventAssigneesModal: React.FC<EventAssigneesModalProps> = ({
                   )}
                 </div>
 
-                <div className="scrollable-panel max-h-[260px] divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-line bg-white">
+                <div className="scrollable-panel max-h-[260px] divide-y divide-surface-canvas overflow-y-auto rounded-2xl bg-white shadow-tile">
                   {filteredMembers.map((member) => {
                     const assigned = assignmentByMemberId.has(member.id);
                     const standingNames = getMemberStandingRoles(

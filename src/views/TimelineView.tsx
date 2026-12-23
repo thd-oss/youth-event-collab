@@ -586,7 +586,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       </section>
 
       {termEvents.length === 0 ? (
-        <div className="bg-white p-t4 @min-[700px]/main:bg-transparent @min-[700px]/main:p-0">
+        <div className="rounded-[22px] bg-white p-t4 shadow-card @min-[700px]/main:bg-transparent @min-[700px]/main:p-0 @min-[700px]/main:shadow-none">
           <EmptyStateCard
             icon={<CalendarIcon className="h-5 w-5 text-brand-primary" />}
             title="등록된 행사가 없어요"
@@ -613,7 +613,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           {/* ========================================================== */}
           <div className="space-y-t2 @min-[700px]/main:hidden">
             {/* 2톤 막대 간결 범례 */}
-            <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 bg-white px-4 py-2 text-[11px] font-semibold text-ink-muted">
+            <div className="flex flex-wrap items-center gap-x-t3 gap-y-t1 rounded-2xl bg-white px-4 py-2 text-[11px] font-semibold text-ink-muted shadow-card-soft">
               <span className="inline-flex items-center gap-t2 whitespace-nowrap">
                 <span className="h-2 w-4 shrink-0 rounded-xs border border-brand-border bg-brand-soft" />
                 <span>준비·정산</span>
@@ -626,7 +626,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
             {/* 분기별 세로 정렬 3개월 공정표 블록 (100% 화면 폭, 좌우 스크롤 0px) */}
             {visibleMobileQuarters.every((q) => q.events.length === 0) ? (
-              <div className="bg-white p-t4">
+              <div className="rounded-[22px] bg-white p-t4 shadow-card">
                 <EmptyStateCard
                   compact
                   title="조건에 맞는 행사가 없어요"
@@ -648,7 +648,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               visibleMobileQuarters
                 .filter((sec) => sec.events.length > 0)
                 .map((sec) => (
-                  <section key={sec.key} className="bg-white">
+                  <section key={sec.key} className="overflow-hidden rounded-[22px] bg-white shadow-card">
                     {/* 분기 타이틀 + 진행 중 배지 */}
                     <div className="flex items-center justify-between gap-t2 border-b border-surface-canvas bg-surface-subtle px-4 py-2">
                       <div className="flex min-w-0 items-center gap-t2">
@@ -818,7 +818,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           {/* ========================================================== */}
           {/* 풀 공정표(>=700px): 고밀도 트랙 + 스크롤 외부 고정 인스펙터 */}
           {/* ========================================================== */}
-          <section className="hidden overflow-hidden rounded-3xl border border-line bg-white shadow-xs @min-[700px]/main:block">
+          <section className="hidden overflow-hidden rounded-3xl bg-white shadow-card @min-[700px]/main:block">
             {visibleDesktopEvents.length === 0 ? (
               <div className="p-t4">
                 <EmptyStateCard
@@ -1234,7 +1234,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </section>
 
           {/* 하단 마일스톤 패널 (@container/milestones 반응형 2열) */}
-          <section className="@container/milestones space-y-t3 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-line @min-[700px]/main:p-t4 @min-[700px]/main:shadow-xs">
+          <section className="@container/milestones space-y-t3 rounded-[22px] bg-white px-4 py-4 shadow-card @min-[700px]/main:rounded-3xl @min-[700px]/main:p-t4">
             <SectionHeader
               title={
                 focusedEvent
@@ -1301,7 +1301,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       key={task.id}
                       type="button"
                       onClick={() => onOpenTask(task.id)}
-                      className="flex w-full min-w-0 items-center justify-between gap-t3 py-2.5 text-left transition first:pt-1 last:pb-0 @min-[580px]/milestones:rounded-2xl @min-[580px]/milestones:border @min-[580px]/milestones:border-line @min-[580px]/milestones:bg-white @min-[580px]/milestones:px-3.5 @min-[580px]/milestones:py-2.5 @min-[580px]/milestones:first:pt-2.5 @min-[580px]/milestones:last:pb-2.5 @min-[580px]/milestones:hover:border-ink-subtle @min-[580px]/milestones:hover:bg-surface-subtle/60"
+                      className="flex w-full min-w-0 items-center justify-between gap-t3 py-2.5 text-left transition first:pt-1 last:pb-0 @min-[580px]/milestones:rounded-2xl @min-[580px]/milestones:bg-white @min-[580px]/milestones:px-3.5 @min-[580px]/milestones:py-2.5 @min-[580px]/milestones:shadow-tile @min-[580px]/milestones:first:pt-2.5 @min-[580px]/milestones:last:pb-2.5 @min-[580px]/milestones:hover:shadow-card"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="text-ko-wrap line-clamp-2 text-[13.5px] font-semibold leading-snug text-ink-primary">
@@ -1341,7 +1341,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       ) : (
         /* 월간 캘린더 뷰 (@container/cal 기반 셀 표시 모드 자동 전환) */
         <div className="grid grid-cols-1 gap-t2 @min-[700px]/main:gap-t4 @min-[880px]/main:grid-cols-[minmax(0,1fr)_20rem]">
-          <section className="@container/cal min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-line @min-[700px]/main:p-t4 @min-[700px]/main:shadow-xs">
+          <section className="@container/cal min-w-0 rounded-[22px] bg-white px-4 py-4 shadow-card @min-[700px]/main:rounded-3xl @min-[700px]/main:p-t4">
             <div className="mb-t3 flex items-center justify-between gap-t2">
               <h3 className="whitespace-nowrap text-[16px] font-bold text-ink-primary tabular-nums @min-[580px]/cal:text-[17px]">
                 {calYm.year}년 {calYm.month}월
@@ -1408,10 +1408,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     key={cell.isoDate}
                     type="button"
                     onClick={() => setSelectedDateIso(cell.isoDate)}
-                    className={`flex min-h-[58px] min-w-0 flex-col items-center rounded-xl border p-1 text-left transition @min-[580px]/cal:min-h-[84px] @min-[580px]/cal:items-start @min-[580px]/cal:rounded-2xl @min-[580px]/cal:p-1.5 ${
+                    className={`flex min-h-[58px] min-w-0 flex-col items-center rounded-xl p-1 text-left transition @min-[580px]/cal:min-h-[84px] @min-[580px]/cal:items-start @min-[580px]/cal:rounded-2xl @min-[580px]/cal:p-1.5 ${
                       isSelected
-                        ? 'border-brand-primary bg-brand-soft/40 ring-1 ring-brand-primary/20'
-                        : 'border-surface-canvas bg-white hover:border-line-strong hover:bg-surface-subtle/60'
+                        ? 'bg-brand-soft shadow-tile'
+                        : 'bg-surface-subtle/60 hover:bg-surface-canvas'
                     } ${!cell.inCurrentMonth ? 'opacity-35' : ''}`}
                   >
                     <span
@@ -1518,7 +1518,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
           </section>
 
-          <aside className="min-w-0 bg-white px-4 py-4 @min-[700px]/main:rounded-3xl @min-[700px]/main:border @min-[700px]/main:border-line @min-[700px]/main:p-t4 @min-[700px]/main:shadow-xs">
+          <aside className="min-w-0 rounded-[22px] bg-white px-4 py-4 shadow-card @min-[700px]/main:rounded-3xl @min-[700px]/main:p-t4">
             <div className="flex items-baseline justify-between gap-t2">
               <h3 className="min-w-0 truncate text-[15px] font-bold text-ink-primary @min-[700px]/main:text-[16px]">
                 {formatKoreanShortDate(selectedDateIso)} 일정
@@ -1537,7 +1537,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     key={evt.id}
                     type="button"
                     onClick={() => onSelectEvent(evt.id)}
-                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[700px]/main:rounded-2xl @min-[700px]/main:border @min-[700px]/main:border-line @min-[700px]/main:bg-surface-subtle/70 @min-[700px]/main:p-3.5 @min-[700px]/main:first:pt-3.5 @min-[700px]/main:last:pb-3.5 @min-[700px]/main:hover:border-ink-subtle @min-[700px]/main:hover:bg-white"
+                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[700px]/main:rounded-2xl @min-[700px]/main:bg-white @min-[700px]/main:p-3.5 @min-[700px]/main:shadow-tile @min-[700px]/main:first:pt-3.5 @min-[700px]/main:last:pb-3.5 @min-[700px]/main:hover:shadow-card"
                   >
                     <div className="flex items-center gap-t2 text-[11.5px] font-semibold text-ink-muted tabular-nums">
                       <span
@@ -1571,7 +1571,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     key={task.id}
                     type="button"
                     onClick={() => onOpenTask(task.id)}
-                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[700px]/main:rounded-2xl @min-[700px]/main:border @min-[700px]/main:border-line @min-[700px]/main:bg-white @min-[700px]/main:p-3.5 @min-[700px]/main:first:pt-3.5 @min-[700px]/main:last:pb-3.5 @min-[700px]/main:hover:border-ink-subtle @min-[700px]/main:hover:bg-surface-subtle/50"
+                    className="block w-full py-3 text-left transition first:pt-1 last:pb-0 @min-[700px]/main:rounded-2xl @min-[700px]/main:bg-white @min-[700px]/main:p-3.5 @min-[700px]/main:shadow-tile @min-[700px]/main:first:pt-3.5 @min-[700px]/main:last:pb-3.5 @min-[700px]/main:hover:shadow-card"
                   >
                     <p className="text-ko-wrap text-[14.5px] font-semibold text-ink-primary">
                       {task.title}

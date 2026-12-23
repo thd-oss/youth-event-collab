@@ -200,7 +200,7 @@ export const DriveFolderPermissionModal: React.FC<DriveFolderPermissionModalProp
           )}
         </div>
 
-        <div className="scrollable-panel max-h-[min(19rem,48dvh)] divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-line bg-white">
+        <div className="scrollable-panel max-h-[min(19rem,48dvh)] divide-y divide-surface-canvas overflow-y-auto rounded-2xl bg-white shadow-tile">
           {filteredAccessMembers.map(({ member, access, roleLabel }) => {
             const isRowBusy = busyPermMemberId === member.id || bulkPermBusy;
             return (

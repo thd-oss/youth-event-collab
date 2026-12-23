@@ -137,7 +137,7 @@ export const MobilePwaInstallGate: React.FC = () => {
     >
       {/* 중앙 단일 안내 카드 (중첩 테두리 없음, 60/30/10 톤) */}
       <main className="w-full max-w-[440px] py-2">
-        <section className="rounded-[28px] bg-white px-6 py-7 shadow-[0_10px_34px_rgba(28,25,23,0.07)] ring-1 ring-black/[0.06] sm:px-7 sm:py-8">
+        <section className="rounded-[28px] bg-white px-6 py-7 shadow-float sm:px-7 sm:py-8">
           {/* 브랜드 아이콘 + 핵심 헤드라인 */}
           <div className="flex flex-col items-center text-center">
             <AppBrandMark

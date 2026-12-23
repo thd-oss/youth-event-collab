@@ -546,7 +546,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           {(onEnsureFinanceVault ||
             onSyncFinanceFolderPermissions ||
             canManageFinance) && (
-            <div className="space-y-t3 rounded-2xl border border-brand-border bg-[#F8FBFF] px-3.5 py-3">
+            <div className="space-y-t3 rounded-2xl bg-brand-soft/60 px-3.5 py-3 shadow-tile">
               <div className="flex flex-wrap items-center justify-between gap-t2">
                 <div className="min-w-0 flex-1 space-y-t1">
                   <div className="flex flex-wrap items-center gap-t2">
@@ -715,7 +715,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
       {/* 4. 고급 · 초기 세팅 (기본 접힘: OAuth · 개인 API 키 · 폴더 직접 연결 · Drive 위계 · 8탭 상세) */}
       <details
         ref={advancedDetailsRef}
-        className="tds-details bg-white md:rounded-3xl"
+        className="tds-details rounded-[22px] bg-white shadow-card-soft md:rounded-3xl"
       >
         <summary className="px-4 py-3.5 md:px-5">
           <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
@@ -978,7 +978,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   return (
                     <div
                       key={sec.code}
-                      className="rounded-xl border border-dashed border-line-strong bg-surface-subtle p-t3 text-[12px] text-ink-subtle"
+                      className="rounded-xl bg-white p-t3 text-[12px] text-ink-subtle shadow-tile"
                     >
                       <div className="flex items-center justify-between gap-t1">
                         <span className="font-bold">{sec.title}</span>
@@ -996,7 +996,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   return (
                     <div
                       key={sec.code}
-                      className="flex items-center justify-between gap-t2 rounded-xl border border-line bg-surface-subtle p-t3 text-[12px] font-bold text-ink-secondary"
+                      className="flex items-center justify-between gap-t2 rounded-xl bg-white p-t3 text-[12px] font-bold text-ink-secondary shadow-tile"
                     >
                       <span className="truncate">{sec.title}</span>
                       {isTfSection ? (
@@ -1020,7 +1020,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     href={targetUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center justify-between gap-t1 rounded-xl border border-line bg-white p-2.5 text-[12px] font-bold text-ink-primary transition hover:border-brand-primary hover:text-brand-primary"
+                    className="flex items-center justify-between gap-t1 rounded-xl bg-white p-2.5 text-[12px] font-bold text-ink-primary shadow-tile transition hover:bg-brand-soft hover:text-brand-primary hover:shadow-card"
                   >
                     <span className="truncate">{sec.title}</span>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
@@ -1028,7 +1028,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 ) : (
                   <div
                     key={sec.code}
-                    className="rounded-xl border border-line bg-surface-subtle p-t3 text-[12px] font-bold text-ink-secondary"
+                    className="rounded-xl bg-white p-t3 text-[12px] font-bold text-ink-secondary shadow-tile"
                   >
                     {sec.title}
                   </div>

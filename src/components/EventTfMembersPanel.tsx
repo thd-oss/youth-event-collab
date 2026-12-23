@@ -210,7 +210,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   return (
     <div className="space-y-t5">
       {/* 4탭 공통 1줄 컨트롤 바 (중복 탭 제목 제거 · 단일 Primary CTA) */}
-      <section className="flex flex-wrap items-center justify-between gap-t2 px-4 py-0.5 md:px-0.5 md:py-0">
+      <section className="flex flex-wrap items-center justify-between gap-t2 px-0.5 py-0.5 md:py-0">
         <div className="flex items-center gap-t2 text-[12.5px] font-semibold text-ink-muted tabular-nums">
           <span>배정 {assignments.length}명</span>
           {event.isRecruitingTf && (

@@ -306,7 +306,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
   return (
     <div className="@container space-y-t5">
       {/* 통합 1줄 요약 + 임원 전용 [신청 | 배정표] 전환 레일 (중복 제목·KPI 4카드·TF별 보기 삭제) */}
-      <section className="flex flex-wrap items-center justify-between gap-t2 px-4 py-1 md:px-0.5 md:py-0">
+      <section className="flex flex-wrap items-center justify-between gap-t2 px-0.5 py-1 md:py-0">
         <div className="flex flex-wrap items-center gap-t2 text-[12.5px] tabular-nums">
           <span
             className={`inline-flex items-center gap-t1 whitespace-nowrap rounded-full px-2.5 py-1 font-bold ${
@@ -378,7 +378,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
 
       {effectiveViewMode === 'volunteer' ? (
         volunteerEvents.length === 0 ? (
-          <div className="bg-white p-t4 md:rounded-3xl md:border md:border-line">
+          <div className="rounded-[22px] bg-white p-t4 shadow-card md:rounded-3xl">
             <EmptyStateCard
               compact
               icon={<HandHeart className="h-5 w-5 text-brand-primary" />}
@@ -582,7 +582,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
               return (
                 <article
                   key={evt.id}
-                  className="@container flex min-w-0 flex-col justify-between rounded-3xl border border-line bg-white p-t4 transition hover:border-line-strong"
+                  className="@container flex min-w-0 flex-col justify-between rounded-3xl bg-white p-t4 shadow-card transition hover:shadow-card-hover"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-t2">
@@ -796,7 +796,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
         )
       ) : (
         /* 임원 전용 전체 매칭 매트릭스 테이블 */
-        <section className="bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4">
+        <section className="rounded-[22px] bg-white px-4 py-4 shadow-card md:rounded-3xl md:p-t4">
           <div className="mb-t3 flex flex-col gap-t2 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between">
             <h3
               id={tableCaptionId}
@@ -1184,7 +1184,7 @@ export const TfRosterView: React.FC<TfRosterViewProps> = ({
             )}
 
             {/* TF장 관리 권한 분리 체크박스 */}
-            <label className="flex cursor-pointer items-start gap-t2 rounded-2xl border border-line bg-surface-subtle p-3.5 transition hover:border-brand-border hover:bg-brand-soft">
+            <label className="flex cursor-pointer items-start gap-t2 rounded-2xl bg-white p-3.5 shadow-tile transition hover:bg-brand-soft/50 hover:shadow-card">
               <input
                 type="checkbox"
                 checked={cellIsTfLead}

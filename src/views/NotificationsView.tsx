@@ -92,7 +92,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
   return (
     <div className="space-y-t5">
-      <header className="flex flex-wrap items-center justify-between gap-t2 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-line md:px-5 md:py-4">
+      <header className="flex flex-wrap items-center justify-between gap-t2 rounded-[22px] bg-white px-4 py-3.5 shadow-card md:rounded-3xl md:px-5 md:py-4">
         <div className="flex min-w-0 items-center gap-t2">
           <h2 className="text-[18px] font-bold tracking-tight text-ink-primary md:text-[20px]">
             내 알림함
@@ -129,7 +129,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         </div>
       </header>
 
-      <section className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4">
+      <section className="space-y-t3 rounded-[22px] bg-white px-4 py-4 shadow-card md:rounded-3xl md:p-t4">
         <ResponsiveTabStrip
           variant="pill"
           ariaLabel="알림 유형 필터"
@@ -180,10 +180,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                           if (!log.isRead) onMarkOneRead(log.id);
                           onOpenFromLog(log.eventId, log.taskId);
                         }}
-                        className={`block w-full py-3 text-left transition first:pt-1 last:pb-0 md:rounded-2xl md:border md:p-3.5 md:first:pt-3.5 md:last:pb-3.5 ${
+                        className={`block w-full py-3 text-left transition first:pt-1 last:pb-0 md:rounded-2xl md:p-3.5 md:first:pt-3.5 md:last:pb-3.5 ${
                           log.isRead
-                            ? 'bg-white md:border-surface-recessed md:hover:border-line-strong'
-                            : 'bg-[#F8FBFF] md:border-brand-border md:hover:border-brand-primary'
+                            ? 'bg-white md:bg-white md:shadow-tile md:hover:shadow-card'
+                            : 'bg-brand-soft/65 md:bg-brand-soft md:shadow-tile md:hover:shadow-card'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-t2">

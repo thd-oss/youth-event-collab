@@ -576,7 +576,7 @@ export const TransactionBottomSheet: React.FC<TransactionBottomSheetProps> = ({
             </div>
 
             {needsAccessCodePrompt && (
-              <div className="rounded-2xl border border-brand-border bg-brand-soft p-t3 space-y-t2">
+              <div className="rounded-2xl bg-brand-soft p-t3 shadow-tile space-y-t2">
                 <div className="text-[12.5px] font-bold text-brand-primary flex items-center gap-t2">
                   <KeyRound className="w-3.5 h-3.5 shrink-0" />
                   <span>부서 접근 코드 입력</span>

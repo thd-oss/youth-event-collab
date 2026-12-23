@@ -248,7 +248,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
     totalBytes > MAX_TOTAL_MEETING_AUDIO_BYTES;
 
   return (
-    <div className="space-y-t2 rounded-2xl border border-line bg-surface-subtle px-3 py-2.5">
+    <div className="space-y-t2 rounded-2xl bg-surface-subtle px-3 py-2.5 shadow-tile">
       <input
         ref={fileInputRef}
         type="file"
@@ -486,7 +486,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
 
       {/* 드라이브 백업 녹음 인라인 선택기 */}
       {drivePickerOpen && !isRecActive && (
-        <div className="space-y-t2 rounded-xl border border-[#DCE5F2] bg-white px-2.5 py-2">
+        <div className="space-y-t2 rounded-xl bg-white px-2.5 py-2 shadow-tile">
           <div className="flex items-center justify-between gap-t2">
             <span className="text-[11.5px] font-bold text-ink-secondary">
               드라이브 백업 녹음
@@ -673,7 +673,7 @@ export const MeetingHybridAudioBar: React.FC<MeetingHybridAudioBarProps> = ({
 
       {/* 부서 접근 코드 필요 시 인라인 1줄 입력 */}
       {needsAccessCode && (
-        <div className="flex flex-wrap items-center gap-t2 rounded-xl border border-brand-border bg-[#F4F8FF] p-2">
+        <div className="flex flex-wrap items-center gap-t2 rounded-xl bg-brand-soft/70 p-2 shadow-tile">
           <KeyRound className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
           <input
             type="password"

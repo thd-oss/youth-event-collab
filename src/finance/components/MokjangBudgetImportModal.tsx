@@ -286,7 +286,7 @@ export const MokjangBudgetImportModal: React.FC<
         </div>
 
         {/* 미리보기 테이블 */}
-        <div className="rounded-2xl ring-1 ring-inset ring-line overflow-hidden">
+        <div className="rounded-2xl bg-white shadow-tile overflow-hidden">
           <div className="max-h-64 overflow-y-auto">
             <table className="w-full text-[12px]">
               <thead className="sticky top-0 bg-surface-subtle border-b border-line text-ink-secondary">

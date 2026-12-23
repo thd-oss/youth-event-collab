@@ -173,7 +173,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
 
   if (allItems.length === 0) {
     return (
-      <div className="flex items-center justify-between gap-t2 rounded-2xl border border-[#D1FAE5] bg-[#ECFDF5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#065F46]">
+      <div className="flex items-center justify-between gap-t2 rounded-2xl bg-[#ECFDF5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#065F46] shadow-tile">
         <span className="inline-flex items-center gap-t2">
           <Check className="h-4 w-4 shrink-0" />
           <span>추가 보충 내용 없음</span>
@@ -202,7 +202,7 @@ export const MeetingEnrichReviewBar: React.FC<MeetingEnrichReviewBarProps> = ({
   return (
     <section
       aria-label="녹음 누락 내용 보충 확인"
-      className="space-y-t3 rounded-2xl border border-brand-border bg-[#F4F8FF] p-t3"
+      className="space-y-t3 rounded-2xl bg-brand-soft/70 p-t3 shadow-tile"
     >
       <div className="flex flex-wrap items-center justify-between gap-t2">
         <div className="flex min-w-0 items-center gap-t2">

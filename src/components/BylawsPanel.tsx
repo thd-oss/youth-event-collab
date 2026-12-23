@@ -183,7 +183,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
 
   return (
     <div className="space-y-t5">
-      <section className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4 md:shadow-xs">
+      <section className="space-y-t3 rounded-[22px] bg-white px-4 py-4 shadow-card md:rounded-3xl md:p-t4">
         {/* 상단 문서 헤더 */}
         <div className="flex flex-wrap items-start justify-between gap-t3 border-b border-surface-canvas pb-3.5">
           <div className="min-w-0 flex-1 space-y-t1">
@@ -288,7 +288,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
 
         {/* 본문: 장 → 조 → 항/호/목 계층 렌더링 */}
         {visibleChapters.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line-strong py-12 text-center">
+          <div className="rounded-2xl bg-surface-subtle py-12 text-center">
             <p className="text-[14px] font-bold text-ink-secondary">
               "{query.trim()}"에 해당하는 조항이 없습니다
             </p>
@@ -330,7 +330,7 @@ export const BylawsPanel: React.FC<BylawsPanelProps> = ({
                     return (
                       <article
                         key={article.id}
-                        className="rounded-2xl border border-surface-recessed bg-surface-subtle px-3.5 py-3 md:px-4 md:py-3.5"
+                        className="rounded-2xl bg-white px-3.5 py-3 shadow-tile md:px-4 md:py-3.5"
                       >
                         <div className="text-[13.5px] leading-[1.68] text-ink-secondary">
                           <span className="mr-1.5 font-extrabold text-brand-primary">

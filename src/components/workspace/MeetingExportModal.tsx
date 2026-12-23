@@ -89,7 +89,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
           </div>
 
           {resolvedDocHref && (
-            <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#ECFDF5] px-3.5 py-2.5 shadow-tile">
               <div className="flex min-w-0 items-center gap-t2 text-[12.5px] font-bold text-[#007A52]">
                 <FileCheck2 className="h-4 w-4 shrink-0" />
                 <span className="truncate">
@@ -114,7 +114,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                 type="button"
                 disabled={running}
                 onClick={() => void onCreateDriveDoc(note)}
-                className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-brand-border bg-brand-soft px-4 py-3.5 text-left transition hover:bg-brand-border disabled:opacity-60"
+                className="flex w-full items-center justify-between gap-t3 rounded-2xl bg-brand-soft px-4 py-3.5 text-left shadow-tile transition hover:bg-brand-border/60 hover:shadow-card disabled:opacity-60"
               >
                 <div className="flex min-w-0 items-center gap-t3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-white">
@@ -154,7 +154,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                     : 'A4 HTML 문서 파일로 다운로드했습니다.'
                 );
               }}
-              className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-line bg-white px-4 py-3 text-left transition hover:bg-surface-subtle"
+              className="flex w-full items-center justify-between gap-t3 rounded-2xl bg-white px-4 py-3 text-left shadow-tile transition hover:shadow-card"
             >
               <div className="flex min-w-0 items-center gap-t3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-canvas text-ink-primary">
@@ -175,7 +175,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                   downloadMeetingNoteWordDoc(note, snapshot, activeTerm, event);
                   onToast('Word 문서(.doc)를 다운로드했습니다.');
                 }}
-                className="flex items-center gap-t2 rounded-2xl border border-line bg-white px-3.5 py-3 text-left transition hover:bg-surface-subtle"
+                className="flex items-center gap-t2 rounded-2xl bg-white px-3.5 py-3 text-left shadow-tile transition hover:shadow-card"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-primary">
                   <Download className="h-4 w-4" />
@@ -192,7 +192,7 @@ export const MeetingExportModal: React.FC<MeetingExportModalProps> = ({
                   downloadMeetingNoteMarkdown(note, snapshot, activeTerm, event);
                   onToast('Markdown(.md) 파일을 다운로드했습니다.');
                 }}
-                className="flex items-center gap-t2 rounded-2xl border border-line bg-white px-3.5 py-3 text-left transition hover:bg-surface-subtle"
+                className="flex items-center gap-t2 rounded-2xl bg-white px-3.5 py-3 text-left shadow-tile transition hover:shadow-card"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-canvas text-ink-secondary">
                   <FileCode2 className="h-4 w-4" />

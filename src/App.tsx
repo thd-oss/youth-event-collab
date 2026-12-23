@@ -259,10 +259,10 @@ function TabLoadingFallback() {
     <div
       aria-busy="true"
       aria-label="화면 불러오는 중"
-      className="space-y-t4 px-4 pt-4 md:px-0 md:pt-0"
+      className="space-y-t4 pt-2 md:pt-0"
     >
       <div className="h-9 w-40 animate-pulse rounded-xl bg-line/80" />
-      <div className="space-y-t3 rounded-2xl border border-line bg-white p-t4">
+      <div className="space-y-t3 rounded-2xl bg-white p-t4 shadow-card">
         <div className="h-4 w-1/3 animate-pulse rounded-lg bg-surface-canvas" />
         <div className="h-20 w-full animate-pulse rounded-xl bg-surface-canvas" />
         <div className="h-20 w-full animate-pulse rounded-xl bg-surface-canvas" />
@@ -4951,7 +4951,7 @@ function AppShell() {
 
       {/* 메인 레이아웃: <768px 풀블리드 / 768~1023px 풀폭 패딩 / >=1024px 224px 사이드바 + 컨텐츠 (조직도 전용 1600px 와이드 확장) */}
       <div
-        className={`mx-auto grid grid-cols-1 gap-0 px-0 pt-0 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-t5 lg:px-6 lg:pt-5 ${
+        className={`mx-auto grid grid-cols-1 gap-0 px-3 pt-2 md:px-5 md:pt-4 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-t5 lg:px-6 lg:pt-5 ${
           isWideOrgChartView ? 'max-w-[1600px]' : 'max-w-7xl'
         }`}
       >
@@ -4960,7 +4960,7 @@ function AppShell() {
           <div className="sticky top-[var(--app-sticky-top)] space-y-t3 pt-1">
             <nav
               aria-label="주요 메뉴"
-              className="space-y-t1 rounded-2xl border border-line bg-white p-t3"
+              className="space-y-t1 rounded-2xl bg-white p-t3 shadow-card"
             >
               {primaryNavItems.map((item) => {
                 const Icon = item.icon;
@@ -4995,7 +4995,7 @@ function AppShell() {
             <button
               type="button"
               onClick={() => setProfileSheetOpen(true)}
-              className="block w-full rounded-2xl border border-line bg-white p-3.5 text-left transition hover:border-line-strong hover:bg-surface-subtle"
+              className="block w-full rounded-2xl bg-white p-3.5 text-left shadow-card transition hover:shadow-card-hover"
             >
               <div className="flex min-w-0 items-center gap-t2">
                 <MemberAvatar
@@ -5408,7 +5408,7 @@ function AppShell() {
                 {capabilities.canManageTerm ? '회기 관리 · 추가' : '자세히 보기'}
               </button>
             </div>
-            <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-surface-canvas bg-surface-subtle">
+            <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl bg-white shadow-tile">
               {snapshot.terms.map((term) => {
                 const selected = term.id === activeTerm.id;
                 return (
@@ -5443,7 +5443,7 @@ function AppShell() {
               <p className="text-[12px] font-semibold text-ink-subtle">
                 데모 사용자 시점 전환
               </p>
-              <div className="scrollable-panel max-h-52 divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-surface-canvas bg-surface-subtle">
+              <div className="scrollable-panel max-h-52 divide-y divide-surface-canvas overflow-y-auto rounded-2xl bg-white shadow-tile">
                 {snapshot.members.map((m) => {
                   const roles = getMemberStandingRoles(snapshot, activeTerm.id, m.id);
                   const selected = m.id === currentMember.id;
@@ -5493,7 +5493,7 @@ function AppShell() {
           {/* 바로가기 및 계정 */}
           <div className="space-y-t2">
             <p className="text-[12px] font-semibold text-ink-subtle">관리 및 계정</p>
-            <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-surface-canvas bg-white">
+            <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl bg-white shadow-tile">
               {repo.mode === 'google_direct' &&
                 (isCloudNeedsAuth ? (
                   <button

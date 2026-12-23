@@ -824,8 +824,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       />
 
       {annualBudgetAudit && annualBudgetAudit.totalIssueCount > 0 && (
-        <div className="no-print px-4 md:px-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FFF8EB] px-3.5 py-2.5 text-[12px] font-semibold text-[#92400E] ring-1 ring-inset ring-[#FDE68A]">
+        <div className="no-print px-0.5 md:px-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FFF8EB] px-3.5 py-2.5 shadow-tile text-[12px] font-semibold text-[#92400E]">
             <span className="min-w-0 break-words [word-break:keep-all]">
               예산안 세부 기간 계획·지원금 불일치 {annualBudgetAudit.totalIssueCount}건이 있습니다. 예산안에서 확인 후 출력해 주세요.
             </span>
@@ -834,8 +834,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       )}
 
       {uploadErrorMsg && (
-        <div className="no-print px-4 md:px-0">
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#FFD6DA] bg-[#FFF0F1] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#C81E2B]">
+        <div className="no-print px-0.5 md:px-0">
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#FFF0F1] px-3.5 py-2.5 shadow-tile text-[12.5px] font-semibold text-[#C81E2B]">
             <span className="min-w-0 break-words [word-break:keep-all]">
               {uploadErrorMsg}
             </span>
@@ -850,7 +850,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
         </div>
       )}
 
-      <div className="no-print px-4 md:px-0">
+      <div className="no-print px-0.5 md:px-0">
         <ResponsiveTabStrip<PrintScreenMode>
           variant="segment"
           equalWidth
@@ -915,19 +915,19 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
             </div>
 
             <div className="grid grid-cols-3 gap-2 tabular-nums">
-              <div className="min-w-0 rounded-2xl border border-surface-recessed bg-surface-subtle p-2.5 sm:p-3">
+              <div className="min-w-0 rounded-2xl bg-white p-2.5 shadow-tile sm:p-3">
                 <div className="type-meta">전월 이월</div>
                 <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-ink-secondary sm:text-[14px]">
                   {formatWon(carryoverAmount)}
                 </div>
               </div>
-              <div className="min-w-0 rounded-2xl border border-surface-recessed bg-surface-subtle p-2.5 sm:p-3">
+              <div className="min-w-0 rounded-2xl bg-white p-2.5 shadow-tile sm:p-3">
                 <div className="type-meta">금월 수입</div>
                 <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-brand-primary sm:text-[14px]">
                   +{formatWon(monthlyIncome)}
                 </div>
               </div>
-              <div className="min-w-0 rounded-2xl border border-surface-recessed bg-surface-subtle p-2.5 sm:p-3">
+              <div className="min-w-0 rounded-2xl bg-white p-2.5 shadow-tile sm:p-3">
                 <div className="type-meta">금월 지출</div>
                 <div className="mt-0.5 truncate whitespace-nowrap text-[12.5px] font-bold tracking-tight text-ink-primary sm:text-[14px]">
                   -{formatWon(monthlyExpense)}
@@ -972,7 +972,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
 
           {/* 2. 영수증 증빙 카드 리스트 (#01 ~ #N) */}
           {filteredInspectorItems.length === 0 ? (
-            <div className="px-4 md:px-0">
+            <div className="px-0.5 md:px-0">
               <EmptyStateCard
                 icon={<CheckCircle2 className="h-5 w-5 text-brand-primary" />}
                 title={
@@ -1035,7 +1035,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
                     </div>
 
                     {/* 영수증 이미지 프리뷰 또는 즉시 등록 */}
-                    <div className="relative flex min-h-[210px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-surface-recessed bg-surface-subtle p-3">
+                    <div className="relative flex min-h-[210px] flex-col items-center justify-center overflow-hidden rounded-2xl bg-surface-subtle p-3 shadow-tile">
                       {tx.receiptImage ? (
                         <div className="flex w-full flex-col items-center space-y-2.5">
                           {/* 우상단 분할/긴 영수증 뱃지 */}
@@ -1960,7 +1960,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           <div className="space-y-2.5">
             <h3 className="type-zone-title-ref">영수증 출력 옵션</h3>
 
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3">
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-white px-3.5 py-3 shadow-tile">
               <div className="flex min-w-0 items-center gap-2">
                 <Layers
                   className="h-4 w-4 shrink-0 text-ink-muted"

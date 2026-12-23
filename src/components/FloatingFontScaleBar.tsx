@@ -50,7 +50,7 @@ export const FloatingFontScaleBar: React.FC = () => {
     <div
       role="group"
       aria-label="글자 크기 조절"
-      className="no-print font-scale-isolated fixed right-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex items-center gap-0.5 rounded-full bg-white/92 p-1 ring-1 ring-[#D9E0E8] shadow-[0_6px_20px_rgba(25,31,40,0.12)] backdrop-blur-md lg:right-5 lg:bottom-5"
+      className="no-print font-scale-isolated fixed right-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex items-center gap-0.5 rounded-full bg-white/92 p-1 shadow-float backdrop-blur-md lg:right-5 lg:bottom-5"
     >
       <button
         type="button"

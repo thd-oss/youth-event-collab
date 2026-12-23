@@ -1146,7 +1146,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
       {/* 풀 헤더 (>=680px 메인 컨테이너): 공식 연간계획안 헤더 + KPI + 5탭 전환 */}
       {!hideAnnualChrome && (
-        <section className="hidden space-y-t3 rounded-3xl border border-line bg-white p-t4 @min-[680px]/main:block">
+        <section className="hidden space-y-t3 rounded-3xl bg-white p-t4 shadow-card @min-[680px]/main:block">
         <div className="flex flex-wrap items-start justify-between gap-t3">
           <div className="min-w-[min(100%,15rem)] flex-1">
             <div className="flex flex-wrap items-center gap-t2">
@@ -1325,10 +1325,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           {/* Zone 1 (Chrome): 캔버스 일체형 1줄 검색·필터·보기 전환 레일 */}
           {/* (분기·주관·태그 조건 칩은 모두 '필터' 시트 안으로 통합)      */}
           {/* ========================================================== */}
-          <section className="@container/ctrl space-y-t2 px-4 py-1 @min-[680px]/main:px-0.5 @min-[680px]/main:py-0">
+          <section className="@container/ctrl space-y-t2 px-0.5 py-1 @min-[680px]/main:py-0">
             {/* 분기 미니맵은 풀 연간계획안(비-onlyEventsMode)에서만 유지; 행사 목록 탭에서는 아래 4분기 보드와 중복 제거 */}
             {!onlyEventsMode && (
-              <div className="hidden rounded-3xl border border-line bg-surface-subtle p-t4 @min-[680px]/main:block">
+              <div className="hidden rounded-3xl bg-white p-t4 shadow-card-soft @min-[680px]/main:block">
                 <div className="mb-t2 flex items-center justify-between gap-t2">
                   <span className="text-[12px] font-bold text-ink-secondary">분기별 흐름</span>
                   {quarterFilter !== 'all' && (
@@ -1358,12 +1358,12 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               prev === bucket.key ? 'all' : bucket.key
                             )
                           }
-                          className={`@container/qcard flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition ${
+                          className={`@container/qcard flex w-full min-w-0 flex-col justify-between rounded-2xl px-3 py-2.5 text-left transition ${
                             selected
-                              ? 'border-ink-primary bg-ink-primary text-white shadow-xs'
+                              ? 'bg-ink-primary text-white shadow-card'
                               : bucket.isCurrentQuarter
-                              ? 'border-brand-border bg-white hover:border-brand-primary'
-                              : 'border-line bg-white/80 hover:border-ink-subtle hover:bg-white'
+                              ? 'bg-brand-soft shadow-tile hover:bg-brand-border/50 hover:shadow-card'
+                              : 'bg-white shadow-tile hover:shadow-card'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-t2">
@@ -1510,7 +1510,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                   {actionsMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute top-full right-0 z-30 mt-t2 w-40 rounded-2xl border border-line bg-white p-1.5 shadow-lg"
+                      className="absolute top-full right-0 z-30 mt-t2 w-40 rounded-2xl bg-white p-1.5 shadow-float"
                     >
                       <button
                         type="button"
@@ -1662,7 +1662,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           </section>
 
           {filteredEvents.length === 0 ? (
-            <div className="bg-white p-t4 @min-[680px]/main:bg-transparent @min-[680px]/main:p-0">
+            <div className="rounded-[22px] bg-white p-t4 shadow-card @min-[680px]/main:bg-transparent @min-[680px]/main:p-0 @min-[680px]/main:shadow-none">
               <EmptyStateCard
                 icon={<CalendarDays className="h-5 w-5 text-brand-primary" />}
                 title={
@@ -1701,7 +1701,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 {visibleQuarters
                   .filter((b) => b.items.length > 0)
                   .map((bucket) => (
-                    <section key={bucket.key} className="bg-white">
+                    <section key={bucket.key} className="overflow-hidden rounded-[22px] bg-white shadow-card">
                       {/* 분기 헤더 (예산·월범위 중복 제거) */}
                       <div
                         className={`flex items-center justify-between gap-t2 px-4 py-3 ${
@@ -1750,10 +1750,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                 return (
                                   <article
                                     key={evt.id}
-                                    className={`rounded-2xl p-t3 transition-colors duration-150 ${
+                                    className={`rounded-2xl p-t3 shadow-tile transition-shadow duration-150 ${
                                       isDone
-                                        ? 'bg-surface-subtle active:bg-[#F2F5FA]'
-                                        : 'bg-surface-subtle active:bg-[#EDF2F9]'
+                                        ? 'bg-white active:shadow-card'
+                                        : 'bg-white active:shadow-card'
                                     }`}
                                   >
                                     <button
@@ -1813,7 +1813,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                       {renderEventAssigneeControl(
                                         evt,
                                         ownerInfo,
-                                        'tinted'
+                                        'white'
                                       )}
                                     </div>
                                   </article>
@@ -1845,10 +1845,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                     return (
                       <div
                         key={bucket.key}
-                        className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white ${
+                        className={`flex min-w-0 flex-col overflow-hidden rounded-3xl bg-white ${
                           bucket.isCurrentQuarter
-                            ? 'border-[#C8DCFA] shadow-[0_2px_10px_rgba(49,130,246,0.07)]'
-                            : 'border-line shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                            ? 'shadow-card-hover'
+                            : 'shadow-card'
                         }`}
                       >
                         {/* 분기 컬럼 헤더 (예산·월범위 중복 제거) */}
@@ -1920,7 +1920,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openCreatePlanModal(bucket.quarter)}
-                                className="flex h-28 w-full flex-col items-center justify-center gap-t1 rounded-2xl border border-dashed border-[#D8DDE3] bg-surface-subtle px-3 text-center text-[12px] font-semibold text-ink-muted transition hover:border-brand-primary hover:bg-brand-soft hover:text-brand-primary"
+                                className="flex h-28 w-full flex-col items-center justify-center gap-t1 rounded-2xl bg-surface-subtle px-3 text-center text-[12px] font-semibold text-ink-muted transition hover:bg-brand-soft hover:text-brand-primary"
                               >
                                 <Plus className="h-4 w-4 shrink-0" />
                                 <span className="whitespace-nowrap">
@@ -1928,7 +1928,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                 </span>
                               </button>
                             ) : (
-                              <div className="flex h-28 items-center justify-center rounded-2xl border border-dashed border-line bg-surface-subtle px-3 text-center text-[12px] text-ink-subtle">
+                              <div className="flex h-28 items-center justify-center rounded-2xl bg-surface-subtle px-3 text-center text-[12px] text-ink-subtle">
                                 일정 없음
                               </div>
                             )
@@ -1960,10 +1960,10 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                     return (
                                       <article
                                         key={evt.id}
-                                        className={`@container/ecard rounded-2xl p-t3 transition-colors duration-150 ${
+                                        className={`@container/ecard rounded-2xl p-t3 shadow-tile transition-shadow duration-150 ${
                                           isDone
-                                            ? 'bg-surface-subtle hover:bg-[#F2F5FA]'
-                                            : 'bg-surface-subtle hover:bg-[#EDF2F9]'
+                                            ? 'bg-white hover:shadow-card'
+                                            : 'bg-white hover:shadow-card'
                                         }`}
                                       >
                                         <button
@@ -2023,7 +2023,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                           {renderEventAssigneeControl(
                                             evt,
                                             ownerInfo,
-                                            'tinted'
+                                            'white'
                                           )}
                                         </div>
                                       </article>
@@ -2043,7 +2043,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                 /* 풀 뷰(>=680px) 보조: 분기 구분선 + Sticky 1열 상세 표      */
                 /* (총 최소폭 866px <= 984px — 1280/1440px 가로 스크롤 0px)   */
                 /* ========================================================== */
-                <section className="hidden overflow-hidden rounded-3xl border border-line bg-white @min-[680px]/main:block">
+                <section className="hidden overflow-hidden rounded-3xl bg-white shadow-card @min-[680px]/main:block">
                   <div className="matrix-table-wrapper scrollable-panel" tabIndex={0}>
                     <table className="matrix-table text-left text-[12.5px]">
                       <thead>
@@ -2318,7 +2318,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'print' && (
             <div className="space-y-t4">
-              <div className="rounded-2xl border border-line bg-surface-subtle p-t3">
+              <div className="rounded-2xl bg-surface-subtle p-t3 shadow-tile">
                 <div className="flex flex-wrap items-start justify-between gap-t3 border-b border-line pb-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-bold text-brand-primary">
@@ -2418,7 +2418,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'kakao' && (
             <div className="space-y-t3">
-              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl border border-line bg-surface-subtle p-t3 text-[12px] leading-relaxed whitespace-pre-wrap text-ink-primary">
+              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl bg-surface-subtle p-t3 shadow-tile text-[12px] leading-relaxed whitespace-pre-wrap text-ink-primary">
                 {kakaoPreview}
               </pre>
               <button
@@ -2434,7 +2434,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'markdown' && (
             <div className="space-y-t3">
-              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl border border-line bg-surface-subtle p-t3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-ink-primary">
+              <pre className="scrollable-panel max-h-72 overflow-auto rounded-2xl bg-surface-subtle p-t3 shadow-tile font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-ink-primary">
                 {markdownPreview}
               </pre>
               <button
@@ -2452,7 +2452,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
           {exportTab === 'csv' && (
             <div className="space-y-t4">
-              <div className="overflow-hidden rounded-2xl border border-line bg-surface-subtle">
+              <div className="overflow-hidden rounded-2xl bg-surface-subtle shadow-tile">
                 <div className="flex flex-wrap items-center justify-between gap-t2 border-b border-line px-3.5 py-2.5 text-[11.5px] font-semibold text-ink-secondary">
                   <span className="whitespace-nowrap">엑셀 · 구글시트 호환</span>
                   <span className="whitespace-nowrap rounded-md bg-white px-2 py-0.5 text-ink-primary tabular-nums ring-1 ring-line">
@@ -2824,7 +2824,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           ) : (
             onAssignTf &&
             onRemoveTf && (
-              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-surface-subtle px-3.5 py-3 shadow-tile">
                 <div className="min-w-0 flex-1 space-y-t1">
                   <span className="block text-[12px] font-semibold text-ink-muted">
                     행사 담당자
@@ -2855,7 +2855,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           )}
 
           {/* 플레이북 템플릿 · TF 자원 모집 설정 */}
-          <div className="space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3">
+          <div className="space-y-t3 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
             {!editingEvent && (
               <div className="min-w-0">
                 <label className="mb-t2 block text-[12px] font-semibold text-ink-muted">

@@ -129,7 +129,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
     >
       <div className="space-y-t4">
         {/* 등록된 회기 목록 */}
-        <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-line bg-white">
+        <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl bg-white shadow-tile">
           {snapshot.terms.map((term) => {
             const isSelected = term.id === activeTerm.id;
             const eventCount = snapshot.events.filter(
@@ -184,7 +184,7 @@ export const TermSwitcherModal: React.FC<TermSwitcherModalProps> = ({
 
         {/* 관리자 전용 새 회기 만들기 */}
         {canManageTerm && onCreateNewTerm && (
-          <div className="rounded-2xl border border-line bg-surface-subtle p-t3">
+          <div className="rounded-2xl bg-surface-subtle p-t3 shadow-tile">
             {!createExpanded ? (
               <button
                 type="button"

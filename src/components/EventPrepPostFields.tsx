@@ -150,7 +150,7 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
   }
 
   return (
-    <div className="@container space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3">
+    <div className="@container space-y-t3 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
       <div className="flex flex-wrap items-center justify-between gap-t2">
         <p className="text-ko-wrap text-[0.78125rem] font-bold text-ink-primary">
           준비 · 정산 기간
@@ -164,7 +164,7 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
 
       <div className="grid grid-cols-1 gap-t3 @min-[420px]:grid-cols-2">
         {/* 사전 준비 */}
-        <div className="min-w-0 space-y-t2 rounded-xl border border-line bg-white p-t3">
+        <div className="min-w-0 space-y-t2 rounded-xl bg-white p-t3 shadow-tile">
           <div className="flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={prepInputId}
@@ -216,7 +216,7 @@ export const EventPrepPostFields: React.FC<EventPrepPostFieldsProps> = ({
         </div>
 
         {/* 사후 정산 */}
-        <div className="min-w-0 space-y-t2 rounded-xl border border-line bg-white p-t3">
+        <div className="min-w-0 space-y-t2 rounded-xl bg-white p-t3 shadow-tile">
           <div className="flex flex-wrap items-center justify-between gap-t2">
             <label
               htmlFor={postInputId}

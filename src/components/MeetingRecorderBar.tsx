@@ -97,7 +97,7 @@ export const MeetingRecorderBar: React.FC<MeetingRecorderBarProps> = ({
       aria-label="회의 녹음 상태"
       className="no-print fixed right-3 bottom-20 left-3 z-40 mx-auto max-w-[440px] sm:bottom-5"
     >
-      <div className="flex items-center justify-between gap-t2 rounded-2xl border border-ink-primary/10 bg-ink-primary/95 px-3.5 py-2.5 text-white shadow-xl backdrop-blur-md">
+      <div className="flex items-center justify-between gap-t2 rounded-2xl bg-ink-primary/95 px-3.5 py-2.5 text-white shadow-float backdrop-blur-md">
         {/* 좌측: 상태 점 + 타이머 + 레벨 바 */}
         <div className="flex min-w-0 items-center gap-t2">
           <span

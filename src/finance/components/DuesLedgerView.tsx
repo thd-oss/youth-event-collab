@@ -313,7 +313,6 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
       {/* 1. 현재 회비 잔액 히어로 요약 카드 (자체 회비 에메랄드 시맨틱) */}
       <ContentZone
         variant="metric"
-        className="ring-1 ring-inset ring-[#B7EBD4]/80"
       >
         <div className="space-y-t1">
           <p className="type-meta font-semibold">
@@ -337,7 +336,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
               setFCarryover(String(duesLedger.carryoverBalance));
               setCarryoverModalOpen(true);
             }}
-            className="group flex items-center justify-between rounded-2xl bg-surface-subtle px-4 py-3 text-left ring-1 ring-surface-recessed transition hover:bg-surface-canvas"
+            className="group flex items-center justify-between rounded-2xl bg-white px-4 py-3 text-left shadow-tile transition hover:shadow-card"
           >
             <div>
               <p className="type-meta font-semibold">
@@ -353,7 +352,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             </span>
           </button>
 
-          <div className="rounded-2xl bg-[#F2FBF7] px-4 py-3 ring-1 ring-[#B7EBD4]/80">
+          <div className="rounded-2xl bg-[#F2FBF7] px-4 py-3 shadow-tile">
             <p className="type-meta font-semibold text-[#007A52]">
               {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 수입` : '연간 수입'}
             </p>
@@ -362,7 +361,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[#FFF0F1] px-4 py-3 ring-1 ring-[#FFD6D9]/80">
+          <div className="rounded-2xl bg-[#FFF0F1] px-4 py-3 shadow-tile">
             <p className="type-meta font-semibold text-[#C81E2B]">
               {scope === 'monthly' ? `${Number(yearMonth.slice(5))}월 지출` : '연간 지출'}
             </p>
@@ -445,7 +444,7 @@ export const DuesLedgerView: React.FC<DuesLedgerViewProps> = ({
             }
           />
         ) : (
-          <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-surface-canvas">
+          <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl bg-white shadow-tile">
             {visibleRows.map((row) => {
               const isIncome = row.type === 'income';
               return (

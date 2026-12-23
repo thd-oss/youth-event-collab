@@ -241,7 +241,7 @@ export const MeetingEventOpinionsEditor: React.FC<
   return (
     <div className="space-y-t4">
       {/* 1. 행사별 의견 입력 영역 */}
-      <section className="space-y-t3 rounded-2xl border border-line bg-surface-subtle p-t3">
+      <section className="space-y-t3 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
         <div className="flex flex-wrap items-center justify-between gap-t2">
           <div className="flex items-center gap-t2">
             <CalendarDays className="h-4 w-4 shrink-0 text-brand-primary" />
@@ -263,7 +263,7 @@ export const MeetingEventOpinionsEditor: React.FC<
               return (
                 <div
                   key={item.id}
-                  className="space-y-t2 rounded-xl border border-line bg-white p-t3"
+                  className="space-y-t2 rounded-xl bg-white p-t3 shadow-tile"
                 >
                   <div className="flex items-center justify-between gap-t2">
                     <div className="flex min-w-0 flex-1 items-center gap-t2">
@@ -365,7 +365,7 @@ export const MeetingEventOpinionsEditor: React.FC<
       </section>
 
       {/* 2. 기타 (행사 외 논의사항) 전용 칸 */}
-      <div className="space-y-t2 rounded-2xl border border-line bg-white p-t3">
+      <div className="space-y-t2 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
         <label
           htmlFor={etcInputId}
           className="flex items-center gap-t1 text-[13px] font-bold text-ink-primary"

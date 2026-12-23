@@ -138,7 +138,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
         key={evt.id}
         type="button"
         onClick={() => onSelectEvent(evt.id)}
-        className="group flex w-full min-w-0 items-center justify-between gap-t2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.035)] transition hover:ring-1 hover:ring-brand-primary/45"
+        className="group flex w-full min-w-0 items-center justify-between gap-t2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-tile transition hover:shadow-card"
       >
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-semibold text-ink-primary group-hover:text-brand-primary">

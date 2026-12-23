@@ -83,7 +83,7 @@ export const MeetingSendToWorkspaceModal: React.FC<
       }
     >
       <form id={formId} onSubmit={onSubmit} className="space-y-t4">
-        <div className="rounded-2xl bg-brand-soft px-3.5 py-3 text-[13.5px] font-bold text-ink-primary ring-1 ring-[#D8E7FF]">
+        <div className="rounded-2xl bg-brand-soft px-3.5 py-3 text-[13.5px] font-bold text-ink-primary shadow-tile">
           <p className="text-ko-wrap">{itemText}</p>
         </div>
 

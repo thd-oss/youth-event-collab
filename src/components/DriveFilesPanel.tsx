@@ -588,7 +588,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
       />
 
       {/* 4탭 공통 1줄 컨트롤 바 (필터 · 단일 Primary CTA '파일 업로드' · ⋯) */}
-      <section className="flex flex-wrap items-center justify-between gap-t2 px-4 py-0.5 md:px-0.5 md:py-0">
+      <section className="flex flex-wrap items-center justify-between gap-t2 px-0.5 py-0.5 md:py-0">
         <div className="flex min-w-0 flex-wrap items-center gap-t2">
           {hasItemsInWorkspace && (
             <>
@@ -758,7 +758,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
           {newFolderOpen && canWrite && (
             <form
               onSubmit={(e) => void handleCreateSubfolderSubmit(e)}
-              className="flex flex-col gap-t2 rounded-2xl border border-brand-border bg-brand-soft p-t3 @min-[460px]:flex-row @min-[460px]:items-center"
+              className="flex flex-col gap-t2 rounded-2xl bg-brand-soft p-t3 shadow-tile @min-[460px]:flex-row @min-[460px]:items-center"
             >
               <input
                 type="text"
@@ -801,7 +801,7 @@ export const DriveFilesPanel: React.FC<DriveFilesPanelProps> = ({
               {uploadingJobs.map((job) => (
                 <div
                   key={job.localId}
-                  className="rounded-2xl border border-brand-border bg-brand-soft/40 px-3.5 py-2.5"
+                  className="rounded-2xl bg-brand-soft/50 px-3.5 py-2.5 shadow-tile"
                 >
                   <div className="mb-t1 flex items-center justify-between gap-t2 text-[12px]">
                     <FilenameTruncate

@@ -244,8 +244,8 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
       />
 
       {copiedNotice && (
-        <div className="no-print px-4 md:px-0">
-          <div className="px-4 py-2.5 rounded-2xl border border-brand-border bg-brand-soft text-brand-primary text-[13px] font-semibold flex items-center gap-t2">
+        <div className="no-print px-0.5 md:px-0">
+          <div className="px-4 py-2.5 rounded-2xl bg-brand-soft shadow-tile text-brand-primary text-[13px] font-semibold flex items-center gap-t2">
             <Check className="w-4 h-4 shrink-0" />
             <span className="break-words [word-break:keep-all]">
               {copiedNotice}
@@ -255,7 +255,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
       )}
 
       {/* 목장 선택 필터 칩 (전체·개별 단일 #191F28 활성 언어) */}
-      <div className="no-print px-4 md:px-0">
+      <div className="no-print px-0.5 md:px-0">
         <ResponsiveTabStrip
           variant="pill"
           surface="canvas"
@@ -320,7 +320,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
             {mokjangs.map((mj) => (
               <div
                 key={mj.id}
-                className="bg-white rounded-2xl p-t3 space-y-t3 border border-line"
+                className="bg-surface-subtle rounded-2xl p-t3 shadow-tile space-y-t3"
               >
                 <div className="flex items-start justify-between gap-t2">
                   <div className="min-w-0 flex-1">
@@ -333,7 +333,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                       onChange={(e) =>
                         handleMokjangFieldChange(mj.id, 'name', e.target.value)
                       }
-                      className="w-full h-9 px-3 rounded-xl bg-surface-subtle text-[13.5px] font-bold text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                      className="w-full h-9 px-3 rounded-xl bg-white text-[13.5px] font-bold text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     />
                   </div>
                   <button
@@ -362,7 +362,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           e.target.value
                         )
                       }
-                      className="w-full h-9 px-3 rounded-xl bg-surface-subtle text-[13px] text-ink-secondary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                      className="w-full h-9 px-3 rounded-xl bg-white text-[13px] text-ink-secondary focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     />
                   </div>
                   <div className="min-w-0">
@@ -380,7 +380,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           Math.max(1, Number(e.target.value) || 1)
                         )
                       }
-                      className="w-full h-9 px-3 rounded-xl bg-surface-subtle text-[13px] font-semibold text-ink-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                      className="w-full h-9 px-3 rounded-xl bg-white text-[13px] font-semibold text-ink-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     />
                   </div>
                 </div>
@@ -401,7 +401,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           parseDigits(e.target.value)
                         )
                       }
-                      className="w-full h-9 px-3 rounded-xl bg-surface-subtle text-right text-[13px] font-bold text-brand-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                      className="w-full h-9 px-3 rounded-xl bg-white text-right text-[13px] font-bold text-brand-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     />
                   </div>
                   <div className="min-w-0">
@@ -419,7 +419,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           parseDigits(e.target.value)
                         )
                       }
-                      className="w-full h-9 px-3 rounded-xl bg-surface-subtle text-right text-[13px] font-bold text-brand-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                      className="w-full h-9 px-3 rounded-xl bg-white text-right text-[13px] font-bold text-brand-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
                     />
                   </div>
                 </div>
@@ -604,14 +604,14 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
 
             {/* 전체 요약 3열 캡슐 */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-t3">
-              <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3">
+              <div className="bg-white shadow-tile rounded-2xl p-t3">
                 <div className="type-meta">총 배정</div>
                 <div className="mt-t1 text-[16px] sm:text-[17px] font-bold text-ink-secondary tabular-nums">
                   {formatWon(summary.grandTotalBudget)}
                 </div>
               </div>
 
-              <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3">
+              <div className="bg-white shadow-tile rounded-2xl p-t3">
                 <div className="type-meta">심방비</div>
                 <div className="mt-t1 text-[16px] sm:text-[17px] font-bold text-gold-ink tabular-nums">
                   {formatWon(summary.grandVisitationSpent)}{' '}
@@ -638,7 +638,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3">
+              <div className="bg-white shadow-tile rounded-2xl p-t3">
                 <div className="type-meta">회식비</div>
                 <div className="mt-t1 text-[16px] sm:text-[17px] font-bold text-ink-primary tabular-nums">
                   {formatWon(summary.grandFellowshipSpent)}{' '}
@@ -1003,7 +1003,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                           onSelectTransaction(tx);
                         }
                       }}
-                      className="w-full p-t3 rounded-2xl bg-surface-subtle ring-1 ring-surface-recessed hover:bg-surface-canvas flex items-start justify-between gap-t3 sm:gap-t4 cursor-pointer active:scale-[0.99] transition"
+                      className="w-full p-t3 rounded-2xl bg-white shadow-tile hover:shadow-card flex items-start justify-between gap-t3 sm:gap-t4 cursor-pointer active:scale-[0.99] transition"
                     >
                       <div className="min-w-0 flex-1 space-y-t1">
                         <div className="flex flex-wrap items-center gap-t2">

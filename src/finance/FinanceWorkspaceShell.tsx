@@ -3870,10 +3870,10 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       <div
         role="group"
         aria-label="청년부 자체 회비"
-        className={`shrink-0 rounded-2xl border p-1 transition-colors ${
+        className={`shrink-0 rounded-2xl p-1 transition-colors ${
           isDuesActive
-            ? 'border-[#00A870]/50 bg-[#E6F7F1]'
-            : 'border-[#B7EBD4] bg-[#F0FBF7] hover:border-[#00A870]/50'
+            ? 'bg-[#E6F7F1]'
+            : 'bg-[#F0FBF7] hover:bg-[#E6F7F1]'
         }`}
       >
         <button
@@ -4076,7 +4076,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       {/* 재정 전용 Google Drive 볼트 미개설 / 권한 부족 안내 배너 (@media print 시 숨김) */}
       {vaultStatus !== 'ready' && (
         <div className="no-print max-w-[980px] mx-auto px-4 sm:px-6 pt-3">
-          <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-t2 text-[13px] font-semibold text-[#92400E]">
+          <div className="rounded-2xl bg-[#FFFBEB] px-4 py-2.5 shadow-tile flex flex-wrap sm:flex-nowrap items-center justify-between gap-t2 text-[13px] font-semibold text-[#92400E]">
             <div className="flex items-start gap-t2 min-w-0 flex-1">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
               <span className="break-words [word-break:keep-all]">
@@ -4114,7 +4114,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       {/* 구글 드라이브 백업 오류 즉시 알림 배너 (@media print 시 숨김) */}
       {vaultStatus === 'ready' && syncStatus === 'error' && lastSyncError && (
         <div className="no-print max-w-[980px] mx-auto px-4 sm:px-6 pt-3">
-          <div className="rounded-2xl border border-[#FECDD3] bg-[#FFEEF0] px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-t2 text-[13px] font-semibold text-[#F04452]">
+          <div className="rounded-2xl bg-[#FFEEF0] px-4 py-2.5 shadow-tile flex flex-wrap sm:flex-nowrap items-center justify-between gap-t2 text-[13px] font-semibold text-[#F04452]">
             <div className="flex items-start gap-t2 min-w-0 flex-1">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span className="break-words [word-break:keep-all]">
@@ -4175,7 +4175,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       {/* ===================================================================
           메인 뷰 영역 (협업 모드와 동일: <768px 풀블리드 ContentZone / >=768px 라운드 카드)
          =================================================================== */}
-      <main className="mx-auto max-w-[980px] px-0 pt-1 md:px-6 md:pt-5 print:max-w-none print:p-0">
+      <main className="mx-auto max-w-[980px] px-3 pt-1 md:px-6 md:pt-5 print:max-w-none print:p-0">
         {activeView === 'ledger' && (
           <LedgerView
             yearMonth={yearMonth}

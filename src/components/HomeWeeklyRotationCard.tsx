@@ -87,7 +87,7 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
         <button
           type="button"
           onClick={onOpenRotations}
-          className="flex w-full items-center justify-between rounded-xl bg-white/75 px-3 py-2 text-left text-[12.5px] font-medium text-ink-muted transition hover:bg-white"
+          className="flex w-full items-center justify-between rounded-xl bg-white px-3 py-2 text-left text-[12.5px] font-medium text-ink-muted shadow-tile transition hover:shadow-card"
         >
           <span>순번표 없음</span>
           <span className="shrink-0 font-semibold text-brand-primary">만들기</span>
@@ -104,10 +104,10 @@ export const HomeWeeklyRotationCard: React.FC<HomeWeeklyRotationCardProps> = ({
                 key={schedule.id}
                 type="button"
                 onClick={onOpenRotations}
-                className={`flex min-w-0 flex-col items-start gap-0.5 rounded-xl px-2.5 py-2 text-left touch-manipulation transition-colors ${
+                className={`flex min-w-0 flex-col items-start gap-0.5 rounded-xl px-2.5 py-2 text-left shadow-tile touch-manipulation transition-all hover:shadow-card ${
                   isMine
-                    ? 'bg-[#E9F2FF] ring-1 ring-brand-border hover:bg-[#DFECFF]'
-                    : 'bg-white/85 ring-1 ring-[#EAEFF4] hover:bg-white'
+                    ? 'bg-brand-soft hover:bg-brand-border/50'
+                    : 'bg-white'
                 }`}
               >
                 <span className="w-full truncate text-[11px] font-semibold text-ink-muted">

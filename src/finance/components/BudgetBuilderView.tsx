@@ -1260,7 +1260,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     return (
       <form
         onSubmit={handleSubmitInlineAdd}
-        className="bg-surface-subtle rounded-2xl p-t3 space-y-t3 border border-line"
+        className="bg-surface-subtle rounded-2xl p-t3 shadow-tile space-y-t3"
       >
         <div className="flex items-center justify-between gap-t2">
           <span className="text-[13px] font-bold text-ink-primary truncate">
@@ -1664,7 +1664,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
       return (
         <div
           key={item.id}
-          className="bg-surface-subtle rounded-2xl p-t3 space-y-t3 border border-brand-primary/30"
+          className="bg-surface-subtle rounded-2xl p-t3 shadow-tile space-y-t3"
         >
           <div className="flex items-center justify-between gap-t2">
             <span className="text-[12.5px] font-bold text-brand-primary">
@@ -1999,7 +1999,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
     return (
       <section className="space-y-t3">
         {/* L2 섹션 헤더 (앱 전역 표준 SectionHeader · 18px ExtraBold) */}
-        <div className="px-4 pt-1 md:px-0">
+        <div className="px-0.5 pt-1 md:px-0">
           <SectionHeader
             title={isIncome ? '수입 예산' : '지출 예산'}
             tone="action"
@@ -2059,7 +2059,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         {/* 그룹 카드 목록 */}
         {groups.length === 0 ? (
           !isAddingNewGroup && (
-            <div className="px-4 md:px-0">
+            <div className="px-0.5 md:px-0">
               <EmptyStateCard
                 compact
                 icon={<FileText className="h-4 w-4" />}
@@ -2851,7 +2851,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
          ===================================================================== */}
       <div className="no-print space-y-t3">
         {/* Level 2: 1차 문서 전환 */}
-        <div className="px-4 md:px-0">
+        <div className="px-0.5 md:px-0">
           <ResponsiveTabStrip
             variant="underline"
             value={activeTemplate}
@@ -2877,7 +2877,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
         {/* Level 2.5: 특별예산 청구서 선택 행 */}
         {activeTemplate === 'retreat_claim' && (
-          <div className="px-4 md:px-0">
+          <div className="px-0.5 md:px-0">
             <div className="flex items-center gap-t2 overflow-x-auto no-scrollbar py-0.5">
               {claims.map((claimDoc, idx) => {
                 const isSelected = claimDoc.id === activeClaimDoc.id;
@@ -2991,10 +2991,10 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
       {/* 결재 확정 잠금 상태 바 (.no-print) */}
       {isLocked && (
-        <div className="no-print px-4 md:px-0">
+        <div className="no-print px-0.5 md:px-0">
           <div
             role="status"
-            className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-[#F3D19C] bg-[#FFFBEB] px-3.5 py-2.5 text-[#92400E]"
+            className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#FFFBEB] px-3.5 py-2.5 shadow-tile text-[#92400E]"
           >
             <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-0.5">
               <Lock
@@ -3028,7 +3028,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
       {/* 토스트 알림 */}
       {feedback && (
-        <div className="no-print px-4 md:px-0">
+        <div className="no-print px-0.5 md:px-0">
           <div className="px-4 py-3 rounded-2xl bg-brand-soft text-brand-primary text-[13px] font-bold">
             {feedback}
           </div>
@@ -3037,8 +3037,8 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
       {/* 세부 기간 계획 · 교회 지원 요청 불일치 소프트 경고 */}
       {activeTemplate === 'annual_budget' && budgetAudit.totalIssueCount > 0 && (
-        <div className="no-print px-4 md:px-0">
-          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#FFF8EB] px-4 py-2.5 text-[12.5px] font-semibold text-[#92400E] ring-1 ring-inset ring-[#FDE68A]">
+        <div className="no-print px-0.5 md:px-0">
+          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#FFF8EB] px-4 py-2.5 shadow-tile text-[12.5px] font-semibold text-[#92400E]">
             <span className="min-w-0 break-words [word-break:keep-all]">
               불일치 {budgetAudit.totalIssueCount}건:{' '}
               {[
@@ -3124,21 +3124,21 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
             {activeTemplate === 'annual_budget' ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-t3 tabular-nums">
-                <div className="rounded-2xl bg-surface-subtle px-3.5 py-3 ring-1 ring-inset ring-line">
+                <div className="rounded-2xl bg-white px-3.5 py-3 shadow-tile">
                   <div className="type-meta font-semibold">총예산</div>
                   <div className="text-[15.5px] font-bold text-ink-primary mt-0.5">
                     {formatWon(annualSupportSummary.totalExpense)}
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-surface-subtle px-3.5 py-3 ring-1 ring-inset ring-line">
+                <div className="rounded-2xl bg-white px-3.5 py-3 shadow-tile">
                   <div className="type-meta font-semibold">수입 예산</div>
                   <div className="text-[15.5px] font-bold text-brand-primary mt-0.5">
                     +{formatWon(annualSupportSummary.totalIncome)}
                   </div>
                 </div>
 
-                <div className="col-span-2 sm:col-span-1 rounded-2xl bg-surface-subtle px-3.5 py-3 ring-1 ring-inset ring-line">
+                <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white px-3.5 py-3 shadow-tile">
                   <div className="type-meta font-semibold">
                     수련회 · 월별 지원
                   </div>
@@ -3151,14 +3151,14 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             ) : (
               /* 지출 / 자체부담(설정 시트 연결) / 별도 수입 요약 캡슐 */
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-t3 tabular-nums">
-                <div className="rounded-2xl bg-surface-subtle px-3.5 py-3 ring-1 ring-inset ring-line">
+                <div className="rounded-2xl bg-white px-3.5 py-3 shadow-tile">
                   <div className="type-meta font-semibold">지출 총액</div>
                   <div className="text-[15.5px] font-bold text-ink-primary mt-0.5">
                     {formatWon(totalExpense)}
                   </div>
                 </div>
 
-                <div className="sm:order-3 rounded-2xl bg-surface-subtle px-3.5 py-3 ring-1 ring-inset ring-line">
+                <div className="sm:order-3 rounded-2xl bg-white px-3.5 py-3 shadow-tile">
                   <div className="type-meta font-semibold">별도 수입</div>
                   <div className="text-[15.5px] font-bold text-brand-primary mt-0.5">
                     +{formatWon(totalIncome)}
@@ -3166,7 +3166,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 </div>
 
                 {isLocked ? (
-                  <div className="col-span-2 sm:col-span-1 sm:order-2 rounded-2xl bg-surface-subtle px-3.5 py-3 ring-1 ring-inset ring-line">
+                  <div className="col-span-2 sm:col-span-1 sm:order-2 rounded-2xl bg-white px-3.5 py-3 shadow-tile">
                     <div className="type-meta font-semibold">자체 부담금</div>
                     <div className="text-[15.5px] font-bold text-ink-secondary mt-0.5 truncate">
                       -{formatWon(doc.selfBurdenAmount)}
@@ -3176,7 +3176,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsDocMetaExpanded(true)}
-                    className="group col-span-2 sm:col-span-1 sm:order-2 flex items-center justify-between gap-t2 rounded-2xl bg-surface-subtle px-3.5 py-3 text-left ring-1 ring-inset ring-line transition hover:bg-brand-soft/60 hover:ring-brand-primary/30 active:scale-[0.99]"
+                    className="group col-span-2 sm:col-span-1 sm:order-2 flex items-center justify-between gap-t2 rounded-2xl bg-white px-3.5 py-3 text-left shadow-tile transition hover:bg-brand-soft/60 hover:shadow-card active:scale-[0.99]"
                   >
                     <div className="min-w-0">
                       <div className="type-meta font-semibold">자체 부담금</div>
@@ -3270,7 +3270,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
 
                 return (
                   <section className="space-y-t3">
-                    <div className="px-4 pt-1 md:px-0">
+                    <div className="px-0.5 pt-1 md:px-0">
                       <SectionHeader
                         title="교회 지원 요청 금액"
                         tone="action"
@@ -4278,7 +4278,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
             </div>
 
             {/* 교회 지원 요청 금액 (수련회 지원 / 월별 사역 지원) */}
-            <div className="space-y-t3 bg-surface-subtle p-t3 rounded-2xl ring-1 ring-inset ring-line">
+            <div className="space-y-t3 bg-surface-subtle p-t3 shadow-tile rounded-2xl">
               <div className="flex items-center justify-between gap-t2">
                 <span className="text-[12.5px] font-bold text-ink-primary">
                   교회 지원 요청 금액
@@ -4300,7 +4300,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
               </div>
 
               {budgetAudit.supportIssues.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309] ring-1 ring-inset ring-[#FDE68A]">
+                <div className="flex flex-wrap items-center justify-between gap-t2 rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309]">
                   <span className="min-w-0 break-words [word-break:keep-all]">
                     {budgetAudit.supportIssues
                       .map((it) => `${it.label}(${it.detail})`)
@@ -4530,7 +4530,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                   annualSupportSummary.retreatClaimSplitSum >
                     annualSupportSummary.retreatSupport) &&
                   annualSupportSummary.retreatClaimSplitDiff !== 0 && (
-                    <div className="rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309] ring-1 ring-inset ring-[#FDE68A] tabular-nums">
+                    <div className="rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309] tabular-nums">
                       겨울·여름 합계(
                       {formatNumber(annualSupportSummary.retreatClaimSplitSum)}
                       원)가 수련회 지원 금액(
@@ -4549,7 +4549,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 {Boolean(doc.churchSupportPlan?.retreatNoteOverride?.trim()) &&
                   (annualSupportSummary.winterClaimAmount !== null ||
                     annualSupportSummary.summerClaimAmount !== null) && (
-                    <div className="flex items-center justify-between gap-t2 rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309] ring-1 ring-inset ring-[#FDE68A]">
+                    <div className="flex items-center justify-between gap-t2 rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11.5px] font-semibold text-[#B45309]">
                       <span>
                         직접 편집 본문이 우선 적용 중이어서 위 분할 금액이 자동
                         반영되지 않습니다.
@@ -4569,7 +4569,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
                 {annualSupportSummary.winterClaimAmount === null &&
                   annualSupportSummary.summerClaimAmount === null &&
                   Boolean(doc.churchSupportPlan?.retreatScheduleNote?.trim()) && (
-                    <div className="flex items-center justify-between gap-t2 rounded-xl bg-white px-3 py-2 text-[12px] text-ink-secondary ring-1 ring-inset ring-line">
+                    <div className="flex items-center justify-between gap-t2 rounded-xl bg-white px-3 py-2 text-[12px] text-ink-secondary shadow-tile">
                       <span className="truncate">
                         {doc.churchSupportPlan?.retreatScheduleNote}
                       </span>
@@ -4756,7 +4756,7 @@ export const BudgetBuilderView: React.FC<BudgetBuilderViewProps> = ({
         ) : (
         <div className="space-y-t4">
           {/* 자체 부담금 */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-t3 bg-surface-subtle p-t3 rounded-2xl ring-1 ring-inset ring-line">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-t3 bg-surface-subtle p-t3 shadow-tile rounded-2xl">
             <div className="sm:col-span-7">
               <label className="block text-[11.5px] font-semibold text-ink-secondary mb-t2">
                 자체 부담금 내역

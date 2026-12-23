@@ -964,7 +964,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                 <div
                   ref={cutCanvasRef}
                   onPointerUp={handleCanvasPointerUp}
-                  className="relative w-full max-w-[360px] mx-auto select-none rounded-2xl overflow-hidden bg-[#FFFFFF] border border-line"
+                  className="relative w-full max-w-[360px] mx-auto select-none rounded-2xl overflow-hidden bg-white shadow-tile"
                 >
                   {isReceiptImgLoading && !resolvedReceiptSrc ? (
                     <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-t2 text-ink-subtle">
@@ -1109,7 +1109,7 @@ export const ReceiptSplitEditor: React.FC<ReceiptSplitEditorProps> = ({
                         </div>
                       )}
 
-                      <div className="bg-[#FFFFFF] rounded-2xl p-t3 border border-line space-y-t3">
+                      <div className="bg-white rounded-2xl p-t3 shadow-tile space-y-t3">
                         {/* 슬롯 카드 헤더 */}
                         <div className="flex flex-wrap items-center justify-between gap-t2">
                           <div className="flex items-center gap-t2">

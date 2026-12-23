@@ -497,16 +497,16 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
                       onDrop={(e) => handleDrop(e, pageIdx, slotIdx)}
                       onDragEnd={handleDragEnd}
                       onClick={() => handleSlotTap(pageIdx, slotIdx)}
-                      className={`relative rounded-2xl border bg-[#FFFFFF] p-2.5 sm:p-3 flex flex-col justify-between gap-2 overflow-hidden min-w-0 cursor-pointer select-none transition-all ${
+                      className={`relative rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2 overflow-hidden min-w-0 cursor-pointer select-none transition-all ${
                         isOverflowSlot ? 'border-l-4 border-l-brand-primary' : ''
                       } ${
                         isSelected
-                          ? 'border-brand-primary ring-2 ring-brand-primary bg-brand-soft/30'
+                          ? 'ring-2 ring-brand-primary bg-brand-soft/45 shadow-card'
                           : isDragOver
-                            ? 'border-brand-primary ring-2 ring-brand-primary bg-brand-soft/45'
+                            ? 'ring-2 ring-brand-primary bg-brand-soft/60 shadow-card'
                             : isSwapTargetHint
-                              ? 'border-brand-primary/45 hover:border-brand-primary'
-                              : 'border-line hover:border-line-strong'
+                              ? 'bg-brand-soft/30 shadow-tile hover:bg-brand-soft/50 hover:shadow-card'
+                              : 'bg-white shadow-tile hover:shadow-card'
                       }`}
                     >
                       {/* 드롭 오버레이 칩 */}
@@ -635,7 +635,7 @@ export const ReceiptPlacementBoard: React.FC<ReceiptPlacementBoardProps> = ({
       </div>
 
       {/* 하단 페이지 추가 버튼 */}
-      <div className="px-4 md:px-0">
+      <div className="px-0.5 md:px-0">
         <button
           type="button"
           onClick={onAddPage}

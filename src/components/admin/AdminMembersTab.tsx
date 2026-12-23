@@ -477,7 +477,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
               return (
                 <div
                   key={role.id}
-                  className="space-y-t3 rounded-2xl border border-line bg-white p-t3"
+                  className="space-y-t3 rounded-2xl bg-white p-t3 shadow-tile"
                 >
                   <div className="flex items-start justify-between gap-t2">
                     <div className="min-w-0 flex-1 space-y-t1">

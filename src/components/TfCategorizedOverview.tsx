@@ -252,7 +252,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
   return (
     <div className="@container space-y-t5">
       {/* 상단 유목화 기준 전환 + 검색 + 카톡 복사 */}
-      <section className="space-y-t3 bg-white px-4 py-3.5 md:rounded-3xl md:border md:border-line md:p-t4">
+      <section className="space-y-t3 rounded-[22px] bg-white px-4 py-3.5 shadow-card md:rounded-3xl md:p-t4">
         <div className="flex flex-col gap-t2 @min-[560px]:flex-row @min-[560px]:items-center @min-[560px]:justify-between">
           <div className="min-w-0">
             <h3 className="flex items-center gap-t2 text-[15px] font-extrabold text-ink-primary">
@@ -346,7 +346,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
             return (
               <section
                 key={group.id}
-                className="space-y-t3 bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4"
+                className="space-y-t3 rounded-[22px] bg-white px-4 py-4 shadow-card md:rounded-3xl md:p-t4"
               >
                 {/* 그룹 헤더 */}
                 <div className="flex flex-wrap items-center justify-between gap-t2">
@@ -402,7 +402,7 @@ export const TfCategorizedOverview: React.FC<TfCategorizedOverviewProps> = ({
                     return (
                       <article
                         key={evt.id}
-                        className="flex min-w-0 flex-col justify-between gap-t3 rounded-2xl border border-line bg-surface-subtle p-t3 transition hover:border-line-strong hover:bg-white"
+                        className="flex min-w-0 flex-col justify-between gap-t3 rounded-2xl bg-white p-t3 shadow-tile transition hover:shadow-card"
                       >
                         <div className="space-y-t2">
                           <div className="flex items-start justify-between gap-t2">

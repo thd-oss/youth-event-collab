@@ -268,7 +268,7 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
             return (
               <div
                 key={rev.id}
-                className="overflow-hidden rounded-2xl border border-line bg-white"
+                className="overflow-hidden rounded-2xl bg-white shadow-tile"
               >
                 <button
                   type="button"
@@ -329,7 +329,7 @@ export const BylawsHistoryModal: React.FC<BylawsHistoryModalProps> = ({
                         제목 또는 서식 변경이 기록되었습니다.
                       </p>
                     ) : (
-                      <div className="scrollable-panel max-h-64 space-y-t1 overflow-y-auto rounded-xl border border-line bg-white p-t3 text-[12px] leading-relaxed">
+                      <div className="scrollable-panel max-h-64 space-y-t1 overflow-y-auto rounded-xl bg-white p-t3 text-[12px] leading-relaxed shadow-tile">
                         {changedOnly.map((line, lineIdx) => (
                           <div
                             key={`${rev.id}-diff-${lineIdx}`}

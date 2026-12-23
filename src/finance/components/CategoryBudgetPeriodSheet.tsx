@@ -305,7 +305,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
     const defaultMonthly = buildDefaultMonthlyBudget(annualBudget);
 
     return (
-      <div className="mt-t2 rounded-xl bg-white ring-1 ring-brand-border p-t3 space-y-t3">
+      <div className="mt-t2 rounded-xl bg-white shadow-tile p-t3 space-y-t3">
         {/* 기간 모드 선택 칩 */}
         <div
           role="radiogroup"
@@ -819,7 +819,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
         {categories.map((catNode) => (
           <div
             key={catNode.planKey}
-            className="rounded-2xl bg-surface-subtle ring-1 ring-surface-recessed p-t3 space-y-t2"
+            className="rounded-2xl bg-white shadow-tile p-t3 space-y-t2"
           >
             {/* 1차 사역 행 */}
             {renderNodeRow({

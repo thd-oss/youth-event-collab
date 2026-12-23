@@ -153,7 +153,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
   return (
     <div className="space-y-t3">
       {/* 1. 웹 푸시 알림 기기 설정 */}
-      <div className="space-y-t3 rounded-2xl border border-surface-canvas bg-surface-subtle p-t3">
+      <div className="space-y-t3 rounded-2xl bg-white p-t3 shadow-tile">
         <div className="flex items-center justify-between gap-t2">
           <div className="flex min-w-0 items-center gap-t2">
             <Smartphone className="h-4 w-4 shrink-0 text-ink-secondary" />
@@ -228,7 +228,7 @@ export const PersonalDeviceCalendarPanel: React.FC<
       </div>
 
       {/* 2. 개인 캘린더 (.ics) 연동 */}
-      <div className="space-y-t3 rounded-2xl border border-surface-canvas bg-surface-subtle p-t3">
+      <div className="space-y-t3 rounded-2xl bg-white p-t3 shadow-tile">
         <div className="flex items-center justify-between gap-t2">
           <div className="flex min-w-0 items-center gap-t2">
             <CalendarDays className="h-4 w-4 shrink-0 text-ink-secondary" />

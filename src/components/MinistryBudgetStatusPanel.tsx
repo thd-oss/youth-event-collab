@@ -281,7 +281,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
                   return (
                     <div
                       key={clause.id}
-                      className="min-w-0 rounded-2xl bg-white p-t3 ring-1 ring-[#E7ECF2]"
+                      className="min-w-0 rounded-2xl bg-white p-t3 shadow-tile"
                     >
                       <div className="flex flex-wrap items-center gap-t2">
                         <span
@@ -740,7 +740,7 @@ export const MinistryBudgetStatusPanel: React.FC<MinistryBudgetStatusPanelProps>
             {draftClauses.map((clause, idx) => (
               <div
                 key={clause.id}
-                className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
+                className="space-y-t2 rounded-2xl bg-surface-subtle p-t3 shadow-tile"
               >
                 <div className="flex flex-wrap items-center gap-t2">
                   <select

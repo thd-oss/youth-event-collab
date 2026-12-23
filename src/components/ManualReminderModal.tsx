@@ -256,7 +256,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             searchLabel="알림 받을 회원 검색"
           />
         ) : (
-          <div className="rounded-2xl border border-line bg-surface-subtle p-t3">
+          <div className="rounded-2xl bg-surface-subtle p-t3 shadow-tile">
             <AudienceGroupSelector
               snapshot={snapshot}
               termId={activeTerm.id}

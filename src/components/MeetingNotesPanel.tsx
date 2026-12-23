@@ -941,7 +941,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
     <div className="@container space-y-t5">
       {/* Zone 1 (Chrome): 캔버스 일체형 검색 + 단일 Primary CTA 레일 (작업실 임베드 시 중복 제목 숨김) */}
       {notes.length > 0 && (
-        <section className="@container flex flex-col gap-t2 px-4 py-0.5 @min-[540px]:flex-row @min-[540px]:items-center @min-[540px]:justify-between md:px-0.5">
+        <section className="@container flex flex-col gap-t2 px-0.5 py-0.5 @min-[540px]:flex-row @min-[540px]:items-center @min-[540px]:justify-between">
           {scope !== 'EVENT_TF' && !hideHeaderCreateActions && (
             <div className="flex min-w-0 items-center gap-t2">
               <h3 className="type-zone-title text-ko-wrap">{scopeTitle}</h3>
@@ -1103,7 +1103,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
             return (
               <article
                 key={note.id}
-                className="@container overflow-x-clip bg-white md:rounded-3xl md:border md:border-line md:shadow-xs"
+                className="@container overflow-x-clip rounded-[22px] bg-white shadow-card md:rounded-3xl"
               >
                 <div className="space-y-t2 px-4 py-3.5 md:px-5 md:py-4">
                   {/* 핵심 배지 2~3개로 압축 (날짜 · 진행 요약 · 공식 문서/AI 보충) */}

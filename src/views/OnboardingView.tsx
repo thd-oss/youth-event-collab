@@ -295,7 +295,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         {/* 정식 실사용 모드 (Google Direct · 무서버 Drive/Sheets SSOT)  */}
         {/* ============================================================ */}
         {isGoogleDirect ? (
-          <section className="@container min-w-0 rounded-2xl border border-line bg-white p-t4 sm:rounded-3xl">
+          <section className="@container min-w-0 rounded-2xl bg-white p-t4 shadow-card sm:rounded-3xl">
             {/* Case 1: Google OAuth Client ID 미등록 (로컬/미설정 폴백) */}
             {!effectiveGoogleClientId ? (
               <form onSubmit={handleSaveClientId} className="space-y-t4">
@@ -310,7 +310,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 </div>
 
                 {currentOrigin && (
-                  <div className="rounded-2xl border border-line bg-surface-subtle p-t3">
+                  <div className="rounded-2xl bg-surface-subtle p-t3 shadow-tile">
                     <p className="text-[11px] font-semibold text-ink-muted">
                       승인된 JavaScript 원본
                     </p>
@@ -405,10 +405,10 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 </div>
 
                 <div
-                  className={`flex min-w-0 items-center gap-t3 rounded-2xl border px-3.5 py-3 ${
+                  className={`flex min-w-0 items-center gap-t3 rounded-2xl px-3.5 py-3 shadow-tile ${
                     pendingAccessState.status === 'rejected'
-                      ? 'border-[#FECDD3] bg-[#FFF8F8]'
-                      : 'border-[#FDE68A] bg-[#FFFDF5]'
+                      ? 'bg-[#FFF8F8]'
+                      : 'bg-[#FFFDF5]'
                   }`}
                 >
                   {pendingAccessState.picture && !avatarLoadError ? (
@@ -449,7 +449,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   onUpdatePendingAccessName && (
                     <form
                       onSubmit={(e) => void handleSaveRealName(e)}
-                      className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
+                      className="space-y-t2 rounded-2xl bg-surface-subtle p-t3 shadow-tile"
                     >
                       <div className="flex items-center justify-between gap-t2">
                         <label
@@ -539,7 +539,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             ) : pendingGoogleProfile ? (
               /* Case 3: 개인 Google 로그인 완료 + 아직 멤버 미등록 */
               <div className="space-y-t4">
-                <div className="flex items-center justify-between gap-t2 rounded-2xl border border-[#D1FAE5] bg-[#F3FBF7] px-3.5 py-3">
+                <div className="flex items-center justify-between gap-t2 rounded-2xl bg-[#F3FBF7] px-3.5 py-3 shadow-tile">
                   <div className="flex min-w-0 flex-1 items-center gap-t2">
                     <MemberAvatar
                       name={pendingGoogleProfile.name || pendingGoogleProfile.email}
@@ -645,7 +645,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             ) : bootNetworkError && onRetryBootSync ? (
               /* Case 2A: 부팅 동기화 중 네트워크/오프라인 오류 */
               <div className="space-y-t4">
-                <div className="flex items-start gap-t2 rounded-2xl border border-[#FECDD3] bg-[#FFF8F8] px-3.5 py-3">
+                <div className="flex items-start gap-t2 rounded-2xl bg-[#FFF8F8] px-3.5 py-3 shadow-tile">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F04452]" />
                   <p
                     role="alert"
@@ -690,7 +690,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               /* Case 2: Client ID 준비됨 + Google 미로그인 / 세션 만료 재연결 (단일 주 CTA) */
               <div className="space-y-t3">
                 {rememberedAccount && (
-                  <div className="flex min-w-0 items-center gap-t3 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-t3 rounded-2xl bg-surface-subtle px-3.5 py-3 shadow-tile">
                     <MemberAvatar
                       name={rememberedAccount.name || rememberedAccount.email}
                       colorToken="blue"
@@ -752,7 +752,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             }
           >
             {/* 로그인 & 초대 코드 합류 */}
-            <section className="@container min-w-0 rounded-2xl border border-line bg-white p-t4 sm:rounded-3xl">
+            <section className="@container min-w-0 rounded-2xl bg-white p-t4 shadow-card sm:rounded-3xl">
               <div className="flex items-center gap-t2 text-[16px] font-bold text-ink-primary">
                 <KeyRound className="h-4.5 w-4.5 shrink-0 text-ink-secondary" />
                 <span className="text-ko-wrap">리더십 로그인 및 합류</span>
@@ -842,7 +842,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
             {/* 데모 모드: 역할별 바로 체험 선택 카드 */}
             {showDemoSelector && onDemoEnterAsMember && (
-              <section className="@container min-w-0 rounded-2xl border border-line bg-white p-t4 sm:rounded-3xl">
+              <section className="@container min-w-0 rounded-2xl bg-white p-t4 shadow-card sm:rounded-3xl">
                 <div className="flex flex-wrap items-center justify-between gap-t2">
                   <div className="flex min-w-0 items-center gap-t2 text-[16px] font-bold text-ink-primary">
                     <Users className="h-4.5 w-4.5 shrink-0 text-ink-secondary" />
@@ -881,7 +881,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                         key={member.id}
                         type="button"
                         onClick={() => void onDemoEnterAsMember(member.id)}
-                        className="flex w-full items-center justify-between gap-t3 rounded-2xl border border-line bg-white px-3.5 py-3 text-left transition hover:border-brand-primary hover:bg-surface-subtle"
+                        className="flex w-full items-center justify-between gap-t3 rounded-2xl bg-white px-3.5 py-3 text-left shadow-tile transition hover:shadow-card"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-t3">
                           <MemberAvatar

@@ -308,7 +308,7 @@ export const BudgetDocumentImportModal: React.FC<
                   </div>
                 </button>
               ) : (
-                <div className="flex items-center justify-between gap-t3 rounded-2xl border border-brand-border bg-brand-soft px-4 py-3.5">
+                <div className="flex items-center justify-between gap-t3 rounded-2xl bg-brand-soft px-4 py-3.5 shadow-tile">
                   <div className="flex min-w-0 items-center gap-t2">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-brand-primary">
                       <FileText className="h-4.5 w-4.5" />
@@ -334,7 +334,7 @@ export const BudgetDocumentImportModal: React.FC<
               )}
 
               {needsAccessCode && (
-                <div className="space-y-t2 rounded-2xl border border-brand-border bg-brand-soft p-t3">
+                <div className="space-y-t2 rounded-2xl bg-brand-soft p-t3 shadow-tile">
                   <label
                     htmlFor={accessCodeId}
                     className="flex items-center gap-t1 text-[12.5px] font-bold text-brand-primary"
@@ -355,7 +355,7 @@ export const BudgetDocumentImportModal: React.FC<
               )}
 
               {running && stage && (
-                <div className="space-y-t2 rounded-2xl border border-brand-border bg-brand-soft p-t3">
+                <div className="space-y-t2 rounded-2xl bg-brand-soft p-t3 shadow-tile">
                   <div className="flex items-center justify-between gap-t2 text-[12.5px] font-bold text-brand-primary">
                     <span className="inline-flex items-center gap-t2">
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -410,7 +410,7 @@ export const BudgetDocumentImportModal: React.FC<
               </div>
 
               {/* 반영 방식 선택 */}
-              <div className="space-y-t3 rounded-2xl border border-line p-t3">
+              <div className="space-y-t3 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
                 <div className="grid grid-cols-2 gap-t1 rounded-xl bg-surface-canvas p-1">
                   <button
                     type="button"
@@ -467,7 +467,7 @@ export const BudgetDocumentImportModal: React.FC<
                   </button>
                 </div>
 
-                <div className="max-h-[300px] divide-y divide-surface-canvas overflow-y-auto rounded-2xl border border-line">
+                <div className="max-h-[300px] divide-y divide-surface-canvas overflow-y-auto rounded-2xl bg-white shadow-tile">
                   {result.draft.items.map((item) => {
                     const checked = selectedIds.has(item.id);
                     const path = [

@@ -215,10 +215,10 @@ export const TdsSwitch: React.FC<TdsSwitchProps> = ({
   return (
     <label
       htmlFor={id}
-      className={`flex items-center justify-between gap-t3 rounded-2xl border border-line bg-surface-subtle px-3.5 py-3 transition ${
+      className={`flex items-center justify-between gap-t3 rounded-2xl bg-white px-3.5 py-3 shadow-tile transition ${
         disabled
           ? 'cursor-not-allowed opacity-50'
-          : 'cursor-pointer hover:bg-surface-recessed/70'
+          : 'cursor-pointer hover:bg-surface-offwhite hover:shadow-card'
       } ${className}`}
     >
       <div className="min-w-0 flex-1">
@@ -263,7 +263,7 @@ export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
   className = '',
 }) => (
   <div
-    className={`@container flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D8DDE3] bg-surface-subtle text-center ${
+    className={`@container flex flex-col items-center justify-center rounded-2xl bg-surface-subtle text-center ${
       compact
         ? 'px-4 py-5'
         : 'px-4 py-7 @min-[360px]:px-6 @min-[360px]:py-9'
@@ -272,7 +272,7 @@ export const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
     {icon && (
       <div
         aria-hidden="true"
-        className="mb-t3 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-ink-muted ring-1 ring-line"
+        className="mb-t3 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-ink-muted shadow-tile"
       >
         {icon}
       </div>
@@ -319,39 +319,39 @@ export const KpiTile: React.FC<KpiTileProps> = ({
     default: {
       num: 'text-ink-primary',
       dot: null,
-      activeSurface: 'border-ink-primary bg-surface-subtle ring-1 ring-ink-primary/10',
+      activeSurface: 'bg-surface-recessed shadow-card',
     },
     blue: {
       num: 'text-brand-primary',
       dot: '#661926',
-      activeSurface: 'border-brand-primary bg-brand-soft ring-1 ring-brand-primary/15',
+      activeSurface: 'bg-brand-soft shadow-card',
     },
     violet: {
       num: 'text-[#6D28D9]',
       dot: '#7C3AED',
-      activeSurface: 'border-[#7C3AED] bg-[#FAF5FF] ring-1 ring-[#7C3AED]/15',
+      activeSurface: 'bg-[#F3E8FF] shadow-card',
     },
     emerald: {
       num: 'text-[#007A52]',
       dot: '#00A870',
-      activeSurface: 'border-[#00A870] bg-[#F3FBF7] ring-1 ring-[#00A870]/15',
+      activeSurface: 'bg-[#E6F9F1] shadow-card',
     },
     amber: {
       num: 'text-[#B45309]',
       dot: '#F59E0B',
-      activeSurface: 'border-[#D97706] bg-[#FFFDF5] ring-1 ring-[#F59E0B]/15',
+      activeSurface: 'bg-[#FEF3C7] shadow-card',
     },
     rose: {
       num: 'text-[#C81E2B]',
       dot: '#F04452',
-      activeSurface: 'border-[#F04452] bg-[#FFF7F8] ring-1 ring-[#F04452]/15',
+      activeSurface: 'bg-[#FFF0F1] shadow-card',
     },
   };
   const st = toneStyles[tone];
-  const baseClass = `@container flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3 py-2.5 text-left transition @min-[160px]:px-3.5 @min-[160px]:py-3 @min-[210px]:px-4 @min-[210px]:py-3.5 ${
+  const baseClass = `@container flex w-full min-w-0 flex-col justify-between rounded-2xl px-3 py-2.5 text-left transition @min-[160px]:px-3.5 @min-[160px]:py-3 @min-[210px]:px-4 @min-[210px]:py-3.5 ${
     active
       ? st.activeSurface
-      : 'border-line bg-white hover:border-line-strong'
+      : 'bg-white shadow-tile hover:shadow-card'
   } ${className}`;
 
   const content = (
@@ -458,7 +458,7 @@ export const PageHeaderChrome: React.FC<PageHeaderChromeProps> = ({
   action,
   className = '',
 }) => (
-  <header className={`px-4 pt-2 pb-1 md:px-0.5 md:pt-0.5 md:pb-1 ${className}`}>
+  <header className={`px-0.5 pt-1 pb-1 md:px-0.5 md:pt-0.5 md:pb-1 ${className}`}>
     <div className="flex flex-col gap-t2 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-h-[36px] min-w-0 items-center justify-between gap-t2 sm:min-h-[44px] sm:justify-start">
         <div className="flex min-w-0 items-center gap-t2">
@@ -505,8 +505,8 @@ export const ContentZone: React.FC<ContentZoneProps> = ({
   const Tag = as;
   const surfaceClass =
     variant === 'reference'
-      ? 'border-y border-line bg-surface-subtle md:rounded-3xl md:border md:border-line'
-      : 'border-y border-line bg-white md:rounded-3xl md:border md:border-line md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]';
+      ? 'rounded-[22px] bg-white shadow-card-soft md:rounded-3xl'
+      : 'rounded-[22px] bg-white shadow-card md:rounded-3xl';
 
   const paddingClass =
     padding === 'none'
@@ -1538,7 +1538,7 @@ export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
                 ? 'top left'
                 : 'top right',
             }}
-            className="z-[90] max-h-[min(22rem,70dvh)] min-w-[176px] max-w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white p-1.5 shadow-[0_12px_32px_rgba(25,31,40,0.16)]"
+            className="z-[90] max-h-[min(22rem,70dvh)] min-w-[176px] max-w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1.5 shadow-float"
           >
             {items.map((item) => (
               <React.Fragment key={item.id}>

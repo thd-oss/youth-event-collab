@@ -43,7 +43,7 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
 
   if (variant === 'detailed') {
     return (
-      <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3 sm:p-t4 space-y-t3">
+      <div className="bg-white shadow-tile rounded-2xl p-t3 sm:p-t4 space-y-t3">
         <div className="flex items-center justify-between gap-t2">
           <span className="type-item-title font-bold">{label}</span>
           <span
@@ -86,7 +86,7 @@ export const MokjangBudgetMeter: React.FC<MokjangBudgetMeterProps> = ({
   }
 
   return (
-    <div className="bg-surface-subtle ring-1 ring-surface-recessed rounded-2xl p-t3 space-y-t2">
+    <div className="bg-white shadow-tile rounded-2xl p-t3 space-y-t2">
       <div className="flex items-center justify-between gap-t2 text-[13px] tabular-nums">
         <span className="font-semibold text-ink-primary whitespace-nowrap">
           {label}

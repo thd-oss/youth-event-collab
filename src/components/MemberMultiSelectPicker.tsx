@@ -228,7 +228,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
       className={`@container ${
         frameless
           ? 'space-y-t2'
-          : `rounded-2xl border border-line bg-surface-subtle ${
+          : `rounded-2xl bg-surface-subtle shadow-tile ${
               compact ? 'space-y-t2 p-t3' : 'space-y-t3 p-t3'
             }`
       } ${disabled ? 'opacity-70' : ''}`}
@@ -369,7 +369,7 @@ export const MemberMultiSelectPicker: React.FC<MemberMultiSelectPickerProps> = (
 
       {/* 멤버 다중 체크 리스트 (네이티브 체크박스 + 이름 보호 MemberIdentityRow) */}
       <div
-        className={`scrollable-panel divide-y divide-surface-canvas overflow-y-auto rounded-xl border border-line bg-white ${
+        className={`scrollable-panel divide-y divide-surface-canvas overflow-y-auto rounded-xl bg-white shadow-tile ${
           compact ? 'max-h-[min(11.5rem,30dvh)]' : 'max-h-[min(15rem,40dvh)]'
         }`}
       >

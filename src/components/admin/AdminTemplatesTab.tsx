@@ -558,7 +558,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
       </ContentZone>
 
       {/* 2. 업무 단계 (접힘 섹션) */}
-      <details className="tds-details bg-white md:rounded-3xl">
+      <details className="tds-details rounded-[22px] bg-white shadow-card-soft md:rounded-3xl">
         <summary className="px-4 py-3.5 md:px-5">
           <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
             <Layers className="h-4 w-4 shrink-0 text-brand-primary" />
@@ -702,7 +702,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
       </details>
 
       {/* 3. TF 세부 역할 (접힘 섹션) */}
-      <details className="tds-details bg-white md:rounded-3xl">
+      <details className="tds-details rounded-[22px] bg-white shadow-card-soft md:rounded-3xl">
         <summary className="px-4 py-3.5 md:px-5">
           <span className="inline-flex min-w-0 flex-1 items-center gap-t2">
             <Users className="h-4 w-4 shrink-0 text-[#00A870]" />
@@ -731,7 +731,7 @@ export const AdminTemplatesTab: React.FC<AdminTemplatesTabProps> = ({
             {tfRoles.map((role) => (
               <div
                 key={role.id}
-                className="flex items-start justify-between gap-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
+                className="flex items-start justify-between gap-t2 rounded-2xl bg-white p-t3 shadow-tile"
               >
                 <div className="min-w-0 flex-1 space-y-t2">
                   <RolePill

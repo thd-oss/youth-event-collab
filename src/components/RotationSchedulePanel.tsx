@@ -581,7 +581,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
   if (schedules.length === 0) {
     return (
       <div className="@container">
-        <section className="space-y-t4 border-y border-line bg-white px-4 py-5 md:rounded-3xl md:border md:border-line md:p-t4">
+        <section className="space-y-t4 rounded-[22px] bg-white px-4 py-5 shadow-card md:rounded-3xl md:p-t4">
           <div className="flex flex-wrap items-center justify-between gap-t2">
             <h3 className="type-zone-title text-ko-wrap">순번표 추가</h3>
             {canEdit && (
@@ -627,7 +627,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
   return (
     <div className="@container space-y-t5">
       {/* Zone 1 (Chrome): 캔버스 일체형 순번표 선택 스트립 */}
-      <section className="flex items-center justify-between gap-t2 px-4 py-0.5 md:px-0.5">
+      <section className="flex items-center justify-between gap-t2 px-0.5 py-0.5">
         <div className="min-w-0 flex-1">
           <ResponsiveTabStrip
             variant="pill"
@@ -676,7 +676,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
 
       {/* 선택된 순번표 본문 */}
       {activeSchedule && (
-        <section className="space-y-t4 border-y border-line bg-white px-4 py-4 md:rounded-3xl md:border md:border-line md:p-t4 md:shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+        <section className="space-y-t4 rounded-[22px] bg-white px-4 py-4 shadow-card md:rounded-3xl md:p-t4">
           {/* 상단 제목 + 다음 차례 공통 요약 + 액션 */}
           <div className="space-y-t2">
             <div className="flex flex-wrap items-center justify-between gap-t2">
@@ -741,7 +741,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                   {moreMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute top-full right-0 z-30 mt-t2 w-48 rounded-2xl border border-line bg-white p-1.5 shadow-lg"
+                      className="absolute top-full right-0 z-30 mt-t2 w-48 rounded-2xl bg-white p-1.5 shadow-float"
                     >
                       {onSyncRotationSheet && (
                         <>
@@ -1112,7 +1112,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             )}
 
             {slotMode === 'external' && (
-              <div className="space-y-t3 rounded-2xl border border-[#FDE68A] bg-[#FFFDF5] p-t3">
+              <div className="space-y-t3 rounded-2xl bg-[#FFFDF5] p-t3 shadow-tile">
                 {/* 시각적 알림 전달 경로 칩 */}
                 <div className="flex flex-wrap items-center gap-t2 text-[11.5px] font-bold">
                   <span className="whitespace-nowrap rounded-lg bg-white px-2 py-0.5 text-ink-primary ring-1 ring-[#FDE68A]">
@@ -1461,7 +1461,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
         }
       >
         {activeSchedule && (
-          <div className="divide-y divide-surface-canvas rounded-2xl border border-line bg-white">
+          <div className="divide-y divide-surface-canvas rounded-2xl bg-white shadow-tile">
             {notifyTargetSlots.map((slot) => {
               const resolved = resolveRotationSlot(snapshot.members, slot);
               return (

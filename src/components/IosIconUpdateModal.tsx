@@ -94,7 +94,7 @@ export const IosIconUpdateModal: React.FC<IosIconUpdateModalProps> = ({
       }
     >
       <div className="space-y-t4 px-5 py-4">
-        <div className="flex flex-col items-center rounded-2xl bg-surface-offwhite px-4 py-4 text-center ring-1 ring-line">
+        <div className="flex flex-col items-center rounded-2xl bg-white px-4 py-4 text-center shadow-tile">
           <AppBrandMark
             variant="app-icon"
             className="h-14 w-14 drop-shadow-[0_6px_14px_rgba(102,25,38,0.14)]"

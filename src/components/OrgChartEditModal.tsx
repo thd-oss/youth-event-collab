@@ -446,7 +446,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         )}
 
         {/* 새 구성원 빠른 추가 바 */}
-        <div className="flex flex-wrap items-center gap-t2 rounded-2xl border border-line bg-surface-subtle px-3 py-2">
+        <div className="flex flex-wrap items-center gap-t2 rounded-2xl bg-surface-subtle px-3 py-2 shadow-tile">
           <UserPlus
             aria-hidden="true"
             className="h-4 w-4 shrink-0 text-brand-primary"
@@ -482,7 +482,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
         {/* Tab 1: 부장집사 · 담당 교역자 */}
         {editTab === 'leadership' && (
           <div className="grid grid-cols-1 gap-t3 @min-[480px]:grid-cols-2">
-            <div className="min-w-0 space-y-t2 rounded-2xl border border-brand-border bg-[#F8FBFF] p-t3">
+            <div className="min-w-0 space-y-t2 rounded-2xl bg-[#F8FBFF] p-t3 shadow-tile">
               <div className="flex items-center justify-between gap-t2">
                 <span className="text-[13px] font-extrabold text-ink-primary">
                   부장집사
@@ -559,7 +559,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               />
             </div>
 
-            <div className="min-w-0 space-y-t2 rounded-2xl border-2 border-brand-border bg-brand-soft p-t3">
+            <div className="min-w-0 space-y-t2 rounded-2xl bg-brand-soft p-t3 shadow-tile">
               <div className="flex items-center justify-between gap-t2">
                 <span className="text-[13px] font-extrabold text-brand-primary">
                   담당 교역자
@@ -676,7 +676,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
                 return (
                   <div
                     key={role.id}
-                    className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
+                    className="space-y-t2 rounded-2xl bg-surface-subtle p-t3 shadow-tile"
                   >
                     <div className="flex items-center justify-between gap-t2">
                       <input
@@ -763,7 +763,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               {dTeams.map((team, idx) => (
                 <div
                   key={team.id}
-                  className="space-y-t2 rounded-2xl border border-line bg-surface-subtle p-t3"
+                  className="space-y-t2 rounded-2xl bg-surface-subtle p-t3 shadow-tile"
                 >
                   <div className="grid grid-cols-1 gap-t2 @min-[440px]:grid-cols-2 @min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
                     <input
@@ -907,7 +907,7 @@ export const OrgChartEditModal: React.FC<OrgChartEditModalProps> = ({
               {dMokjangs.map((unit, idx) => (
                 <div
                   key={unit.id}
-                  className="space-y-t2 rounded-xl border border-line bg-surface-subtle p-t3"
+                  className="space-y-t2 rounded-xl bg-surface-subtle p-t3 shadow-tile"
                 >
                   <div className="grid grid-cols-1 gap-t2 @min-[440px]:grid-cols-2 @min-[620px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem_auto]">
                     <input

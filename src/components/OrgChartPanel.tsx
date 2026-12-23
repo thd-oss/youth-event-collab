@@ -197,7 +197,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
   if (!canView) {
     return (
-      <section className="flex flex-col items-center justify-center bg-white px-6 py-14 text-center md:rounded-3xl md:border md:border-line md:py-20 md:shadow-xs">
+      <section className="flex flex-col items-center justify-center rounded-[22px] bg-white px-6 py-14 text-center shadow-card md:rounded-3xl md:py-20">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-canvas text-ink-secondary">
           <EyeOff className="h-5 w-5" aria-hidden="true" />
         </div>
@@ -213,7 +213,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
   return (
     <div className="@container/org space-y-t2 md:space-y-t3">
-      <section className="space-y-t3 bg-white px-3 py-3 md:rounded-3xl md:border md:border-line md:p-t4 md:shadow-xs">
+      <section className="space-y-t3 rounded-[22px] bg-white px-3 py-3 shadow-card md:rounded-3xl md:p-t4">
         {/* 상단 헤더 */}
         <div className="flex flex-wrap items-center justify-between gap-t2">
           <div className="flex min-w-0 items-center gap-t2">
@@ -255,7 +255,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
         {/* 조직도 숨김 상태 안내 바 (숨김 중 열람 권한 보유자 전용 — 원클릭 공개 전환) */}
         {isLocked && hasLockControl && (
-          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl border border-[#F3D9A4] bg-[#FFF7E6] px-3.5 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-t2 rounded-2xl bg-[#FFF7E6] px-3.5 py-2 shadow-tile">
             <div className="flex min-w-0 flex-wrap items-center gap-x-t2 gap-y-0.5">
               <EyeOff
                 className="h-3.5 w-3.5 shrink-0 text-[#B45309]"
@@ -366,7 +366,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
               ref={adminSectionRef}
               className="@container/admin order-2 min-w-0 scroll-mt-20 @min-[720px]/org:order-1"
             >
-              <div className="flex h-full min-w-0 flex-col gap-t2 rounded-2xl border border-line bg-surface-subtle p-t3">
+              <div className="flex h-full min-w-0 flex-col gap-t2 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
                 {/* 행정팀 헤더 */}
                 <div className="flex items-center justify-between gap-t2 border-b border-[#E5E9F0] pb-2">
                   <div className="flex min-w-0 items-center gap-t2">
@@ -389,7 +389,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                 </div>
 
                 {/* 행정 Tier 1: 회장 · 임원단 (Tier 0 중복·시스템 계정 자동 제외, 1줄 행 리스트) */}
-                <div className="rounded-xl border border-line bg-white p-t3">
+                <div className="rounded-xl bg-white p-t3 shadow-tile">
                   <div className="mb-t2 flex items-center justify-between gap-t2">
                     <span className="text-[11.5px] font-extrabold text-ink-secondary">
                       회장 · 임원단
@@ -403,7 +403,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                       {displayRoleGroups.map(({ role, members }) => (
                         <div
                           key={role.id}
-                          className="flex flex-wrap items-center justify-between gap-t2 rounded-lg border border-surface-canvas bg-surface-subtle px-2 py-1"
+                          className="flex flex-wrap items-center justify-between gap-t2 rounded-lg bg-surface-subtle px-2 py-1"
                         >
                           <span className="shrink-0 whitespace-nowrap text-[11.5px] font-bold text-ink-secondary">
                             {role.name}
@@ -472,7 +472,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
                         <div
                           key={team.id}
                           title={team.description || undefined}
-                          className="min-w-0 rounded-xl bg-white px-2.5 py-2 ring-1 ring-[#E7ECF2]"
+                          className="min-w-0 rounded-xl bg-white px-2.5 py-2 shadow-tile"
                         >
                           <div className="flex min-w-0 items-center justify-between gap-t1">
                             <span className="truncate text-[12px] font-extrabold text-ink-primary">
@@ -550,7 +550,7 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
 
             {/* -------------------- 목양팀 (병렬 우측 전체폭 / 좁은 화면 상단) -------------------- */}
             <div className="@container/shepherding order-1 min-w-0 @min-[720px]/org:order-2">
-              <div className="flex h-full min-w-0 flex-col gap-t2 rounded-2xl border border-[#D8EFE4] bg-[#F5FBF8] p-t3">
+              <div className="flex h-full min-w-0 flex-col gap-t2 rounded-2xl bg-[#F5FBF8] p-t3 shadow-tile">
                 {/* 목양팀 헤더 */}
                 <div className="flex flex-wrap items-center justify-between gap-t2 border-b border-[#DCEEE5] pb-2">
                   <div className="flex min-w-0 items-center gap-t2">

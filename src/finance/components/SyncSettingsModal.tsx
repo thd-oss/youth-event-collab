@@ -773,7 +773,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
               {/* 재정 볼트 대기 / 동기화 오류 상세 알림 */}
               {vaultStatus !== 'ready' && (
-                <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] p-t3 space-y-t2 text-[12px] text-[#92400E]">
+                <div className="rounded-2xl bg-[#FFFBEB] p-t3 shadow-tile space-y-t2 text-[12px] text-[#92400E]">
                   <div className="font-bold text-[#78350F]">
                     {vaultStatus === 'needs_setup'
                       ? '재정 Drive 폴더 미개설'
@@ -796,7 +796,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               )}
 
               {vaultStatus === 'ready' && lastSyncError && (
-                <div className="rounded-2xl border border-[#FECDD3] bg-[#FFEEF0] p-t3 space-y-t2 text-[12px] text-[#F04452]">
+                <div className="rounded-2xl bg-[#FFEEF0] p-t3 shadow-tile space-y-t2 text-[12px] text-[#F04452]">
                   <div className="font-bold">최근 Google Drive 동기화 오류</div>
                   <p className="leading-snug break-words [word-break:keep-all]">
                     {lastSyncError}
@@ -805,7 +805,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
               )}
 
               {/* 회계연도(회기) 전환 & 새 회기 시작 바 */}
-              <div className="bg-[#FFFFFF] rounded-2xl p-t3 border border-line space-y-t2">
+              <div className="bg-white rounded-2xl p-t3 shadow-tile space-y-t2">
                 <div className="flex flex-wrap items-center justify-between gap-t2">
                   <span className="text-[12px] font-bold text-ink-secondary">
                     현재 회계연도 ({activeFiscalYear}년)
@@ -847,7 +847,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
               {/* 연결된 계정 & 시트/폴더 바로 열기 카드 */}
               {hasLinkedSheet && (
-                <div className="bg-[#FFFFFF] rounded-2xl p-t3 space-y-t3 border border-line">
+                <div className="bg-white rounded-2xl p-t3 shadow-tile space-y-t3">
                   <div className="flex flex-wrap items-center justify-between gap-t2">
                     <div className="min-w-0">
                       <div className="text-[13.5px] font-bold text-ink-primary truncate">
@@ -1031,7 +1031,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
               {/* 멀티 디바이스 이어쓰기 보조 영역 */}
               {Boolean(effectiveClientId) && (
-                <div className="bg-[#FFFFFF] rounded-2xl p-t3 space-y-t3 border border-line">
+                <div className="bg-white rounded-2xl p-t3 shadow-tile space-y-t3">
                   <div className="flex items-center gap-t2">
                     <div className="w-7 h-7 rounded-xl bg-brand-soft text-brand-primary flex items-center justify-center shrink-0">
                       <Smartphone className="w-4 h-4" />
@@ -1531,7 +1531,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
             </div>
 
             {/* 전체 데이터 일괄 초기화 */}
-            <div className="bg-[#FFEEF0]/70 rounded-2xl p-t3 space-y-t3 border border-[#F04452]/20">
+            <div className="bg-[#FFEEF0]/80 rounded-2xl p-t3 shadow-tile space-y-t3">
               <div>
                   <div className="text-[14px] font-bold text-[#F04452] flex items-center gap-t2">
                     <Rocket className="w-4 h-4 shrink-0" />

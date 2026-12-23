@@ -302,12 +302,12 @@ export const TfRoleMeetingBoard: React.FC<TfRoleMeetingBoardProps> = ({
             <section
               key={role.roleKey}
               data-role-key={role.roleKey}
-              className={`flex flex-col gap-t2 rounded-2xl border bg-white p-t3 transition-all duration-300 ${
+              className={`flex flex-col gap-t2 rounded-2xl p-t3 transition-all duration-300 ${
                 isSyncedPulse
-                  ? 'border-brand-primary ring-2 ring-brand-primary/20'
+                  ? 'bg-brand-soft shadow-card ring-2 ring-brand-primary/30'
                   : isMine
-                    ? 'border-brand-border'
-                    : 'border-line'
+                    ? 'bg-brand-soft/75 shadow-tile'
+                    : 'bg-white shadow-tile'
               }`}
             >
               {/* 카드 헤더 */}

@@ -373,7 +373,7 @@ export const InviteCodesModal: React.FC<InviteCodesModalProps> = ({
       }
     >
       <div className="space-y-t4">
-        <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl border border-line bg-white">
+        <div className="divide-y divide-surface-canvas overflow-hidden rounded-2xl bg-white shadow-tile">
           {snapshot.inviteCodes.map((inv) => (
             <div key={inv.id} className="space-y-t2 px-3.5 py-3">
               <div className="flex items-center justify-between gap-t2">
@@ -608,7 +608,7 @@ export const DeleteMembersConfirmModal: React.FC<
             ))}
           </div>
 
-          <div className="rounded-2xl border border-[#FEE2E2] bg-[#FFF8F8] px-3.5 py-3 text-[12.5px] leading-relaxed text-ink-secondary">
+          <div className="rounded-2xl bg-[#FFF8F8] px-3.5 py-3 text-[12.5px] leading-relaxed text-ink-secondary shadow-tile">
             <p className="font-bold text-[#C81E2B]">함께 정리되는 연결 정보</p>
             <ul className="mt-t2 list-disc space-y-0.5 pl-4 text-[12px] tabular-nums">
               <li>
