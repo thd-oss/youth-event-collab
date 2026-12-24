@@ -2326,6 +2326,29 @@ function AppShell() {
     }));
   };
 
+  const handleUpdateTaskChecklistItem = (
+    taskId: string,
+    itemId: string,
+    text: string
+  ) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const nextChecklist = t.checklist.map((c) =>
+          c.id === itemId ? { ...c, text: trimmed } : c
+        );
+        return {
+          ...t,
+          checklist: nextChecklist,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  };
+
   /**
    * TF가 행사 업무 또는 체크리스트의 담당자로 회장(대표 소통 창구)을 새로 지정했을 때만 알림 발송.
    */
@@ -5107,6 +5130,7 @@ function AppShell() {
               onToggleTaskDone={handleToggleTaskDone}
               onToggleTaskChecklistItem={handleToggleTaskChecklistItem}
               onAddTaskChecklistItem={handleAddTaskChecklistItem}
+              onUpdateTaskChecklistItem={handleUpdateTaskChecklistItem}
               onDeleteTaskChecklistItem={handleDeleteTaskChecklistItem}
               onToggleTaskChecklistAssignee={handleToggleTaskChecklistAssignee}
               onSendManualReminder={handleSendManualReminder}

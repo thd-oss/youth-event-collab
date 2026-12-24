@@ -53,6 +53,7 @@ interface WorkspaceTaskRowProps {
   onStartAddChecklist: (taskId: string) => void;
   onCloseAddChecklist: () => void;
   onAddChecklistItem?: (taskId: string, text: string) => void;
+  onUpdateChecklistItem?: (taskId: string, itemId: string, text: string) => void;
   onDeleteChecklistItem?: (taskId: string, itemId: string) => void;
   onToggleChecklistAssignee?: (
     taskId: string,
@@ -93,6 +94,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   onStartAddChecklist,
   onCloseAddChecklist,
   onAddChecklistItem,
+  onUpdateChecklistItem,
   onDeleteChecklistItem,
   onToggleChecklistAssignee,
   onOpenTaskReminder,
@@ -101,11 +103,14 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   onDeleteTask,
 }) => {
   const [newCheckText, setNewCheckText] = useState('');
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
   const [openAssigneeItemId, setOpenAssigneeItemId] = useState<string | null>(
     null
   );
   const checkFormRef = useRef<HTMLFormElement | null>(null);
   const checkInputRef = useRef<HTMLInputElement | null>(null);
+  const editInputRef = useRef<HTMLInputElement | null>(null);
   const newCheckTextRef = useRef('');
   newCheckTextRef.current = newCheckText;
 
@@ -136,10 +141,26 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
   }, [candidateMembers, members]);
 
   useEffect(() => {
-    if (!isExpanded && openAssigneeItemId !== null) {
-      setOpenAssigneeItemId(null);
+    if (!isExpanded) {
+      if (openAssigneeItemId !== null) setOpenAssigneeItemId(null);
+      if (editingItemId !== null) {
+        setEditingItemId(null);
+        setEditingText('');
+      }
     }
-  }, [isExpanded, openAssigneeItemId]);
+  }, [isExpanded, openAssigneeItemId, editingItemId]);
+
+  useEffect(() => {
+    if (!editingItemId) return;
+    const raf = window.requestAnimationFrame(() => {
+      const input = editInputRef.current;
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [editingItemId]);
 
   useEffect(() => {
     if (!openAssigneeItemId) return;
@@ -239,6 +260,20 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
     if (!trimmed || !onAddChecklistItem) return;
     onAddChecklistItem(task.id, trimmed);
     setNewCheckText('');
+  };
+
+  const commitEditChecklistItem = (itemId: string, originalText: string) => {
+    const trimmed = editingText.trim();
+    if (trimmed && trimmed !== originalText && onUpdateChecklistItem) {
+      onUpdateChecklistItem(task.id, itemId, trimmed);
+    }
+    setEditingItemId(null);
+    setEditingText('');
+  };
+
+  const cancelEditChecklistItem = () => {
+    setEditingItemId(null);
+    setEditingText('');
   };
 
   const rowSurfaceClass = isHighlighted
@@ -341,7 +376,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                         e.stopPropagation();
                         onOpenTaskSettings(task.id);
                       }}
-                      className="inline-flex min-h-[22px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-dashed border-[#B9D3FA] bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-primary touch-manipulation transition hover:border-brand-primary hover:bg-brand-soft"
+                      className="inline-flex min-h-[22px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-dashed border-brand-border bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-primary touch-manipulation transition hover:border-brand-primary hover:bg-brand-soft"
                     >
                       <UserPlus className="h-3 w-3 shrink-0" />
                       <span>담당자</span>
@@ -462,7 +497,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
           {hasChecklist && isExpanded && (
             <ul
               aria-label={`${task.title} 체크리스트`}
-              className="divide-y divide-[#F3F5F8]"
+              className="divide-y divide-surface-canvas"
             >
               {task.checklist.map((item) => {
                 const assignedIds = item.assigneeMemberIds || [];
@@ -476,6 +511,8 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                   canEdit &&
                   Boolean(onToggleChecklistAssignee) &&
                   effectiveCandidateMembers.length > 0;
+                const canEditItemText = canEdit && Boolean(onUpdateChecklistItem);
+                const isEditingItem = editingItemId === item.id;
                 const isPickerOpen = openAssigneeItemId === item.id;
                 const assignedSummary =
                   assignedMembers.length === 1
@@ -493,7 +530,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                     <SwipeToDeleteRow
                       rowId={`chk-${task.id}-${item.id}`}
                       compact
-                      disabled={!canEdit || !onDeleteChecklistItem}
+                      disabled={!canEdit || !onDeleteChecklistItem || isEditingItem}
                       deleteLabel="삭제"
                       surfaceClassName={
                         isHighlighted ? 'bg-brand-soft' : 'bg-white'
@@ -502,27 +539,86 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                         onDeleteChecklistItem?.(task.id, item.id)
                       }
                     >
-                      <div className="flex items-start justify-between gap-t2 py-0.5">
-                        <button
-                          type="button"
-                          onClick={() => onToggleChecklistItem(task.id, item.id)}
-                          className="flex min-h-[38px] min-w-0 flex-1 items-start gap-t2 py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none transition-transform duration-150 active:scale-[0.99] sm:min-h-[34px] sm:text-[13px]"
+                      {isEditingItem ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            commitEditChecklistItem(item.id, item.text);
+                          }}
+                          className="flex items-center gap-t2 rounded-xl bg-brand-soft/80 p-1.5 ring-1 ring-brand-border"
                         >
-                          {item.done ? (
-                            <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#00A870]" />
-                          ) : (
-                            <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#9DA6B1] transition-colors duration-150 hover:text-brand-primary" />
-                          )}
-                          <span
-                            className={`text-ko-wrap min-w-0 flex-1 ${
-                              item.done
-                                ? 'text-ink-subtle line-through'
-                                : 'text-ink-secondary hover:text-ink-primary'
-                            }`}
+                          <input
+                            ref={editInputRef}
+                            type="text"
+                            aria-label={`${item.text} 체크 항목 수정`}
+                            value={editingText}
+                            onChange={(e) => setEditingText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                cancelEditChecklistItem();
+                              }
+                            }}
+                            className="min-w-0 flex-1 rounded-lg border border-brand-border bg-white px-2.5 py-1.5 text-[16px] font-medium text-ink-primary outline-none transition focus:border-brand-primary sm:text-[13px]"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!editingText.trim()}
+                            className="shrink-0 whitespace-nowrap rounded-lg bg-brand-primary px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-brand-primary-hover active:scale-[0.97] disabled:bg-line disabled:text-ink-subtle"
                           >
-                            {item.text}
-                          </span>
-                        </button>
+                            저장
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelEditChecklistItem}
+                            aria-label="체크 항목 수정 취소"
+                            className="ui-target-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition hover:bg-white hover:text-ink-primary"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                      <div className="flex items-start justify-between gap-t2 py-0.5">
+                        <div className="flex min-w-0 flex-1 items-start gap-t2">
+                          <button
+                            type="button"
+                            aria-label={`${item.text} ${item.done ? '미완료로 변경' : '완료로 표시'}`}
+                            onClick={() => onToggleChecklistItem(task.id, item.id)}
+                            className="ui-target-btn mt-t1 flex shrink-0 items-center justify-center touch-manipulation select-none transition-transform duration-150 active:scale-[0.92]"
+                          >
+                            {item.done ? (
+                              <CheckSquare className="h-4 w-4 shrink-0 text-[#00A870]" />
+                            ) : (
+                              <Square className="h-4 w-4 shrink-0 text-ink-subtle transition-colors duration-150 hover:text-brand-primary" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (canEditItemText) {
+                                setOpenAssigneeItemId(null);
+                                setEditingItemId(item.id);
+                                setEditingText(item.text);
+                              } else {
+                                onToggleChecklistItem(task.id, item.id);
+                              }
+                            }}
+                            title={canEditItemText ? '탭하여 수정' : undefined}
+                            className="flex min-h-[38px] min-w-0 flex-1 items-start py-1.5 text-left text-[13.5px] font-medium leading-snug touch-manipulation select-none sm:min-h-[34px] sm:text-[13px]"
+                          >
+                            <span
+                              className={`text-ko-wrap min-w-0 flex-1 ${
+                                item.done
+                                  ? 'text-ink-subtle line-through'
+                                  : canEditItemText
+                                  ? 'text-ink-secondary hover:text-brand-primary'
+                                  : 'text-ink-secondary hover:text-ink-primary'
+                              }`}
+                            >
+                              {item.text}
+                            </span>
+                          </button>
+                        </div>
 
                         <div className="mt-t1 flex shrink-0 items-center gap-t2 pr-0.5">
                           {assignedMembers.length > 0 ? (
@@ -571,7 +667,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                                 className={`ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md touch-manipulation transition-colors duration-150 ${
                                   isPickerOpen
                                     ? 'bg-brand-soft text-brand-primary'
-                                    : 'text-[#C4CCD4] hover:bg-brand-soft hover:text-brand-primary'
+                                    : 'text-ink-subtle hover:bg-brand-soft hover:text-brand-primary'
                                 }`}
                               >
                                 <UserPlus className="h-3.5 w-3.5" />
@@ -595,6 +691,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
                           )}
                         </div>
                       </div>
+                      )}
                     </SwipeToDeleteRow>
 
                     {isPickerOpen && canAssignItem && (
@@ -654,7 +751,7 @@ export const WorkspaceTaskRow: React.FC<WorkspaceTaskRowProps> = ({
             <form
               ref={checkFormRef}
               onSubmit={handleSubmitChecklist}
-              className="flex items-center gap-t2 rounded-xl bg-brand-soft/80 p-1.5 ring-1 ring-[#D8E7FF]"
+              className="flex items-center gap-t2 rounded-xl bg-brand-soft/80 p-1.5 ring-1 ring-brand-border"
             >
               <input
                 ref={checkInputRef}

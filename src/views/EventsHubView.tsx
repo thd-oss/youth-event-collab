@@ -147,6 +147,11 @@ interface EventsHubViewProps {
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
   onAddTaskChecklistItem: (taskId: string, text: string) => void;
+  onUpdateTaskChecklistItem?: (
+    taskId: string,
+    checklistItemId: string,
+    text: string
+  ) => void;
   onDeleteTaskChecklistItem: (taskId: string, checklistItemId: string) => void;
   onToggleTaskChecklistAssignee?: (
     taskId: string,
@@ -247,6 +252,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onAddTaskChecklistItem,
+  onUpdateTaskChecklistItem,
   onDeleteTaskChecklistItem,
   onToggleTaskChecklistAssignee,
   onSendManualReminder,
@@ -328,6 +334,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         onToggleTaskDone={onToggleTaskDone}
         onToggleTaskChecklistItem={onToggleTaskChecklistItem}
         onAddTaskChecklistItem={onAddTaskChecklistItem}
+        onUpdateTaskChecklistItem={onUpdateTaskChecklistItem}
         onDeleteTaskChecklistItem={onDeleteTaskChecklistItem}
         onToggleTaskChecklistAssignee={onToggleTaskChecklistAssignee}
         onOpenTask={(tId, evtId) => onOpenTask(tId, evtId)}

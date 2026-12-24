@@ -3,9 +3,12 @@ import {
   Bell,
   Calendar,
   CalendarPlus,
+  CheckSquare,
   Link2,
   Plus,
+  Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   AppSnapshot,
@@ -19,6 +22,7 @@ import { REMINDER_RECIPIENT_MODE_LABELS } from '../constants/terminology';
 import { isSystemChurchStandingRole } from '../utils/orgChartDisplay';
 import { canManageEventTasks } from '../utils/permissions';
 import {
+  applyTaskChecklistUpdate,
   createId,
   getEventScopedCandidateMemberIds,
   getTaskExplicitAssigneeIds,
@@ -77,6 +81,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   // 닫힘 슬라이드 애니메이션 동안 직전 업무 내용을 유지해 깜빡임 방지
   const [cachedTask, setCachedTask] = useState<TaskItem | null>(task);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [newChecklistText, setNewChecklistText] = useState('');
+  const [checklistTextDrafts, setChecklistTextDrafts] = useState<
+    Record<string, string>
+  >({});
 
   useEffect(() => {
     if (task) {
@@ -87,6 +95,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   useEffect(() => {
     if (!open) {
       setDeleteConfirmOpen(false);
+      setNewChecklistText('');
+      setChecklistTextDrafts({});
     }
   }, [open]);
 
@@ -187,6 +197,59 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       assigneeMemberIds: unique.length > 0 ? unique : undefined,
       assigneeMemberId: unique[0] || undefined,
     });
+  };
+
+  const handleAddChecklistItem = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const trimmed = newChecklistText.trim();
+    if (!trimmed || !canEdit) return;
+    const nextChecklist = [
+      ...resolvedTask.checklist,
+      { id: createId('chk'), text: trimmed, done: false },
+    ];
+    onUpdateTask(applyTaskChecklistUpdate(resolvedTask, nextChecklist));
+    setNewChecklistText('');
+  };
+
+  const handleToggleChecklistDone = (itemId: string) => {
+    if (!canEdit) return;
+    const nextChecklist = resolvedTask.checklist.map((c) =>
+      c.id === itemId ? { ...c, done: !c.done } : c
+    );
+    onUpdateTask(applyTaskChecklistUpdate(resolvedTask, nextChecklist));
+  };
+
+  const handleCommitChecklistText = (itemId: string, originalText: string) => {
+    const draft = checklistTextDrafts[itemId];
+    setChecklistTextDrafts((prev) => {
+      if (!(itemId in prev)) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+    if (draft === undefined) return;
+    const trimmed = draft.trim();
+    if (!trimmed || trimmed === originalText) return;
+    const nextChecklist = resolvedTask.checklist.map((c) =>
+      c.id === itemId ? { ...c, text: trimmed } : c
+    );
+    onUpdateTask({
+      ...resolvedTask,
+      checklist: nextChecklist,
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  const handleDeleteChecklistItem = (itemId: string) => {
+    if (!canEdit) return;
+    setChecklistTextDrafts((prev) => {
+      if (!(itemId in prev)) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+    const nextChecklist = resolvedTask.checklist.filter((c) => c.id !== itemId);
+    onUpdateTask(applyTaskChecklistUpdate(resolvedTask, nextChecklist));
   };
 
   const handleAddRule = (offsetDays = -3) => {
@@ -443,6 +506,126 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           />
         </div>
 
+        {/* 체크리스트 편집 */}
+        <section className="space-y-t3 border-t border-surface-recessed pt-4">
+          <div className="flex items-center justify-between gap-t2">
+            <h4 className="flex items-center gap-t2 text-[13px] font-bold text-ink-primary tabular-nums">
+              <CheckSquare className="h-4 w-4 shrink-0 text-gold-ink" />
+              <span>체크리스트 ({resolvedTask.checklist.length})</span>
+            </h4>
+          </div>
+
+          {resolvedTask.checklist.length > 0 ? (
+            <ul className="space-y-t2">
+              {resolvedTask.checklist.map((item) => {
+                const displayValue =
+                  item.id in checklistTextDrafts
+                    ? checklistTextDrafts[item.id]
+                    : item.text;
+                return (
+                  <li
+                    key={item.id}
+                    className="flex items-center gap-t2 rounded-xl border border-line bg-surface-subtle px-2.5 py-1.5"
+                  >
+                    <button
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => handleToggleChecklistDone(item.id)}
+                      aria-label={`${item.text} ${item.done ? '미완료로 변경' : '완료로 표시'}`}
+                      className="ui-target-btn flex shrink-0 items-center justify-center disabled:cursor-not-allowed"
+                    >
+                      {item.done ? (
+                        <CheckSquare className="h-4 w-4 shrink-0 text-[#00A870]" />
+                      ) : (
+                        <Square className="h-4 w-4 shrink-0 text-ink-subtle hover:text-brand-primary" />
+                      )}
+                    </button>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      aria-label={`${item.text} 체크 항목 내용`}
+                      value={displayValue}
+                      onFocus={() =>
+                        setChecklistTextDrafts((prev) =>
+                          item.id in prev ? prev : { ...prev, [item.id]: item.text }
+                        )
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setChecklistTextDrafts((prev) => ({
+                          ...prev,
+                          [item.id]: val,
+                        }));
+                      }}
+                      onBlur={() =>
+                        handleCommitChecklistText(item.id, item.text)
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          (e.currentTarget as HTMLInputElement).blur();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setChecklistTextDrafts((prev) => {
+                            if (!(item.id in prev)) return prev;
+                            const next = { ...prev };
+                            delete next[item.id];
+                            return next;
+                          });
+                          (e.currentTarget as HTMLInputElement).blur();
+                        }
+                      }}
+                      className={`min-w-0 flex-1 bg-transparent px-1 py-1 text-[16px] font-medium outline-none sm:text-[13px] ${
+                        item.done
+                          ? 'text-ink-subtle line-through'
+                          : 'text-ink-primary'
+                      }`}
+                    />
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteChecklistItem(item.id)}
+                        aria-label={`${item.text} 체크 항목 삭제`}
+                        className="ui-target-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-[#FFF0F1] hover:text-[#D92D20]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            !canEdit && (
+              <p className="text-[12px] text-ink-subtle">등록된 항목 없음</p>
+            )
+          )}
+
+          {canEdit && (
+            <form
+              onSubmit={handleAddChecklistItem}
+              className="flex items-center gap-t2"
+            >
+              <input
+                type="text"
+                aria-label="새 체크리스트 항목 입력"
+                value={newChecklistText}
+                onChange={(e) => setNewChecklistText(e.target.value)}
+                placeholder="체크리스트 항목 추가"
+                className="min-w-0 flex-1 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[16px] font-medium text-ink-primary placeholder:text-ink-subtle outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
+              />
+              <button
+                type="submit"
+                disabled={!newChecklistText.trim()}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-3.5 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-primary-hover disabled:bg-line disabled:text-ink-subtle"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>추가</span>
+              </button>
+            </form>
+          )}
+        </section>
+
         {/* 업무별 자동 알림 규칙 (중첩 카드 완화 · 0건 시 중복 추가 버튼 제거) */}
         <section className="border-t border-surface-recessed pt-4">
           <div className="flex flex-wrap items-center justify-between gap-t2">
@@ -469,7 +652,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAddRule(-3)}
-                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-brand-border bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-brand-primary transition hover:border-brand-primary hover:bg-brand-soft"
+                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-brand-border bg-brand-soft/60 px-3 py-1.5 text-[12px] font-semibold text-brand-primary transition hover:border-brand-primary hover:bg-brand-soft"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     <span>D-3 알림 추가</span>
@@ -477,7 +660,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAddRule(-1)}
-                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-brand-border bg-[#F8FBFF] px-3 py-1.5 text-[12px] font-semibold text-brand-primary transition hover:border-brand-primary hover:bg-brand-soft"
+                    className="inline-flex min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-dashed border-brand-border bg-brand-soft/60 px-3 py-1.5 text-[12px] font-semibold text-brand-primary transition hover:border-brand-primary hover:bg-brand-soft"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     <span>D-1 알림 추가</span>

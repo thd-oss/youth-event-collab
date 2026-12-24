@@ -157,6 +157,11 @@ interface EventWorkspaceViewProps {
   onToggleTaskDone: (taskId: string) => void;
   onToggleTaskChecklistItem: (taskId: string, itemId: string) => void;
   onAddTaskChecklistItem?: (taskId: string, text: string) => void;
+  onUpdateTaskChecklistItem?: (
+    taskId: string,
+    itemId: string,
+    text: string
+  ) => void;
   onDeleteTaskChecklistItem?: (taskId: string, itemId: string) => void;
   onToggleTaskChecklistAssignee?: (
     taskId: string,
@@ -240,6 +245,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   onToggleTaskDone,
   onToggleTaskChecklistItem,
   onAddTaskChecklistItem,
+  onUpdateTaskChecklistItem,
   onDeleteTaskChecklistItem,
   onToggleTaskChecklistAssignee,
   onOpenTask,
@@ -1123,6 +1129,9 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                                         }
                                         onAddChecklistItem={
                                           onAddTaskChecklistItem
+                                        }
+                                        onUpdateChecklistItem={
+                                          onUpdateTaskChecklistItem
                                         }
                                         onDeleteChecklistItem={
                                           onDeleteTaskChecklistItem
