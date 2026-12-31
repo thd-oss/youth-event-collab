@@ -31,6 +31,7 @@ import {
   MokjangSpendStat,
   SyncManager,
 } from './utils/syncManager';
+import { markFinanceLocalDirty } from './utils/financeMergeEngine';
 
 export interface FinanceWorkspaceDefaults {
   departmentName: string;
@@ -57,6 +58,103 @@ function normalizeMokjangMatchKey(name: string): string {
 
 function stripLeaderHonorific(raw: string): string {
   return (raw || '').replace(/\s*(목자|리더)$/, '').trim();
+}
+
+/**
+ * orgChart.termId가 가리키는 회기의 회계연도(예: 2027)를 산출한다.
+ * 매칭되는 회기가 없으면 null을 반환한다.
+ */
+export function resolveOrgChartFiscalYear(
+  orgChart?: Pick<OrgChartConfig, 'termId'> | null,
+  terms?: ReadonlyArray<Pick<FiscalTerm, 'id' | 'name' | 'startDate'>> | null
+): number | null {
+  const termId = orgChart?.termId?.trim();
+  if (!termId || !terms?.length) return null;
+  const matched = terms.find((t) => t.id === termId);
+  if (!matched) return null;
+  const nameMatch = matched.name?.match(/(20\d{2})/);
+  const startYear = Number(matched.startDate?.slice(0, 4));
+  const candidate = nameMatch ? Number(nameMatch[1]) : startYear;
+  if (
+    Number.isInteger(candidate) &&
+    candidate >= MIN_FISCAL_YEAR &&
+    candidate <= MAX_FISCAL_YEAR
+  ) {
+    return candidate;
+  }
+  return null;
+}
+
+/**
+ * 특정 회계연도에 권위 마스터로 적용 가능한 조직도인지 판별한다.
+ * - 타 회기 조직도 적용 차단
+ * - 서버 권한 마스킹(isLocked && mokjangUnits.length === 0)으로 빈 배열이 내려온 경우 적용 차단
+ */
+export function resolveAuthoritativeOrgChartForYear(
+  orgChart: OrgChartConfig | null | undefined,
+  orgChartFiscalYear: number | null | undefined,
+  fiscalYear: number
+): OrgChartConfig | undefined {
+  if (!orgChart) return undefined;
+  if (
+    typeof orgChartFiscalYear === 'number' &&
+    orgChartFiscalYear !== fiscalYear
+  ) {
+    return undefined;
+  }
+  if (orgChart.isLocked && orgChart.mokjangUnits.length === 0) {
+    return undefined;
+  }
+  return orgChart;
+}
+
+function normalizeMokjangForEquality(m: MokjangGroup): Record<string, unknown> {
+  return {
+    id: m.id,
+    name: m.name || '',
+    leaderName: m.leaderName || '',
+    memberCount: Number(m.memberCount) || 1,
+    visitationBudget: Math.max(0, Number(m.visitationBudget) || 0),
+    fellowshipBudget: Math.max(0, Number(m.fellowshipBudget) || 0),
+    note: m.note || '',
+  };
+}
+
+/** updatedAt 차이를 제외한 실제 내용·순서 기준 동등성 비교 */
+export function areMokjangGroupsEqual(
+  a: ReadonlyArray<MokjangGroup>,
+  b: ReadonlyArray<MokjangGroup>
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      JSON.stringify(normalizeMokjangForEquality(a[i])) !==
+      JSON.stringify(normalizeMokjangForEquality(b[i]))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** 변경된 목장 행 또는 신규 목장 행에만 updatedAt 타임스탬프를 갱신 */
+export function stampChangedMokjangs(
+  prevList: ReadonlyArray<MokjangGroup>,
+  nextList: ReadonlyArray<MokjangGroup>,
+  nowIso: string = new Date().toISOString()
+): MokjangGroup[] {
+  const prevById = new Map(prevList.map((m) => [m.id, m]));
+  return nextList.map((m) => {
+    const prev = prevById.get(m.id);
+    if (
+      !prev ||
+      JSON.stringify(normalizeMokjangForEquality(prev)) !==
+        JSON.stringify(normalizeMokjangForEquality(m))
+    ) {
+      return { ...m, updatedAt: nowIso };
+    }
+    return prev.updatedAt ? { ...m, updatedAt: prev.updatedAt } : m;
+  });
 }
 
 /**
@@ -333,7 +431,9 @@ export function resolveUnifiedMokjangGroups(params: {
     return {
       id: canonicalId,
       name: unit.name,
-      leaderName: leaderMember?.name || localMatch?.leaderName || '',
+      leaderName: unit.leaderMemberId
+        ? leaderMember?.name || localMatch?.leaderName || ''
+        : '',
       leaderMemberId: unit.leaderMemberId,
       assistantMemberIds: unit.assistantMemberIds || [],
       memberCount:
@@ -343,6 +443,7 @@ export function resolveUnifiedMokjangGroups(params: {
       visitationBudget: Math.max(0, Number(visitationBudget) || 0),
       fellowshipBudget: Math.max(0, Number(fellowshipBudget) || 0),
       note: unit.note ?? localMatch?.note ?? '',
+      ...(localMatch?.updatedAt ? { updatedAt: localMatch.updatedAt } : {}),
     };
   });
 }
@@ -354,9 +455,11 @@ export function resolveUnifiedMokjangGroups(params: {
 export function mergePulledMokjangsWithOrgChart(
   pulledMokjangs: MokjangGroup[],
   orgChart?: OrgChartConfig | null,
-  members?: Member[]
+  members?: Member[],
+  options?: { allowEmptyOrgUnits?: boolean }
 ): MokjangGroup[] {
-  if (!orgChart || orgChart.mokjangUnits.length === 0) {
+  const allowEmpty = Boolean(options?.allowEmptyOrgUnits && orgChart && !orgChart.isLocked);
+  if (!orgChart || (orgChart.mokjangUnits.length === 0 && !allowEmpty)) {
     return pulledMokjangs;
   }
   return resolveUnifiedMokjangGroups({
@@ -364,6 +467,7 @@ export function mergePulledMokjangsWithOrgChart(
     members,
     localMokjangs: pulledMokjangs,
     preferLocalBudgets: true,
+    allowEmptyOrgUnits: allowEmpty,
   });
 }
 
@@ -578,12 +682,15 @@ export function syncOrgMokjangLeadersToFinance(
     members,
     mirror: existingMirror,
     localMokjangs: currentMokjangs,
-    preferLocalBudgets: true,
-    allowEmptyOrgUnits: true,
+    preferLocalBudgets: !existingMirror,
+    allowEmptyOrgUnits: !orgChart.isLocked,
   });
 
-  if (JSON.stringify(currentMokjangs) !== JSON.stringify(nextMokjangs)) {
-    SyncManager.saveMokjangs(nextMokjangs, fiscalYear);
+  if (!areMokjangGroupsEqual(currentMokjangs, nextMokjangs)) {
+    const stamped = stampChangedMokjangs(currentMokjangs, nextMokjangs);
+    SyncManager.saveMokjangs(stamped, fiscalYear);
+    markFinanceLocalDirty(fiscalYear);
+    return stamped;
   }
   return nextMokjangs;
 }
@@ -631,12 +738,22 @@ export function useFinanceBridge(
     void revision;
     const localMokjangs = SyncManager.loadMokjangs(fiscalYear);
     const localTransactions = SyncManager.loadTransactions(fiscalYear);
+    const orgChartFy = resolveOrgChartFiscalYear(
+      appSnapshot?.orgChart,
+      appSnapshot?.terms
+    );
+    const effectiveOrgChart = resolveAuthoritativeOrgChartForYear(
+      appSnapshot?.orgChart,
+      orgChartFy,
+      fiscalYear
+    );
     const resolvedMokjangs = resolveUnifiedMokjangGroups({
-      orgChart: appSnapshot?.orgChart,
+      orgChart: effectiveOrgChart,
       members: appSnapshot?.members,
       mirror,
       localMokjangs,
       preferLocalBudgets: localMokjangs.length > 0 && !mirror,
+      allowEmptyOrgUnits: Boolean(effectiveOrgChart && !effectiveOrgChart.isLocked),
     });
     const resolvedAnnualProcessed = resolveUnifiedMokjangTransactions(
       localTransactions,
@@ -647,7 +764,14 @@ export function useFinanceBridge(
       transactions: localTransactions,
       annualProcessed: resolvedAnnualProcessed,
     };
-  }, [fiscalYear, revision, appSnapshot?.orgChart, appSnapshot?.members, mirror]);
+  }, [
+    fiscalYear,
+    revision,
+    appSnapshot?.orgChart,
+    appSnapshot?.members,
+    appSnapshot?.terms,
+    mirror,
+  ]);
 
   const monthlyProcessed = useMemo(
     () => annualProcessed.filter((tx) => tx.date.startsWith(yearMonth)),

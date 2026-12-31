@@ -68,6 +68,7 @@ import {
   buildOrgChartFromFinanceMokjangs,
   deriveFinanceWorkspaceDefaults,
   mergeMokjangAllocationsIntoMirror,
+  resolveOrgChartFiscalYear,
   syncOrgMokjangLeadersToFinance,
 } from './finance/useFinanceBridge';
 import { removeEventFromSnapshot } from './utils/eventDeletion';
@@ -3013,17 +3014,23 @@ function AppShell() {
 
       let candidateOrg = base.orgChart;
       let orgChanged = false;
-      if (syncOrgRoster) {
-        const targetTermId =
-          base.terms.find((t) => parseFiscalYearFromTerm(t) === fiscalYear)
-            ?.id ||
-          base.orgChart?.termId ||
-          activeTerm?.id ||
-          'term_2026';
+      const orgChartFy = resolveOrgChartFiscalYear(base.orgChart, base.terms);
+      const orgGuardTermId =
+        base.orgChart?.termId ||
+        base.terms.find((t) => parseFiscalYearFromTerm(t) === fiscalYear)?.id ||
+        activeTerm?.id ||
+        'term_2026';
+      const allowedOrgSync =
+        syncOrgRoster &&
+        Boolean(
+          currentMember && canEditOrgChart(base, orgGuardTermId, currentMember.id)
+        ) &&
+        (orgChartFy === null || orgChartFy === fiscalYear);
+      if (allowedOrgSync) {
         candidateOrg = buildOrgChartFromFinanceMokjangs(
           nextMokjangs,
           base.orgChart,
-          targetTermId,
+          orgGuardTermId,
           base.members
         );
         orgChanged =
@@ -3047,19 +3054,25 @@ function AppShell() {
             : nextMirror;
 
         let finalOrg = prev.orgChart;
-        if (syncOrgRoster) {
+        if (allowedOrgSync) {
+          const prevOrgChartFy = resolveOrgChartFiscalYear(
+            prev.orgChart,
+            prev.terms
+          );
           const targetTermId =
+            prev.orgChart?.termId ||
             prev.terms.find((t) => parseFiscalYearFromTerm(t) === fiscalYear)
               ?.id ||
-            prev.orgChart?.termId ||
             activeTerm?.id ||
             'term_2026';
-          finalOrg = buildOrgChartFromFinanceMokjangs(
-            nextMokjangs,
-            prev.orgChart,
-            targetTermId,
-            prev.members
-          );
+          if (prevOrgChartFy === null || prevOrgChartFy === fiscalYear) {
+            finalOrg = buildOrgChartFromFinanceMokjangs(
+              nextMokjangs,
+              prev.orgChart,
+              targetTermId,
+              prev.members
+            );
+          }
         }
 
         return {
@@ -3072,7 +3085,7 @@ function AppShell() {
         };
       });
     },
-    [activeTerm?.id, commitSnapshot]
+    [activeTerm?.id, commitSnapshot, currentMember]
   );
 
   const handleSaveOrgChartBundle = (bundle: OrgChartSaveBundle) => {
@@ -3092,7 +3105,9 @@ function AppShell() {
         (added) => !(latest?.members || []).some((m) => m.id === added.id)
       ),
     ];
-    const activeFy = parseFiscalYearFromTerm(activeTerm);
+    const activeFy =
+      resolveOrgChartFiscalYear(bundle.orgChart, latest?.terms) ??
+      parseFiscalYearFromTerm(activeTerm);
     const fyKey = String(activeFy);
     const existingMirror = latest?.mokjangFinanceByYear?.[fyKey];
     const syncedMokjangs = syncOrgMokjangLeadersToFinance(
@@ -4945,6 +4960,15 @@ function AppShell() {
             activeTermYear={parseFiscalYearFromTerm(activeTerm)}
             activeTermName={activeTerm.name}
             orgChart={snapshot.orgChart}
+            orgChartFiscalYear={
+              resolveOrgChartFiscalYear(snapshot.orgChart, snapshot.terms) ??
+              parseFiscalYearFromTerm(activeTerm)
+            }
+            canEditOrgRoster={canEditOrgChart(
+              snapshot,
+              snapshot.orgChart?.termId || activeTerm.id,
+              currentMember.id
+            )}
             workspaceMembers={snapshot.members}
             mokjangFinanceByYear={snapshot.mokjangFinanceByYear}
             workspaceDefaults={financeWorkspaceDefaults}

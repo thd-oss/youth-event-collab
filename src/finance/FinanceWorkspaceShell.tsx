@@ -72,9 +72,12 @@ import {
 } from '../types/domain';
 import {
   applyWorkspaceDefaultsToSettings,
+  areMokjangGroupsEqual,
   FinanceWorkspaceDefaults,
   mergePulledMokjangsWithOrgChart,
+  resolveAuthoritativeOrgChartForYear,
   resolveUnifiedMokjangGroups,
+  stampChangedMokjangs,
 } from './useFinanceBridge';
 import {
   BudgetsMap,
@@ -239,6 +242,10 @@ export interface FinanceWorkspaceShellProps {
   activeTermName?: string;
   /** 협업 허브 단일 진실 원천(SSOT) 조직도 마스터 */
   orgChart?: OrgChartConfig;
+  /** orgChart.termId가 속한 회기 연도 (타 연도 장부 오염 방지) */
+  orgChartFiscalYear?: number | null;
+  /** 현재 사용자가 조직도 편성 수정 권한을 가지는지 여부 */
+  canEditOrgRoster?: boolean;
   /** 협업 허브 전체 멤버 목록 (목자·부목자 ID 매핑용) */
   workspaceMembers?: Member[];
   /** 공용 스냅샷에 저장된 연도별 목장 사역비 비민감 미러 */
@@ -283,6 +290,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   activeTermYear,
   activeTermName,
   orgChart,
+  orgChartFiscalYear = null,
+  canEditOrgRoster = false,
   workspaceMembers,
   mokjangFinanceByYear,
   workspaceDefaults,
@@ -316,6 +325,22 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
 
   const orgChartRef = useRef<OrgChartConfig | undefined>(orgChart);
   orgChartRef.current = orgChart;
+  const orgChartFiscalYearRef = useRef<number | null>(orgChartFiscalYear);
+  orgChartFiscalYearRef.current = orgChartFiscalYear;
+  const activeTermYearRef = useRef<number | undefined>(activeTermYear);
+  activeTermYearRef.current = activeTermYear;
+  const canEditOrgRosterRef = useRef<boolean>(canEditOrgRoster);
+  canEditOrgRosterRef.current = canEditOrgRoster;
+  const pendingOrgMokjangSyncRef = useRef<boolean>(false);
+  const getEffectiveOrgChartForYear = useCallback(
+    (fy: number): OrgChartConfig | undefined =>
+      resolveAuthoritativeOrgChartForYear(
+        orgChartRef.current,
+        orgChartFiscalYearRef.current ?? activeTermYearRef.current ?? null,
+        fy
+      ),
+    []
+  );
   const workspaceMembersRef = useRef<Member[] | undefined>(workspaceMembers);
   workspaceMembersRef.current = workspaceMembers;
   const mokjangFinanceByYearRef = useRef<
@@ -365,12 +390,18 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     const fy = initialFiscalYearRef.current;
     const localMokjangs = SyncManager.loadMokjangs(fy);
     const mirror = mokjangFinanceByYear?.[String(fy)] || null;
-    return resolveUnifiedMokjangGroups({
+    const effectiveOrg = resolveAuthoritativeOrgChartForYear(
       orgChart,
+      orgChartFiscalYear ?? activeTermYear ?? null,
+      fy
+    );
+    return resolveUnifiedMokjangGroups({
+      orgChart: effectiveOrg,
       members: workspaceMembers,
       mirror,
       localMokjangs,
-      preferLocalBudgets: localMokjangs.length > 0 && !mirror,
+      preferLocalBudgets: localMokjangs.length > 0 || !mirror,
+      allowEmptyOrgUnits: Boolean(effectiveOrg && !effectiveOrg.isLocked),
     });
   });
   const mokjangsRef = useRef<MokjangGroup[]>(mokjangs);
@@ -655,23 +686,43 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     mergeDiscoveredFiscalYears(workspaceDefaults.termFiscalYears);
   }, [termFiscalYearsKey, mergeDiscoveredFiscalYears]);
 
-  // SSOT #1 & #2: 조직도 마스터 또는 공용 사역비 미러 변경 시 회계 목장 목록 즉시 재조인
+  // SSOT #1 & #2: 조직도 마스터 또는 공용 사역비 미러 변경 시 회계 목장 목록 즉시 재조인 + 시트 자동 동기화 예약
   useEffect(() => {
     const fy = activeFiscalYear;
     const mirror = mokjangFinanceByYear?.[String(fy)] || null;
+    const effectiveOrg = getEffectiveOrgChartForYear(fy);
     const resolved = resolveUnifiedMokjangGroups({
-      orgChart,
+      orgChart: effectiveOrg,
       members: workspaceMembers,
       mirror,
       localMokjangs: mokjangsRef.current,
-      preferLocalBudgets: !mirror,
+      preferLocalBudgets: mokjangsRef.current.length > 0 || !mirror,
+      allowEmptyOrgUnits: Boolean(effectiveOrg && !effectiveOrg.isLocked),
     });
-    if (JSON.stringify(resolved) !== JSON.stringify(mokjangsRef.current)) {
-      setMokjangs(resolved);
-      mokjangsRef.current = resolved;
-      SyncManager.saveMokjangs(resolved, fy);
+    if (!areMokjangGroupsEqual(resolved, mokjangsRef.current)) {
+      const stamped = stampChangedMokjangs(mokjangsRef.current, resolved);
+      setMokjangs(stamped);
+      mokjangsRef.current = stamped;
+      SyncManager.saveMokjangs(stamped, fy);
+      if (effectiveOrg && canManageFinance) {
+        if (isCloudHydratedRef.current) {
+          bumpDataRevision({ fiscalYear: fy });
+        } else {
+          pendingOrgMokjangSyncRef.current = true;
+          markFinanceLocalDirty(fy);
+        }
+      }
     }
-  }, [activeFiscalYear, orgChart, workspaceMembers, mokjangFinanceByYear]);
+  }, [
+    activeFiscalYear,
+    orgChart,
+    orgChartFiscalYear,
+    workspaceMembers,
+    mokjangFinanceByYear,
+    canManageFinance,
+    bumpDataRevision,
+    getEffectiveOrgChartForYear,
+  ]);
 
   // SSOT #2 초기 부트스트랩: 기존 로컬 회계 데이터가 있으나 공용 미러가 비어 있는 경우 1회 게시
   useEffect(() => {
@@ -912,12 +963,17 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     setMokjangs(stampedMokjangs);
     mokjangsRef.current = stampedMokjangs;
     SyncManager.saveMokjangs(stampedMokjangs, fy);
+    const canSyncRosterToOrg = Boolean(
+      canEditOrgRosterRef.current &&
+        (orgChartFiscalYearRef.current == null ||
+          orgChartFiscalYearRef.current === fy)
+    );
     onSyncMokjangFinanceRef.current?.(
       fy,
       stampedMokjangs,
       transactionsRef.current,
       {
-        syncOrgRoster: true,
+        syncOrgRoster: canSyncRosterToOrg,
         preserveMirrorExpensesIfEmpty: true,
       }
     );
@@ -1139,16 +1195,25 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           updatedRef
         );
 
+        const effectiveOrg = getEffectiveOrgChartForYear(targetYear);
+        const allowEmptyOrgUnits = Boolean(effectiveOrg && !effectiveOrg.isLocked);
         const resolvedMokjangs = mergePulledMokjangsWithOrgChart(
           pulled.mokjangs,
-          orgChartRef.current,
-          workspaceMembersRef.current
+          effectiveOrg,
+          workspaceMembersRef.current,
+          { allowEmptyOrgUnits }
         );
+        const mokjangHealed =
+          Boolean(effectiveOrg) &&
+          !areMokjangGroupsEqual(pulled.mokjangs, resolvedMokjangs);
+        const finalMokjangs = mokjangHealed
+          ? stampChangedMokjangs(pulled.mokjangs, resolvedMokjangs)
+          : resolvedMokjangs;
         const savedTx = SyncManager.saveTransactions(
           pulled.transactions,
           targetYear
         );
-        SyncManager.saveMokjangs(resolvedMokjangs, targetYear);
+        SyncManager.saveMokjangs(finalMokjangs, targetYear);
         SyncManager.saveDuesLedger(pulled.duesLedger, targetYear);
         SyncManager.saveBudgets(normalizedBudgets, targetYear);
         SyncManager.saveSettings(syncedSettings);
@@ -1158,28 +1223,33 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         );
         saveFinanceSyncedBase(targetYear, {
           transactions: pulled.transactions,
-          mokjangs: resolvedMokjangs,
+          mokjangs: pulled.mokjangs,
           duesLedger: pulled.duesLedger,
           budgets: normalizedBudgets,
           settings: syncedSettings,
           receiptLayouts: pulled.receiptLayouts,
         });
+        const canBackfillOrgFromSheet = Boolean(
+          canEditOrgRosterRef.current &&
+            !effectiveOrg &&
+            (orgChartFiscalYearRef.current == null ||
+              orgChartFiscalYearRef.current === targetYear) &&
+            finalMokjangs.length > 0
+        );
         onSyncMokjangFinanceRef.current?.(
           targetYear,
-          resolvedMokjangs,
+          finalMokjangs,
           pulled.transactions,
           {
-            syncOrgRoster:
-              !(orgChartRef.current?.mokjangUnits?.length) &&
-              resolvedMokjangs.length > 0,
+            syncOrgRoster: canBackfillOrgFromSheet,
           }
         );
 
         if (activeFiscalYearRef.current === targetYear) {
           setTransactions(pulled.transactions);
           transactionsRef.current = pulled.transactions;
-          setMokjangs(resolvedMokjangs);
-          mokjangsRef.current = resolvedMokjangs;
+          setMokjangs(finalMokjangs);
+          mokjangsRef.current = finalMokjangs;
           setDuesLedger(pulled.duesLedger);
           duesLedgerRef.current = pulled.duesLedger;
           setBudgets(normalizedBudgets);
@@ -1189,8 +1259,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           setReceiptLayouts(pulled.receiptLayouts);
           receiptLayoutsRef.current = pulled.receiptLayouts;
           setStorageQuotaWarning(!savedTx || !savedLayouts);
-          if (deptHealed || settingsHealed) {
-            bumpDataRevision();
+          if (deptHealed || settingsHealed || (mokjangHealed && canManageFinance)) {
+            bumpDataRevision({ fiscalYear: targetYear });
           } else {
             clearFinanceLocalDirty(targetYear);
             lastSyncedRevisionRef.current = dataRevisionRef.current;
@@ -1202,7 +1272,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         }
         return {
           transactionCount: pulled.transactions.length,
-          mokjangCount: resolvedMokjangs.length,
+          mokjangCount: finalMokjangs.length,
           annualBudgetCount: normalizedBudgets.annual_budget.items.length,
           retreatBudgetCount: normalizedBudgets.claims.reduce(
             (sum, c) => sum + c.items.length,
@@ -1224,7 +1294,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         isPullingGoogleRef.current = false;
       }
     },
-    [bumpDataRevision]
+    [bumpDataRevision, canManageFinance, getEffectiveOrgChartForYear]
   );
 
   /**
@@ -1455,9 +1525,10 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           setSyncStatus('synced');
           setIsCloudHydrated(true);
           isCloudHydratedRef.current = true;
-          if (pendingDeptHealSyncRef.current) {
+          if (pendingDeptHealSyncRef.current || pendingOrgMokjangSyncRef.current) {
             pendingDeptHealSyncRef.current = false;
-            bumpDataRevision();
+            pendingOrgMokjangSyncRef.current = false;
+            bumpDataRevision({ fiscalYear: fy });
           }
           return {
             session,
@@ -1510,10 +1581,12 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               undefined,
               healedRemoteSettings.authorName
             );
+          const bindEffectiveOrg = getEffectiveOrgChartForYear(fy);
           const resolvedRemoteMokjangs = mergePulledMokjangsWithOrgChart(
             pulled.mokjangs,
-            orgChartRef.current,
-            workspaceMembersRef.current
+            bindEffectiveOrg,
+            workspaceMembersRef.current,
+            { allowEmptyOrgUnits: Boolean(bindEffectiveOrg && !bindEffectiveOrg.isLocked) }
           );
           const remoteSnapshot: FinanceCloudSnapshot = {
             transactions: pulled.transactions,
@@ -1533,6 +1606,18 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 explicitlyClearedCollectionsRef.current,
             }
           );
+          if (bindEffectiveOrg) {
+            mergeRes.merged.mokjangs = stampChangedMokjangs(
+              remoteSnapshot.mokjangs,
+              resolveUnifiedMokjangGroups({
+                orgChart: bindEffectiveOrg,
+                members: workspaceMembersRef.current,
+                localMokjangs: mergeRes.merged.mokjangs,
+                preferLocalBudgets: true,
+                allowEmptyOrgUnits: !bindEffectiveOrg.isLocked,
+              })
+            );
+          }
           const mergedSettings = applyCloudRefToSettings(
             mergeRes.merged.settings,
             fy,
@@ -1844,10 +1929,12 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               undefined,
               healedRemoteSettings.authorName
             );
+          const pushEffectiveOrg = getEffectiveOrgChartForYear(fy);
           const resolvedRemoteMokjangs = mergePulledMokjangsWithOrgChart(
             pulled.mokjangs,
-            orgChartRef.current,
-            workspaceMembersRef.current
+            pushEffectiveOrg,
+            workspaceMembersRef.current,
+            { allowEmptyOrgUnits: Boolean(pushEffectiveOrg && !pushEffectiveOrg.isLocked) }
           );
           const remoteSnapshot: FinanceCloudSnapshot = {
             transactions: pulled.transactions,
@@ -1866,9 +1953,35 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               fy,
               { explicitlyClearedCollections: clearedAtPushStart }
             );
+            if (pushEffectiveOrg) {
+              mergeRes.merged.mokjangs = stampChangedMokjangs(
+                remoteSnapshot.mokjangs,
+                resolveUnifiedMokjangGroups({
+                  orgChart: pushEffectiveOrg,
+                  members: workspaceMembersRef.current,
+                  localMokjangs: mergeRes.merged.mokjangs,
+                  preferLocalBudgets: true,
+                  allowEmptyOrgUnits: !pushEffectiveOrg.isLocked,
+                })
+              );
+            }
             snapshotToUpload = mergeRes.merged;
             mergedRemoteChanges = mergeRes.mergedRemoteChanges;
             conflictedEntities = mergeRes.conflictedEntities;
+          } else if (pushEffectiveOrg) {
+            snapshotToUpload = {
+              ...snapshotToUpload,
+              mokjangs: stampChangedMokjangs(
+                remoteSnapshot.mokjangs,
+                resolveUnifiedMokjangGroups({
+                  orgChart: pushEffectiveOrg,
+                  members: workspaceMembersRef.current,
+                  localMokjangs: snapshotToUpload.mokjangs,
+                  preferLocalBudgets: true,
+                  allowEmptyOrgUnits: !pushEffectiveOrg.isLocked,
+                })
+              ),
+            };
           }
 
           // 1-B) 대량 소실 차단기(Mass-Wipe Circuit Breaker): 명시적 삭제 권한 없이 원격 데이터가 0건이 되려 하면 즉시 중단
@@ -2027,8 +2140,20 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
                 uploadedSnapshot,
                 fy
               );
+              const reMergeEffectiveOrg = getEffectiveOrgChartForYear(fy);
               nextTxs = reMerged.merged.transactions;
-              nextMokjangs = reMerged.merged.mokjangs;
+              nextMokjangs = reMergeEffectiveOrg
+                ? stampChangedMokjangs(
+                    uploadedSnapshot.mokjangs,
+                    resolveUnifiedMokjangGroups({
+                      orgChart: reMergeEffectiveOrg,
+                      members: workspaceMembersRef.current,
+                      localMokjangs: reMerged.merged.mokjangs,
+                      preferLocalBudgets: true,
+                      allowEmptyOrgUnits: !reMergeEffectiveOrg.isLocked,
+                    })
+                  )
+                : reMerged.merged.mokjangs;
               nextDues = reMerged.merged.duesLedger;
               nextBudgets = reMerged.merged.budgets;
               nextLayouts = reMerged.merged.receiptLayouts;
@@ -2216,12 +2341,17 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         const nextBudgets = SyncManager.loadBudgets(targetYear);
         const targetMirror =
           mokjangFinanceByYearRef.current?.[String(targetYear)] || null;
+        const switchEffectiveOrg = getEffectiveOrgChartForYear(targetYear);
+        const localTargetMokjangs = SyncManager.loadMokjangs(targetYear);
         const nextMokjangs = resolveUnifiedMokjangGroups({
-          orgChart: orgChartRef.current,
+          orgChart: switchEffectiveOrg,
           members: workspaceMembersRef.current,
           mirror: targetMirror,
-          localMokjangs: SyncManager.loadMokjangs(targetYear),
-          preferLocalBudgets: !targetMirror,
+          localMokjangs: localTargetMokjangs,
+          preferLocalBudgets: localTargetMokjangs.length > 0 || !targetMirror,
+          allowEmptyOrgUnits: Boolean(
+            switchEffectiveOrg && !switchEffectiveOrg.isLocked
+          ),
         });
         const nextDues = SyncManager.loadDuesLedger(targetYear);
         const nextLayouts = SyncManager.loadReceiptLayouts(targetYear);
@@ -2352,8 +2482,13 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               );
             const resolvedRemoteMokjangs = mergePulledMokjangsWithOrgChart(
               pulled.mokjangs,
-              orgChartRef.current,
-              workspaceMembersRef.current
+              switchEffectiveOrg,
+              workspaceMembersRef.current,
+              {
+                allowEmptyOrgUnits: Boolean(
+                  switchEffectiveOrg && !switchEffectiveOrg.isLocked
+                ),
+              }
             );
             const remoteSnapshot: FinanceCloudSnapshot = {
               transactions: pulled.transactions,
@@ -2369,6 +2504,18 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
               remoteSnapshot,
               targetYear
             );
+            if (switchEffectiveOrg) {
+              mergeRes.merged.mokjangs = stampChangedMokjangs(
+                remoteSnapshot.mokjangs,
+                resolveUnifiedMokjangGroups({
+                  orgChart: switchEffectiveOrg,
+                  members: workspaceMembersRef.current,
+                  localMokjangs: mergeRes.merged.mokjangs,
+                  preferLocalBudgets: true,
+                  allowEmptyOrgUnits: !switchEffectiveOrg.isLocked,
+                })
+              );
+            }
             const mergedSettings = applyCloudRefToSettings(
               mergeRes.merged.settings,
               targetYear,
@@ -2577,12 +2724,16 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         settings: settingsRef.current,
       });
 
+      const createEffectiveOrg = getEffectiveOrgChartForYear(params.targetYear);
       const createdMokjangs = resolveUnifiedMokjangGroups({
-        orgChart: orgChartRef.current,
+        orgChart: createEffectiveOrg,
         members: workspaceMembersRef.current,
         mirror: null,
         localMokjangs: created.mokjangs,
         preferLocalBudgets: true,
+        allowEmptyOrgUnits: Boolean(
+          createEffectiveOrg && !createEffectiveOrg.isLocked
+        ),
       });
       if (JSON.stringify(createdMokjangs) !== JSON.stringify(created.mokjangs)) {
         SyncManager.saveMokjangs(createdMokjangs, params.targetYear);
@@ -3130,10 +3281,12 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       SyncManager.saveBudgets(mergedBudgets, fy);
     }
     if (Array.isArray(result.mokjangs) && result.mokjangs.length > 0) {
+      const gasEffectiveOrg = getEffectiveOrgChartForYear(fy);
       syncedMokjangs = mergePulledMokjangsWithOrgChart(
         result.mokjangs,
-        orgChartRef.current,
-        workspaceMembersRef.current
+        gasEffectiveOrg,
+        workspaceMembersRef.current,
+        { allowEmptyOrgUnits: Boolean(gasEffectiveOrg && !gasEffectiveOrg.isLocked) }
       );
       setMokjangs(syncedMokjangs);
       mokjangsRef.current = syncedMokjangs;
@@ -3148,10 +3301,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       );
       if (!savedLayouts) setStorageQuotaWarning(true);
     }
+    const gasEffectiveOrg = getEffectiveOrgChartForYear(fy);
     onSyncMokjangFinanceRef.current?.(fy, syncedMokjangs, syncedTxs, {
-      syncOrgRoster:
-        !(orgChartRef.current?.mokjangUnits?.length) &&
-        syncedMokjangs.length > 0,
+      syncOrgRoster: Boolean(
+        canEditOrgRosterRef.current &&
+          !gasEffectiveOrg &&
+          (orgChartFiscalYearRef.current == null ||
+            orgChartFiscalYearRef.current === fy) &&
+          syncedMokjangs.length > 0
+      ),
     });
     setSyncStatus('synced');
   };
@@ -3204,12 +3362,18 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
         budgetsRef.current = nextBudgets;
         SyncManager.saveBudgets(nextBudgets, fy);
 
+        const importEffectiveOrg = getEffectiveOrgChartForYear(fy);
         const nextMokjangs =
           result.mokjangs !== null
             ? mergePulledMokjangsWithOrgChart(
                 result.mokjangs,
-                orgChartRef.current,
-                workspaceMembersRef.current
+                importEffectiveOrg,
+                workspaceMembersRef.current,
+                {
+                  allowEmptyOrgUnits: Boolean(
+                    importEffectiveOrg && !importEffectiveOrg.isLocked
+                  ),
+                }
               )
             : mokjangsRef.current;
         if (result.mokjangs !== null) {
@@ -3223,9 +3387,13 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
           nextMokjangs,
           result.transactions,
           {
-            syncOrgRoster:
-              !(orgChartRef.current?.mokjangUnits?.length) &&
-              nextMokjangs.length > 0,
+            syncOrgRoster: Boolean(
+              canEditOrgRosterRef.current &&
+                !importEffectiveOrg &&
+                (orgChartFiscalYearRef.current == null ||
+                  orgChartFiscalYearRef.current === fy) &&
+                nextMokjangs.length > 0
+            ),
           }
         );
 
@@ -3281,12 +3449,15 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
       keepConnections,
       fy
     );
+    const resetEffectiveOrg = getEffectiveOrgChartForYear(fy);
     const resetMokjangs = resolveUnifiedMokjangGroups({
-      orgChart: orgChartRef.current,
+      orgChart: resetEffectiveOrg,
       members: workspaceMembersRef.current,
       mirror: null,
       localMokjangs: [],
-      allowEmptyOrgUnits: true,
+      allowEmptyOrgUnits: Boolean(
+        resetEffectiveOrg && !resetEffectiveOrg.isLocked
+      ),
     });
     SyncManager.saveMokjangs(resetMokjangs, fy);
     setTransactions(clean.transactions);
@@ -3333,12 +3504,16 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   const handleResetSampleData = () => {
     const fy = activeFiscalYearRef.current;
     const reset = SyncManager.resetToSampleData(fy);
+    const sampleEffectiveOrg = getEffectiveOrgChartForYear(fy);
     const resetMokjangs = resolveUnifiedMokjangGroups({
-      orgChart: orgChartRef.current,
+      orgChart: sampleEffectiveOrg,
       members: workspaceMembersRef.current,
       mirror: null,
       localMokjangs: reset.mokjangs,
       preferLocalBudgets: true,
+      allowEmptyOrgUnits: Boolean(
+        sampleEffectiveOrg && !sampleEffectiveOrg.isLocked
+      ),
     });
     if (JSON.stringify(resetMokjangs) !== JSON.stringify(reset.mokjangs)) {
       SyncManager.saveMokjangs(resetMokjangs, fy);

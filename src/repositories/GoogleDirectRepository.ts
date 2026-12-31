@@ -302,6 +302,9 @@ function hydrateSnapshot(
     ministryBudgetPolicy: raw.ministryBudgetPolicy,
     orgChart: raw.orgChart,
     ...(raw.bylaws ? { bylaws: raw.bylaws } : {}),
+    ...(raw.mokjangFinanceByYear
+      ? { mokjangFinanceByYear: raw.mokjangFinanceByYear }
+      : {}),
   });
 }
 

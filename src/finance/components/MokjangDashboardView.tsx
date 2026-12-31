@@ -73,9 +73,15 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
     [mokjangs, processedTransactions]
   );
 
+  const effectiveSelectedMokjangId =
+    selectedMokjangId !== 'all' &&
+    mokjangs.some((m) => m.id === selectedMokjangId)
+      ? selectedMokjangId
+      : 'all';
+
   const selectedStat: MokjangSpendStat | undefined = useMemo(
-    () => summary.stats.find((s) => s.mokjang.id === selectedMokjangId),
-    [summary.stats, selectedMokjangId]
+    () => summary.stats.find((s) => s.mokjang.id === effectiveSelectedMokjangId),
+    [summary.stats, effectiveSelectedMokjangId]
   );
 
   const parseDigits = (raw: string): number => {
@@ -260,7 +266,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
           variant="pill"
           surface="canvas"
           ariaLabel="목장 필터"
-          value={selectedMokjangId}
+          value={effectiveSelectedMokjangId}
           onChange={setSelectedMokjangId}
           items={[
             { id: 'all', label: '전체', count: mokjangs.length },
@@ -562,7 +568,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
       {/* =====================================================================
           모드 A: 전체 목장 보기 (selectedMokjangId === 'all')
          ===================================================================== */}
-      {selectedMokjangId === 'all' && mokjangs.length === 0 && (
+      {effectiveSelectedMokjangId === 'all' && mokjangs.length === 0 && (
         <ContentZone variant="action">
           <EmptyStateCard
             icon={<Users className="h-5 w-5" />}
@@ -584,7 +590,7 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
         </ContentZone>
       )}
 
-      {selectedMokjangId === 'all' && mokjangs.length > 0 && (
+      {effectiveSelectedMokjangId === 'all' && mokjangs.length > 0 && (
         <div className="space-y-t5">
           {/* 전체 목장 Hero 카드 */}
           <ContentZone variant="metric" className="space-y-t4">
