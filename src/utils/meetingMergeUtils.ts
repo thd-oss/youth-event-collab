@@ -8,6 +8,7 @@ import {
   MeetingRoleChecklistItem,
   MeetingRoleNote,
 } from '../types/domain';
+import { formatKoreanDateRange } from './temporalBridge';
 
 export const COMMON_TF_ROLE_KEY = '__common__';
 export const COMMON_TF_ROLE_LABEL = '공통 · 기타';
@@ -337,6 +338,16 @@ export function mergeMeetingRoleNotesThreeWay(
   return result;
 }
 
+export function resolveMeetingEventOpinionDateLabel(
+  op: Pick<MeetingEventOpinion, 'eventId' | 'eventStartDate' | 'eventEndDate'>,
+  eventById?: Map<string, Pick<EventItem, 'startDate' | 'endDate'>>
+): string {
+  const liveEvt = eventById?.get(op.eventId);
+  const start = op.eventStartDate || liveEvt?.startDate;
+  const end = op.eventStartDate ? op.eventEndDate : liveEvt?.endDate;
+  return formatKoreanDateRange(start, end);
+}
+
 function mergeEventOpinionsFieldLevel(
   baseList: MeetingEventOpinion[] | undefined,
   localList: MeetingEventOpinion[] | undefined,
@@ -383,11 +394,22 @@ function mergeEventOpinionsFieldLevel(
     } else if (!l && r) {
       if (!b || !stableEqual(b, r)) out.push(r);
     } else if (l && r) {
+      const preserveDates = (
+        winner: MeetingEventOpinion,
+        other: MeetingEventOpinion
+      ): MeetingEventOpinion =>
+        winner.eventStartDate || !other.eventStartDate
+          ? winner
+          : {
+              ...winner,
+              eventStartDate: other.eventStartDate,
+              eventEndDate: other.eventEndDate,
+            };
       const lChanged = b ? b.opinion !== l.opinion : true;
       const rChanged = b ? b.opinion !== r.opinion : true;
-      if (!lChanged && rChanged) out.push(r);
-      else if (lChanged && !rChanged) out.push(l);
-      else out.push(remoteIsNewerNote ? r : l);
+      if (!lChanged && rChanged) out.push(preserveDates(r, l));
+      else if (lChanged && !rChanged) out.push(preserveDates(l, r));
+      else out.push(remoteIsNewerNote ? preserveDates(r, l) : preserveDates(l, r));
     }
   }
   return out;

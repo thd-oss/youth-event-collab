@@ -968,6 +968,11 @@ export const MeetingNoteEditorWorkspace: React.FC<
             done: false,
           });
         } else if (item.kind === 'event_opinion') {
+          const matchedEvt = snapshot.events.find(
+            (e) =>
+              (item.eventId && e.id === item.eventId) ||
+              (e.termId === activeTerm.id && e.title === item.eventTitle)
+          );
           const idx = nextOpinions.findIndex(
             (o) =>
               (item.eventId && o.eventId === item.eventId) ||
@@ -976,13 +981,20 @@ export const MeetingNoteEditorWorkspace: React.FC<
           if (idx >= 0) {
             nextOpinions[idx] = {
               ...nextOpinions[idx],
+              eventStartDate:
+                nextOpinions[idx].eventStartDate || matchedEvt?.startDate,
+              eventEndDate: nextOpinions[idx].eventStartDate
+                ? nextOpinions[idx].eventEndDate
+                : matchedEvt?.endDate,
               opinion: appendSupplementText(nextOpinions[idx].opinion, item.text),
             };
           } else {
             nextOpinions.push({
               id: createId('eop'),
-              eventId: item.eventId || createId('evref'),
+              eventId: item.eventId || matchedEvt?.id || createId('evref'),
               eventTitle: item.eventTitle,
+              eventStartDate: matchedEvt?.startDate,
+              eventEndDate: matchedEvt?.endDate,
               kind: item.opinionKind,
               opinion: item.text,
             });

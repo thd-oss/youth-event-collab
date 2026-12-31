@@ -10,10 +10,12 @@ import {
 import { createId } from '../utils/scheduleEngine';
 import {
   compareIsoDates,
+  formatKoreanDateRange,
   getYearMonthOf,
   isValidIsoDate,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
+import { resolveMeetingEventOpinionDateLabel } from '../utils/meetingMergeUtils';
 
 export const OPINION_KIND_META: Record<
   MeetingEventOpinionKind,
@@ -155,6 +157,8 @@ export function buildDefaultMonthlyEventOpinions(
       id: createId('eop'),
       eventId: evt.id,
       eventTitle: evt.title,
+      eventStartDate: evt.startDate,
+      eventEndDate: evt.endDate,
       kind: 'FEEDBACK' as const,
       opinion: '',
     })),
@@ -162,6 +166,8 @@ export function buildDefaultMonthlyEventOpinions(
       id: createId('eop'),
       eventId: evt.id,
       eventTitle: evt.title,
+      eventStartDate: evt.startDate,
+      eventEndDate: evt.endDate,
       kind: 'BRIEFING' as const,
       opinion: '',
     })),
@@ -203,6 +209,11 @@ export const MeetingEventOpinionsEditor: React.FC<
     [snapshot.events, activeTerm.id]
   );
 
+  const eventById = useMemo(
+    () => new Map(snapshot.events.map((e) => [e.id, e])),
+    [snapshot.events]
+  );
+
   const handleUpdateOpinion = (id: string, text: string) => {
     onChangeOpinions(
       opinions.map((item) =>
@@ -231,6 +242,8 @@ export const MeetingEventOpinionsEditor: React.FC<
         id: createId('eop'),
         eventId: evt.id,
         eventTitle: evt.title,
+        eventStartDate: evt.startDate,
+        eventEndDate: evt.endDate,
         kind: addKind,
         opinion: '',
       },
@@ -260,13 +273,17 @@ export const MeetingEventOpinionsEditor: React.FC<
             {opinions.map((item) => {
               const meta = OPINION_KIND_META[item.kind];
               const inputId = `${uid}-op-${item.id}`;
+              const dateLabel = resolveMeetingEventOpinionDateLabel(
+                item,
+                eventById
+              );
               return (
                 <div
                   key={item.id}
                   className="space-y-t2 rounded-xl bg-white p-t3 shadow-tile"
                 >
                   <div className="flex items-center justify-between gap-t2">
-                    <div className="flex min-w-0 flex-1 items-center gap-t2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-t2 gap-y-t1">
                       <select
                         aria-label={`${item.eventTitle} 의견 구분`}
                         value={item.kind}
@@ -288,10 +305,15 @@ export const MeetingEventOpinionsEditor: React.FC<
                       </select>
                       <label
                         htmlFor={inputId}
-                        className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-ink-primary"
+                        className="min-w-0 text-[13.5px] font-bold text-ink-primary"
                       >
                         {item.eventTitle}
                       </label>
+                      {dateLabel && (
+                        <span className="shrink-0 whitespace-nowrap text-[11.5px] font-semibold text-ink-muted tabular-nums">
+                          {dateLabel}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -333,7 +355,9 @@ export const MeetingEventOpinionsEditor: React.FC<
               <option value="">+ 행사 추가</option>
               {termEvents.map((evt) => (
                 <option key={evt.id} value={evt.id}>
-                  {evt.startDate.slice(5, 7)}월 · {evt.title}
+                  {formatKoreanDateRange(evt.startDate, evt.endDate) ||
+                    `${evt.startDate.slice(5, 7)}월`}{' '}
+                  · {evt.title}
                 </option>
               ))}
             </select>

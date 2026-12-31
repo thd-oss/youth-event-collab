@@ -14,6 +14,7 @@ import { getEventColorToken } from '../utils/planTagEngine';
 import { getEventProgress } from '../utils/scheduleEngine';
 import {
   formatDDayLabel,
+  formatKoreanDateRange,
   formatKoreanShortDate,
   getYearMonthOf,
   todayPlainDateIso,
@@ -108,12 +109,14 @@ export const MonthlyMeetingBriefingCard: React.FC<
       activeTerm,
       baseYm
     );
-    const feedbackAgendas = prevMonthEvents.map(
-      (e) => `[${prevYm.month}월 피드백] ${e.title}`
-    );
-    const briefingAgendas = upcomingTwoMonthsEvents.map(
-      (e) => `[${Number(e.startDate.slice(5, 7))}월 브리핑] ${e.title}`
-    );
+    const feedbackAgendas = prevMonthEvents.map((e) => {
+      const dateSpan = formatKoreanDateRange(e.startDate, e.endDate);
+      return `[${prevYm.month}월 피드백] ${e.title}${dateSpan ? ` (${dateSpan})` : ''}`;
+    });
+    const briefingAgendas = upcomingTwoMonthsEvents.map((e) => {
+      const dateSpan = formatKoreanDateRange(e.startDate, e.endDate);
+      return `[${Number(e.startDate.slice(5, 7))}월 브리핑] ${e.title}${dateSpan ? ` (${dateSpan})` : ''}`;
+    });
 
     onDraftMonthlyNote({
       title: `${cursor.year}년 ${cursor.month}월 정기 월례회 회의록`,
@@ -145,7 +148,10 @@ export const MonthlyMeetingBriefingCard: React.FC<
             {evt.title}
           </p>
           <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-t2 text-[11px]">
-            <span>{formatKoreanShortDate(evt.startDate)}</span>
+            <span>
+              {formatKoreanDateRange(evt.startDate, evt.endDate) ||
+                formatKoreanShortDate(evt.startDate)}
+            </span>
             {kind === 'briefing' && (
               <span className="inline-flex items-center gap-0.5">
                 <Users className="h-3 w-3 shrink-0" />

@@ -87,6 +87,17 @@ export function formatKoreanShortDate(isoDate: string): string {
   return `${d.month}월 ${d.day}일 (${dow})`;
 }
 
+/** 단일 일정은 "3월 28일 (일)", 다일 일정은 "3월 22일 (월) ~ 3월 27일 (토)" 형식으로 반환. 유효하지 않으면 빈 문자열. */
+export function formatKoreanDateRange(
+  startDate?: string,
+  endDate?: string
+): string {
+  if (!startDate || !isValidIsoDate(startDate)) return '';
+  const s = formatKoreanShortDate(startDate);
+  if (!endDate || endDate === startDate || !isValidIsoDate(endDate)) return s;
+  return `${s} ~ ${formatKoreanShortDate(endDate)}`;
+}
+
 export function formatKoreanFullDate(isoDate: string): string {
   if (!isValidIsoDate(isoDate)) return '일정 미정';
   const d = parsePlainDate(isoDate);

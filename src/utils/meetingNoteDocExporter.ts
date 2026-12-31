@@ -1,4 +1,5 @@
 import { AppSnapshot, EventItem, FiscalTerm, MeetingNote } from '../types/domain';
+import { resolveMeetingEventOpinionDateLabel } from './meetingMergeUtils';
 
 function escapeHtml(raw: string): string {
   return (raw || '')
@@ -69,6 +70,7 @@ export function buildMeetingNoteDocumentHtml(
   event?: EventItem
 ): string {
   const memberMap = new Map(snapshot.members.map((m) => [m.id, m.name]));
+  const eventById = new Map(snapshot.events.map((e) => [e.id, e]));
   const authorName = memberMap.get(note.authorMemberId) || '서기';
   const attendeesText =
     note.attendeeMemberIds
@@ -402,9 +404,14 @@ export function buildMeetingNoteDocumentHtml(
                 : op.kind === 'BRIEFING'
                 ? '브리핑'
                 : '안건';
+            const dateLabel = resolveMeetingEventOpinionDateLabel(op, eventById);
             return `<tr>
               <td style="text-align:center;font-weight:700">${label}</td>
-              <td style="font-weight:700">${escapeHtml(op.eventTitle)}</td>
+              <td style="font-weight:700">${escapeHtml(op.eventTitle)}${
+                dateLabel
+                  ? `<div style="font-size:11px;font-weight:500;color:#6B7684;margin-top:2px">${escapeHtml(dateLabel)}</div>`
+                  : ''
+              }</td>
               <td style="white-space:pre-line">${escapeHtml(op.opinion.trim() || '-')}</td>
             </tr>`;
           })
@@ -461,6 +468,7 @@ export function buildMeetingNoteMarkdown(
   event?: EventItem
 ): string {
   const memberMap = new Map(snapshot.members.map((m) => [m.id, m.name]));
+  const eventById = new Map(snapshot.events.map((e) => [e.id, e]));
   const attendees = note.attendeeMemberIds
     .map((id) => memberMap.get(id))
     .filter(Boolean)
@@ -538,7 +546,11 @@ export function buildMeetingNoteMarkdown(
             : op.kind === 'BRIEFING'
             ? '브리핑'
             : '안건';
-        return `- **[${label}] ${op.eventTitle}**: ${op.opinion.trim() || '-'}`;
+        const dateLabel = resolveMeetingEventOpinionDateLabel(op, eventById);
+        const titleWithDate = dateLabel
+          ? `${op.eventTitle} (${dateLabel})`
+          : op.eventTitle;
+        return `- **[${label}] ${titleWithDate}**: ${op.opinion.trim() || '-'}`;
       }),
       ''
     );

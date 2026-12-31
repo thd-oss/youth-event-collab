@@ -51,7 +51,10 @@ import {
   buildMeetingNoteDocFileName,
   buildMeetingNoteDocumentHtml,
 } from '../utils/meetingNoteDocExporter';
-import { buildDefaultTfRoleNotes } from '../utils/meetingMergeUtils';
+import {
+  buildDefaultTfRoleNotes,
+  resolveMeetingEventOpinionDateLabel,
+} from '../utils/meetingMergeUtils';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   buildDefaultMonthlyEventOpinions,
@@ -322,7 +325,8 @@ function formatAudioAttachmentSummary(
 function formatMeetingNoteForKakao(
   note: MeetingNote,
   members: Member[],
-  eventTitle?: string
+  eventTitle?: string,
+  eventById?: Map<string, Pick<EventItem, 'startDate' | 'endDate'>>
 ): string {
   const memberMap = new Map(members.map((m) => [m.id, m.name]));
   const attendees = note.attendeeMemberIds
@@ -346,7 +350,11 @@ function formatMeetingNoteForKakao(
       '■ 행사별 의견',
       ...note.eventOpinions.map((op) => {
         const tag = OPINION_KIND_META[op.kind]?.label || '안건';
-        return `- [${tag}] ${op.eventTitle}: ${op.opinion.trim() || '(의견 없음)'}`;
+        const dateLabel = resolveMeetingEventOpinionDateLabel(op, eventById);
+        const titleWithDate = dateLabel
+          ? `${op.eventTitle} (${dateLabel})`
+          : op.eventTitle;
+        return `- [${tag}] ${titleWithDate}: ${op.opinion.trim() || '(의견 없음)'}`;
       }),
       ''
     );
@@ -433,6 +441,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
   const uid = useId().replace(/:/g, '');
   const searchInputId = `${uid}-note-search`;
   const today = todayPlainDateIso();
+
+  const eventById = useMemo(
+    () => new Map(snapshot.events.map((e) => [e.id, e])),
+    [snapshot.events]
+  );
 
   const notes = useMemo(() => {
     return (snapshot.meetingNotes || [])
@@ -775,7 +788,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         n.body,
         n.etcNotes || '',
         n.transcript || '',
-        ...(n.eventOpinions || []).map((o) => `${o.eventTitle} ${o.opinion}`),
+        ...(n.eventOpinions || []).map(
+          (o) =>
+            `${o.eventTitle} ${resolveMeetingEventOpinionDateLabel(o, eventById)} ${o.opinion}`
+        ),
         ...(n.roleNotes || []).map(
           (r) =>
             `${r.roleLabel} ${r.memo} ${r.checklist.map((c) => c.text).join(' ')}`
@@ -788,7 +804,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [notes, searchQuery]);
+  }, [notes, searchQuery, eventById]);
 
   const effectiveExpandedSet = useMemo(() => {
     const valid = expandedIds.filter((id) =>
@@ -898,7 +914,8 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
       const formatted = formatMeetingNoteForKakao(
         note,
         snapshot.members,
-        event?.title
+        event?.title,
+        eventById
       );
       await navigator.clipboard.writeText(formatted);
       onToast('회의록 요약본을 클립보드에 복사했습니다.');
@@ -1412,6 +1429,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                             const meta =
                               OPINION_KIND_META[op.kind] ||
                               OPINION_KIND_META.GENERAL;
+                            const dateLabel =
+                              resolveMeetingEventOpinionDateLabel(
+                                op,
+                                eventById
+                              );
                             return (
                               <div key={op.id} className="py-2.5 first:pt-0.5 last:pb-0">
                                 <div className="flex flex-wrap items-center gap-t2">
@@ -1427,6 +1449,11 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                                   <span className="text-[13.5px] font-bold text-ink-primary">
                                     {op.eventTitle}
                                   </span>
+                                  {dateLabel && (
+                                    <span className="shrink-0 whitespace-nowrap text-[11.5px] font-semibold text-ink-muted tabular-nums">
+                                      {dateLabel}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="type-prose text-ko-wrap mt-t1 whitespace-pre-line pl-1 text-[13.5px] text-ink-secondary">
                                   {op.opinion.trim() || '기록된 의견 없음'}

@@ -527,6 +527,9 @@ export interface MeetingEventOpinion {
   eventId: string;
   /** 행사 삭제·변경 이후에도 회의록 표시명을 보존하기 위한 스냅샷 제목 */
   eventTitle: string;
+  /** 행사 삭제·변경 이후에도 회의록 표시 일정을 보존하기 위한 스냅샷 날짜 (YYYY-MM-DD) */
+  eventStartDate?: string;
+  eventEndDate?: string;
   kind: MeetingEventOpinionKind;
   opinion: string;
 }
