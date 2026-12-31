@@ -543,7 +543,8 @@ export function formatOrgChartAsText(
     lines.push('• 등록된 기능팀 없음');
   } else {
     lines.push(`[기능팀 (${orgChart.functionalTeams.length}개 팀)]`);
-    orgChart.functionalTeams.forEach((team) => {
+    orgChart.functionalTeams.forEach((team, idx) => {
+      if (idx > 0) lines.push('');
       const lead = team.leadMemberId
         ? memberById.get(team.leadMemberId)
         : undefined;
@@ -595,7 +596,8 @@ export function formatOrgChartAsText(
   if (orgChart.mokjangUnits.length === 0) {
     lines.push('• 등록된 목장 없음');
   } else {
-    orgChart.mokjangUnits.forEach((unit) => {
+    orgChart.mokjangUnits.forEach((unit, idx) => {
+      if (idx > 0) lines.push('');
       const leader = unit.leaderMemberId
         ? memberById.get(unit.leaderMemberId)
         : undefined;
