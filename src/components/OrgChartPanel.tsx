@@ -1,7 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   Building2,
+  Check,
+  Copy,
   Edit3,
   Eye,
   EyeOff,
@@ -21,8 +23,13 @@ import {
   buildFallbackOrgChart,
   computeOrgChartStats,
   filterDisplayExecutiveRoles,
+  formatOrgChartAsText,
 } from '../utils/orgChartDisplay';
 import { ORG_VISIBILITY_TERMS } from '../constants/terminology';
+import {
+  ActionOverflowMenu,
+  ActionOverflowMenuItem,
+} from './UiPrimitives';
 import {
   OrgChartEditModal,
   OrgChartSaveBundle,
@@ -41,6 +48,7 @@ interface OrgChartPanelProps {
   onSaveOrgChartBundle: (bundle: OrgChartSaveBundle) => void;
   onToggleOrgChartLock?: (nextLocked: boolean) => void;
   onOpenBudgetStatusTab?: () => void;
+  onToast?: (message: string) => void;
 }
 
 /**
@@ -106,13 +114,24 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
   onSaveOrgChartBundle,
   onToggleOrgChartLock,
   onOpenBudgetStatusTab,
+  onToast,
 }) => {
   const adminSectionRef = useRef<HTMLDivElement | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [editInitialTab, setEditInitialTab] = useState<OrgEditTab>('leadership');
   const [lockConfirmMode, setLockConfirmMode] = useState<'lock' | 'unlock' | null>(
     null
   );
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const isLocked = isOrgChartLocked(snapshot);
   const hasLockControl =
@@ -195,6 +214,77 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
     });
   };
 
+  const handleCopyOrgChartText = async () => {
+    const text = formatOrgChartAsText({
+      workspaceName: snapshot.workspace.name,
+      termName: activeTerm.name,
+      orgChart,
+      displayRoleGroups,
+      members: snapshot.members,
+    });
+
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.pointerEvents = 'none';
+      document.body.appendChild(ta);
+      try {
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+
+    if (ok) {
+      setCopied(true);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copiedTimerRef.current = null;
+      }, 2200);
+      onToast?.('조직도 텍스트를 복사했습니다.');
+    } else {
+      onToast?.('클립보드 복사에 실패했습니다.');
+    }
+  };
+
+  const headerOverflowItems: ActionOverflowMenuItem[] = [];
+  if (effectiveCanEdit) {
+    headerOverflowItems.push({
+      id: 'edit',
+      label: '조직도 편집',
+      icon: <Edit3 className="h-3.5 w-3.5" />,
+      onClick: () => openEditModal('leadership'),
+    });
+  }
+  if (hasLockControl && onToggleOrgChartLock && !isLocked) {
+    headerOverflowItems.push({
+      id: 'hide',
+      label: ORG_VISIBILITY_TERMS.actionHide,
+      icon: <EyeOff className="h-3.5 w-3.5" />,
+      onClick: () => setLockConfirmMode('lock'),
+    });
+  }
+
   if (!canView) {
     return (
       <section className="flex flex-col items-center justify-center rounded-[22px] bg-white px-6 py-14 text-center shadow-card md:rounded-3xl md:py-20">
@@ -229,26 +319,29 @@ export const OrgChartPanel: React.FC<OrgChartPanelProps> = ({
           </div>
 
           <div className="flex shrink-0 items-center gap-t2">
-            {hasLockControl && onToggleOrgChartLock && !isLocked && (
-              <button
-                type="button"
-                onClick={() => setLockConfirmMode('lock')}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-2.5 py-1.5 text-[12px] font-bold text-ink-secondary transition hover:bg-surface-subtle"
-              >
-                <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{ORG_VISIBILITY_TERMS.actionHide}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void handleCopyOrgChartText()}
+              className={`inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl px-3 py-1.5 text-[12px] font-bold transition active:scale-[0.97] ${
+                copied
+                  ? 'bg-[#E6F9F1] text-[#007A52]'
+                  : 'bg-brand-soft text-brand-primary hover:bg-brand-border'
+              }`}
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{copied ? '복사됨' : '텍스트 복사'}</span>
+            </button>
 
-            {effectiveCanEdit && (
-              <button
-                type="button"
-                onClick={() => openEditModal('leadership')}
-                className="inline-flex shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3 py-1.5 text-[12px] font-bold text-brand-primary transition hover:bg-brand-border"
-              >
-                <Edit3 className="h-3.5 w-3.5 shrink-0" />
-                <span>편집</span>
-              </button>
+            {headerOverflowItems.length > 0 && (
+              <ActionOverflowMenu
+                compact
+                label="조직도 추가 작업"
+                items={headerOverflowItems}
+              />
             )}
           </div>
         </div>

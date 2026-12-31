@@ -472,3 +472,162 @@ export function computeOrgChartStats(
     functionalTeamCount: orgChart.functionalTeams.length,
   };
 }
+
+export interface FormatOrgChartTextOptions {
+  workspaceName?: string;
+  termName: string;
+  orgChart: OrgChartConfig;
+  displayRoleGroups: OrgExecutiveRoleGroup[];
+  members: Member[];
+}
+
+/**
+ * 화면 조직도 표시 기준과 동일한 SSOT로 카카오톡/문서 공유용 평문 텍스트를 생성한다.
+ */
+export function formatOrgChartAsText(
+  options: FormatOrgChartTextOptions
+): string {
+  const { workspaceName, termName, orgChart, displayRoleGroups, members } =
+    options;
+  const memberById = new Map(members.map((m) => [m.id, m]));
+
+  const titleSubject = [termName.trim(), workspaceName?.trim()]
+    .filter(Boolean)
+    .join(' ');
+  const lines: string[] = [`[${titleSubject} 조직도]`, ''];
+
+  // 1. 총괄 리더십
+  const pastorTitle = orgChart.pastor.roleTitle?.trim() || '담당 교역자';
+  const pastorName =
+    (orgChart.pastor.memberId &&
+      memberById.get(orgChart.pastor.memberId)?.name?.trim()) ||
+    orgChart.pastor.name?.trim() ||
+    '미지정';
+  const pastorNote = orgChart.pastor.note?.trim();
+
+  const deaconTitle = orgChart.directorDeacon.roleTitle?.trim() || '부장집사';
+  const deaconName =
+    (orgChart.directorDeacon.memberId &&
+      memberById.get(orgChart.directorDeacon.memberId)?.name?.trim()) ||
+    orgChart.directorDeacon.name?.trim() ||
+    '미지정';
+  const deaconNote = orgChart.directorDeacon.note?.trim();
+
+  lines.push('1. 총괄 리더십');
+  lines.push(
+    `• ${pastorTitle}: ${pastorName}${pastorNote ? ` (${pastorNote})` : ''}`
+  );
+  lines.push(
+    `• ${deaconTitle}: ${deaconName}${deaconNote ? ` (${deaconNote})` : ''}`
+  );
+  lines.push('');
+
+  // 2. 행정팀
+  lines.push('2. 행정팀');
+  lines.push('[회장 · 임원단]');
+  if (displayRoleGroups.length === 0) {
+    lines.push('• 등록된 임원 없음');
+  } else {
+    displayRoleGroups.forEach(({ role, members: roleMembers }) => {
+      const names =
+        roleMembers.length > 0
+          ? roleMembers.map((m) => m.name).join(', ')
+          : '미지정';
+      lines.push(`• ${role.name}: ${names}`);
+    });
+  }
+  lines.push('');
+
+  if (orgChart.functionalTeams.length === 0) {
+    lines.push('[기능팀]');
+    lines.push('• 등록된 기능팀 없음');
+  } else {
+    lines.push(`[기능팀 (${orgChart.functionalTeams.length}개 팀)]`);
+    orgChart.functionalTeams.forEach((team) => {
+      const lead = team.leadMemberId
+        ? memberById.get(team.leadMemberId)
+        : undefined;
+      const subLead = team.subLeadMemberId
+        ? memberById.get(team.subLeadMemberId)
+        : undefined;
+      const teamMemberNames = (team.memberNames || [])
+        .map((n) => n.trim())
+        .filter(Boolean);
+      const teamCount =
+        (lead ? 1 : 0) + (subLead ? 1 : 0) + teamMemberNames.length;
+      lines.push(`• ${team.name}${teamCount > 0 ? ` (${teamCount}명)` : ''}`);
+      lines.push(
+        `  - 팀장: ${lead?.name || '미지정'}${
+          subLead ? ` / 부팀장: ${subLead.name}` : ''
+        }`
+      );
+      if (teamMemberNames.length > 0) {
+        lines.push(`  - 팀원: ${teamMemberNames.join(', ')}`);
+      }
+    });
+  }
+  lines.push('');
+
+  // 3. 목양팀
+  const computedMokjangTotal = orgChart.mokjangUnits.reduce((sum, unit) => {
+    const leader = unit.leaderMemberId
+      ? memberById.get(unit.leaderMemberId)
+      : undefined;
+    const assistants = (unit.assistantMemberIds || [])
+      .map((id) => memberById.get(id))
+      .filter((m): m is Member => Boolean(m));
+    const unitMemberNames = (unit.memberNames || [])
+      .map((n) => n.trim())
+      .filter(Boolean);
+    const unitCount =
+      Number(unit.memberCount) ||
+      (leader ? 1 : 0) + assistants.length + unitMemberNames.length;
+    return sum + unitCount;
+  }, 0);
+  const statsTotal = computeOrgChartStats(orgChart).totalMokjangMembers;
+  const totalMembers = statsTotal > 0 ? statsTotal : computedMokjangTotal;
+
+  lines.push(
+    `3. 목양팀 (${orgChart.mokjangUnits.length}개 목장${
+      totalMembers > 0 ? ` · 총 ${totalMembers}명` : ''
+    })`
+  );
+  if (orgChart.mokjangUnits.length === 0) {
+    lines.push('• 등록된 목장 없음');
+  } else {
+    orgChart.mokjangUnits.forEach((unit) => {
+      const leader = unit.leaderMemberId
+        ? memberById.get(unit.leaderMemberId)
+        : undefined;
+      const assistants = (unit.assistantMemberIds || [])
+        .map((id) => memberById.get(id))
+        .filter((m): m is Member => Boolean(m));
+      const unitMemberNames = (unit.memberNames || [])
+        .map((n) => n.trim())
+        .filter(Boolean);
+      const unitCount =
+        Number(unit.memberCount) ||
+        (leader ? 1 : 0) + assistants.length + unitMemberNames.length;
+      const note = unit.note?.trim();
+      const metaParts = [
+        ...(unitCount > 0 ? [`${unitCount}명`] : []),
+        ...(note ? [note] : []),
+      ];
+      lines.push(
+        `• ${unit.name}${metaParts.length > 0 ? ` (${metaParts.join(' · ')})` : ''}`
+      );
+      lines.push(
+        `  - 목자: ${leader?.name || '미지정'}${
+          assistants.length > 0
+            ? ` / 부목자: ${assistants.map((a) => a.name).join(', ')}`
+            : ''
+        }`
+      );
+      if (unitMemberNames.length > 0) {
+        lines.push(`  - 목원: ${unitMemberNames.join(', ')}`);
+      }
+    });
+  }
+
+  return lines.join('\n').trim();
+}

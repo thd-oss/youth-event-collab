@@ -143,6 +143,7 @@ export const DepartmentView: React.FC<DepartmentViewProps> = ({
           onSaveOrgChartBundle={onSaveOrgChartBundle}
           onToggleOrgChartLock={onToggleOrgChartLock}
           onOpenBudgetStatusTab={() => onChangeSubTab('budget')}
+          onToast={onToast}
         />
       )}
 

@@ -1318,6 +1318,7 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
           onSaveOrgChartBundle={onSaveOrgChartBundle}
           onToggleOrgChartLock={onToggleOrgChartLock}
           onOpenBudgetStatusTab={() => setPlanSection('budget')}
+          onToast={onToast}
         />
       ) : (
         <>
