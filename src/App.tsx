@@ -461,6 +461,7 @@ function AppShell() {
     useState<WorkspaceSubTab>('tasks');
   const workspaceInitialSubTabRef = useRef<WorkspaceSubTab>(workspaceInitialSubTab);
   workspaceInitialSubTabRef.current = workspaceInitialSubTab;
+  const replaceNextRouteRef = useRef(false);
   const [workspaceSubTabNonce, setWorkspaceSubTabNonce] = useState(0);
   const [workspaceReturnOrigin, setWorkspaceReturnOrigin] =
     useState<WorkspaceReturnOrigin>('events');
@@ -930,17 +931,22 @@ function AppShell() {
 
   useEffect(() => {
     if (!isRouteReady) return;
-    backNavigationManager.recordRoute({
-      appMode,
-      activeTab,
-      eventsSubTab,
-      isEventWorkspaceOpen,
-      selectedEventId,
-      workspaceSubTab: workspaceInitialSubTab,
-      departmentSubTab,
-      adminSubTab,
-      financeView: financeActiveView,
-    });
+    const shouldReplace = replaceNextRouteRef.current;
+    replaceNextRouteRef.current = false;
+    backNavigationManager.recordRoute(
+      {
+        appMode,
+        activeTab,
+        eventsSubTab,
+        isEventWorkspaceOpen,
+        selectedEventId,
+        workspaceSubTab: workspaceInitialSubTab,
+        departmentSubTab,
+        adminSubTab,
+        financeView: financeActiveView,
+      },
+      shouldReplace ? { replace: true } : undefined
+    );
   }, [
     isRouteReady,
     appMode,
@@ -968,6 +974,7 @@ function AppShell() {
     if (manuallySelectedDeptTabMemberRef.current === currentMember.id) return;
     const canViewOrg = canViewOrgChart(snapshot, activeTerm.id, currentMember.id);
     if (!canViewOrg && departmentSubTab === 'org') {
+      replaceNextRouteRef.current = true;
       setDepartmentSubTab('rotations');
     }
   }, [snapshot, activeTerm, currentMember, departmentSubTab]);
@@ -5186,7 +5193,12 @@ function AppShell() {
               selectedEventId={selectedEventId}
               workspaceInitialSubTab={workspaceInitialSubTab}
               workspaceSubTabNonce={workspaceSubTabNonce}
-              onChangeWorkspaceSubTab={setWorkspaceInitialSubTab}
+              onChangeWorkspaceSubTab={(tab, options) => {
+                if (options?.replace) {
+                  replaceNextRouteRef.current = true;
+                }
+                setWorkspaceInitialSubTab(tab);
+              }}
               workspaceReturnOrigin={workspaceReturnOrigin}
               focusedTaskSignal={focusedTaskSignal}
               openCreateEventSignal={createEventSignal}

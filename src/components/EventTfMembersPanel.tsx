@@ -166,6 +166,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   useBackDismissable({
     open: assignFormOpen,
     priority: 'inline',
+    dirty: Boolean(selectedMemberId),
     isDirty: () => Boolean(selectedMemberId),
     onDismiss: () => setAssignFormOpen(false),
   });

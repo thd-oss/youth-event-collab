@@ -85,7 +85,7 @@ interface EventWorkspaceViewProps {
   openCreateSignal?: number;
   initialSubTab?: WorkspaceSubTab;
   subTabNonce?: number;
-  onChangeSubTab?: (tab: WorkspaceSubTab) => void;
+  onChangeSubTab?: (tab: WorkspaceSubTab, options?: { replace?: boolean }) => void;
   focusedTaskSignal?: { taskId: string; nonce: number } | null;
   backLabel?: string;
   onBack?: () => void;
@@ -389,6 +389,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   useBackDismissable({
     open: composerMode === 'inline',
     priority: 'inline',
+    dirty: !isTaskCreateDraftEmpty(taskDraft),
     isDirty: () => !isTaskCreateDraftEmpty(taskDraft),
     onDismiss: closeComposerDiscard,
   });
@@ -488,7 +489,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     lastEventIdForDefaultTabRef.current = activeEvent.id;
     if (!canViewContent) {
       setSubTab('members');
-      onChangeSubTab?.('members');
+      onChangeSubTab?.('members', { replace: true });
     }
   }, [activeEvent?.id, canViewContent, onChangeSubTab]);
 

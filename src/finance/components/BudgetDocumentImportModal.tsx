@@ -90,15 +90,17 @@ export const BudgetDocumentImportModal: React.FC<
     setApplyMetadata(true);
   }, [open, currentDoc.items.length, unifiedApi.aiAccessCode]);
 
+  const isImportDirty = Boolean(
+    result ||
+      (needsAccessCode &&
+        accessCodeDraft.trim() !== (unifiedApi.aiAccessCode || '').trim())
+  );
+
   const { requestDismiss } = useBackDismissable({
     open,
     priority: 'modal',
-    isDirty: () =>
-      Boolean(
-        result ||
-          (needsAccessCode &&
-            accessCodeDraft.trim() !== (unifiedApi.aiAccessCode || '').trim())
-      ),
+    dirty: isImportDirty,
+    isDirty: () => isImportDirty,
     onDismiss: () => {
       if (!running) onClose();
     },

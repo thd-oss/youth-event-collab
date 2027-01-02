@@ -141,6 +141,7 @@ export const HomeDayRunSheetCard: React.FC<HomeDayRunSheetCardProps> = ({
   useBackDismissable({
     open: quickAddOpen,
     priority: 'inline',
+    dirty: quickTitle.trim().length > 0,
     isDirty: () => quickTitle.trim().length > 0,
     onDismiss: () => {
       setQuickAddOpen(false);

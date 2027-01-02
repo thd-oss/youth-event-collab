@@ -57,7 +57,10 @@ interface EventsHubViewProps {
   selectedEventId: string | null;
   workspaceInitialSubTab?: WorkspaceSubTab;
   workspaceSubTabNonce?: number;
-  onChangeWorkspaceSubTab?: (tab: WorkspaceSubTab) => void;
+  onChangeWorkspaceSubTab?: (
+    tab: WorkspaceSubTab,
+    options?: { replace?: boolean }
+  ) => void;
   workspaceReturnOrigin: WorkspaceReturnOrigin;
   focusedTaskSignal?: { taskId: string; nonce: number } | null;
   openCreateEventSignal?: number;

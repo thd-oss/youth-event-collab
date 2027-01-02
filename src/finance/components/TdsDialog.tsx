@@ -31,9 +31,10 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
   const hasUserInputRef = useRef(false);
   const titleId = useId();
 
-  const { requestDismiss } = useBackDismissable({
+  const { requestDismiss, markDirty } = useBackDismissable({
     open,
     priority: 'modal',
+    dirty: !disableDirtyGuard && Boolean(isDirty),
     isDirty: () => !disableDirtyGuard && Boolean(isDirty || hasUserInputRef.current),
     onDismiss: () => {
       if (dialogRef.current?.open) {
@@ -71,6 +72,9 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
         return;
       }
       hasUserInputRef.current = true;
+      if (!disableDirtyGuard) {
+        markDirty();
+      }
     };
 
     const handleCancel = (event: Event) => {
@@ -110,7 +114,7 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
       dialog.removeEventListener('close', handleNativeClose);
       dialog.removeEventListener('click', handleBackdropClick);
     };
-  }, [onClose, requestDismiss]);
+  }, [onClose, requestDismiss, disableDirtyGuard, markDirty]);
 
   const dialogClassName =
     size === 'wide'

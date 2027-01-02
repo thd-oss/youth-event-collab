@@ -187,19 +187,23 @@ export const TdsModal: React.FC<TdsModalProps> = ({
 
   // Sync external `open` prop -> mount/open (only cancel close timer, never open rAFs!) or animated exit
   useEffect(() => {
-    hasUserInputRef.current = false;
     if (open) {
+      hasUserInputRef.current = false;
       isClosingRef.current = false;
       clearCloseTimer();
       setRendered(true);
-    } else if (rendered) {
-      startAnimatedClose(false);
+    } else {
+      hasUserInputRef.current = false;
+      if (rendered) {
+        startAnimatedClose(false);
+      }
     }
   }, [open, rendered, clearCloseTimer, startAnimatedClose]);
 
-  const { requestDismiss } = useBackDismissable({
-    open: rendered && open,
+  const { requestDismiss, markDirty } = useBackDismissable({
+    open: rendered && open && sheetState !== 'closing',
     priority: 'modal',
+    dirty: !disableDirtyGuard && Boolean(isDirty),
     isDirty: () => !disableDirtyGuard && Boolean(isDirty || hasUserInputRef.current),
     onDismiss: () => startAnimatedClose(true),
   });
@@ -243,6 +247,9 @@ export const TdsModal: React.FC<TdsModalProps> = ({
         return;
       }
       hasUserInputRef.current = true;
+      if (!disableDirtyGuard) {
+        markDirty();
+      }
     };
 
     const handleCancel = (event: Event) => {
@@ -274,7 +281,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
       dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('click', handleBackdropClick);
     };
-  }, [rendered, startAnimatedClose, requestDismiss]);
+  }, [rendered, startAnimatedClose, requestDismiss, disableDirtyGuard, markDirty]);
 
   useEffect(() => () => clearAllTimers(), [clearAllTimers]);
 

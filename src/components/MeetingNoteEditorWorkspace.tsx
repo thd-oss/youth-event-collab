@@ -326,6 +326,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
   useBackDismissable({
     open: true,
     priority: 'modal',
+    dirty: hasUnsavedChanges,
     isDirty: () => hasUnsavedChanges,
     onDismiss: onClose,
   });
