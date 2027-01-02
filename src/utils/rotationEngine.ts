@@ -3,9 +3,14 @@ import {
   FiscalTerm,
   Member,
   RotationCadence,
+  RotationEligibleScope,
   RotationSchedule,
   RotationSlot,
 } from '../types/domain';
+import {
+  isSystemChurchMember,
+  resolveOrgChartGroups,
+} from './orgChartDisplay';
 import { createId } from './scheduleEngine';
 import {
   compareIsoDates,
@@ -19,6 +24,26 @@ export const ROTATION_CADENCE_LABEL: Record<RotationCadence, string> = {
   WEEKLY: '주간',
   CUSTOM: '자유',
 };
+
+export const ROTATION_ELIGIBLE_SCOPE_LABEL: Record<RotationEligibleScope, string> = {
+  ALL: '전체회원',
+  LEADERSHIP: '리더십',
+  SHEPHERDING: '목양팀',
+};
+
+export interface RotationEligibleCandidate {
+  key: string;
+  name: string;
+  /** 앱 가입 멤버 ID (미가입 목원이면 undefined) */
+  memberId?: string;
+  isExternal: boolean;
+  /** 미가입 목원일 때 조직도 소속 목장에서 자동 해석된 전달 목자 멤버 ID */
+  defaultNotifyLeaderMemberId?: string;
+  /** 전달 목자 표시명 (칩 미리보기용) */
+  defaultNotifyLeaderName?: string;
+  /** 이 순번표에서의 누적 배정 횟수 */
+  assignedCount: number;
+}
 
 /** 순번표 탭 맥락에서 중복되는 "~~ 순서 / ~~ 순번 / ~~ 순번표" 접미어를 정리한 간결 표시명 */
 export function formatRotationDisplayTitle(rawTitle: string): string {
@@ -527,4 +552,172 @@ export function getTermRotationSchedules(
   return (snapshot.rotationSchedules || [])
     .filter((s) => s.termId === activeTerm.id)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+function normalizeCandidateName(raw: string): string {
+  return raw.trim().replace(/\s+/g, '').toLowerCase();
+}
+
+/**
+ * 자유 입력된 이름에 대해 가입 멤버 ID 또는 조직도 소속 목장 전달 목자를 자동 탐색한다.
+ */
+export function findMemberOrExternalLeaderForName(
+  snapshot: AppSnapshot,
+  name: string
+): { memberId?: string; defaultNotifyLeaderMemberId?: string } {
+  const norm = normalizeCandidateName(name);
+  if (!norm) return {};
+
+  const matchedMember = snapshot.members.find(
+    (m) => !isSystemChurchMember(m) && normalizeCandidateName(m.name) === norm
+  );
+  if (matchedMember) {
+    return { memberId: matchedMember.id };
+  }
+
+  const memberById = new Map(snapshot.members.map((m) => [m.id, m]));
+  for (const unit of snapshot.orgChart?.mokjangUnits || []) {
+    const hasMatch = (unit.memberNames || []).some(
+      (n) => normalizeCandidateName(n) === norm
+    );
+    if (!hasMatch) continue;
+    const leaderId =
+      (unit.leaderMemberId && memberById.has(unit.leaderMemberId)
+        ? unit.leaderMemberId
+        : undefined) ||
+      (unit.assistantMemberIds || []).find((id) => memberById.has(id));
+    if (leaderId) {
+      return { defaultNotifyLeaderMemberId: leaderId };
+    }
+  }
+  return {};
+}
+
+/**
+ * 순번표별 대상자 범위(ALL / LEADERSHIP / SHEPHERDING)에 맞는 후보 목록을 산출한다.
+ * - 시스템 교회계정, 담당 교역자, 부장집사는 기본 후보에서 제외된다.
+ * - 동일 이름은 가입 멤버를 우선해 중복 제거한다.
+ * - 이 순번표 배정 횟수 0회 우선 + 가나다순 정렬.
+ */
+export function buildRotationEligibleCandidates(
+  snapshot: AppSnapshot,
+  termId: string,
+  scope: RotationEligibleScope,
+  schedule?: RotationSchedule | null
+): RotationEligibleCandidate[] {
+  const memberById = new Map(snapshot.members.map((m) => [m.id, m]));
+  const groups = resolveOrgChartGroups(snapshot, termId);
+  const excludedIds = new Set<string>([
+    ...groups.pastorIds,
+    ...groups.directorDeaconIds,
+  ]);
+  for (const m of snapshot.members) {
+    if (isSystemChurchMember(m)) excludedIds.add(m.id);
+  }
+
+  // 현재 순번표 누적 배정 횟수 집계 (휴회 '-', 빈 칸 제외)
+  const countByMemberId = new Map<string, number>();
+  const countByNormName = new Map<string, number>();
+  for (const slot of schedule?.slots || []) {
+    const trimmed = (slot.assigneeName || '').trim();
+    if (trimmed === '-' || trimmed === '휴회') continue;
+    if (slot.memberId && memberById.has(slot.memberId)) {
+      countByMemberId.set(
+        slot.memberId,
+        (countByMemberId.get(slot.memberId) || 0) + 1
+      );
+    } else if (trimmed) {
+      const norm = normalizeCandidateName(trimmed);
+      if (norm) {
+        countByNormName.set(norm, (countByNormName.get(norm) || 0) + 1);
+      }
+    }
+  }
+
+  const seenMemberIds = new Set<string>();
+  const seenNormNames = new Set<string>();
+  const candidates: RotationEligibleCandidate[] = [];
+
+  const pushMember = (memberId: string) => {
+    if (excludedIds.has(memberId) || seenMemberIds.has(memberId)) return;
+    const member = memberById.get(memberId);
+    if (!member) return;
+    const norm = normalizeCandidateName(member.name);
+    seenMemberIds.add(memberId);
+    if (norm) seenNormNames.add(norm);
+    candidates.push({
+      key: `m:${memberId}`,
+      name: member.name,
+      memberId,
+      isExternal: false,
+      assignedCount:
+        countByMemberId.get(memberId) || (norm ? countByNormName.get(norm) || 0 : 0),
+    });
+  };
+
+  const pushExternal = (rawName: string, leaderMemberId?: string) => {
+    const clean = rawName.trim();
+    const norm = normalizeCandidateName(clean);
+    if (!clean || !norm || seenNormNames.has(norm)) return;
+    seenNormNames.add(norm);
+    const validLeaderId =
+      leaderMemberId && memberById.has(leaderMemberId)
+        ? leaderMemberId
+        : undefined;
+    const leaderName = validLeaderId
+      ? memberById.get(validLeaderId)?.name
+      : undefined;
+    candidates.push({
+      key: `e:${norm}`,
+      name: clean,
+      isExternal: true,
+      ...(validLeaderId
+        ? {
+            defaultNotifyLeaderMemberId: validLeaderId,
+            defaultNotifyLeaderName: leaderName,
+          }
+        : {}),
+      assignedCount: countByNormName.get(norm) || 0,
+    });
+  };
+
+  if (scope === 'SHEPHERDING') {
+    groups.mokjangLeaderIds.forEach(pushMember);
+  } else if (scope === 'LEADERSHIP') {
+    const orgChart = snapshot.orgChart;
+    const leadershipIds = new Set<string>([
+      ...groups.executiveIds,
+      ...groups.functionalTeamLeadIds,
+      ...groups.mokjangLeaderIds,
+      ...(orgChart?.functionalTeams || []).flatMap((t) => t.memberIds || []),
+    ]);
+    if (leadershipIds.size > 0) {
+      leadershipIds.forEach(pushMember);
+    } else {
+      snapshot.members.forEach((m) => pushMember(m.id));
+    }
+  } else {
+    // ALL: 가입 멤버 우선 + 조직도 목장/기능팀 일반 명단 추가(전달 목자 자동 연결)
+    snapshot.members.forEach((m) => pushMember(m.id));
+    for (const unit of snapshot.orgChart?.mokjangUnits || []) {
+      const leaderId =
+        (unit.leaderMemberId && memberById.has(unit.leaderMemberId)
+          ? unit.leaderMemberId
+          : undefined) ||
+        (unit.assistantMemberIds || []).find((id) => memberById.has(id));
+      for (const name of unit.memberNames || []) {
+        pushExternal(name, leaderId);
+      }
+    }
+    for (const team of snapshot.orgChart?.functionalTeams || []) {
+      for (const name of team.memberNames || []) {
+        pushExternal(name);
+      }
+    }
+  }
+
+  return candidates.sort(
+    (a, b) =>
+      a.assignedCount - b.assignedCount || a.name.localeCompare(b.name, 'ko')
+  );
 }

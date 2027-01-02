@@ -1,6 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   Bell,
   Check,
   Download,
@@ -24,6 +23,7 @@ import {
   ColorToken,
   FiscalTerm,
   RotationCadence,
+  RotationEligibleScope,
   RotationSchedule,
   RotationSlot,
 } from '../types/domain';
@@ -32,12 +32,14 @@ import {
   applyBulkNamesToSlots,
   applyRoundRobinMembers,
   buildMonthlyRotationSlots,
+  buildRotationEligibleCandidates,
   buildRotationNotificationContent,
   buildWeeklySundaySlots,
   findUpcomingRotationSlots,
   formatRotationDisplayTitle,
   getTermRotationSchedules,
   resolveRotationSlot,
+  ROTATION_ELIGIBLE_SCOPE_LABEL,
 } from '../utils/rotationEngine';
 import { getQuarterInfo } from '../utils/planTagEngine';
 import {
@@ -48,6 +50,7 @@ import {
 } from '../utils/temporalBridge';
 import { ModalActionBar, TdsModal } from './TdsModal';
 import { RotationSheetDemoModal } from './RotationSheetDemoModal';
+import { RotationSlotPickerModal } from './RotationSlotPickerModal';
 import { ColorTokenPicker, ResponsiveTabStrip } from './UiPrimitives';
 
 interface RotationSchedulePanelProps {
@@ -68,7 +71,7 @@ interface RotationSchedulePanelProps {
   onToast: (message: string) => void;
 }
 
-type SlotAssignMode = 'leader' | 'external' | 'skip';
+const SCOPE_ORDER: RotationEligibleScope[] = ['ALL', 'LEADERSHIP', 'SHEPHERDING'];
 
 const STARTER_PRESETS: Array<{
   title: string;
@@ -109,7 +112,6 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
 }) => {
   const idPrefix = useId();
   const createFormId = `${idPrefix}-create-form`;
-  const slotFormId = `${idPrefix}-slot-form`;
   const todayIso = todayPlainDateIso();
 
   const schedules = useMemo(
@@ -135,16 +137,10 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
   const [newCadence, setNewCadence] = useState<RotationCadence>('MONTHLY');
   const [newDesc, setNewDesc] = useState('');
   const [newColor, setNewColor] = useState<ColorToken>('blue');
+  const [newScope, setNewScope] = useState<RotationEligibleScope>('ALL');
 
-  // 개별 슬롯 편집 모달
-  const [editingSlot, setEditingSlot] = useState<RotationSlot | null>(null);
-  const [slotMode, setSlotMode] = useState<SlotAssignMode>('leader');
-  const [slotLabel, setSlotLabel] = useState('');
-  const [slotDateIso, setSlotDateIso] = useState('');
-  const [slotMemberId, setSlotMemberId] = useState('');
-  const [slotExternalName, setSlotExternalName] = useState('');
-  const [slotNotifyLeaderId, setSlotNotifyLeaderId] = useState('');
-  const [slotNote, setSlotNote] = useState('');
+  // 개별 슬롯 1탭 연속 배정 피커 모달
+  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
 
   // 빠른 채우기 모달 (명단 붙여넣기 / 리더 자동 순환)
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -227,6 +223,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
     cadence: RotationCadence;
     description: string;
     colorToken: ColorToken;
+    eligibleScope?: RotationEligibleScope;
   }) => {
     const slots =
       preset.cadence === 'MONTHLY'
@@ -247,6 +244,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
       cadence: preset.cadence,
       description: preset.description.trim(),
       colorToken: preset.colorToken,
+      eligibleScope: preset.eligibleScope || 'ALL',
       slots,
       sortOrder: schedules.length + 1,
     };
@@ -260,82 +258,55 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
     onToast(`"${created.title}" 순번표(${slots.length}칸)를 생성했습니다.`);
   };
 
-  const openSlotEditor = (slot: RotationSlot) => {
-    const resolved = resolveRotationSlot(snapshot.members, slot);
-    setEditingSlot(slot);
-    setSlotLabel(slot.label);
-    setSlotDateIso(slot.dateIso || '');
-    setSlotNote(slot.note || '');
-
-    if (resolved.isSkipped) {
-      setSlotMode('skip');
-      setSlotMemberId(snapshot.members[0]?.id || '');
-      setSlotExternalName('');
-      setSlotNotifyLeaderId(snapshot.members[0]?.id || '');
-    } else if (resolved.isExternalMember) {
-      setSlotMode('external');
-      setSlotExternalName(resolved.displayName);
-      setSlotNotifyLeaderId(
-        slot.notifyLeaderMemberId || snapshot.members[0]?.id || ''
-      );
-      setSlotMemberId(snapshot.members[0]?.id || '');
-    } else {
-      setSlotMode('leader');
-      setSlotMemberId(slot.memberId || snapshot.members[0]?.id || '');
-      setSlotExternalName('');
-      setSlotNotifyLeaderId(snapshot.members[0]?.id || '');
-    }
+  const handleChangeScheduleScope = (scope: RotationEligibleScope) => {
+    if (!activeSchedule || !canEdit) return;
+    if ((activeSchedule.eligibleScope || 'ALL') === scope) return;
+    onUpdateSnapshot((prev) => ({
+      ...prev,
+      rotationSchedules: (prev.rotationSchedules || []).map((s) =>
+        s.id === activeSchedule.id ? { ...s, eligibleScope: scope } : s
+      ),
+    }));
+    onToast(`대상자 범위를 '${ROTATION_ELIGIBLE_SCOPE_LABEL[scope]}'(으)로 변경했습니다.`);
   };
 
-  const saveEditingSlot = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeSchedule || !editingSlot) return;
-
-    let nextSlot: RotationSlot = {
-      ...editingSlot,
-      label: slotLabel.trim() || editingSlot.label,
-      dateIso: isValidIsoDate(slotDateIso) ? slotDateIso : undefined,
-      note: slotNote.trim() || undefined,
-    };
-
-    if (slotMode === 'skip') {
-      nextSlot = {
-        ...nextSlot,
-        memberId: undefined,
-        assigneeName: '-',
-        notifyLeaderMemberId: undefined,
-      };
-    } else if (slotMode === 'leader') {
-      const m = snapshot.members.find((mem) => mem.id === slotMemberId);
-      nextSlot = {
-        ...nextSlot,
-        memberId: m?.id,
-        assigneeName: m?.name || '',
-        notifyLeaderMemberId: undefined,
-      };
-    } else {
-      const trimmedExt = slotExternalName.trim();
-      nextSlot = {
-        ...nextSlot,
-        memberId: undefined,
-        assigneeName: trimmedExt,
-        notifyLeaderMemberId: trimmedExt ? slotNotifyLeaderId || undefined : undefined,
-      };
-    }
-
+  const handleSaveSlotFromPicker = (
+    nextSlot: RotationSlot,
+    options?: { advanceToNext?: boolean; keepOpen?: boolean }
+  ) => {
+    if (!activeSchedule) return;
+    const updatedSlots = activeSchedule.slots.map((s) =>
+      s.id === nextSlot.id ? nextSlot : s
+    );
     onUpdateSnapshot((prev) => ({
       ...prev,
       rotationSchedules: (prev.rotationSchedules || []).map((sched) =>
-        sched.id === activeSchedule.id
-          ? {
-              ...sched,
-              slots: sched.slots.map((s) => (s.id === editingSlot.id ? nextSlot : s)),
-            }
-          : sched
+        sched.id === activeSchedule.id ? { ...sched, slots: updatedSlots } : sched
       ),
     }));
-    setEditingSlot(null);
-    onToast(`${nextSlot.label} 순번 담당을 저장했습니다.`);
+
+    if (options?.keepOpen) return;
+    if (options?.advanceToNext) {
+      const ordered = filteredSlots.some((s) => s.id === nextSlot.id)
+        ? filteredSlots.map((s) => (s.id === nextSlot.id ? nextSlot : s))
+        : updatedSlots;
+      const curIdx = ordered.findIndex((s) => s.id === nextSlot.id);
+      const nextEmpty =
+        ordered
+          .slice(curIdx + 1)
+          .find((s) => resolveRotationSlot(snapshot.members, s).isEmpty) ||
+        ordered
+          .slice(0, Math.max(0, curIdx))
+          .find((s) => resolveRotationSlot(snapshot.members, s).isEmpty);
+      if (nextEmpty) {
+        setEditingSlotId(nextEmpty.id);
+      } else {
+        setEditingSlotId(null);
+        onToast('모든 칸 배정이 완료되었습니다.');
+      }
+    } else {
+      setEditingSlotId(null);
+    }
   };
 
   const scheduleStats = useMemo(() => {
@@ -410,45 +381,8 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
     setNotifyPreviewOpen(true);
   };
 
-  // 슬롯 편집 모달용 드래프트 알림 미리보기
-  const editingSlotPreview = useMemo(() => {
-    if (!editingSlot || !activeSchedule) return null;
-    const draftSlot: RotationSlot = {
-      ...editingSlot,
-      label: slotLabel.trim() || editingSlot.label,
-      dateIso: isValidIsoDate(slotDateIso) ? slotDateIso : undefined,
-      memberId: slotMode === 'leader' ? slotMemberId : undefined,
-      assigneeName:
-        slotMode === 'skip'
-          ? '-'
-          : slotMode === 'leader'
-          ? snapshot.members.find((m) => m.id === slotMemberId)?.name || ''
-          : slotExternalName.trim(),
-      notifyLeaderMemberId:
-        slotMode === 'external' ? slotNotifyLeaderId || undefined : undefined,
-    };
-    const preview = buildRotationNotificationContent(
-      activeSchedule,
-      draftSlot,
-      snapshot.members
-    );
-    return preview ? { draftSlot, preview } : null;
-  }, [
-    editingSlot,
-    activeSchedule,
-    slotLabel,
-    slotDateIso,
-    slotMode,
-    slotMemberId,
-    slotExternalName,
-    slotNotifyLeaderId,
-    snapshot.members,
-  ]);
-
-  const selectedRelayLeader = useMemo(
-    () => snapshot.members.find((m) => m.id === slotNotifyLeaderId),
-    [snapshot.members, slotNotifyLeaderId]
-  );
+  const selectedScheduleScope: RotationEligibleScope =
+    activeSchedule?.eligibleScope || 'ALL';
 
   const createModal = (
     <TdsModal
@@ -484,7 +418,9 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             cadence: newCadence,
             description: newDesc.trim(),
             colorToken: newColor,
+            eligibleScope: newScope,
           });
+          setNewScope('ALL');
           setCreateOpen(false);
         }}
         className="space-y-t4"
@@ -555,6 +491,28 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
             placeholder="간단한 메모"
             className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3.5 py-2 text-[13px] text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
           />
+        </div>
+
+        <div>
+          <span className="mb-t2 block text-[12px] font-semibold text-ink-muted">
+            대상자 범위
+          </span>
+          <div className="grid grid-cols-3 gap-t1 rounded-xl bg-surface-recessed p-1">
+            {SCOPE_ORDER.map((scope) => (
+              <button
+                key={scope}
+                type="button"
+                onClick={() => setNewScope(scope)}
+                className={`min-h-[34px] whitespace-nowrap rounded-lg px-2 py-1.5 text-[12.5px] font-bold transition ${
+                  newScope === scope
+                    ? 'bg-white text-ink-primary shadow-2xs'
+                    : 'text-ink-muted hover:text-ink-secondary'
+                }`}
+              >
+                {ROTATION_ELIGIBLE_SCOPE_LABEL[scope]}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div>
@@ -684,6 +642,28 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 <h3 className="type-zone-title text-ko-wrap">
                   {formatRotationDisplayTitle(activeSchedule.title)}
                 </h3>
+                {canEdit ? (
+                  <div className="inline-flex shrink-0 rounded-xl bg-surface-recessed p-0.5">
+                    {SCOPE_ORDER.map((scope) => (
+                      <button
+                        key={scope}
+                        type="button"
+                        onClick={() => handleChangeScheduleScope(scope)}
+                        className={`min-h-[26px] whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${
+                          selectedScheduleScope === scope
+                            ? 'bg-white text-ink-primary shadow-2xs'
+                            : 'text-ink-muted hover:text-ink-secondary'
+                        }`}
+                      >
+                        {ROTATION_ELIGIBLE_SCOPE_LABEL[scope]}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-recessed px-2 py-0.5 text-[11px] font-bold text-ink-secondary">
+                    {ROTATION_ELIGIBLE_SCOPE_LABEL[selectedScheduleScope]}
+                  </span>
+                )}
                 {scheduleStats.missingLeader > 0 && (
                   <button
                     type="button"
@@ -780,7 +760,16 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                           setMoreMenuOpen(false);
                           setBulkText('');
                           setBulkFallbackLeaderId(snapshot.members[0]?.id || '');
-                          setRoundRobinMemberIds(snapshot.members.map((m) => m.id));
+                          setRoundRobinMemberIds(
+                            buildRotationEligibleCandidates(
+                              snapshot,
+                              activeTerm.id,
+                              selectedScheduleScope,
+                              activeSchedule
+                            )
+                              .filter((c) => Boolean(c.memberId))
+                              .map((c) => c.memberId!)
+                          );
                           setBulkTab('paste');
                           setBulkOpen(true);
                         }}
@@ -918,7 +907,7 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
                 <button
                   key={slot.id}
                   type="button"
-                  onClick={() => openSlotEditor(slot)}
+                  onClick={() => setEditingSlotId(slot.id)}
                   className={`flex min-w-0 flex-col justify-between rounded-2xl p-3 text-left transition ${
                     resolved.isEmpty
                       ? 'border border-dashed border-[#D8DEE6] bg-surface-subtle hover:border-brand-primary hover:bg-white'
@@ -1019,214 +1008,22 @@ export const RotationSchedulePanel: React.FC<RotationSchedulePanelProps> = ({
       {/* 1. 새 순번표 생성 모달 */}
       {createModal}
 
-      {/* 2. 개별 순번 담당 편집 + 목자 전달 알림 모달 */}
-      <TdsModal
-        open={Boolean(editingSlot)}
-        onClose={() => setEditingSlot(null)}
-        title={editingSlot ? `${editingSlot.label} 담당` : '순번 담당'}
-        contextMeta={
-          activeSchedule ? (
-            <span className="truncate font-semibold text-ink-secondary">
-              {activeSchedule.title}
-            </span>
-          ) : undefined
-        }
-        footer={
-          editingSlot && activeSchedule ? (
-            <ModalActionBar
-              secondary={
-                editingSlotPreview ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await onSendRotationReminders(activeSchedule, [
-                        editingSlotPreview.draftSlot,
-                      ]);
-                    }}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-t1 whitespace-nowrap rounded-xl bg-brand-soft px-3.5 py-2 text-[12.5px] font-bold text-brand-primary transition hover:bg-[#D6E8FF]"
-                  >
-                    <Send className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {editingSlotPreview.preview.viaLeaderRelay
-                        ? `${editingSlotPreview.preview.recipientName} 목자 알림`
-                        : `${editingSlotPreview.preview.recipientName}님 알림`}
-                    </span>
-                  </button>
-                ) : undefined
-              }
-              primary={
-                canEdit ? (
-                  <button
-                    type="submit"
-                    form={slotFormId}
-                    className="min-h-[40px] whitespace-nowrap rounded-xl bg-ink-primary px-5 py-2 text-[13.5px] font-bold text-white transition hover:bg-ink-secondary"
-                  >
-                    순번 저장
-                  </button>
-                ) : undefined
-              }
-            />
-          ) : undefined
-        }
-      >
-        {editingSlot && activeSchedule && (
-          <form id={slotFormId} onSubmit={saveEditingSlot} className="space-y-t4">
-            {/* 담당 유형 3분할 (단축 라벨 + whitespace-nowrap) */}
-            <ResponsiveTabStrip
-              variant="segment"
-              equalWidth
-              ariaLabel="담당 유형"
-              value={slotMode}
-              onChange={(mode) => {
-                if (canEdit) setSlotMode(mode);
-              }}
-              items={[
-                { id: 'leader', label: '리더 직접', shortLabel: '리더', disabled: !canEdit },
-                { id: 'external', label: '목원 · 목자전달', shortLabel: '목원', disabled: !canEdit },
-                { id: 'skip', label: '휴회 (-)', shortLabel: '휴회', disabled: !canEdit },
-              ]}
-            />
-
-            {slotMode === 'leader' && (
-              <div className="space-y-t2">
-                <label
-                  htmlFor={`${idPrefix}-slot-member`}
-                  className="block text-[12px] font-semibold text-ink-muted"
-                >
-                  담당 리더
-                </label>
-                <select
-                  id={`${idPrefix}-slot-member`}
-                  disabled={!canEdit}
-                  value={slotMemberId}
-                  onChange={(e) => setSlotMemberId(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-[13.5px] font-bold text-ink-primary"
-                >
-                  {snapshot.members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {slotMode === 'external' && (
-              <div className="space-y-t3 rounded-2xl bg-[#FFFDF5] p-t3 shadow-tile">
-                {/* 시각적 알림 전달 경로 칩 */}
-                <div className="flex flex-wrap items-center gap-t2 text-[11.5px] font-bold">
-                  <span className="whitespace-nowrap rounded-lg bg-white px-2 py-0.5 text-ink-primary ring-1 ring-[#FDE68A]">
-                    {slotExternalName.trim() || '목원'}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
-                  <span className="inline-flex items-center gap-t1 whitespace-nowrap rounded-lg bg-[#FEF3C7] px-2 py-0.5 text-[#92400E]">
-                    <Bell className="h-3 w-3 shrink-0" />
-                    <span>
-                      {selectedRelayLeader
-                        ? `${selectedRelayLeader.name} 목자`
-                        : '전달 목자 미지정'}
-                    </span>
-                  </span>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor={`${idPrefix}-ext-name`}
-                    className="mb-t2 block text-[12px] font-semibold text-ink-muted"
-                  >
-                    목원 이름
-                  </label>
-                  <input
-                    id={`${idPrefix}-ext-name`}
-                    type="text"
-                    required
-                    disabled={!canEdit}
-                    value={slotExternalName}
-                    onChange={(e) => setSlotExternalName(e.target.value)}
-                    placeholder="예: 채율"
-                    className="w-full min-w-0 rounded-xl border border-line bg-white px-3.5 py-2.5 text-[14px] font-bold text-ink-primary outline-none focus:border-brand-primary"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor={`${idPrefix}-relay-leader`}
-                    className="mb-t2 block text-[12px] font-semibold text-[#92400E]"
-                  >
-                    전달 목자
-                  </label>
-                  <select
-                    id={`${idPrefix}-relay-leader`}
-                    disabled={!canEdit}
-                    value={slotNotifyLeaderId}
-                    onChange={(e) => setSlotNotifyLeaderId(e.target.value)}
-                    className="w-full min-w-0 rounded-xl border border-[#F59E0B]/50 bg-white px-3 py-2.5 text-[13.5px] font-bold text-ink-primary"
-                  >
-                    <option value="">미지정</option>
-                    {snapshot.members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} 목자
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-t3 @min-[380px]:grid-cols-2">
-              <div className="min-w-0">
-                <label
-                  htmlFor={`${idPrefix}-slot-label`}
-                  className="mb-t2 block text-[12px] font-semibold text-ink-muted"
-                >
-                  시기 표기
-                </label>
-                <input
-                  id={`${idPrefix}-slot-label`}
-                  type="text"
-                  disabled={!canEdit}
-                  value={slotLabel}
-                  onChange={(e) => setSlotLabel(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold text-ink-primary"
-                />
-              </div>
-              <div className="min-w-0">
-                <label
-                  htmlFor={`${idPrefix}-slot-date`}
-                  className="mb-t2 block text-[12px] font-semibold text-ink-muted"
-                >
-                  기준 날짜 (선택)
-                </label>
-                <input
-                  id={`${idPrefix}-slot-date`}
-                  type="date"
-                  disabled={!canEdit}
-                  value={slotDateIso}
-                  onChange={(e) => setSlotDateIso(e.target.value)}
-                  className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] font-semibold tabular-nums text-ink-primary"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-slot-note`}
-                className="mb-t2 block text-[12px] font-semibold text-ink-muted"
-              >
-                메모 (선택)
-              </label>
-              <input
-                id={`${idPrefix}-slot-note`}
-                type="text"
-                disabled={!canEdit}
-                value={slotNote}
-                onChange={(e) => setSlotNote(e.target.value)}
-                placeholder="예: 순서 교체"
-                className="w-full min-w-0 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-[13px] text-ink-primary"
-              />
-            </div>
-          </form>
-        )}
-      </TdsModal>
+      {/* 2. 개별 순번 담당 1탭 연속 배정 피커 모달 */}
+      <RotationSlotPickerModal
+        open={Boolean(editingSlotId && activeSchedule)}
+        schedule={activeSchedule}
+        slotId={editingSlotId}
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        canEdit={canEdit}
+        onSelectSlotId={setEditingSlotId}
+        onChangeScope={handleChangeScheduleScope}
+        onSaveSlot={handleSaveSlotFromPicker}
+        onSendReminder={async (sched, slot) => {
+          await onSendRotationReminders(sched, [slot]);
+        }}
+        onClose={() => setEditingSlotId(null)}
+      />
 
       {/* 3. 빠른 채우기 모달 (명단 붙여넣기 / 리더 자동 순환) */}
       <TdsModal

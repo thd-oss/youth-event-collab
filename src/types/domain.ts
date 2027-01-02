@@ -466,6 +466,9 @@ export interface RotationSlot {
   note?: string;
 }
 
+/** 순번표 담당자 선택 후보 범위 (전체회원 · 리더십 · 목양팀) */
+export type RotationEligibleScope = 'ALL' | 'LEADERSHIP' | 'SHEPHERDING';
+
 /** 회기별 정기 순번표 (월말 기도회 · 주일 대표기도 · 간증 순서 등) */
 export interface RotationSchedule {
   id: string;
@@ -474,6 +477,8 @@ export interface RotationSchedule {
   cadence: RotationCadence;
   description: string;
   colorToken: ColorToken;
+  /** 담당자 후보 범위 (미설정 레거시 데이터는 'ALL'로 해석) */
+  eligibleScope?: RotationEligibleScope;
   slots: RotationSlot[];
   sortOrder: number;
 }
