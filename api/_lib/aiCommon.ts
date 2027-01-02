@@ -443,7 +443,7 @@ async function invokeModelWithTimeout(
  */
 export async function executeGeminiWithModelCascade(params: {
   preferredModel: string;
-  feature: 'receipt' | 'meeting' | 'budget';
+  feature: 'receipt' | 'meeting' | 'budget' | 'assistant';
   failoverChain?: readonly string[];
   maxRounds?: number;
   roundBackoffMs?: number;
@@ -585,7 +585,7 @@ export async function executeGeminiWithModelCascade(params: {
 }
 
 export function recordAiMetric(
-  feature: 'receipt' | 'meeting' | 'budget',
+  feature: 'receipt' | 'meeting' | 'budget' | 'assistant',
   outcome: string,
   startedAt: number
 ): void {

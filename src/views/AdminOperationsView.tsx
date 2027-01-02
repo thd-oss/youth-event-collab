@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Layers, Send, Settings, Users } from 'lucide-react';
+import { Layers, Send, Settings, Sparkles, Users } from 'lucide-react';
 import {
   AdminOperationsSubTab,
   AppSnapshot,
@@ -28,6 +28,7 @@ import {
 import { AdminMembersTab } from '../components/admin/AdminMembersTab';
 import { AdminTemplatesTab } from '../components/admin/AdminTemplatesTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
+import { AdminAiAssistantTab } from '../components/admin/AdminAiAssistantTab';
 
 interface AdminOperationsViewProps {
   snapshot: AppSnapshot;
@@ -60,8 +61,9 @@ interface AdminOperationsViewProps {
 }
 
 /**
- * 임원 전용 '운영' 탭 (단일 1단 평탄화 4탭 구조).
+ * 임원 전용 '운영' 탭 (단일 1단 평탄화 5탭 구조).
  * - [알림]: 임원 수동 알림 작성 및 발송 이력 통합 카드
+ * - [AI 비서]: 협업 DB 기반 질의응답 · 광고문구/공지 작성
  * - [멤버]: 접근 승인 대기 · 등록된 리더십 · 임원 직책
  * - [템플릿]: 행사 템플릿 · 업무 단계 · TF 세부 역할
  * - [설정]: 워크스페이스 · 회기 · 권한 공유 · 재정 보안 · 마스터 시트 · 고급
@@ -94,6 +96,10 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
   onRemoveAccessRequests,
 }) => {
   const [composeOpen, setComposeOpen] = useState(false);
+  const [composePrefill, setComposePrefill] = useState<{
+    title: string;
+    body: string;
+  } | null>(null);
 
   const capabilities = useMemo(
     () => getMemberEffectiveCapabilities(snapshot, activeTerm.id, currentMember.id),
@@ -145,6 +151,11 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
         icon: <Send className="h-3.5 w-3.5" />,
       });
     }
+    items.push({
+      id: 'ai',
+      label: 'AI 비서',
+      icon: <Sparkles className="h-3.5 w-3.5" />,
+    });
     if (capabilities.canManageTerm) {
       items.push(
         {
@@ -180,7 +191,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
         title="운영"
         tabs={
           tabItems.length > 1 ? (
-            <div className="w-full sm:w-auto sm:min-w-[380px]">
+            <div className="w-full sm:w-auto sm:min-w-[440px]">
               <ResponsiveTabStrip
                 variant="segment"
                 equalWidth
@@ -203,7 +214,10 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
             action={
               <button
                 type="button"
-                onClick={() => setComposeOpen(true)}
+                onClick={() => {
+                  setComposePrefill(null);
+                  setComposeOpen(true);
+                }}
                 className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[12.5px] font-bold text-white shadow-2xs transition hover:bg-brand-primary-hover"
               >
                 <Send className="h-3.5 w-3.5 shrink-0" />
@@ -252,7 +266,25 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
         </ContentZone>
       )}
 
-      {/* 2. 멤버: 접근 승인 대기 · 등록된 리더십 · 임원 직책 */}
+      {/* 2. AI 비서: 협업 DB 기반 질의응답 · 광고문구 작성 */}
+      {effectiveSubTab === 'ai' && (
+        <AdminAiAssistantTab
+          snapshot={snapshot}
+          activeTerm={activeTerm}
+          currentMember={currentMember}
+          onCreateAnnouncement={
+            canSendNotify
+              ? (draft) => {
+                  setComposePrefill(draft);
+                  setComposeOpen(true);
+                }
+              : undefined
+          }
+          onToast={onToast}
+        />
+      )}
+
+      {/* 3. 멤버: 접근 승인 대기 · 등록된 리더십 · 임원 직책 */}
       {effectiveSubTab === 'members' && capabilities.canManageTerm && (
         <AdminMembersTab
           snapshot={snapshot}
@@ -304,11 +336,16 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
 
       <ManualReminderModal
         open={composeOpen}
-        onClose={() => setComposeOpen(false)}
+        onClose={() => {
+          setComposeOpen(false);
+          setComposePrefill(null);
+        }}
         snapshot={snapshot}
         activeTerm={activeTerm}
         currentMember={currentMember}
         initialTargetMode="MEMBERS"
+        initialTitle={composePrefill?.title || ''}
+        initialBody={composePrefill?.body || ''}
         allowGroups
         onSend={onSendCustomReminder}
         onToast={onToast}

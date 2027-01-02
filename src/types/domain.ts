@@ -760,7 +760,12 @@ export interface DepartmentBylaws {
 }
 
 export type DepartmentSubTab = 'org' | 'rotations' | 'budget' | 'bylaws';
-export type AdminOperationsSubTab = 'notify' | 'members' | 'templates' | 'settings';
+export type AdminOperationsSubTab =
+  | 'notify'
+  | 'ai'
+  | 'members'
+  | 'templates'
+  | 'settings';
 export type WorkspaceReturnOrigin =
   | 'hub'
   | 'events'
