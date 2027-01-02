@@ -162,9 +162,12 @@ export interface ServerCapabilities {
   canEditDepartmentBylaws: boolean;
   canManageRunSheet: boolean;
   canViewAllMokjangBudgets: boolean;
+  canViewAllEventContents: boolean;
   myOwnedMokjangIds: Set<string>;
   assignedEventIds: Set<string>;
   tfLeadEventIds: Set<string>;
+  accessibleEventIds: Set<string>;
+  directlyAssignedTaskIds: Set<string>;
 }
 
 export interface AuthoritativeSnapshotRecord {
@@ -352,6 +355,34 @@ export async function saveAuthoritativeSnapshot(
   };
 }
 
+function isMemberDirectlyAssignedToServerTask(
+  task: Record<string, unknown>,
+  memberId: string
+): boolean {
+  if (String(task?.assigneeMemberId || '') === memberId) return true;
+  if (
+    Array.isArray(task?.assigneeMemberIds) &&
+    task.assigneeMemberIds.some((id) => String(id || '') === memberId)
+  ) {
+    return true;
+  }
+  if (Array.isArray(task?.checklist)) {
+    return task.checklist.some((item) => {
+      if (!item || typeof item !== 'object') return false;
+      const ids = (item as Record<string, unknown>).assigneeMemberIds;
+      return (
+        Array.isArray(ids) && ids.some((id) => String(id || '') === memberId)
+      );
+    });
+  }
+  return false;
+}
+
+function isEventScopedMeetingNote(note: Record<string, unknown>): boolean {
+  const scope = String(note?.scope || '');
+  return scope === 'EVENT_TF' || scope === 'EVENT';
+}
+
 export function computeMemberServerCapabilities(
   snapshot: ServerAppSnapshot,
   termId: string,
@@ -372,9 +403,12 @@ export function computeMemberServerCapabilities(
     canEditDepartmentBylaws: false,
     canManageRunSheet: false,
     canViewAllMokjangBudgets: false,
+    canViewAllEventContents: false,
     myOwnedMokjangIds: new Set<string>(),
     assignedEventIds: new Set<string>(),
     tfLeadEventIds: new Set<string>(),
+    accessibleEventIds: new Set<string>(),
+    directlyAssignedTaskIds: new Set<string>(),
   };
 
   if (isChurchOwner && !member) {
@@ -392,6 +426,7 @@ export function computeMemberServerCapabilities(
       canEditDepartmentBylaws: true,
       canManageRunSheet: true,
       canViewAllMokjangBudgets: true,
+      canViewAllEventContents: true,
     };
   }
 
@@ -492,6 +527,9 @@ export function computeMemberServerCapabilities(
   const canViewAllMokjangBudgets = Boolean(
     canManageFinance || canManageTerm || canManageAllEvents
   );
+  const canViewAllEventContents = Boolean(
+    roles.length > 0 || canManageTerm || canManageAllEvents || isOrgChartPastor
+  );
 
   const myOwnedMokjangIds = new Set<string>();
   (snapshot.orgChart?.mokjangUnits || []).forEach((unit) => {
@@ -524,6 +562,29 @@ export function computeMemberServerCapabilities(
     }
   });
 
+  const accessibleEventIds = new Set<string>(assignedEventIds);
+  (Array.isArray(snapshot.driveFolderPermissions)
+    ? snapshot.driveFolderPermissions
+    : []
+  ).forEach((p) => {
+    if (
+      String(p?.memberId || '') === memberId &&
+      String(p?.role || 'none') !== 'none'
+    ) {
+      const evtId = String(p?.eventId || '');
+      if (evtId) accessibleEventIds.add(evtId);
+    }
+  });
+
+  const directlyAssignedTaskIds = new Set<string>();
+  (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).forEach((task) => {
+    if (!task || !isMemberDirectlyAssignedToServerTask(task, memberId)) return;
+    const taskId = String(task.id || '');
+    const evtId = String(task.eventId || '');
+    if (taskId) directlyAssignedTaskIds.add(taskId);
+    if (evtId) accessibleEventIds.add(evtId);
+  });
+
   return {
     canManageTerm,
     canManageAllEvents,
@@ -538,9 +599,12 @@ export function computeMemberServerCapabilities(
     canEditDepartmentBylaws,
     canManageRunSheet,
     canViewAllMokjangBudgets,
+    canViewAllEventContents,
     myOwnedMokjangIds,
     assignedEventIds,
     tfLeadEventIds,
+    accessibleEventIds,
+    directlyAssignedTaskIds,
   };
 }
 
@@ -703,12 +767,62 @@ export function redactSnapshotForContext(
         ? snapshot.runSheetRoutinePresets
         : [];
 
+  let nextTasks = snapshot.tasks;
+  let nextTaskComments = snapshot.taskComments;
+  let nextMeetingNotes = snapshot.meetingNotes;
+  let nextDriveFiles = snapshot.driveFiles;
+  let nextDriveFolders = snapshot.driveFolders;
+  if (!caps.canViewAllEventContents) {
+    const rawTasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
+    nextTasks = rawTasks.filter(
+      (t) =>
+        caps.accessibleEventIds.has(String(t?.eventId || '')) ||
+        caps.directlyAssignedTaskIds.has(String(t?.id || ''))
+    );
+    const visibleTaskIds = new Set<string>();
+    for (const t of nextTasks) {
+      const id = String(t?.id || '');
+      if (id) visibleTaskIds.add(id);
+    }
+    const rawComments = Array.isArray(snapshot.taskComments)
+      ? snapshot.taskComments
+      : [];
+    nextTaskComments = rawComments.filter((c) =>
+      visibleTaskIds.has(String(c?.taskId || ''))
+    );
+    const rawNotes = Array.isArray(snapshot.meetingNotes)
+      ? snapshot.meetingNotes
+      : [];
+    nextMeetingNotes = rawNotes.filter((n) =>
+      !isEventScopedMeetingNote(n)
+        ? true
+        : caps.accessibleEventIds.has(String(n?.eventId || ''))
+    );
+    const rawDriveFiles = Array.isArray(snapshot.driveFiles)
+      ? snapshot.driveFiles
+      : [];
+    nextDriveFiles = rawDriveFiles.filter((item) =>
+      caps.accessibleEventIds.has(String(item?.eventId || ''))
+    );
+    const rawDriveFolders = Array.isArray(snapshot.driveFolders)
+      ? snapshot.driveFolders
+      : [];
+    nextDriveFolders = rawDriveFolders.filter((item) =>
+      caps.accessibleEventIds.has(String(item?.eventId || ''))
+    );
+  }
+
   return {
     ...snapshot,
     workspace: nextWorkspace,
     inviteCodes: nextInviteCodes,
     orgChart: nextOrgChart,
     mokjangFinanceByYear: nextMokjangFinanceByYear,
+    tasks: nextTasks,
+    taskComments: nextTaskComments,
+    meetingNotes: nextMeetingNotes,
+    driveFiles: nextDriveFiles,
+    driveFolders: nextDriveFolders,
     ...(nextDayRunSheetItems !== undefined
       ? { dayRunSheetItems: nextDayRunSheetItems }
       : {}),
@@ -756,9 +870,114 @@ export function applyWriteGuardsToSnapshot(
     guarded.bylaws = remoteSnapshot.bylaws;
   }
 
-  // 3. 월례회 회의록 보호 (임원·교역자·부장집사만 수정 가능)
-  if (!caps.canEditMonthlyMeetings) {
-    guarded.meetingNotes = remoteSnapshot.meetingNotes;
+  // 3. 회의록 보호 (월례회: 임원·교역자·부장집사 / 행사 TF: 행사 권한 보유자)
+  const remoteNotes = Array.isArray(remoteSnapshot.meetingNotes)
+    ? remoteSnapshot.meetingNotes
+    : [];
+  const localNotes = Array.isArray(localSnapshot.meetingNotes)
+    ? localSnapshot.meetingNotes
+    : [];
+  const nextMonthlyNotes =
+    !caps.canEditMonthlyMeetings && !isChurchOwner
+      ? remoteNotes.filter((n) => !isEventScopedMeetingNote(n))
+      : localNotes.filter((n) => !isEventScopedMeetingNote(n));
+  const nextEventNotes =
+    !caps.canViewAllEventContents && !isChurchOwner
+      ? [
+          ...remoteNotes.filter(
+            (n) =>
+              isEventScopedMeetingNote(n) &&
+              !caps.accessibleEventIds.has(String(n?.eventId || ''))
+          ),
+          ...localNotes.filter(
+            (n) =>
+              isEventScopedMeetingNote(n) &&
+              caps.accessibleEventIds.has(String(n?.eventId || ''))
+          ),
+        ]
+      : localNotes.filter((n) => isEventScopedMeetingNote(n));
+  guarded.meetingNotes = [...nextMonthlyNotes, ...nextEventNotes];
+
+  // 3-0. 행사 업무·댓글·드라이브 자료 보호 (비권한 행사 데이터 유실·변조 차단)
+  if (!caps.canViewAllEventContents && !isChurchOwner) {
+    const canAccessTask = (t: Record<string, unknown>): boolean =>
+      caps.accessibleEventIds.has(String(t?.eventId || '')) ||
+      caps.directlyAssignedTaskIds.has(String(t?.id || ''));
+
+    const remoteTasks = Array.isArray(remoteSnapshot.tasks)
+      ? remoteSnapshot.tasks
+      : [];
+    const localTasks = Array.isArray(localSnapshot.tasks)
+      ? localSnapshot.tasks
+      : [];
+    const preservedRemoteTasks = remoteTasks.filter((t) => !canAccessTask(t));
+    const acceptedLocalTasks = localTasks.filter((t) => canAccessTask(t));
+    guarded.tasks = [...preservedRemoteTasks, ...acceptedLocalTasks];
+
+    const accessibleTaskIds = new Set<string>();
+    for (const t of remoteTasks) {
+      if (canAccessTask(t) && t?.id) accessibleTaskIds.add(String(t.id));
+    }
+    for (const t of acceptedLocalTasks) {
+      if (t?.id) accessibleTaskIds.add(String(t.id));
+    }
+    const remoteComments = Array.isArray(remoteSnapshot.taskComments)
+      ? remoteSnapshot.taskComments
+      : [];
+    const localComments = Array.isArray(localSnapshot.taskComments)
+      ? localSnapshot.taskComments
+      : [];
+    guarded.taskComments = [
+      ...remoteComments.filter(
+        (c) => !accessibleTaskIds.has(String(c?.taskId || ''))
+      ),
+      ...localComments.filter((c) =>
+        accessibleTaskIds.has(String(c?.taskId || ''))
+      ),
+    ];
+
+    const remoteDriveFiles = Array.isArray(remoteSnapshot.driveFiles)
+      ? remoteSnapshot.driveFiles
+      : [];
+    const localDriveFiles = Array.isArray(localSnapshot.driveFiles)
+      ? localSnapshot.driveFiles
+      : [];
+    guarded.driveFiles = [
+      ...remoteDriveFiles.filter(
+        (item) => !caps.accessibleEventIds.has(String(item?.eventId || ''))
+      ),
+      ...localDriveFiles.filter((item) =>
+        caps.accessibleEventIds.has(String(item?.eventId || ''))
+      ),
+    ];
+
+    const remoteDriveFolders = Array.isArray(remoteSnapshot.driveFolders)
+      ? remoteSnapshot.driveFolders
+      : [];
+    const localDriveFolders = Array.isArray(localSnapshot.driveFolders)
+      ? localSnapshot.driveFolders
+      : [];
+    guarded.driveFolders = [
+      ...remoteDriveFolders.filter(
+        (item) => !caps.accessibleEventIds.has(String(item?.eventId || ''))
+      ),
+      ...localDriveFolders.filter((item) =>
+        caps.accessibleEventIds.has(String(item?.eventId || ''))
+      ),
+    ];
+  } else {
+    guarded.tasks = Array.isArray(localSnapshot.tasks)
+      ? localSnapshot.tasks
+      : [];
+    guarded.taskComments = Array.isArray(localSnapshot.taskComments)
+      ? localSnapshot.taskComments
+      : [];
+    guarded.driveFiles = Array.isArray(localSnapshot.driveFiles)
+      ? localSnapshot.driveFiles
+      : [];
+    guarded.driveFolders = Array.isArray(localSnapshot.driveFolders)
+      ? localSnapshot.driveFolders
+      : [];
   }
 
   // 3-1. 당일 런시트 보호 (비임원은 프리셋 수정 금지, 본인 위임 항목 완료 체크만 허용)

@@ -5,7 +5,11 @@ import {
   OrgChartConfig,
 } from '../types/domain';
 import { buildDefaultDepartmentBylaws } from '../constants/defaultBylaws';
-import { canManageDayRunSheet, canViewOrgChart } from './permissions';
+import {
+  canManageDayRunSheet,
+  canViewEventContent,
+  canViewOrgChart,
+} from './permissions';
 import {
   resolveRunSheetAssigneeLabel,
   RUN_SHEET_SLOT_META,
@@ -210,7 +214,15 @@ export function buildCollabKnowledgeContext(params: {
           lines.push(`- TF 배정 (${assigns.length}명): ${tfSummary}`);
         }
 
-        const evtTasks = snapshot.tasks.filter((t) => t.eventId === evt.id);
+        const canViewEvt = canViewEventContent(
+          snapshot,
+          activeTerm.id,
+          evt.id,
+          currentMember.id
+        );
+        const evtTasks = canViewEvt
+          ? snapshot.tasks.filter((t) => t.eventId === evt.id)
+          : [];
         if (evtTasks.length > 0) {
           const doneCount = evtTasks.filter((t) => t.status === 'DONE').length;
           lines.push(`- 업무 진행: ${doneCount}/${evtTasks.length} 완료`);
@@ -331,6 +343,18 @@ export function buildCollabKnowledgeContext(params: {
   if (scopes.meetings) {
     const targetNotes = (snapshot.meetingNotes || [])
       .filter((n) => includeAllTerms || n.termId === activeTerm.id)
+      .filter((n) => {
+        if (n.scope === 'MONTHLY') return true;
+        return Boolean(
+          n.eventId &&
+            canViewEventContent(
+              snapshot,
+              activeTerm.id,
+              n.eventId,
+              currentMember.id
+            )
+        );
+      })
       .sort((a, b) => compareIsoDates(b.meetingDate, a.meetingDate));
     meetingCount = targetNotes.length;
     const lines: string[] = [`## 회의록 (${targetNotes.length}건)`];

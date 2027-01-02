@@ -310,6 +310,87 @@ export function getMemberTfRoleForEvent(
   return snapshot.tfRoles.find((r) => r.id === assignment.tfRoleId);
 }
 
+export function isDirectlyAssignedToTask(
+  task: TaskItem,
+  memberId: string
+): boolean {
+  return (
+    task.assigneeMemberId === memberId ||
+    Boolean(task.assigneeMemberIds?.includes(memberId)) ||
+    (task.checklist || []).some((c) =>
+      Boolean(c.assigneeMemberIds?.includes(memberId))
+    )
+  );
+}
+
+/**
+ * 전체 행사 내부 콘텐츠(업무·댓글·TF 회의록·드라이브 자료) 열람 권한 정본 규칙.
+ * - 상시 임원단 전원, 회기/전 행사 관리자, 조직도 담당 교역자
+ */
+export function canViewAllEventContents(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string
+): boolean {
+  const caps = getMemberEffectiveCapabilities(snapshot, termId, memberId);
+  return Boolean(
+    caps.standingRoles.length > 0 ||
+      caps.canManageTerm ||
+      caps.canManageAllEvents ||
+      snapshot.orgChart?.pastor?.memberId === memberId
+  );
+}
+
+/**
+ * 특정 행사의 내부 콘텐츠(업무·댓글·TF 회의록·드라이브 자료) 열람 권한 정본 규칙.
+ * - 임원·교역자(전체 열람)
+ * - 해당 행사 TF 배정자
+ * - 해당 행사 드라이브 폴더 권한 보유자(role !== 'none')
+ * - 해당 행사 업무 또는 체크리스트 직접 담당자
+ */
+export function canViewEventContent(
+  snapshot: AppSnapshot,
+  termId: string,
+  eventId: string,
+  memberId: string
+): boolean {
+  if (canViewAllEventContents(snapshot, termId, memberId)) return true;
+  if (
+    snapshot.tfAssignments.some(
+      (a) => a.eventId === eventId && a.memberId === memberId
+    )
+  ) {
+    return true;
+  }
+  if (
+    (snapshot.driveFolderPermissions || []).some(
+      (p) =>
+        p.eventId === eventId && p.memberId === memberId && p.role !== 'none'
+    )
+  ) {
+    return true;
+  }
+  return snapshot.tasks.some(
+    (t) => t.eventId === eventId && isDirectlyAssignedToTask(t, memberId)
+  );
+}
+
+/**
+ * 특정 행사 업무 열람 권한 정본 규칙.
+ * - 해당 행사 콘텐츠 열람 권한자 또는 해당 업무/체크리스트 직접 담당자
+ */
+export function canViewEventTask(
+  snapshot: AppSnapshot,
+  termId: string,
+  task: TaskItem,
+  memberId: string
+): boolean {
+  return (
+    canViewEventContent(snapshot, termId, task.eventId, memberId) ||
+    isDirectlyAssignedToTask(task, memberId)
+  );
+}
+
 export function canManageEventTasks(
   snapshot: AppSnapshot,
   termId: string,

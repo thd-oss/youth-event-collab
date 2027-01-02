@@ -44,6 +44,7 @@ import {
   getEventColorToken,
   getQuarterInfo,
 } from '../utils/planTagEngine';
+import { canViewEventTask } from '../utils/permissions';
 import {
   EmptyStateCard,
   SectionHeader,
@@ -404,9 +405,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const allTermTasks = useMemo(
     () =>
       snapshot.tasks
-        .filter((t) => eventMap.has(t.eventId))
+        .filter(
+          (t) =>
+            eventMap.has(t.eventId) &&
+            canViewEventTask(snapshot, activeTerm.id, t, currentMember.id)
+        )
         .sort((a, b) => compareIsoDates(a.dueDate, b.dueDate)),
-    [snapshot.tasks, eventMap]
+    [snapshot, activeTerm.id, currentMember.id, eventMap]
   );
 
   const filteredTasks = useMemo(

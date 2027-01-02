@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, CheckCircle2, ChevronDown, Plus, X } from 'lucide-react';
+import { Calendar, CheckCircle2, ChevronDown, Lock, Plus, X } from 'lucide-react';
 import {
   AppSnapshot,
   COLOR_PALETTE,
@@ -28,6 +28,7 @@ import {
   canEditMonthlyMeetings,
   canManageEventTasks,
   canSendEventReminders,
+  canViewEventContent,
   getMemberEffectiveCapabilities,
 } from '../utils/permissions';
 import {
@@ -452,6 +453,28 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   const canRemind = activeEvent
     ? canSendEventReminders(snapshot, activeTerm.id, activeEvent.id, currentMember.id)
     : false;
+  const canViewContent = useMemo(
+    () =>
+      activeEvent
+        ? canViewEventContent(
+            snapshot,
+            activeTerm.id,
+            activeEvent.id,
+            currentMember.id
+          )
+        : false,
+    [snapshot, activeTerm.id, activeEvent, currentMember.id]
+  );
+
+  const lastEventIdForDefaultTabRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!activeEvent?.id) return;
+    if (lastEventIdForDefaultTabRef.current === activeEvent.id) return;
+    lastEventIdForDefaultTabRef.current = activeEvent.id;
+    if (!canViewContent && !initialSubTab) {
+      setSubTab('members');
+    }
+  }, [activeEvent?.id, canViewContent, initialSubTab]);
 
   const eventAssignments = useMemo(() => {
     if (!activeEvent) return [];
@@ -764,9 +787,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             today={today}
             subTab={subTab}
             onChangeSubTab={setSubTab}
-            allEventTasksCount={allEventTasks.length}
-            eventMeetingNotesCount={eventMeetingNotesCount}
-            eventFilesCount={eventFilesCount}
+            showProgress={canViewContent}
+            allEventTasksCount={canViewContent ? allEventTasks.length : 0}
+            eventMeetingNotesCount={canViewContent ? eventMeetingNotesCount : 0}
+            eventFilesCount={canViewContent ? eventFilesCount : 0}
             memberTabCount={tfMembers.length}
             canManage={canManage}
             canDeleteEvent={canDeleteActiveEvent}
@@ -789,7 +813,26 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             }
           />
 
-          {subTab === 'tasks' ? (
+          {!canViewContent &&
+          (subTab === 'tasks' || subTab === 'meetings' || subTab === 'files') ? (
+            <div className="rounded-[22px] bg-white p-t4 shadow-card md:rounded-3xl">
+              <EmptyStateCard
+                icon={<Lock className="h-5 w-5 text-ink-subtle" />}
+                title="행사 권한이 있는 멤버만 열람할 수 있어요"
+                action={
+                  activeEvent.isRecruitingTf && onAssignTf ? (
+                    <button
+                      type="button"
+                      onClick={() => setSubTab('members')}
+                      className="inline-flex min-h-[40px] items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[13px] font-bold text-white touch-manipulation transition hover:bg-brand-primary-hover active:scale-[0.98]"
+                    >
+                      <span>TF 참여 확인</span>
+                    </button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : subTab === 'tasks' ? (
             <div className="space-y-t5">
               <WorkspaceFilterBar
                 activeFilterCount={activeFilterCount}

@@ -22,7 +22,10 @@ import {
   CreateMeetingDocumentResult,
   DriveBackedMeetingAudioItem,
 } from '../repositories/FileHubAdapter';
-import { canEditMonthlyMeetings } from '../utils/permissions';
+import {
+  canEditMonthlyMeetings,
+  canViewEventContent,
+} from '../utils/permissions';
 import { getEventColorToken } from '../utils/planTagEngine';
 import { getMemberTermTfEvents } from '../utils/scheduleEngine';
 import {
@@ -159,6 +162,14 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
     [termEvents]
   );
 
+  const accessibleTermEvents = useMemo(
+    () =>
+      termEvents.filter((evt) =>
+        canViewEventContent(snapshot, activeTerm.id, evt.id, currentMember.id)
+      ),
+    [termEvents, snapshot, activeTerm.id, currentMember.id]
+  );
+
   const memberNameById = useMemo(
     () => new Map(snapshot.members.map((m) => [m.id, m.name])),
     [snapshot.members]
@@ -188,10 +199,19 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           (n) =>
             n.termId === activeTerm.id &&
             n.scope === 'EVENT_TF' &&
-            Boolean(n.eventId && eventMap.has(n.eventId))
+            Boolean(
+              n.eventId &&
+                eventMap.has(n.eventId) &&
+                canViewEventContent(
+                  snapshot,
+                  activeTerm.id,
+                  n.eventId,
+                  currentMember.id
+                )
+            )
         )
         .sort((a, b) => compareIsoDates(b.meetingDate, a.meetingDate)),
-    [snapshot.meetingNotes, activeTerm.id, eventMap]
+    [snapshot, activeTerm.id, eventMap, currentMember.id]
   );
 
   const myTfNotes = useMemo(
@@ -251,7 +271,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         <Plus className="h-3.5 w-3.5 shrink-0" />
         <span>작성</span>
       </button>
-    ) : activeMeetingTab === 'tf' && termEvents.length > 0 ? (
+    ) : activeMeetingTab === 'tf' && accessibleTermEvents.length > 0 ? (
       <button
         type="button"
         onClick={handleQuickCreateTfNote}
@@ -515,7 +535,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           <div className="space-y-t2">
             <p className="text-[12px] font-bold text-ink-muted">전체 행사</p>
             <div className="scrollable-panel max-h-64 divide-y divide-surface-canvas overflow-y-auto rounded-2xl bg-white shadow-tile">
-              {termEvents.map((evt) => (
+              {accessibleTermEvents.map((evt) => (
                 <button
                   key={evt.id}
                   type="button"

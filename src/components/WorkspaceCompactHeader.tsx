@@ -55,6 +55,7 @@ interface WorkspaceCompactHeaderProps {
   eventMeetingNotesCount: number;
   eventFilesCount: number;
   memberTabCount?: number;
+  showProgress?: boolean;
   canManage: boolean;
   canDeleteEvent?: boolean;
   canRemind: boolean;
@@ -84,6 +85,7 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
   eventMeetingNotesCount,
   eventFilesCount,
   memberTabCount,
+  showProgress = true,
   canManage,
   canDeleteEvent = false,
   canRemind,
@@ -215,29 +217,31 @@ export const WorkspaceCompactHeader: React.FC<WorkspaceCompactHeaderProps> = ({
               <span className="truncate">{activeEvent.location}</span>
             </span>
           )}
-          <span className="inline-flex shrink-0 items-center gap-t2 whitespace-nowrap tabular-nums">
-            <span className="font-bold text-ink-primary">
-              {activeEventProgress.percent}%
-            </span>
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-11 overflow-hidden rounded-full bg-line"
-            >
+          {showProgress && (
+            <span className="inline-flex shrink-0 items-center gap-t2 whitespace-nowrap tabular-nums">
+              <span className="font-bold text-ink-primary">
+                {activeEventProgress.percent}%
+              </span>
               <span
-                className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
-                  activeEventProgress.percent === 100
-                    ? 'bg-[#00A870]'
-                    : 'bg-brand-primary'
-                }`}
-                style={{
-                  transform: `scaleX(${activeEventProgress.percent / 100})`,
-                }}
-              />
+                aria-hidden="true"
+                className="h-1.5 w-11 overflow-hidden rounded-full bg-line"
+              >
+                <span
+                  className={`block h-full w-full origin-left rounded-full transition-transform duration-200 ${
+                    activeEventProgress.percent === 100
+                      ? 'bg-[#00A870]'
+                      : 'bg-brand-primary'
+                  }`}
+                  style={{
+                    transform: `scaleX(${activeEventProgress.percent / 100})`,
+                  }}
+                />
+              </span>
+              <span className="text-[11.5px] font-medium text-ink-subtle">
+                {activeEventProgress.done}/{activeEventProgress.total}
+              </span>
             </span>
-            <span className="text-[11.5px] font-medium text-ink-subtle">
-              {activeEventProgress.done}/{activeEventProgress.total}
-            </span>
-          </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-t2">
