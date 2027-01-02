@@ -13,7 +13,12 @@ import {
   CloudWorkspaceStatus,
   RepositoryMode,
 } from '../repositories/DataRepository';
-import { getMemberEffectiveCapabilities } from '../utils/permissions';
+import {
+  canManageDayRunSheet,
+  getMemberEffectiveCapabilities,
+} from '../utils/permissions';
+import { createId } from '../utils/scheduleEngine';
+import { formatKoreanShortDate } from '../utils/temporalBridge';
 import {
   ManualReminderModal,
   ManualReminderPayload,
@@ -58,6 +63,7 @@ interface AdminOperationsViewProps {
   onApproveAccessRequests?: (items: ApproveAccessRequestInput[]) => Promise<void>;
   onRejectAccessRequests?: (emails: string[]) => Promise<void>;
   onRemoveAccessRequests?: (emails: string[]) => Promise<void>;
+  onOpenHome?: () => void;
 }
 
 /**
@@ -94,6 +100,7 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
   onApproveAccessRequests,
   onRejectAccessRequests,
   onRemoveAccessRequests,
+  onOpenHome,
 }) => {
   const [composeOpen, setComposeOpen] = useState(false);
   const [composePrefill, setComposePrefill] = useState<{
@@ -136,6 +143,10 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
     capabilities.canSendReminders ||
     capabilities.canManageAllEvents ||
     capabilities.canManageTerm;
+  const canManageRunSheet = useMemo(
+    () => canManageDayRunSheet(snapshot, activeTerm.id, currentMember.id),
+    [snapshot, activeTerm.id, currentMember.id]
+  );
 
   const tabItems = useMemo(() => {
     const items: Array<{
@@ -280,6 +291,56 @@ export const AdminOperationsView: React.FC<AdminOperationsViewProps> = ({
                 }
               : undefined
           }
+          onImportRunSheetItems={
+            canManageRunSheet
+              ? (dateIso, items) => {
+                  const nowIso = new Date().toISOString();
+                  onUpdateSnapshot((prev) => {
+                    const existingForDate = (prev.dayRunSheetItems || []).filter(
+                      (i) => i.termId === activeTerm.id && i.dateIso === dateIso
+                    );
+                    let sortCursor = existingForDate.reduce(
+                      (max, i) => Math.max(max, i.sortOrder || 0),
+                      0
+                    );
+                    const created = items.map((item) => {
+                      sortCursor += 10;
+                      return {
+                        id: createId('rs'),
+                        termId: activeTerm.id,
+                        dateIso,
+                        slot: item.slot,
+                        ...(item.timeLabel ? { timeLabel: item.timeLabel } : {}),
+                        title: item.title,
+                        ...(item.note ? { note: item.note } : {}),
+                        ...(item.assigneeMemberId
+                          ? { assigneeMemberId: item.assigneeMemberId }
+                          : {}),
+                        ...(item.assigneeText
+                          ? { assigneeText: item.assigneeText }
+                          : {}),
+                        done: false,
+                        sortOrder: sortCursor,
+                        createdByMemberId: currentMember.id,
+                        createdAt: nowIso,
+                        updatedAt: nowIso,
+                      };
+                    });
+                    return {
+                      ...prev,
+                      dayRunSheetItems: [
+                        ...(prev.dayRunSheetItems || []),
+                        ...created,
+                      ],
+                    };
+                  });
+                  onToast(
+                    `${formatKoreanShortDate(dateIso)} 런시트에 ${items.length}건을 등록했습니다.`
+                  );
+                }
+              : undefined
+          }
+          onOpenHome={onOpenHome}
           onToast={onToast}
         />
       )}

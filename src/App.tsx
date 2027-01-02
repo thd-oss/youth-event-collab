@@ -5097,6 +5097,9 @@ function AppShell() {
                   ? () => handleOpenFinanceMode('mokjang_share')
                   : undefined
               }
+              onUpdateSnapshot={commitSnapshot}
+              onSendManualReminder={handleSendManualReminder}
+              onToast={showToast}
             />
           )}
 
@@ -5290,6 +5293,10 @@ function AppShell() {
                   ? handleRemoveAccessRequests
                   : undefined
               }
+              onOpenHome={() => {
+                setIsEventWorkspaceOpen(false);
+                setActiveTab('hub');
+              }}
             />
           )}
 

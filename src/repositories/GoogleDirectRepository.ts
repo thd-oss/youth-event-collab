@@ -305,6 +305,12 @@ function hydrateSnapshot(
     ...(raw.mokjangFinanceByYear
       ? { mokjangFinanceByYear: raw.mokjangFinanceByYear }
       : {}),
+    ...(Array.isArray(raw.dayRunSheetItems)
+      ? { dayRunSheetItems: raw.dayRunSheetItems }
+      : {}),
+    ...(Array.isArray(raw.runSheetRoutinePresets)
+      ? { runSheetRoutinePresets: raw.runSheetRoutinePresets }
+      : {}),
   });
 }
 

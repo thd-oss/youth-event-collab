@@ -5,7 +5,11 @@ import {
   OrgChartConfig,
 } from '../types/domain';
 import { buildDefaultDepartmentBylaws } from '../constants/defaultBylaws';
-import { canViewOrgChart } from './permissions';
+import { canManageDayRunSheet, canViewOrgChart } from './permissions';
+import {
+  resolveRunSheetAssigneeLabel,
+  RUN_SHEET_SLOT_META,
+} from './runSheetUtils';
 import {
   buildFallbackOrgChart,
   filterDisplayExecutiveRoles,
@@ -18,6 +22,7 @@ import {
 } from './rotationEngine';
 import { resolveMeetingEventOpinionDateLabel } from './meetingMergeUtils';
 import {
+  addDaysIso,
   compareIsoDates,
   formatDDayLabel,
   formatKoreanDateRange,
@@ -451,6 +456,46 @@ export function buildCollabKnowledgeContext(params: {
       });
     }
     sections.push(lines.join('\n'));
+  }
+
+  // 6. 예정 당일 런시트 (향후 14일, 권한 범위 내)
+  const canManageRunSheet = canManageDayRunSheet(
+    snapshot,
+    activeTerm.id,
+    currentMember.id
+  );
+  const horizonIso = addDaysIso(todayIso, 14);
+  const upcomingRunSheetItems = (snapshot.dayRunSheetItems || [])
+    .filter((item) => item.termId === activeTerm.id)
+    .filter(
+      (item) =>
+        compareIsoDates(item.dateIso, todayIso) >= 0 &&
+        compareIsoDates(item.dateIso, horizonIso) <= 0
+    )
+    .filter(
+      (item) =>
+        canManageRunSheet || item.assigneeMemberId === currentMember.id
+    )
+    .sort(
+      (a, b) =>
+        compareIsoDates(a.dateIso, b.dateIso) || a.sortOrder - b.sortOrder
+    );
+  if (upcomingRunSheetItems.length > 0) {
+    const rsLines: string[] = [
+      `## 예정 당일 런시트 (향후 14일 · ${upcomingRunSheetItems.length}건)`,
+    ];
+    upcomingRunSheetItems.forEach((item) => {
+      const slotLabel = RUN_SHEET_SLOT_META[item.slot]?.shortLabel || '예배 전';
+      const timePart = item.timeLabel?.trim() ? ` ${item.timeLabel.trim()}` : '';
+      const assignee = resolveRunSheetAssigneeLabel(item, memberById);
+      const statusPart = item.done ? '[완료]' : '[예정]';
+      rsLines.push(
+        `- ${item.dateIso} (${slotLabel}${timePart}) ${statusPart} ${item.title}${
+          assignee ? ` — 담당: ${assignee}` : ''
+        }${item.note?.trim() ? ` (${item.note.trim()})` : ''}`
+      );
+    });
+    sections.push(rsLines.join('\n'));
   }
 
   let contextText = sections.join('\n\n').trim();

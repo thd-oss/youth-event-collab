@@ -1,3 +1,4 @@
+import type { RunSheetTimeSlot } from '../types/domain';
 import {
   loadUnifiedApiConfig,
   resolveAiEndpoint,
@@ -29,6 +30,31 @@ export interface AskCollabAssistantResult {
   reply: string;
   model: string;
 }
+
+export interface AiRunSheetProposalItem {
+  slot: RunSheetTimeSlot;
+  timeLabel?: string;
+  title: string;
+  assigneeName?: string;
+  note?: string;
+}
+
+export interface AiRunSheetProposal {
+  dateIso: string;
+  items: AiRunSheetProposalItem[];
+}
+
+const VALID_RUN_SHEET_SLOTS = new Set<RunSheetTimeSlot>([
+  'before_worship',
+  'during_worship',
+  'after_worship',
+]);
+
+const RUN_SHEET_JSON_BLOCK_RE = /```runsheet-json\s*([\s\S]*?)```/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const FALLBACK_RUNSHEET_INSTRUCTION =
+  '주일 준비·런시트·당일 체크리스트 정리를 요청받은 경우에만 답변 마지막에 ```runsheet-json\n{"dateIso":"YYYY-MM-DD","items":[{"slot":"before_worship","timeLabel":"","title":"항목명","assigneeName":"","note":""}]}\n``` 코드블록 1개를 첨부하세요 (slot은 before_worship/during_worship/after_worship만 허용).';
 
 const ACCESS_CODE_HEADER = 'x-app-access-code';
 
@@ -119,7 +145,7 @@ export async function askCollabAssistant(
       return callDirectGeminiFallback({
         apiKey: personalKey,
         model: unified.geminiModel,
-        systemText: `당신은 ${params.workspaceName} (${params.termName}) 임원 운영 비서입니다. 기준일: ${params.todayIso}\n\n${params.contextText}`,
+        systemText: `당신은 ${params.workspaceName} (${params.termName}) 임원 운영 비서입니다. 기준일: ${params.todayIso}\n${FALLBACK_RUNSHEET_INSTRUCTION}\n\n${params.contextText}`,
         messages: params.messages,
       });
     }
@@ -153,7 +179,7 @@ export async function askCollabAssistant(
       return callDirectGeminiFallback({
         apiKey: personalKey,
         model: unified.geminiModel,
-        systemText: `당신은 ${params.workspaceName} (${params.termName}) 임원 운영 비서입니다. 기준일: ${params.todayIso}\n\n${params.contextText}`,
+        systemText: `당신은 ${params.workspaceName} (${params.termName}) 임원 운영 비서입니다. 기준일: ${params.todayIso}\n${FALLBACK_RUNSHEET_INSTRUCTION}\n\n${params.contextText}`,
         messages: params.messages,
       });
     }
@@ -233,4 +259,75 @@ export function extractAnnouncementDraft(replyText: string): {
     title: '청년부 안내',
     body: normalized,
   };
+}
+
+/**
+ * AI 답변에서 숨겨진 `runsheet-json` 코드블록을 추출하고 화면 표시용 평문에서 제거한다.
+ */
+export function extractRunSheetProposalFromReply(
+  rawReply: string,
+  fallbackDateIso: string
+): { cleanText: string; proposal: AiRunSheetProposal | null } {
+  const source = (rawReply || '').trim();
+  const match = source.match(RUN_SHEET_JSON_BLOCK_RE);
+  if (!match) {
+    return { cleanText: source, proposal: null };
+  }
+
+  const cleanText = source.replace(RUN_SHEET_JSON_BLOCK_RE, '').trim();
+  const jsonText = (match[1] || '').trim();
+  if (!jsonText) {
+    return { cleanText, proposal: null };
+  }
+
+  try {
+    const parsed = JSON.parse(jsonText) as {
+      dateIso?: unknown;
+      items?: unknown;
+    };
+    const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+    const items: AiRunSheetProposalItem[] = [];
+    for (const raw of rawItems) {
+      if (!raw || typeof raw !== 'object') continue;
+      const rec = raw as Record<string, unknown>;
+      const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+      if (!title) continue;
+      const rawSlot = typeof rec.slot === 'string' ? rec.slot.trim() : '';
+      const slot: RunSheetTimeSlot = VALID_RUN_SHEET_SLOTS.has(
+        rawSlot as RunSheetTimeSlot
+      )
+        ? (rawSlot as RunSheetTimeSlot)
+        : 'before_worship';
+      const timeLabel =
+        typeof rec.timeLabel === 'string' && rec.timeLabel.trim()
+          ? rec.timeLabel.trim()
+          : undefined;
+      const assigneeName =
+        typeof rec.assigneeName === 'string' && rec.assigneeName.trim()
+          ? rec.assigneeName.trim()
+          : undefined;
+      const note =
+        typeof rec.note === 'string' && rec.note.trim()
+          ? rec.note.trim()
+          : undefined;
+      items.push({
+        slot,
+        ...(timeLabel ? { timeLabel } : {}),
+        title,
+        ...(assigneeName ? { assigneeName } : {}),
+        ...(note ? { note } : {}),
+      });
+    }
+    if (items.length === 0) {
+      return { cleanText, proposal: null };
+    }
+    const rawDate = typeof parsed?.dateIso === 'string' ? parsed.dateIso.trim() : '';
+    const dateIso = ISO_DATE_RE.test(rawDate) ? rawDate : fallbackDateIso;
+    return {
+      cleanText,
+      proposal: { dateIso, items },
+    };
+  } catch {
+    return { cleanText, proposal: null };
+  }
 }

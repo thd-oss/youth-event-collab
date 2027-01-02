@@ -211,6 +211,28 @@ export function canEditDepartmentBylaws(
   return false;
 }
 
+/**
+ * 홈 '당일 런시트' 전체 열람·편집·위임·루틴 관리 권한 (임원·교역자·관리/알림 권한자).
+ * 일반 리더(목자·TF원)는 false이며 본인에게 위임된 항목만 홈에서 확인·완료 체크 가능.
+ */
+export function canManageDayRunSheet(
+  snapshot: AppSnapshot,
+  termId: string,
+  memberId: string
+): boolean {
+  const caps = getMemberEffectiveCapabilities(snapshot, termId, memberId);
+  if (
+    caps.standingRoles.length > 0 ||
+    caps.canManageTerm ||
+    caps.canManageAllEvents ||
+    caps.canSendReminders
+  ) {
+    return true;
+  }
+  if (snapshot.orgChart?.pastor?.memberId === memberId) return true;
+  return false;
+}
+
 export interface MemberMokjangAccess {
   /** 회계·임원 등 전체 목장 사역비 조회 권한 여부 */
   canViewAll: boolean;

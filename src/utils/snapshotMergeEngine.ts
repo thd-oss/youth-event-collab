@@ -631,6 +631,20 @@ export function mergeSnapshotsThreeWay(
       (b, l, r) => mergeMeetingNoteFieldLevel(b, l, r)
     )
   ).items;
+  const dayRunSheetItems = track(
+    mergeEntityArrayThreeWay(
+      base?.dayRunSheetItems,
+      local.dayRunSheetItems,
+      remote.dayRunSheetItems
+    )
+  ).items;
+  const runSheetRoutinePresets = track(
+    mergeEntityArrayThreeWay(
+      base?.runSheetRoutinePresets,
+      local.runSheetRoutinePresets,
+      remote.runSheetRoutinePresets
+    )
+  ).items;
 
   return {
     merged: {
@@ -658,6 +672,16 @@ export function mergeSnapshotsThreeWay(
       orgChart,
       ...(bylaws ? { bylaws } : {}),
       ...(mokjangFinanceByYear ? { mokjangFinanceByYear } : {}),
+      ...(dayRunSheetItems.length > 0 ||
+      local.dayRunSheetItems !== undefined ||
+      remote.dayRunSheetItems !== undefined
+        ? { dayRunSheetItems }
+        : {}),
+      ...(runSheetRoutinePresets.length > 0 ||
+      local.runSheetRoutinePresets !== undefined ||
+      remote.runSheetRoutinePresets !== undefined
+        ? { runSheetRoutinePresets }
+        : {}),
     },
     mergedRemoteChanges,
     conflictedEntities,

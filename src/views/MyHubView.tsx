@@ -27,9 +27,11 @@ import {
   PageHeaderChrome,
   SectionHeader,
 } from '../components/UiPrimitives';
+import { HomeDayRunSheetCard } from '../components/HomeDayRunSheetCard';
 import { HomeMokjangBudgetCard } from '../components/HomeMokjangBudgetCard';
 import { HomeTaskChecklistRow } from '../components/HomeTaskChecklistRow';
 import { HomeWeeklyRotationCard } from '../components/HomeWeeklyRotationCard';
+import type { ManualReminderPayload } from '../components/ManualReminderModal';
 
 interface MyHubViewProps {
   snapshot: AppSnapshot;
@@ -43,6 +45,9 @@ interface MyHubViewProps {
   onOpenBudgetStatusTab: () => void;
   onOpenTfApply: () => void;
   onOpenFinanceMode?: () => void;
+  onUpdateSnapshot: (updater: (prev: AppSnapshot) => AppSnapshot) => void;
+  onSendManualReminder?: (payload: ManualReminderPayload) => Promise<void>;
+  onToast: (message: string) => void;
 }
 
 /**
@@ -61,6 +66,9 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
   onOpenBudgetStatusTab,
   onOpenTfApply,
   onOpenFinanceMode,
+  onUpdateSnapshot,
+  onSendManualReminder,
+  onToast,
 }) => {
   const today = todayPlainDateIso();
   const [bucketFilter, setBucketFilter] = useState<'all' | 'week'>('all');
@@ -214,6 +222,17 @@ export const MyHubView: React.FC<MyHubViewProps> = ({
     <div className="space-y-t5">
       {/* Zone 1 (Chrome): 5개 메인 탭 공통 상단 헤더 규격으로 Y좌표 정렬 */}
       <PageHeaderChrome title="홈" />
+
+      {/* 당일 런시트 (임원/교역자 전체 관리 · 일반 리더는 위임 항목이 있을 때만 노출) */}
+      <HomeDayRunSheetCard
+        snapshot={snapshot}
+        activeTerm={activeTerm}
+        currentMember={currentMember}
+        onUpdateSnapshot={onUpdateSnapshot}
+        onOpenTask={onOpenTask}
+        onSendManualReminder={onSendManualReminder}
+        onToast={onToast}
+      />
 
       {/* 2컬럼 그리드: 좌측 Action(순백) vs 우측 Reference(미세 틴트) + Metric(재정 KPI) */}
       <div className="grid grid-cols-1 gap-t3 md:gap-t5 @3xl/main:grid-cols-[minmax(0,1.45fr)_minmax(19.5rem,1fr)] @3xl/main:items-start">

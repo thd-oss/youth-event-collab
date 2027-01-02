@@ -773,6 +773,56 @@ export type WorkspaceReturnOrigin =
   | 'notifications'
   | 'admin';
 
+export type RunSheetTimeSlot =
+  | 'before_worship'
+  | 'during_worship'
+  | 'after_worship';
+
+export type RunSheetRoutineCadence = 'weekly' | 'first_sunday';
+
+export interface DayRunSheetItem {
+  id: string;
+  termId: string;
+  /** YYYY-MM-DD */
+  dateIso: string;
+  slot: RunSheetTimeSlot;
+  /** 선택 시각 메모 (예: "13:00", "예배 30분 전") */
+  timeLabel?: string;
+  title: string;
+  note?: string;
+  /** 허브 가입 멤버 위임 ID */
+  assigneeMemberId?: string;
+  /** 비가입/외부 담당자 텍스트 (예: "방송실 간사", "옮김이 2명") */
+  assigneeText?: string;
+  /** 연결된 행사/업무 ID (선택) */
+  linkedEventId?: string;
+  linkedTaskId?: string;
+  /** 반복 루틴 프리셋 원본 ID (중복 불러오기 방지) */
+  routinePresetId?: string;
+  done: boolean;
+  doneAt?: string;
+  doneByMemberId?: string;
+  sortOrder: number;
+  createdByMemberId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RunSheetRoutinePreset {
+  id: string;
+  termId: string;
+  cadence: RunSheetRoutineCadence;
+  slot: RunSheetTimeSlot;
+  timeLabel?: string;
+  title: string;
+  note?: string;
+  defaultAssigneeMemberId?: string;
+  defaultAssigneeText?: string;
+  enabled: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
 /** 앱 전체 상태 스냅샷 (LocalDemo & Supabase 어댑터 공통 계약) */
 export interface AppSnapshot {
   workspace: Workspace;
@@ -801,6 +851,10 @@ export interface AppSnapshot {
   bylaws?: DepartmentBylaws;
   /** 회계연도별 목장 사역비 비민감 미러 (홈·청년부 사역비·일반 목자 폰 공용 SSOT) */
   mokjangFinanceByYear?: Record<string, MokjangFinanceYearMirror>;
+  /** 당일 현장 런시트 항목 (ID 단위 플랫 배열 — 동시 체크 3-Way 병합 보장) */
+  dayRunSheetItems?: DayRunSheetItem[];
+  /** 주일/첫째주 반복 런시트 프리셋 */
+  runSheetRoutinePresets?: RunSheetRoutinePreset[];
 }
 
 export const COLOR_PALETTE: Record<

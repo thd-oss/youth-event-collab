@@ -135,6 +135,16 @@ export interface ServerAppSnapshot {
     revisions?: Array<{ id: string; version?: number; revisedAt?: string; [k: string]: unknown }>;
   };
   mokjangFinanceByYear?: Record<string, ServerMokjangYearMirror>;
+  dayRunSheetItems?: Array<{
+    id: string;
+    assigneeMemberId?: string;
+    done?: boolean;
+    doneAt?: string;
+    doneByMemberId?: string;
+    updatedAt?: string;
+    [k: string]: unknown;
+  }>;
+  runSheetRoutinePresets?: Array<{ id: string; [k: string]: unknown }>;
   [k: string]: unknown;
 }
 
@@ -150,6 +160,7 @@ export interface ServerCapabilities {
   canEditOrgChart: boolean;
   canEditMonthlyMeetings: boolean;
   canEditDepartmentBylaws: boolean;
+  canManageRunSheet: boolean;
   canViewAllMokjangBudgets: boolean;
   myOwnedMokjangIds: Set<string>;
   assignedEventIds: Set<string>;
@@ -359,6 +370,7 @@ export function computeMemberServerCapabilities(
     canEditOrgChart: false,
     canEditMonthlyMeetings: false,
     canEditDepartmentBylaws: false,
+    canManageRunSheet: false,
     canViewAllMokjangBudgets: false,
     myOwnedMokjangIds: new Set<string>(),
     assignedEventIds: new Set<string>(),
@@ -378,6 +390,7 @@ export function computeMemberServerCapabilities(
       canEditOrgChart: !snapshot.orgChart?.isLocked,
       canEditMonthlyMeetings: true,
       canEditDepartmentBylaws: true,
+      canManageRunSheet: true,
       canViewAllMokjangBudgets: true,
     };
   }
@@ -469,6 +482,13 @@ export function computeMemberServerCapabilities(
   const canEditDepartmentBylaws = Boolean(
     roles.length > 0 || canManageAllEvents || canManageTerm || isOrgChartPastor
   );
+  const canManageRunSheet = Boolean(
+    roles.length > 0 ||
+      canManageTerm ||
+      canManageAllEvents ||
+      canSendReminders ||
+      isOrgChartPastor
+  );
   const canViewAllMokjangBudgets = Boolean(
     canManageFinance || canManageTerm || canManageAllEvents
   );
@@ -516,6 +536,7 @@ export function computeMemberServerCapabilities(
     canEditOrgChart,
     canEditMonthlyMeetings,
     canEditDepartmentBylaws,
+    canManageRunSheet,
     canViewAllMokjangBudgets,
     myOwnedMokjangIds,
     assignedEventIds,
@@ -614,9 +635,9 @@ export async function resolveCallerWorkspaceContext(
  */
 export function redactSnapshotForContext(
   snapshot: ServerAppSnapshot,
-  ctx: Pick<CallerWorkspaceContext, 'caps'>
+  ctx: Pick<CallerWorkspaceContext, 'caps' | 'member'>
 ): ServerAppSnapshot {
-  const { caps } = ctx;
+  const { caps, member } = ctx;
   const nextWorkspace = { ...snapshot.workspace };
 
   if (!caps.canManageFinance) {
@@ -665,12 +686,35 @@ export function redactSnapshotForContext(
     nextMokjangFinanceByYear = filtered;
   }
 
+  const nextDayRunSheetItems =
+    snapshot.dayRunSheetItems === undefined
+      ? undefined
+      : caps.canManageRunSheet
+        ? snapshot.dayRunSheetItems
+        : member
+          ? snapshot.dayRunSheetItems.filter(
+              (item) => item?.assigneeMemberId === member.id
+            )
+          : [];
+  const nextRunSheetRoutinePresets =
+    snapshot.runSheetRoutinePresets === undefined
+      ? undefined
+      : caps.canManageRunSheet
+        ? snapshot.runSheetRoutinePresets
+        : [];
+
   return {
     ...snapshot,
     workspace: nextWorkspace,
     inviteCodes: nextInviteCodes,
     orgChart: nextOrgChart,
     mokjangFinanceByYear: nextMokjangFinanceByYear,
+    ...(nextDayRunSheetItems !== undefined
+      ? { dayRunSheetItems: nextDayRunSheetItems }
+      : {}),
+    ...(nextRunSheetRoutinePresets !== undefined
+      ? { runSheetRoutinePresets: nextRunSheetRoutinePresets }
+      : {}),
   };
 }
 
@@ -715,6 +759,51 @@ export function applyWriteGuardsToSnapshot(
   // 3. 월례회 회의록 보호 (임원·교역자·부장집사만 수정 가능)
   if (!caps.canEditMonthlyMeetings) {
     guarded.meetingNotes = remoteSnapshot.meetingNotes;
+  }
+
+  // 3-1. 당일 런시트 보호 (비임원은 프리셋 수정 금지, 본인 위임 항목 완료 체크만 허용)
+  if (!caps.canManageRunSheet && !isChurchOwner) {
+    guarded.runSheetRoutinePresets = remoteSnapshot.runSheetRoutinePresets;
+    const remoteItems = Array.isArray(remoteSnapshot.dayRunSheetItems)
+      ? remoteSnapshot.dayRunSheetItems
+      : undefined;
+    if (remoteItems === undefined) {
+      guarded.dayRunSheetItems = undefined;
+    } else {
+      const localById = new Map(
+        (Array.isArray(localSnapshot.dayRunSheetItems)
+          ? localSnapshot.dayRunSheetItems
+          : []
+        )
+          .filter((item) => item?.id)
+          .map((item) => [item.id, item])
+      );
+      guarded.dayRunSheetItems = remoteItems.map((remoteItem) => {
+        if (!member || remoteItem.assigneeMemberId !== member.id) {
+          return remoteItem;
+        }
+        const localItem = localById.get(remoteItem.id);
+        if (!localItem) return remoteItem;
+        const nextDone =
+          typeof localItem.done === 'boolean'
+            ? localItem.done
+            : Boolean(remoteItem.done);
+        return {
+          ...remoteItem,
+          done: nextDone,
+          doneAt: nextDone
+            ? typeof localItem.doneAt === 'string'
+              ? localItem.doneAt
+              : remoteItem.doneAt
+            : undefined,
+          doneByMemberId: nextDone ? member.id : undefined,
+          updatedAt:
+            typeof localItem.updatedAt === 'string'
+              ? localItem.updatedAt
+              : remoteItem.updatedAt,
+        };
+      });
+    }
   }
 
   // 4. 재정 정책·목장 사역비 미러·재정 볼트 메타 보호
@@ -989,6 +1078,16 @@ export function mergeSnapshotsThreeWayServer(
       local.mokjangFinanceByYear,
       remote.mokjangFinanceByYear
     ),
+    ...(effectiveBase.dayRunSheetItems !== undefined ||
+    local.dayRunSheetItems !== undefined ||
+    remote.dayRunSheetItems !== undefined
+      ? { dayRunSheetItems: mergeList('dayRunSheetItems') }
+      : {}),
+    ...(effectiveBase.runSheetRoutinePresets !== undefined ||
+    local.runSheetRoutinePresets !== undefined ||
+    remote.runSheetRoutinePresets !== undefined
+      ? { runSheetRoutinePresets: mergeList('runSheetRoutinePresets') }
+      : {}),
   };
 
   return { merged, mergedRemoteChanges, conflictedEntities };

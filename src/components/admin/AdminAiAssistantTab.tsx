@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   EyeOff,
+  ListChecks,
   Loader2,
   RotateCcw,
   Send,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AppSnapshot, FiscalTerm, Member } from '../../types/domain';
 import { createId } from '../../utils/scheduleEngine';
+import { getNextOrTodaySundayIso } from '../../utils/runSheetUtils';
 import { todayPlainDateIso } from '../../utils/temporalBridge';
 import {
   buildCollabKnowledgeContext,
@@ -18,10 +20,16 @@ import {
   DEFAULT_COLLAB_AI_SCOPES,
 } from '../../utils/collabAiContextBuilder';
 import {
+  AiRunSheetProposal,
   askCollabAssistant,
   CollabAiChatMessage,
   extractAnnouncementDraft,
+  extractRunSheetProposalFromReply,
 } from '../../utils/collabAiAssistant';
+import {
+  RunSheetAiImportModal,
+  RunSheetAiImportPayloadItem,
+} from './RunSheetAiImportModal';
 import {
   saveUnifiedApiConfig,
   useUnifiedApiConfig,
@@ -39,6 +47,11 @@ interface AdminAiAssistantTabProps {
   activeTerm: FiscalTerm;
   currentMember: Member;
   onCreateAnnouncement?: (draft: { title: string; body: string }) => void;
+  onImportRunSheetItems?: (
+    dateIso: string,
+    items: RunSheetAiImportPayloadItem[]
+  ) => void;
+  onOpenHome?: () => void;
   onToast: (message: string) => void;
 }
 
@@ -60,8 +73,8 @@ const QUICK_PROMPTS: ReadonlyArray<{ title: string; prompt: string }> = [
     prompt: '가장 가까운 행사 3개의 일정, 장소, TF 배정 인원과 미완료 업무를 요약해줘.',
   },
   {
-    title: '이번 주·다음 주 순번표',
-    prompt: '기준일 기준 이번 주와 다음 주 정기 순번표 담당자를 정리해줘.',
+    title: '다가오는 주일 런시트 정리',
+    prompt: '다가오는 주일 예정 행사와 순번표를 확인해서 예배 전·예배 중·예배 후 당일 런시트 체크리스트를 정리해줘.',
   },
   {
     title: '회칙 기준 확인',
@@ -117,6 +130,8 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
   activeTerm,
   currentMember,
   onCreateAnnouncement,
+  onImportRunSheetItems,
+  onOpenHome,
   onToast,
 }) => {
   const [unifiedApi] = useUnifiedApiConfig();
@@ -137,6 +152,11 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
     () => unifiedApi.aiAccessCode || ''
   );
   const [pendingRetryPrompt, setPendingRetryPrompt] = useState<string | null>(
+    null
+  );
+  const [importProposal, setImportProposal] =
+    useState<AiRunSheetProposal | null>(null);
+  const [lastImportedDateIso, setLastImportedDateIso] = useState<string | null>(
     null
   );
 
@@ -197,8 +217,8 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
   };
 
-  const handleCopyMessage = async (msg: CollabAiChatMessage) => {
-    const ok = await copyTextSafe(msg.text);
+  const handleCopyMessage = async (msg: CollabAiChatMessage, textOverride?: string) => {
+    const ok = await copyTextSafe(textOverride ?? msg.text);
     if (!ok) {
       onToast('클립보드 복사에 실패했습니다.');
       return;
@@ -305,7 +325,13 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
       id: 'copy-last',
       label: '마지막 답변 복사',
       icon: <Copy className="h-3.5 w-3.5" />,
-      onClick: () => void handleCopyMessage(lastAssistantMsg),
+      onClick: () => {
+        const { cleanText } = extractRunSheetProposalFromReply(
+          lastAssistantMsg.text,
+          getNextOrTodaySundayIso(todayIso)
+        );
+        void handleCopyMessage(lastAssistantMsg, cleanText);
+      },
     });
   }
   if (messages.length > 0) {
@@ -446,22 +472,39 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
         </div>
       ) : (
         <div className="scrollable-panel max-h-[55dvh] space-y-t3 overflow-y-auto pr-1">
-          {messages.map((msg) =>
-            msg.role === 'user' ? (
-              <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-primary px-3.5 py-2.5 text-[13.5px] leading-relaxed text-white whitespace-pre-wrap break-words [word-break:keep-all]">
-                  {msg.text}
+          {messages.map((msg) => {
+            if (msg.role === 'user') {
+              return (
+                <div key={msg.id} className="flex justify-end">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-primary px-3.5 py-2.5 text-[13.5px] leading-relaxed text-white whitespace-pre-wrap break-words [word-break:keep-all]">
+                    {msg.text}
+                  </div>
                 </div>
-              </div>
-            ) : (
+              );
+            }
+            const { cleanText, proposal } = extractRunSheetProposalFromReply(
+              msg.text,
+              getNextOrTodaySundayIso(todayIso)
+            );
+            return (
               <div key={msg.id} className="flex flex-col items-start gap-t1">
                 <div className="max-w-[92%] rounded-2xl rounded-bl-md bg-surface-subtle px-4 py-3 text-[13.5px] leading-[1.68] text-ink-primary shadow-tile whitespace-pre-wrap break-words [word-break:keep-all]">
-                  {msg.text}
+                  {cleanText}
                 </div>
                 <div className="flex flex-wrap items-center gap-t1 pl-1">
+                  {proposal && onImportRunSheetItems && (
+                    <button
+                      type="button"
+                      onClick={() => setImportProposal(proposal)}
+                      className="inline-flex items-center gap-t1 rounded-lg bg-brand-soft px-2.5 py-1 text-[11.5px] font-bold text-brand-primary transition hover:bg-brand-primary hover:text-white"
+                    >
+                      <ListChecks className="h-3.5 w-3.5 shrink-0" />
+                      <span>런시트에 등록 ({proposal.items.length}건)</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => void handleCopyMessage(msg)}
+                    onClick={() => void handleCopyMessage(msg, cleanText)}
                     className={`inline-flex items-center gap-t1 rounded-lg px-2 py-1 text-[11.5px] font-semibold transition ${
                       copiedId === msg.id
                         ? 'bg-[#E6F9F1] text-[#007A52]'
@@ -479,7 +522,7 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        onCreateAnnouncement(extractAnnouncementDraft(msg.text))
+                        onCreateAnnouncement(extractAnnouncementDraft(cleanText))
                       }
                       className="inline-flex items-center gap-t1 rounded-lg px-2 py-1 text-[11.5px] font-semibold text-ink-muted transition hover:bg-brand-soft hover:text-brand-primary"
                     >
@@ -489,8 +532,8 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
                   )}
                 </div>
               </div>
-            )
-          )}
+            );
+          })}
           {loading && (
             <div className="flex items-center gap-t2 rounded-2xl bg-surface-subtle px-4 py-3 text-[13px] font-medium text-ink-muted w-fit">
               <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-primary" />
@@ -509,6 +552,32 @@ export const AdminAiAssistantTab: React.FC<AdminAiAssistantTabProps> = ({
           {error}
         </p>
       )}
+
+      {lastImportedDateIso && onOpenHome && (
+        <div className="flex items-center justify-between gap-t2 rounded-2xl bg-[#E6F9F1] px-3.5 py-2.5 text-[12.5px] font-bold text-[#007A52]">
+          <span>{lastImportedDateIso} 런시트에 등록했습니다.</span>
+          <button
+            type="button"
+            onClick={onOpenHome}
+            className="shrink-0 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[12px] font-bold text-[#007A52] shadow-2xs hover:bg-[#F2FBF7]"
+          >
+            홈에서 보기
+          </button>
+        </div>
+      )}
+
+      <RunSheetAiImportModal
+        open={Boolean(importProposal)}
+        proposal={importProposal}
+        members={snapshot.members}
+        existingItems={snapshot.dayRunSheetItems || []}
+        termId={activeTerm.id}
+        onConfirm={(dateIso, items) => {
+          onImportRunSheetItems?.(dateIso, items);
+          setLastImportedDateIso(dateIso);
+        }}
+        onClose={() => setImportProposal(null)}
+      />
 
       <form
         onSubmit={(e) => {

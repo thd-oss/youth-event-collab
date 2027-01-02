@@ -122,6 +122,38 @@ export function removeMembersFromSnapshot(
           : task.checklist,
       };
     }),
+    ...(snapshot.dayRunSheetItems
+      ? {
+          dayRunSheetItems: snapshot.dayRunSheetItems.map((item) => {
+            const deadAssignee = Boolean(
+              item.assigneeMemberId && removeSet.has(item.assigneeMemberId)
+            );
+            const deadDoneBy = Boolean(
+              item.doneByMemberId && removeSet.has(item.doneByMemberId)
+            );
+            if (!deadAssignee && !deadDoneBy) return item;
+            return {
+              ...item,
+              assigneeMemberId: deadAssignee ? undefined : item.assigneeMemberId,
+              assigneeText:
+                deadAssignee && !item.assigneeText?.trim()
+                  ? removedNameMap.get(item.assigneeMemberId!)
+                  : item.assigneeText,
+              doneByMemberId: deadDoneBy ? undefined : item.doneByMemberId,
+            };
+          }),
+        }
+      : {}),
+    ...(snapshot.runSheetRoutinePresets
+      ? {
+          runSheetRoutinePresets: snapshot.runSheetRoutinePresets.map((preset) =>
+            preset.defaultAssigneeMemberId &&
+            removeSet.has(preset.defaultAssigneeMemberId)
+              ? { ...preset, defaultAssigneeMemberId: undefined }
+              : preset
+          ),
+        }
+      : {}),
     ...(snapshot.orgChart
       ? {
           orgChart: {
