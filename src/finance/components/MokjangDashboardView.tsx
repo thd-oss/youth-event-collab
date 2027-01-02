@@ -3,7 +3,7 @@ import {
   Check,
   ChevronRight,
   Copy,
-  FileDown,
+  Layers,
   Plus,
   Printer,
   Settings2,
@@ -222,17 +222,12 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                   icon: <Settings2 className="h-3.5 w-3.5" />,
                   onClick: () => setIsEditingSetup((v) => !v),
                 },
-                ...(annualBudgetItems.some(
-                  (it) =>
-                    it.entryType !== 'income' &&
-                    !it.isTbd &&
-                    (Number(it.amount) || 0) > 0
-                )
+                ...(mokjangs.length > 0
                   ? [
                       {
-                        id: 'import-budget',
-                        label: '예산안 불러오기',
-                        icon: <FileDown className="h-3.5 w-3.5" />,
+                        id: 'bulk-allocate',
+                        label: '일괄 배분',
+                        icon: <Layers className="h-3.5 w-3.5" />,
                         onClick: () => setIsImportModalOpen(true),
                       },
                     ]
@@ -303,20 +298,15 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
               </div>
             }
           />
-          {annualBudgetItems.some(
-            (it) =>
-              it.entryType !== 'income' &&
-              !it.isTbd &&
-              (Number(it.amount) || 0) > 0
-          ) && (
+          {mokjangs.length > 0 && (
             <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setIsImportModalOpen(true)}
-                className="h-8 px-3 rounded-xl bg-white ring-1 ring-inset ring-brand-border hover:bg-brand-soft text-brand-primary text-[12px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
+                className="min-h-[32px] px-3 py-1 rounded-xl bg-white ring-1 ring-inset ring-brand-border hover:bg-brand-soft text-brand-primary text-[12px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
               >
-                <FileDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>예산안 불러오기</span>
+                <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>일괄 배분</span>
               </button>
             </div>
           )}
