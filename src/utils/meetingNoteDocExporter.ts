@@ -1,5 +1,8 @@
 import { AppSnapshot, EventItem, FiscalTerm, MeetingNote } from '../types/domain';
-import { resolveMeetingEventOpinionDateLabel } from './meetingMergeUtils';
+import {
+  resolveMeetingEtcAgendas,
+  resolveMeetingEventOpinionDateLabel,
+} from './meetingMergeUtils';
 
 function escapeHtml(raw: string): string {
   return (raw || '')
@@ -421,14 +424,31 @@ export function buildMeetingNoteDocumentHtml(
         : ''
     }
 
-    ${
-      note.etcNotes && note.etcNotes.trim()
-        ? `<h2>기타 논의사항</h2>
-    <div class="body-area" style="white-space:pre-line">
-      ${escapeHtml(note.etcNotes.trim())}
-    </div>`
-        : ''
-    }
+    ${(() => {
+      const etcItems = resolveMeetingEtcAgendas(note);
+      if (etcItems.length === 0) return '';
+      return `<h2>기타 안건</h2>
+    <table>
+      <thead>
+        <tr><th style="width:28%;">안건</th><th>논의 내용</th></tr>
+      </thead>
+      <tbody>
+        ${etcItems
+          .map(
+            (item, idx) =>
+              `<tr>
+                <td><strong>${idx + 1}. ${escapeHtml(
+                  item.title.trim() || `안건 ${idx + 1}`
+                )}</strong></td>
+                <td style="white-space:pre-line">${escapeHtml(
+                  item.content.trim() || '-'
+                )}</td>
+              </tr>`
+          )
+          .join('')}
+      </tbody>
+    </table>`;
+    })()}
 
     ${
       note.body.trim()
@@ -555,8 +575,16 @@ export function buildMeetingNoteMarkdown(
       ''
     );
   }
-  if (note.etcNotes && note.etcNotes.trim()) {
-    lines.push('## 기타 논의사항', '', note.etcNotes.trim(), '');
+  const etcItems = resolveMeetingEtcAgendas(note);
+  if (etcItems.length > 0) {
+    lines.push('## 기타 안건', '');
+    etcItems.forEach((item, idx) => {
+      lines.push(`### ${idx + 1}. ${item.title.trim() || `안건 ${idx + 1}`}`);
+      if (item.content.trim()) {
+        lines.push('', item.content.trim());
+      }
+      lines.push('');
+    });
   }
   if (note.body.trim()) {
     lines.push('## 상세 회의 내용', '', note.body.trim(), '');

@@ -125,6 +125,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
       summary: `${prevYm.month}월 행사 ${prevMonthEvents.length}건 피드백 및 ${cursor.month}~${nextYm.month}월 행사 ${upcomingTwoMonthsEvents.length}건 브리핑`,
       agendaItems: [...feedbackAgendas, ...briefingAgendas],
       eventOpinions,
+      etcAgendas: [],
       etcNotes: '',
       body: '',
     });

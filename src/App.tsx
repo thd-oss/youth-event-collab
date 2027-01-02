@@ -284,6 +284,8 @@ function hasMeetingNoteContentChanged(
     prev.summary !== next.summary ||
     prev.body !== next.body ||
     (prev.etcNotes || '') !== (next.etcNotes || '') ||
+    JSON.stringify(prev.etcAgendas || []) !==
+      JSON.stringify(next.etcAgendas || []) ||
     JSON.stringify(prev.eventOpinions || []) !==
       JSON.stringify(next.eventOpinions || []) ||
     JSON.stringify(prev.roleNotes || []) !==

@@ -3,6 +3,7 @@ import {
   EventItem,
   MeetingActionItem,
   MeetingAudioAttachment,
+  MeetingEtcAgendaItem,
   MeetingEventOpinion,
   MeetingNote,
   MeetingRoleChecklistItem,
@@ -529,6 +530,76 @@ export function mergeMeetingAudioAttachments(
 }
 
 /**
+ * 월례회 기타 안건 정본 목록 조회 (구조화 etcAgendas 우선, 레거시 etcNotes 자동 변환).
+ */
+export function resolveMeetingEtcAgendas(
+  note: Pick<MeetingNote, 'etcAgendas' | 'etcNotes'>
+): MeetingEtcAgendaItem[] {
+  if (Array.isArray(note.etcAgendas) && note.etcAgendas.length > 0) {
+    return note.etcAgendas;
+  }
+  const legacy = note.etcNotes?.trim();
+  if (legacy) {
+    return [
+      {
+        id: 'etc_legacy',
+        title: '기타 논의',
+        content: legacy,
+      },
+    ];
+  }
+  return [];
+}
+
+function mergeEtcAgendasFieldLevel(
+  baseList: MeetingEtcAgendaItem[] | undefined,
+  localList: MeetingEtcAgendaItem[] | undefined,
+  remoteList: MeetingEtcAgendaItem[] | undefined,
+  remoteIsNewerNote: boolean
+): MeetingEtcAgendaItem[] | undefined {
+  if (!localList?.length && !remoteList?.length) return undefined;
+  const safeLocal = localList || [];
+  const safeRemote = remoteList || [];
+  const baseById = baseList ? new Map(baseList.map((a) => [a.id, a])) : null;
+  const localById = new Map(safeLocal.map((a) => [a.id, a]));
+  const remoteById = new Map(safeRemote.map((a) => [a.id, a]));
+
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const item of safeLocal) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      ids.push(item.id);
+    }
+  }
+  for (const item of safeRemote) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      ids.push(item.id);
+    }
+  }
+
+  const out: MeetingEtcAgendaItem[] = [];
+  for (const id of ids) {
+    const b = baseById?.get(id);
+    const l = localById.get(id);
+    const r = remoteById.get(id);
+    if (l && !r) {
+      if (!b || !stableEqual(b, l)) out.push(l);
+    } else if (!l && r) {
+      if (!b || !stableEqual(b, r)) out.push(r);
+    } else if (l && r) {
+      const lChanged = b ? !stableEqual(b, l) : true;
+      const rChanged = b ? !stableEqual(b, r) : true;
+      if (!lChanged && rChanged) out.push(r);
+      else if (lChanged && !rChanged) out.push(l);
+      else out.push(remoteIsNewerNote ? r : l);
+    }
+  }
+  return out;
+}
+
+/**
  * 동일 ID의 MeetingNote를 필드·역할·체크리스트·행사 의견 단위로 세밀하게 3-Way 병합한다.
  * - snapshotMergeEngine 및 실시간 라이브 동기화 훅 양측에서 단일 병합 규칙으로 공유한다.
  */
@@ -568,6 +639,13 @@ export function mergeMeetingNoteFieldLevel(
     remoteNewer
   );
 
+  const mergedEtcAgendas = mergeEtcAgendasFieldLevel(
+    base?.etcAgendas,
+    local.etcAgendas,
+    remote.etcAgendas,
+    remoteNewer
+  );
+
   const mergedActionItems = mergeActionItemsFieldLevel(
     base?.actionItems,
     local.actionItems || [],
@@ -598,6 +676,7 @@ export function mergeMeetingNoteFieldLevel(
     summary: pickScalar('summary'),
     body: pickScalar('body'),
     etcNotes: pickScalar('etcNotes'),
+    etcAgendas: mergedEtcAgendas,
     transcript: local.transcript || remote.transcript,
     agendaItems: pickScalar('agendaItems'),
     decisions: pickScalar('decisions'),
@@ -631,6 +710,7 @@ export function hasSubstantiveMeetingDraft(draft: {
   summary?: string;
   body?: string;
   etcNotes?: string;
+  etcAgendas?: MeetingEtcAgendaItem[];
   agendaItems?: string[];
   decisions?: string[];
   eventOpinions?: MeetingEventOpinion[];
@@ -640,6 +720,7 @@ export function hasSubstantiveMeetingDraft(draft: {
   if (draft.summary?.trim()) return true;
   if (draft.body?.trim()) return true;
   if (draft.etcNotes?.trim()) return true;
+  if (draft.etcAgendas?.some((a) => a.title.trim() || a.content.trim())) return true;
   if (draft.agendaItems?.some((a) => a.trim())) return true;
   if (draft.decisions?.some((d) => d.trim())) return true;
   if (draft.eventOpinions?.some((o) => o.opinion.trim())) return true;

@@ -34,6 +34,7 @@ import {
   FiscalTerm,
   MeetingActionItem,
   MeetingAudioAttachment,
+  MeetingEtcAgendaItem,
   MeetingEventOpinion,
   MeetingNote,
   MeetingNoteScope,
@@ -53,6 +54,7 @@ import {
 } from '../utils/meetingNoteDocExporter';
 import {
   buildDefaultTfRoleNotes,
+  resolveMeetingEtcAgendas,
   resolveMeetingEventOpinionDateLabel,
 } from '../utils/meetingMergeUtils';
 import { ConfirmActionModal } from './ConfirmActionModal';
@@ -89,6 +91,7 @@ export interface MeetingDraftPrefill {
   agendaItems?: string[];
   body?: string;
   eventOpinions?: MeetingEventOpinion[];
+  etcAgendas?: MeetingEtcAgendaItem[];
   etcNotes?: string;
 }
 
@@ -359,8 +362,17 @@ function formatMeetingNoteForKakao(
       ''
     );
   }
-  if (note.etcNotes && note.etcNotes.trim()) {
-    lines.push('■ 기타 논의사항', note.etcNotes.trim(), '');
+  const etcItems = resolveMeetingEtcAgendas(note);
+  if (etcItems.length > 0) {
+    lines.push(
+      '■ 기타 안건',
+      ...etcItems.map((item, idx) => {
+        const heading = item.title.trim() || `안건 ${idx + 1}`;
+        const body = item.content.trim();
+        return body ? `${idx + 1}. ${heading}\n   ${body}` : `${idx + 1}. ${heading}`;
+      }),
+      ''
+    );
   }
   if (note.roleNotes && note.roleNotes.length > 0) {
     const filledRoles = note.roleNotes.filter(
@@ -669,6 +681,10 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
               resolvedMonthKey
             )
           : undefined,
+      etcAgendas:
+        scope === 'MONTHLY'
+          ? prefill?.etcAgendas || resolveMeetingEtcAgendas({ etcNotes: prefill?.etcNotes })
+          : undefined,
       etcNotes: scope === 'MONTHLY' ? prefill?.etcNotes || '' : undefined,
       roleNotes:
         scope === 'EVENT_TF'
@@ -787,6 +803,7 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
         n.summary,
         n.body,
         n.etcNotes || '',
+        ...resolveMeetingEtcAgendas(n).map((a) => `${a.title} ${a.content}`),
         n.transcript || '',
         ...(n.eventOpinions || []).map(
           (o) =>
@@ -1520,15 +1537,41 @@ export const MeetingNotesPanel: React.FC<MeetingNotesPanelProps> = ({
                       </section>
                     )}
 
-                    {/* 5. 기타 논의사항 */}
-                    {note.etcNotes && note.etcNotes.trim() && (
-                      <section className="space-y-t3 py-5 first:pt-0 last:pb-0">
-                        <MeetingSectionHeader label="기타" />
-                        <p className="type-prose text-ko-wrap whitespace-pre-line pl-0.5 text-ink-secondary">
-                          {note.etcNotes.trim()}
-                        </p>
-                      </section>
-                    )}
+                    {/* 5. 기타 안건별 논의사항 */}
+                    {(() => {
+                      const etcItems = resolveMeetingEtcAgendas(note);
+                      if (etcItems.length === 0) return null;
+                      return (
+                        <section className="space-y-t3 py-5 first:pt-0 last:pb-0">
+                          <MeetingSectionHeader
+                            label="기타 안건"
+                            count={etcItems.length}
+                          />
+                          <div className="space-y-t3">
+                            {etcItems.map((item, idx) => (
+                              <div
+                                key={item.id}
+                                className="space-y-t1 rounded-xl bg-surface-subtle px-3.5 py-2.5"
+                              >
+                                <div className="flex items-center gap-t2">
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white text-[11px] font-bold text-ink-secondary tabular-nums ring-1 ring-line">
+                                    {idx + 1}
+                                  </span>
+                                  <p className="text-[13.5px] font-bold text-ink-primary">
+                                    {item.title.trim() || `안건 ${idx + 1}`}
+                                  </p>
+                                </div>
+                                {item.content.trim() && (
+                                  <p className="type-prose text-ko-wrap whitespace-pre-line pl-7 text-ink-secondary">
+                                    {item.content.trim()}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })()}
 
                     {/* 6. 상세 회의 내용 */}
                     {note.body && (

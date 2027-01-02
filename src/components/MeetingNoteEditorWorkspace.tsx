@@ -46,6 +46,7 @@ import {
   createRoleNoteId,
   hasSubstantiveMeetingDraft,
   mergeMeetingAudioAttachments,
+  resolveMeetingEtcAgendas,
 } from '../utils/meetingMergeUtils';
 import {
   meetingRecorderController,
@@ -205,17 +206,20 @@ export const MeetingNoteEditorWorkspace: React.FC<
         roleNotes: buildDefaultTfRoleNotes(snapshot, event),
       };
     }
-    if (
-      scope === 'MONTHLY' &&
-      (!initialNote.eventOpinions || initialNote.eventOpinions.length === 0)
-    ) {
+    if (scope === 'MONTHLY') {
+      const nextOpinions =
+        !initialNote.eventOpinions || initialNote.eventOpinions.length === 0
+          ? buildDefaultMonthlyEventOpinions(
+              snapshot,
+              activeTerm,
+              (initialNote.monthKey || initialNote.meetingDate || today).slice(0, 7)
+            )
+          : initialNote.eventOpinions;
+      const nextEtcAgendas = resolveMeetingEtcAgendas(initialNote);
       return {
         ...initialNote,
-        eventOpinions: buildDefaultMonthlyEventOpinions(
-          snapshot,
-          activeTerm,
-          (initialNote.monthKey || initialNote.meetingDate || today).slice(0, 7)
-        ),
+        eventOpinions: nextOpinions,
+        etcAgendas: nextEtcAgendas,
       };
     }
     return initialNote;
@@ -259,6 +263,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
       summary: initialNote.summary,
       body: initialNote.body,
       etcNotes: initialNote.etcNotes,
+      etcAgendas: resolveMeetingEtcAgendas(initialNote),
       agendaItems: initialNote.agendaItems,
       decisions: initialNote.decisions,
       eventOpinions: initialNote.eventOpinions,
@@ -298,6 +303,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
       summary: targetNote.summary,
       body: targetNote.body,
       etcNotes: targetNote.etcNotes || '',
+      etcAgendas: targetNote.etcAgendas || [],
       agendaText: targetAgendaText,
       decisionsText: targetDecisionsText,
       eventOpinions: targetNote.eventOpinions || [],
@@ -447,6 +453,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
         summary: note.summary,
         body: note.body,
         etcNotes: note.etcNotes,
+        etcAgendas: note.etcAgendas,
         agendaItems: agendaText
           .split('\n')
           .map((s) => s.trim())
@@ -689,10 +696,20 @@ export const MeetingNoteEditorWorkspace: React.FC<
         .filter(Boolean),
       summary: noteRef.current.summary.trim(),
       body: noteRef.current.body.trim(),
-      etcNotes:
-        scope === 'MONTHLY' && noteRef.current.etcNotes?.trim()
-          ? noteRef.current.etcNotes.trim()
+      etcAgendas:
+        scope === 'MONTHLY'
+          ? (() => {
+              const cleaned = (noteRef.current.etcAgendas || [])
+                .map((item) => ({
+                  ...item,
+                  title: item.title.trim(),
+                  content: item.content.trim(),
+                }))
+                .filter((item) => item.title || item.content);
+              return cleaned.length > 0 ? cleaned : undefined;
+            })()
           : undefined,
+      etcNotes: undefined,
       audioFiles: mergedAudio,
       audioDriveFileId:
         firstBacked?.driveFileId || noteRef.current.audioDriveFileId,
@@ -729,7 +746,17 @@ export const MeetingNoteEditorWorkspace: React.FC<
           title: currentSnap.title,
           summary: currentSnap.summary,
           body: currentSnap.body,
-          etcNotes: currentSnap.etcNotes,
+          etcNotes:
+            scope === 'MONTHLY'
+              ? resolveMeetingEtcAgendas(currentSnap)
+                  .map((a) =>
+                    [a.title ? `[${a.title}]` : '', a.content]
+                      .filter(Boolean)
+                      .join(' ')
+                  )
+                  .filter(Boolean)
+                  .join('\n') || undefined
+              : currentSnap.etcNotes,
           agendaItems: currentSnap.agendaItems,
           decisions: currentSnap.decisions,
           eventOpinions: (currentSnap.eventOpinions || []).map((o) => ({
@@ -929,7 +956,17 @@ export const MeetingNoteEditorWorkspace: React.FC<
             agendaItems: result.agendaItems,
             decisions: result.decisions,
             body: result.body || prev.body,
-            etcNotes: scope === 'MONTHLY' ? result.body || prev.etcNotes : prev.etcNotes,
+            etcAgendas:
+              scope === 'MONTHLY' && result.body?.trim()
+                ? [
+                    ...(prev.etcAgendas || []),
+                    {
+                      id: createId('etca'),
+                      title: '추가 논의',
+                      content: result.body.trim(),
+                    },
+                  ]
+                : prev.etcAgendas,
             transcript: result.transcript || prev.transcript,
             attendeeMemberIds:
               matchedAttendees.length > 0
@@ -976,7 +1013,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
 
     updateNoteAndBroadcast((prev) => {
       let nextSummary = prev.summary;
-      let nextEtc = prev.etcNotes || '';
+      const nextEtcAgendas = [...(prev.etcAgendas || [])];
       let nextBody = prev.body;
       let nextOpinions: MeetingEventOpinion[] = [...(prev.eventOpinions || [])];
       let nextRoleNotes: MeetingRoleNote[] = [...(prev.roleNotes || [])];
@@ -986,7 +1023,11 @@ export const MeetingNoteEditorWorkspace: React.FC<
         if (item.kind === 'summary') {
           nextSummary = appendSupplementText(nextSummary, item.text);
         } else if (item.kind === 'etc') {
-          nextEtc = appendSupplementText(nextEtc, item.text);
+          nextEtcAgendas.push({
+            id: createId('etca'),
+            title: '추가 논의',
+            content: item.text,
+          });
         } else if (item.kind === 'body') {
           nextBody = appendSupplementText(nextBody, item.text);
         } else if (item.kind === 'agenda') {
@@ -1116,7 +1157,8 @@ export const MeetingNoteEditorWorkspace: React.FC<
       return {
         ...prev,
         summary: nextSummary,
-        etcNotes: scope === 'MONTHLY' ? nextEtc : prev.etcNotes,
+        etcAgendas: scope === 'MONTHLY' ? nextEtcAgendas : prev.etcAgendas,
+        etcNotes: undefined,
         body: nextBody,
         eventOpinions: scope === 'MONTHLY' ? nextOpinions : prev.eventOpinions,
         roleNotes: scope === 'EVENT_TF' ? nextRoleNotes : prev.roleNotes,
@@ -1425,15 +1467,19 @@ export const MeetingNoteEditorWorkspace: React.FC<
             snapshot={snapshot}
             activeTerm={activeTerm}
             opinions={note.eventOpinions || []}
-            etcNotes={note.etcNotes || ''}
+            etcAgendas={note.etcAgendas || []}
             onChangeOpinions={(nextOpinions) =>
               updateNoteAndBroadcast((prev) => ({
                 ...prev,
                 eventOpinions: nextOpinions,
               }))
             }
-            onChangeEtcNotes={(nextEtc) =>
-              updateNoteAndBroadcast((prev) => ({ ...prev, etcNotes: nextEtc }))
+            onChangeEtcAgendas={(nextEtcAgendas) =>
+              updateNoteAndBroadcast((prev) => ({
+                ...prev,
+                etcAgendas: nextEtcAgendas,
+                etcNotes: undefined,
+              }))
             }
           />
         ) : (

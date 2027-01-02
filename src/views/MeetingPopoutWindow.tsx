@@ -115,6 +115,7 @@ export const MeetingPopoutWindow: React.FC<MeetingPopoutWindowProps> = ({
         scope === 'MONTHLY'
           ? buildDefaultMonthlyEventOpinions(snapshot, activeTerm, today.slice(0, 7))
           : undefined,
+      etcAgendas: scope === 'MONTHLY' ? [] : undefined,
       etcNotes: scope === 'MONTHLY' ? '' : undefined,
       roleNotes:
         scope === 'EVENT_TF'

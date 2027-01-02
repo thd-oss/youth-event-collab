@@ -4,6 +4,7 @@ import {
   AppSnapshot,
   EventItem,
   FiscalTerm,
+  MeetingEtcAgendaItem,
   MeetingEventOpinion,
   MeetingEventOpinionKind,
 } from '../types/domain';
@@ -178,13 +179,13 @@ interface MeetingEventOpinionsEditorProps {
   snapshot: AppSnapshot;
   activeTerm: FiscalTerm;
   opinions: MeetingEventOpinion[];
-  etcNotes: string;
+  etcAgendas: MeetingEtcAgendaItem[];
   onChangeOpinions: (next: MeetingEventOpinion[]) => void;
-  onChangeEtcNotes: (next: string) => void;
+  onChangeEtcAgendas: (next: MeetingEtcAgendaItem[]) => void;
 }
 
 /**
- * 월례회 회의록 작성 모달 내 '행사별 의견 + 기타 논의사항' 구조화 입력 컴포넌트.
+ * 월례회 회의록 작성 모달 내 '행사별 의견 + 기타 안건별 논의사항' 구조화 입력 컴포넌트.
  */
 export const MeetingEventOpinionsEditor: React.FC<
   MeetingEventOpinionsEditorProps
@@ -192,14 +193,14 @@ export const MeetingEventOpinionsEditor: React.FC<
   snapshot,
   activeTerm,
   opinions,
-  etcNotes,
+  etcAgendas,
   onChangeOpinions,
-  onChangeEtcNotes,
+  onChangeEtcAgendas,
 }) => {
   const uid = useId().replace(/:/g, '');
-  const etcInputId = `${uid}-etc-notes`;
   const [addEventId, setAddEventId] = useState('');
   const [addKind, setAddKind] = useState<MeetingEventOpinionKind>('BRIEFING');
+  const [newEtcTitle, setNewEtcTitle] = useState('');
 
   const termEvents = useMemo(
     () =>
@@ -249,6 +250,34 @@ export const MeetingEventOpinionsEditor: React.FC<
       },
     ]);
     setAddEventId('');
+  };
+
+  const handleAddEtcAgenda = (titleOverride?: string) => {
+    const title = (titleOverride ?? newEtcTitle).trim();
+    onChangeEtcAgendas([
+      ...etcAgendas,
+      {
+        id: createId('etca'),
+        title,
+        content: '',
+      },
+    ]);
+    if (titleOverride === undefined) {
+      setNewEtcTitle('');
+    }
+  };
+
+  const handleUpdateEtcAgenda = (
+    id: string,
+    patch: Partial<Pick<MeetingEtcAgendaItem, 'title' | 'content'>>
+  ) => {
+    onChangeEtcAgendas(
+      etcAgendas.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    );
+  };
+
+  const handleRemoveEtcAgenda = (id: string) => {
+    onChangeEtcAgendas(etcAgendas.filter((item) => item.id !== id));
   };
 
   return (
@@ -388,24 +417,116 @@ export const MeetingEventOpinionsEditor: React.FC<
         )}
       </section>
 
-      {/* 2. 기타 (행사 외 논의사항) 전용 칸 */}
-      <div className="space-y-t2 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
-        <label
-          htmlFor={etcInputId}
-          className="flex items-center gap-t1 text-[13px] font-bold text-ink-primary"
-        >
-          <MessageSquareText className="h-4 w-4 shrink-0 text-ink-muted" />
-          <span>기타</span>
-        </label>
-        <textarea
-          id={etcInputId}
-          rows={3}
-          value={etcNotes}
-          onChange={(e) => onChangeEtcNotes(e.target.value)}
-          placeholder="기타 안건"
-          className="w-full rounded-xl border border-surface-recessed bg-surface-subtle px-3 py-2 text-[13px] leading-relaxed text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
-        />
-      </div>
+      {/* 2. 기타 안건별 논의사항 구조화 입력 영역 */}
+      <section className="space-y-t3 rounded-2xl bg-surface-subtle p-t3 shadow-tile">
+        <div className="flex items-center justify-between gap-t2">
+          <div className="flex items-center gap-t2">
+            <MessageSquareText className="h-4 w-4 shrink-0 text-ink-muted" />
+            <span className="text-[13px] font-bold text-ink-primary tabular-nums">
+              기타 안건 ({etcAgendas.length})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleAddEtcAgenda('')}
+            className="inline-flex min-h-[30px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-ink-secondary ring-1 ring-line transition hover:bg-brand-soft hover:text-brand-primary"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span>안건 추가</span>
+          </button>
+        </div>
+
+        {etcAgendas.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-line-strong bg-white px-3 py-3 text-center text-[12px] text-ink-subtle">
+            등록된 기타 안건 없음
+          </p>
+        ) : (
+          <div className="space-y-t3">
+            {etcAgendas.map((agenda, idx) => {
+              const titleInputId = `${uid}-etc-title-${agenda.id}`;
+              const contentInputId = `${uid}-etc-body-${agenda.id}`;
+              return (
+                <div
+                  key={agenda.id}
+                  className="space-y-t2 rounded-xl bg-white p-t3 shadow-tile"
+                >
+                  <div className="flex items-center gap-t2">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-surface-recessed text-[11px] font-bold text-ink-secondary tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <input
+                      id={titleInputId}
+                      type="text"
+                      value={agenda.title}
+                      onChange={(e) =>
+                        handleUpdateEtcAgenda(agenda.id, {
+                          title: e.target.value,
+                        })
+                      }
+                      placeholder="안건 제목"
+                      aria-label={`기타 안건 ${idx + 1} 제목`}
+                      className="min-w-0 flex-1 rounded-lg border border-transparent bg-surface-subtle px-2.5 py-1.5 text-[13.5px] font-bold text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveEtcAgenda(agenda.id)}
+                      aria-label={`기타 안건 ${idx + 1} 삭제`}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-[#FFF0F1] hover:text-[#C81E2B]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <textarea
+                    id={contentInputId}
+                    rows={2}
+                    value={agenda.content}
+                    onChange={(e) =>
+                      handleUpdateEtcAgenda(agenda.id, {
+                        content: e.target.value,
+                      })
+                    }
+                    placeholder="논의 내용 · 결정 사항"
+                    aria-label={`기타 안건 ${idx + 1} 논의 내용`}
+                    className="w-full rounded-xl border border-surface-recessed bg-surface-subtle px-3 py-2 text-[13px] leading-relaxed text-ink-primary outline-none focus:border-brand-primary focus:bg-white"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 빠른 안건 제목 추가 바 */}
+        <div className="flex items-center gap-t2 pt-1">
+          <input
+            type="text"
+            value={newEtcTitle}
+            onChange={(e) => setNewEtcTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === 'Enter' &&
+                !e.nativeEvent.isComposing &&
+                newEtcTitle.trim()
+              ) {
+                e.preventDefault();
+                handleAddEtcAgenda();
+              }
+            }}
+            placeholder="새 기타 안건 제목 입력"
+            aria-label="새 기타 안건 제목"
+            className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-primary outline-none focus:border-brand-primary"
+          />
+          <button
+            type="button"
+            disabled={!newEtcTitle.trim()}
+            onClick={() => handleAddEtcAgenda()}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-xl bg-ink-primary px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-ink-secondary disabled:opacity-40"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>추가</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 };

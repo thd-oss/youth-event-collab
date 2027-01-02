@@ -539,6 +539,15 @@ export interface MeetingEventOpinion {
   opinion: string;
 }
 
+/** 월례회 회의록 내 개별 기타 안건 및 논의 내용 */
+export interface MeetingEtcAgendaItem {
+  id: string;
+  /** 기타 안건 제목 */
+  title: string;
+  /** 해당 안건 논의 내용 */
+  content: string;
+}
+
 /** TF 회의록 내 역할별 체크리스트 항목 (실시간 다중 편집 충돌 방지용 항목 단위 updatedAt 보유) */
 export interface MeetingRoleChecklistItem {
   id: string;
@@ -587,7 +596,9 @@ export interface MeetingNote {
   body: string;
   /** 월례회 각 행사별 의견(피드백·브리핑) 구조화 항목 */
   eventOpinions?: MeetingEventOpinion[];
-  /** 행사 외 기타 논의사항 ('기타' 칸) */
+  /** 행사 외 기타 안건별 논의사항 (안건 제목 + 논의 내용) */
+  etcAgendas?: MeetingEtcAgendaItem[];
+  /** 행사 외 기타 논의사항 ('기타' 칸 — 레거시 하위 호환용) */
   etcNotes?: string;
   /** TF 회의록 역할별 체크리스트·메모 카드 (실시간 협업 단위) */
   roleNotes?: MeetingRoleNote[];

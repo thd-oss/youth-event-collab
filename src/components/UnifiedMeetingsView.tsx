@@ -248,6 +248,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         activeTerm,
         monthKey
       ),
+      etcAgendas: [],
       etcNotes: '',
       body: '',
     });

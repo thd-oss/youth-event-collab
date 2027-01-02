@@ -24,7 +24,10 @@ import {
   resolveRotationSlot,
   ROTATION_CADENCE_LABEL,
 } from './rotationEngine';
-import { resolveMeetingEventOpinionDateLabel } from './meetingMergeUtils';
+import {
+  resolveMeetingEtcAgendas,
+  resolveMeetingEventOpinionDateLabel,
+} from './meetingMergeUtils';
 import {
   addDaysIso,
   compareIsoDates,
@@ -402,8 +405,16 @@ export function buildCollabKnowledgeContext(params: {
             );
           });
         }
-        if (note.etcNotes?.trim()) {
-          lines.push(`- 기타 논의사항: ${note.etcNotes.trim()}`);
+        const etcItems = resolveMeetingEtcAgendas(note);
+        if (etcItems.length > 0) {
+          lines.push('- 기타 안건:');
+          etcItems.forEach((item, idx) => {
+            lines.push(
+              `  · ${idx + 1}. ${item.title.trim() || `안건 ${idx + 1}`}: ${
+                item.content.trim() || '(기록 없음)'
+              }`
+            );
+          });
         }
         if (note.roleNotes && note.roleNotes.length > 0) {
           const filledRoles = note.roleNotes.filter(
