@@ -54,6 +54,7 @@ import {
   ContentZone,
   EmptyStateCard,
 } from './UiPrimitives';
+import { useBackDismissable } from '../hooks/useBackDismissable';
 
 interface HomeDayRunSheetCardProps {
   snapshot: AppSnapshot;
@@ -136,6 +137,16 @@ export const HomeDayRunSheetCard: React.FC<HomeDayRunSheetCardProps> = ({
   const [editingItem, setEditingItem] = useState<DayRunSheetItem | null>(null);
   const [presetsModalOpen, setPresetsModalOpen] = useState(false);
   const [pickerModalOpen, setPickerModalOpen] = useState(false);
+
+  useBackDismissable({
+    open: quickAddOpen,
+    priority: 'inline',
+    isDirty: () => quickTitle.trim().length > 0,
+    onDismiss: () => {
+      setQuickAddOpen(false);
+      setQuickTitle('');
+    },
+  });
 
   useEffect(() => {
     setSelectedDate(

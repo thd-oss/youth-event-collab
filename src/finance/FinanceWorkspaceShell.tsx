@@ -232,6 +232,8 @@ export interface FinanceWorkspaceShellProps {
   currentMemberName: string;
   currentMemberRoleLabel: string;
   initialView?: ActiveViewMode;
+  controlledView?: ActiveViewMode;
+  onViewChange?: (view: ActiveViewMode) => void;
   onExitToCollab: () => void;
   useUnifiedHeader?: boolean;
   headerContextSlot?: HTMLElement | null;
@@ -283,6 +285,8 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   currentMemberName,
   currentMemberRoleLabel,
   initialView = 'ledger',
+  controlledView,
+  onViewChange,
   onExitToCollab,
   useUnifiedHeader = false,
   headerContextSlot = null,
@@ -303,10 +307,25 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
   canManageTerm = false,
   onProvisionFinanceVault,
 }) => {
-  const [activeView, setActiveView] = useState<ActiveViewMode>(initialView);
+  const [internalView, setInternalView] = useState<ActiveViewMode>(
+    controlledView ?? initialView
+  );
   useEffect(() => {
-    setActiveView(initialView);
-  }, [initialView]);
+    if (controlledView !== undefined) {
+      setInternalView(controlledView);
+      return;
+    }
+    setInternalView(initialView);
+  }, [controlledView, initialView]);
+
+  const activeView = controlledView ?? internalView;
+  const setActiveView = useCallback(
+    (nextView: ActiveViewMode) => {
+      setInternalView(nextView);
+      onViewChange?.(nextView);
+    },
+    [onViewChange]
+  );
 
   const initialFiscalYearRef = useRef<number>(
     SyncManager.hasStoredActiveFiscalYear()
@@ -3013,7 +3032,7 @@ export const FinanceWorkspaceShell: React.FC<FinanceWorkspaceShellProps> = ({
     const cleanUrl = `${window.location.pathname}${
       nextQuery ? `?${nextQuery}` : ''
     }${window.location.hash}`;
-    window.history.replaceState({}, document.title, cleanUrl);
+    window.history.replaceState(window.history.state, document.title, cleanUrl);
 
     showSyncToast(
       '연결 설정이 적용되었습니다. 상단에서 Google 로그인해 주세요.',

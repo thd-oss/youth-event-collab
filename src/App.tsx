@@ -108,6 +108,7 @@ import {
   warmGoogleAuthClient,
 } from './utils/googleAuthSession';
 import { captureAiAccessCodeFromLocation } from './utils/unifiedApiConfig';
+import { backNavigationManager } from './utils/backNavigationManager';
 import {
   captureWorkspaceFolderIdFromLocation,
   DEFAULT_FINANCE_VAULT_ROOT_FOLDER_NAME,
@@ -452,6 +453,8 @@ function AppShell() {
   const [appMode, setAppMode] = useState<'collab' | 'finance'>('collab');
   const [financeInitialView, setFinanceInitialView] =
     useState<FinanceViewMode>('ledger');
+  const [financeActiveView, setFinanceActiveView] =
+    useState<FinanceViewMode>('ledger');
   const [eventsSubTab, setEventsSubTab] = useState<EventsHubSubTab>('list');
   const [isEventWorkspaceOpen, setIsEventWorkspaceOpen] = useState(false);
   const [workspaceInitialSubTab, setWorkspaceInitialSubTab] =
@@ -491,6 +494,30 @@ function AppShell() {
       setToast((prev) => (prev === message ? null : prev));
     }, 3200);
   }, []);
+
+  useEffect(() => {
+    return backNavigationManager.install({
+      onToast: showToast,
+      onRestoreRoute: (route) => {
+        setAppMode(route.appMode);
+        setActiveTab(route.activeTab as ActiveTab);
+        setEventsSubTab(route.eventsSubTab as EventsHubSubTab);
+        setIsEventWorkspaceOpen(route.isEventWorkspaceOpen);
+        setSelectedEventId(route.selectedEventId);
+        setWorkspaceInitialSubTab((prev) => {
+          if (prev !== route.workspaceSubTab) {
+            setWorkspaceSubTabNonce((n) => n + 1);
+          }
+          return route.workspaceSubTab as WorkspaceSubTab;
+        });
+        setDepartmentSubTab(route.departmentSubTab as DepartmentSubTab);
+        setAdminSubTab(route.adminSubTab as AdminOperationsSubTab);
+        const nextFinanceView = route.financeView as FinanceViewMode;
+        setFinanceActiveView(nextFinanceView);
+        setFinanceInitialView(nextFinanceView);
+      },
+    });
+  }, [showToast]);
 
   const applySnapshotState = useCallback((next: AppSnapshot) => {
     snapshotRef.current = next;
@@ -892,6 +919,40 @@ function AppShell() {
     }
   }, [appMode, capabilities]);
 
+  const isRouteReady =
+    !loading &&
+    Boolean(snapshot) &&
+    Boolean(activeTerm) &&
+    Boolean(session) &&
+    Boolean(currentMember) &&
+    Boolean(capabilities);
+
+  useEffect(() => {
+    if (!isRouteReady) return;
+    backNavigationManager.recordRoute({
+      appMode,
+      activeTab,
+      eventsSubTab,
+      isEventWorkspaceOpen,
+      selectedEventId,
+      workspaceSubTab: workspaceInitialSubTab,
+      departmentSubTab,
+      adminSubTab,
+      financeView: financeActiveView,
+    });
+  }, [
+    isRouteReady,
+    appMode,
+    activeTab,
+    eventsSubTab,
+    isEventWorkspaceOpen,
+    selectedEventId,
+    workspaceInitialSubTab,
+    departmentSubTab,
+    adminSubTab,
+    financeActiveView,
+  ]);
+
   const handleSelectDepartmentSubTab = useCallback(
     (tab: DepartmentSubTab) => {
       manuallySelectedDeptTabMemberRef.current = currentMember?.id || '__manual__';
@@ -942,6 +1003,9 @@ function AppShell() {
   );
 
   const exitEventWorkspace = useCallback(() => {
+    if (backNavigationManager.goBackInTrail()) {
+      return;
+    }
     setIsEventWorkspaceOpen(false);
     if (
       workspaceReturnOrigin === 'hub' ||
@@ -3268,6 +3332,7 @@ function AppShell() {
         return;
       }
       setFinanceInitialView(initialView);
+      setFinanceActiveView(initialView);
       setAppMode('finance');
     },
     [capabilities, showToast]
@@ -4092,7 +4157,7 @@ function AppShell() {
       url.searchParams.delete('tab');
       const cleanedSearch = url.searchParams.toString();
       const nextUrl = `${url.pathname}${cleanedSearch ? `?${cleanedSearch}` : ''}${url.hash}`;
-      window.history.replaceState({}, '', nextUrl);
+      window.history.replaceState(window.history.state, '', nextUrl);
     } catch {
       // URL 파싱 실패 무시
     }
@@ -4953,6 +5018,8 @@ function AppShell() {
             currentMemberName={currentMember.name}
             currentMemberRoleLabel={financeRoleLabel}
             initialView={financeInitialView}
+            controlledView={financeActiveView}
+            onViewChange={setFinanceActiveView}
             onExitToCollab={() => setAppMode('collab')}
             useUnifiedHeader={true}
             headerContextSlot={headerContextSlot}

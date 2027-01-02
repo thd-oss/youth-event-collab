@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useBackDismissable } from '../hooks/useBackDismissable';
 
 export interface TdsModalProps {
   open: boolean;
@@ -10,6 +11,8 @@ export interface TdsModalProps {
   /** 헤더 우측 닫기(X) 버튼 좌측에 배치할 보조 아이콘 액션 (예: 설정 토글) */
   headerActions?: React.ReactNode;
   wide?: boolean;
+  isDirty?: boolean;
+  disableDirtyGuard?: boolean;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -104,6 +107,8 @@ export const TdsModal: React.FC<TdsModalProps> = ({
   contextMeta,
   headerActions,
   wide = false,
+  isDirty = false,
+  disableDirtyGuard = false,
   footer,
   children,
 }) => {
@@ -112,6 +117,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
   const openRafRef = useRef<number | null>(null);
   const openRaf2Ref = useRef<number | null>(null);
   const isClosingRef = useRef(false);
+  const hasUserInputRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -181,6 +187,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
 
   // Sync external `open` prop -> mount/open (only cancel close timer, never open rAFs!) or animated exit
   useEffect(() => {
+    hasUserInputRef.current = false;
     if (open) {
       isClosingRef.current = false;
       clearCloseTimer();
@@ -189,6 +196,13 @@ export const TdsModal: React.FC<TdsModalProps> = ({
       startAnimatedClose(false);
     }
   }, [open, rendered, clearCloseTimer, startAnimatedClose]);
+
+  const { requestDismiss } = useBackDismissable({
+    open: rendered && open,
+    priority: 'modal',
+    isDirty: () => !disableDirtyGuard && Boolean(isDirty || hasUserInputRef.current),
+    onDismiss: () => startAnimatedClose(true),
+  });
 
   // Open native <dialog> top-layer & trigger GPU entrance transition after initial frame paint (iOS Safari safe)
   useLayoutEffect(() => {
@@ -223,9 +237,17 @@ export const TdsModal: React.FC<TdsModalProps> = ({
     const dialog = dialogRef.current;
     if (!rendered || !dialog) return;
 
+    const handleFormActivity = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.type === 'search') {
+        return;
+      }
+      hasUserInputRef.current = true;
+    };
+
     const handleCancel = (event: Event) => {
       event.preventDefault();
-      startAnimatedClose(true);
+      requestDismiss();
     };
 
     const handleBackdropClick = (event: MouseEvent) => {
@@ -241,14 +263,18 @@ export const TdsModal: React.FC<TdsModalProps> = ({
       }
     };
 
+    dialog.addEventListener('input', handleFormActivity, true);
+    dialog.addEventListener('change', handleFormActivity, true);
     dialog.addEventListener('cancel', handleCancel);
     dialog.addEventListener('click', handleBackdropClick);
 
     return () => {
+      dialog.removeEventListener('input', handleFormActivity, true);
+      dialog.removeEventListener('change', handleFormActivity, true);
       dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('click', handleBackdropClick);
     };
-  }, [rendered, startAnimatedClose]);
+  }, [rendered, startAnimatedClose, requestDismiss]);
 
   useEffect(() => () => clearAllTimers(), [clearAllTimers]);
 

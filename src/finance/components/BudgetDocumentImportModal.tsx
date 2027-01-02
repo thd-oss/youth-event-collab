@@ -24,6 +24,7 @@ import {
   sanitizeAiAccessCode,
   useUnifiedApiConfig,
 } from '../../utils/unifiedApiConfig';
+import { useBackDismissable } from '../../hooks/useBackDismissable';
 
 interface BudgetDocumentImportModalProps {
   open: boolean;
@@ -89,16 +90,30 @@ export const BudgetDocumentImportModal: React.FC<
     setApplyMetadata(true);
   }, [open, currentDoc.items.length, unifiedApi.aiAccessCode]);
 
+  const { requestDismiss } = useBackDismissable({
+    open,
+    priority: 'modal',
+    isDirty: () =>
+      Boolean(
+        result ||
+          (needsAccessCode &&
+            accessCodeDraft.trim() !== (unifiedApi.aiAccessCode || '').trim())
+      ),
+    onDismiss: () => {
+      if (!running) onClose();
+    },
+  });
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !running) {
-        onClose();
+        requestDismiss();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, running, onClose]);
+  }, [open, running, requestDismiss]);
 
   const selectedTotals = useMemo(() => {
     if (!result) {

@@ -8,6 +8,7 @@ import React, {
 import { createPortal } from 'react-dom';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
 import { COLOR_PALETTE, COLOR_TOKENS, ColorToken, HandoffStatus } from '../types/domain';
+import { useBackDismissable } from '../hooks/useBackDismissable';
 
 export interface RolePillProps {
   label: string;
@@ -1387,6 +1388,12 @@ export const ActionOverflowMenu: React.FC<ActionOverflowMenuProps> = ({
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useBackDismissable({
+    open,
+    priority: 'popover',
+    onDismiss: () => setOpen(false),
+  });
 
   const computeCoords = useCallback(() => {
     const trigger = triggerRef.current;

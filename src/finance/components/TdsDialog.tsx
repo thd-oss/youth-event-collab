@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useBackDismissable } from '../../hooks/useBackDismissable';
 
 interface TdsDialogProps {
   open: boolean;
@@ -8,6 +9,8 @@ interface TdsDialogProps {
   meta?: string;
   variant?: 'bottom-sheet' | 'modal';
   size?: 'default' | 'wide';
+  isDirty?: boolean;
+  disableDirtyGuard?: boolean;
   bodyClassName?: string;
   children: React.ReactNode;
 }
@@ -19,13 +22,30 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
   meta,
   variant = 'bottom-sheet',
   size = 'default',
+  isDirty = false,
+  disableDirtyGuard = false,
   bodyClassName,
   children,
 }) => {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const hasUserInputRef = useRef(false);
   const titleId = useId();
 
+  const { requestDismiss } = useBackDismissable({
+    open,
+    priority: 'modal',
+    isDirty: () => !disableDirtyGuard && Boolean(isDirty || hasUserInputRef.current),
+    onDismiss: () => {
+      if (dialogRef.current?.open) {
+        dialogRef.current.close();
+      } else {
+        onClose();
+      }
+    },
+  });
+
   useEffect(() => {
+    hasUserInputRef.current = false;
     const dialog = dialogRef.current;
     if (!dialog) return;
 
@@ -44,6 +64,19 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
+
+    const handleFormActivity = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.type === 'search') {
+        return;
+      }
+      hasUserInputRef.current = true;
+    };
+
+    const handleCancel = (event: Event) => {
+      event.preventDefault();
+      requestDismiss();
+    };
 
     const handleNativeClose = () => {
       onClose();
@@ -64,14 +97,20 @@ export const TdsDialog: React.FC<TdsDialogProps> = ({
       dialog.close();
     };
 
+    dialog.addEventListener('input', handleFormActivity, true);
+    dialog.addEventListener('change', handleFormActivity, true);
+    dialog.addEventListener('cancel', handleCancel);
     dialog.addEventListener('close', handleNativeClose);
     dialog.addEventListener('click', handleBackdropClick);
 
     return () => {
+      dialog.removeEventListener('input', handleFormActivity, true);
+      dialog.removeEventListener('change', handleFormActivity, true);
+      dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('close', handleNativeClose);
       dialog.removeEventListener('click', handleBackdropClick);
     };
-  }, [onClose]);
+  }, [onClose, requestDismiss]);
 
   const dialogClassName =
     size === 'wide'

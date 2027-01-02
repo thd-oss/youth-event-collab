@@ -593,7 +593,7 @@ export function captureAiAccessCodeFromLocation(): string | null {
         const cleanUrl = `${window.location.pathname}${
           nextQuery ? `?${nextQuery}` : ''
         }${window.location.hash}`;
-        window.history.replaceState({}, document.title, cleanUrl);
+        window.history.replaceState(window.history.state, document.title, cleanUrl);
       }
       return codeParam;
     }

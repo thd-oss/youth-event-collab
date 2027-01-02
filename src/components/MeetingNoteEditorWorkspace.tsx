@@ -57,6 +57,7 @@ import {
   cleanupMeetingLiveSession,
   useMeetingLiveSync,
 } from '../hooks/useMeetingLiveSync';
+import { useBackDismissable } from '../hooks/useBackDismissable';
 import {
   buildDefaultMonthlyEventOpinions,
   MeetingEventOpinionsEditor,
@@ -286,6 +287,48 @@ export const MeetingNoteEditorWorkspace: React.FC<
 
   const noteRef = useRef(note);
   noteRef.current = note;
+
+  const serializeDirtySnapshot = (
+    targetNote: MeetingNote,
+    targetAgendaText: string,
+    targetDecisionsText: string
+  ): string =>
+    JSON.stringify({
+      title: targetNote.title,
+      summary: targetNote.summary,
+      body: targetNote.body,
+      etcNotes: targetNote.etcNotes || '',
+      agendaText: targetAgendaText,
+      decisionsText: targetDecisionsText,
+      eventOpinions: targetNote.eventOpinions || [],
+      roleNotes: targetNote.roleNotes || [],
+      actionItems: targetNote.actionItems || [],
+    });
+
+  const initialDirtyKeyRef = useRef<string | null>(null);
+  if (initialDirtyKeyRef.current === null) {
+    initialDirtyKeyRef.current = serializeDirtySnapshot(
+      note,
+      agendaText,
+      decisionsText
+    );
+  }
+
+  const hasUnsavedChanges = useMemo(
+    () =>
+      newActionText.trim().length > 0 ||
+      audioFiles.length > 0 ||
+      serializeDirtySnapshot(note, agendaText, decisionsText) !==
+        initialDirtyKeyRef.current,
+    [note, agendaText, decisionsText, newActionText, audioFiles.length]
+  );
+
+  useBackDismissable({
+    open: true,
+    priority: 'modal',
+    isDirty: () => hasUnsavedChanges,
+    onDismiss: onClose,
+  });
 
   // 편집기 활성 중에는 하단 플로팅 녹음 바 중복 노출 방지
   useEffect(() => {
