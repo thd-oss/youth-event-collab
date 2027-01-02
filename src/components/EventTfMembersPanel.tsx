@@ -13,6 +13,7 @@ import {
   isAssignmentTfLead,
 } from '../utils/permissions';
 import { ConfirmActionModal } from './ConfirmActionModal';
+import { useBackDismissable } from '../hooks/useBackDismissable';
 import {
   ContentZone,
   EmptyStateCard,
@@ -161,6 +162,13 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
     setSelectedMemberId('');
     setPendingRemove(null);
   }, [event.id]);
+
+  useBackDismissable({
+    open: assignFormOpen,
+    priority: 'inline',
+    isDirty: () => Boolean(selectedMemberId),
+    onDismiss: () => setAssignFormOpen(false),
+  });
 
   const isMeAssigned = assignedMemberIdSet.has(currentMember.id);
   const canSelfVolunteer =

@@ -39,6 +39,7 @@ import {
   resolveTaskAndChecklistOwnerMembers,
   resolveTaskOwnerMembers,
 } from '../utils/scheduleEngine';
+import { useBackDismissable } from '../hooks/useBackDismissable';
 import { compareIsoDates, todayPlainDateIso } from '../utils/temporalBridge';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { DriveFilesPanel } from '../components/DriveFilesPanel';
@@ -84,6 +85,7 @@ interface EventWorkspaceViewProps {
   openCreateSignal?: number;
   initialSubTab?: WorkspaceSubTab;
   subTabNonce?: number;
+  onChangeSubTab?: (tab: WorkspaceSubTab) => void;
   focusedTaskSignal?: { taskId: string; nonce: number } | null;
   backLabel?: string;
   onBack?: () => void;
@@ -221,6 +223,7 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
   openCreateSignal = 0,
   initialSubTab,
   subTabNonce = 0,
+  onChangeSubTab,
   focusedTaskSignal = null,
   backLabel,
   onBack,
@@ -383,6 +386,18 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     setTaskDraft((prev) => (prev ? updater(prev) : prev));
   };
 
+  useBackDismissable({
+    open: composerMode === 'inline',
+    priority: 'inline',
+    isDirty: () => !isTaskCreateDraftEmpty(taskDraft),
+    onDismiss: closeComposerDiscard,
+  });
+  useBackDismissable({
+    open: addingChecklistTaskId !== null,
+    priority: 'inline',
+    onDismiss: () => setAddingChecklistTaskId(null),
+  });
+
   useEffect(() => {
     if (subTab !== 'tasks') {
       if (composerMode !== 'closed') closeComposerDiscard();
@@ -471,10 +486,11 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
     if (!activeEvent?.id) return;
     if (lastEventIdForDefaultTabRef.current === activeEvent.id) return;
     lastEventIdForDefaultTabRef.current = activeEvent.id;
-    if (!canViewContent && !initialSubTab) {
+    if (!canViewContent) {
       setSubTab('members');
+      onChangeSubTab?.('members');
     }
-  }, [activeEvent?.id, canViewContent, initialSubTab]);
+  }, [activeEvent?.id, canViewContent, onChangeSubTab]);
 
   const eventAssignments = useMemo(() => {
     if (!activeEvent) return [];
@@ -786,7 +802,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
             tfMembers={tfMembers}
             today={today}
             subTab={subTab}
-            onChangeSubTab={setSubTab}
+            onChangeSubTab={(nextTab) => {
+              setSubTab(nextTab);
+              onChangeSubTab?.(nextTab);
+            }}
             showProgress={canViewContent}
             allEventTasksCount={canViewContent ? allEventTasks.length : 0}
             eventMeetingNotesCount={canViewContent ? eventMeetingNotesCount : 0}
@@ -823,7 +842,10 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
                   activeEvent.isRecruitingTf && onAssignTf ? (
                     <button
                       type="button"
-                      onClick={() => setSubTab('members')}
+                      onClick={() => {
+                        setSubTab('members');
+                        onChangeSubTab?.('members');
+                      }}
                       className="inline-flex min-h-[40px] items-center gap-t1 whitespace-nowrap rounded-xl bg-brand-primary px-4 py-2 text-[13px] font-bold text-white touch-manipulation transition hover:bg-brand-primary-hover active:scale-[0.98]"
                     >
                       <span>TF 참여 확인</span>
@@ -1238,6 +1260,17 @@ export const EventWorkspaceView: React.FC<EventWorkspaceViewProps> = ({
               canManageTf={canManage}
               onAssignTf={onAssignTf}
               onRemoveTf={onRemoveTf}
+              onToggleRecruitTf={(nextRecruiting) => {
+                onUpdateEvent(
+                  { ...activeEvent, isRecruitingTf: nextRecruiting },
+                  false
+                );
+                onToast(
+                  `"${activeEvent.title}" TF 모집을 ${
+                    nextRecruiting ? '열었습니다.' : '닫았습니다.'
+                  }`
+                );
+              }}
             />
           ) : (
             <DriveFilesPanel

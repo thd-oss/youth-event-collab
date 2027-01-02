@@ -459,6 +459,8 @@ function AppShell() {
   const [isEventWorkspaceOpen, setIsEventWorkspaceOpen] = useState(false);
   const [workspaceInitialSubTab, setWorkspaceInitialSubTab] =
     useState<WorkspaceSubTab>('tasks');
+  const workspaceInitialSubTabRef = useRef<WorkspaceSubTab>(workspaceInitialSubTab);
+  workspaceInitialSubTabRef.current = workspaceInitialSubTab;
   const [workspaceSubTabNonce, setWorkspaceSubTabNonce] = useState(0);
   const [workspaceReturnOrigin, setWorkspaceReturnOrigin] =
     useState<WorkspaceReturnOrigin>('events');
@@ -504,12 +506,11 @@ function AppShell() {
         setEventsSubTab(route.eventsSubTab as EventsHubSubTab);
         setIsEventWorkspaceOpen(route.isEventWorkspaceOpen);
         setSelectedEventId(route.selectedEventId);
-        setWorkspaceInitialSubTab((prev) => {
-          if (prev !== route.workspaceSubTab) {
-            setWorkspaceSubTabNonce((n) => n + 1);
-          }
-          return route.workspaceSubTab as WorkspaceSubTab;
-        });
+        const nextWorkspaceSubTab = route.workspaceSubTab as WorkspaceSubTab;
+        if (workspaceInitialSubTabRef.current !== nextWorkspaceSubTab) {
+          setWorkspaceInitialSubTab(nextWorkspaceSubTab);
+          setWorkspaceSubTabNonce((n) => n + 1);
+        }
         setDepartmentSubTab(route.departmentSubTab as DepartmentSubTab);
         setAdminSubTab(route.adminSubTab as AdminOperationsSubTab);
         const nextFinanceView = route.financeView as FinanceViewMode;
@@ -5185,6 +5186,7 @@ function AppShell() {
               selectedEventId={selectedEventId}
               workspaceInitialSubTab={workspaceInitialSubTab}
               workspaceSubTabNonce={workspaceSubTabNonce}
+              onChangeWorkspaceSubTab={setWorkspaceInitialSubTab}
               workspaceReturnOrigin={workspaceReturnOrigin}
               focusedTaskSignal={focusedTaskSignal}
               openCreateEventSignal={createEventSignal}

@@ -877,28 +877,50 @@ export function applyWriteGuardsToSnapshot(
   const localNotes = Array.isArray(localSnapshot.meetingNotes)
     ? localSnapshot.meetingNotes
     : [];
-  const nextMonthlyNotes =
+  const preservedRemoteMonthlyNotes =
     !caps.canEditMonthlyMeetings && !isChurchOwner
       ? remoteNotes.filter((n) => !isEventScopedMeetingNote(n))
-      : localNotes.filter((n) => !isEventScopedMeetingNote(n));
+      : [];
+  const preservedRemoteEventNotes =
+    !caps.canViewAllEventContents && !isChurchOwner
+      ? remoteNotes.filter(
+          (n) =>
+            isEventScopedMeetingNote(n) &&
+            !caps.accessibleEventIds.has(String(n?.eventId || ''))
+        )
+      : [];
+  const lockedNoteIds = new Set<string>(
+    [...preservedRemoteMonthlyNotes, ...preservedRemoteEventNotes]
+      .filter((n) => n?.id)
+      .map((n) => String(n.id))
+  );
+  const nextMonthlyNotes =
+    !caps.canEditMonthlyMeetings && !isChurchOwner
+      ? preservedRemoteMonthlyNotes
+      : localNotes.filter(
+          (n) =>
+            !isEventScopedMeetingNote(n) &&
+            !(n?.id && lockedNoteIds.has(String(n.id)))
+        );
   const nextEventNotes =
     !caps.canViewAllEventContents && !isChurchOwner
       ? [
-          ...remoteNotes.filter(
-            (n) =>
-              isEventScopedMeetingNote(n) &&
-              !caps.accessibleEventIds.has(String(n?.eventId || ''))
-          ),
+          ...preservedRemoteEventNotes,
           ...localNotes.filter(
             (n) =>
               isEventScopedMeetingNote(n) &&
-              caps.accessibleEventIds.has(String(n?.eventId || ''))
+              caps.accessibleEventIds.has(String(n?.eventId || '')) &&
+              !(n?.id && lockedNoteIds.has(String(n.id)))
           ),
         ]
-      : localNotes.filter((n) => isEventScopedMeetingNote(n));
+      : localNotes.filter(
+          (n) =>
+            isEventScopedMeetingNote(n) &&
+            !(n?.id && lockedNoteIds.has(String(n.id)))
+        );
   guarded.meetingNotes = [...nextMonthlyNotes, ...nextEventNotes];
 
-  // 3-0. 행사 업무·댓글·드라이브 자료 보호 (비권한 행사 데이터 유실·변조 차단)
+  // 3-0. 행사 업무·댓글·드라이브 자료 보호 (비권한 행사 데이터 유실·변조 및 ID 스푸핑 차단)
   if (!caps.canViewAllEventContents && !isChurchOwner) {
     const canAccessTask = (t: Record<string, unknown>): boolean =>
       caps.accessibleEventIds.has(String(t?.eventId || '')) ||
@@ -911,7 +933,12 @@ export function applyWriteGuardsToSnapshot(
       ? localSnapshot.tasks
       : [];
     const preservedRemoteTasks = remoteTasks.filter((t) => !canAccessTask(t));
-    const acceptedLocalTasks = localTasks.filter((t) => canAccessTask(t));
+    const lockedTaskIds = new Set<string>(
+      preservedRemoteTasks.filter((t) => t?.id).map((t) => String(t.id))
+    );
+    const acceptedLocalTasks = localTasks.filter(
+      (t) => canAccessTask(t) && !(t?.id && lockedTaskIds.has(String(t.id)))
+    );
     guarded.tasks = [...preservedRemoteTasks, ...acceptedLocalTasks];
 
     const accessibleTaskIds = new Set<string>();
@@ -927,12 +954,18 @@ export function applyWriteGuardsToSnapshot(
     const localComments = Array.isArray(localSnapshot.taskComments)
       ? localSnapshot.taskComments
       : [];
+    const preservedRemoteComments = remoteComments.filter(
+      (c) => !accessibleTaskIds.has(String(c?.taskId || ''))
+    );
+    const lockedCommentIds = new Set<string>(
+      preservedRemoteComments.filter((c) => c?.id).map((c) => String(c.id))
+    );
     guarded.taskComments = [
-      ...remoteComments.filter(
-        (c) => !accessibleTaskIds.has(String(c?.taskId || ''))
-      ),
-      ...localComments.filter((c) =>
-        accessibleTaskIds.has(String(c?.taskId || ''))
+      ...preservedRemoteComments,
+      ...localComments.filter(
+        (c) =>
+          accessibleTaskIds.has(String(c?.taskId || '')) &&
+          !(c?.id && lockedCommentIds.has(String(c.id)))
       ),
     ];
 
@@ -942,12 +975,18 @@ export function applyWriteGuardsToSnapshot(
     const localDriveFiles = Array.isArray(localSnapshot.driveFiles)
       ? localSnapshot.driveFiles
       : [];
+    const preservedRemoteDriveFiles = remoteDriveFiles.filter(
+      (item) => !caps.accessibleEventIds.has(String(item?.eventId || ''))
+    );
+    const lockedDriveFileIds = new Set<string>(
+      preservedRemoteDriveFiles.filter((f) => f?.id).map((f) => String(f.id))
+    );
     guarded.driveFiles = [
-      ...remoteDriveFiles.filter(
-        (item) => !caps.accessibleEventIds.has(String(item?.eventId || ''))
-      ),
-      ...localDriveFiles.filter((item) =>
-        caps.accessibleEventIds.has(String(item?.eventId || ''))
+      ...preservedRemoteDriveFiles,
+      ...localDriveFiles.filter(
+        (item) =>
+          caps.accessibleEventIds.has(String(item?.eventId || '')) &&
+          !(item?.id && lockedDriveFileIds.has(String(item.id)))
       ),
     ];
 
@@ -957,12 +996,18 @@ export function applyWriteGuardsToSnapshot(
     const localDriveFolders = Array.isArray(localSnapshot.driveFolders)
       ? localSnapshot.driveFolders
       : [];
+    const preservedRemoteDriveFolders = remoteDriveFolders.filter(
+      (item) => !caps.accessibleEventIds.has(String(item?.eventId || ''))
+    );
+    const lockedDriveFolderIds = new Set<string>(
+      preservedRemoteDriveFolders.filter((f) => f?.id).map((f) => String(f.id))
+    );
     guarded.driveFolders = [
-      ...remoteDriveFolders.filter(
-        (item) => !caps.accessibleEventIds.has(String(item?.eventId || ''))
-      ),
-      ...localDriveFolders.filter((item) =>
-        caps.accessibleEventIds.has(String(item?.eventId || ''))
+      ...preservedRemoteDriveFolders,
+      ...localDriveFolders.filter(
+        (item) =>
+          caps.accessibleEventIds.has(String(item?.eventId || '')) &&
+          !(item?.id && lockedDriveFolderIds.has(String(item.id)))
       ),
     ];
   } else {

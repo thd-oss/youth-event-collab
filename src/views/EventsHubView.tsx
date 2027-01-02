@@ -57,6 +57,7 @@ interface EventsHubViewProps {
   selectedEventId: string | null;
   workspaceInitialSubTab?: WorkspaceSubTab;
   workspaceSubTabNonce?: number;
+  onChangeWorkspaceSubTab?: (tab: WorkspaceSubTab) => void;
   workspaceReturnOrigin: WorkspaceReturnOrigin;
   focusedTaskSignal?: { taskId: string; nonce: number } | null;
   openCreateEventSignal?: number;
@@ -219,6 +220,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
   selectedEventId,
   workspaceInitialSubTab,
   workspaceSubTabNonce,
+  onChangeWorkspaceSubTab,
   workspaceReturnOrigin,
   focusedTaskSignal,
   openCreateEventSignal,
@@ -303,6 +305,7 @@ export const EventsHubView: React.FC<EventsHubViewProps> = ({
         openCreateSignal={openCreateEventSignal}
         initialSubTab={workspaceInitialSubTab}
         subTabNonce={workspaceSubTabNonce}
+        onChangeSubTab={onChangeWorkspaceSubTab}
         focusedTaskSignal={focusedTaskSignal}
         backLabel={returnBackLabel}
         onBack={onExitEventWorkspace}
