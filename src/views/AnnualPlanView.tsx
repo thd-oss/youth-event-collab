@@ -976,6 +976,53 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
     );
   };
 
+  const renderEventRecruitToggle = (evt: EventItem) => {
+    if (!canEditPlan) {
+      if (!evt.isRecruitingTf) return null;
+      return (
+        <span className="inline-flex min-h-[22px] shrink-0 items-center whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-[10.5px] font-bold text-brand-primary">
+          TF 모집 중
+        </span>
+      );
+    }
+    const isOpen = Boolean(evt.isRecruitingTf);
+    const nextOpen = !isOpen;
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isOpen}
+        aria-label={`${evt.title} TF 모집 ${isOpen ? '닫기' : '열기'}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onUpdateEvent({ ...evt, isRecruitingTf: nextOpen }, false);
+          onToast?.(
+            `"${evt.title}" TF 모집을 ${nextOpen ? '열었습니다.' : '닫았습니다.'}`
+          );
+        }}
+        className={`inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-bold touch-manipulation transition active:scale-[0.97] ${
+          isOpen
+            ? 'text-brand-primary hover:bg-brand-soft'
+            : 'text-ink-muted hover:bg-surface-subtle'
+        }`}
+      >
+        <span>TF 모집</span>
+        <span
+          aria-hidden="true"
+          className={`relative inline-flex h-[16px] w-[28px] shrink-0 items-center rounded-full transition-colors duration-150 ${
+            isOpen ? 'bg-brand-primary' : 'bg-line-strong'
+          }`}
+        >
+          <span
+            className={`inline-block h-[12px] w-[12px] rounded-full bg-white shadow-2xs transition-transform duration-150 ${
+              isOpen ? 'translate-x-[14px]' : 'translate-x-[2px]'
+            }`}
+          />
+        </span>
+      </button>
+    );
+  };
+
   const assigneeModalEvent = assigneeModalEventId
     ? snapshot.events.find((e) => e.id === assigneeModalEventId) || null
     : null;
@@ -1809,13 +1856,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                     {/* L4: 담당자 (2+겹침 '외 n인' 네임칩 + 1탭 추가, 카드 클릭과 독립) */}
                                     <div
                                       onClick={(e) => e.stopPropagation()}
-                                      className="mt-t2 pl-4"
+                                      className="mt-t2 flex flex-wrap items-center justify-between gap-t2 pl-4"
                                     >
                                       {renderEventAssigneeControl(
                                         evt,
                                         ownerInfo,
                                         'white'
                                       )}
+                                      {renderEventRecruitToggle(evt)}
                                     </div>
                                   </article>
                                 );
@@ -2019,13 +2067,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
                                         {/* L4: 담당자 (2+겹침 '외 n인' 네임칩 + 1탭 추가, 카드 클릭과 분리) */}
                                         <div
                                           onClick={(e) => e.stopPropagation()}
-                                          className="mt-t2 pl-4"
+                                          className="mt-t2 flex flex-wrap items-center justify-between gap-t2 pl-4"
                                         >
                                           {renderEventAssigneeControl(
                                             evt,
                                             ownerInfo,
                                             'white'
                                           )}
+                                          {renderEventRecruitToggle(evt)}
                                         </div>
                                       </article>
                                     );
@@ -2165,11 +2214,14 @@ export const AnnualPlanView: React.FC<AnnualPlanViewProps> = ({
 
                                     {/* L4: 담당자 (2+겹침 '외 n인' 네임칩 + 1탭 추가) */}
                                     <td className="px-2.5 py-3">
-                                      {renderEventAssigneeControl(
-                                        evt,
-                                        ownerInfo,
-                                        'white'
-                                      )}
+                                      <div className="flex flex-col items-start gap-t1">
+                                        {renderEventAssigneeControl(
+                                          evt,
+                                          ownerInfo,
+                                          'white'
+                                        )}
+                                        {renderEventRecruitToggle(evt)}
+                                      </div>
                                     </td>
 
                                     {/* 예산 (상세 표 전용 노출) */}

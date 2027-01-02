@@ -35,6 +35,7 @@ interface EventTfMembersPanelProps {
     mode: TfAssignmentMode;
   }) => void;
   onRemoveTf?: (eventId: string, memberId: string) => void;
+  onToggleRecruitTf?: (nextRecruiting: boolean) => void;
 }
 
 /**
@@ -50,6 +51,7 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
   canManageTf,
   onAssignTf,
   onRemoveTf,
+  onToggleRecruitTf,
 }) => {
   const tfRoles = useMemo(
     () =>
@@ -213,8 +215,37 @@ export const EventTfMembersPanel: React.FC<EventTfMembersPanelProps> = ({
       <section className="flex flex-wrap items-center justify-between gap-t2 px-0.5 py-0.5 md:py-0">
         <div className="flex items-center gap-t2 text-[12.5px] font-semibold text-ink-muted tabular-nums">
           <span>배정 {assignments.length}명</span>
-          {event.isRecruitingTf && (
-            <RolePill label="모집중" colorToken="blue" size="xs" />
+          {canManageTf && onToggleRecruitTf ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(event.isRecruitingTf)}
+              aria-label={`${event.title} TF 모집 ${event.isRecruitingTf ? '닫기' : '열기'}`}
+              onClick={() => onToggleRecruitTf(!event.isRecruitingTf)}
+              className={`inline-flex min-h-[28px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11.5px] font-bold touch-manipulation transition active:scale-[0.97] ${
+                event.isRecruitingTf
+                  ? 'text-brand-primary hover:bg-brand-soft'
+                  : 'text-ink-muted hover:bg-surface-subtle'
+              }`}
+            >
+              <span>TF 모집</span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-[16px] w-[28px] shrink-0 items-center rounded-full transition-colors duration-150 ${
+                  event.isRecruitingTf ? 'bg-brand-primary' : 'bg-line-strong'
+                }`}
+              >
+                <span
+                  className={`inline-block h-[12px] w-[12px] rounded-full bg-white shadow-2xs transition-transform duration-150 ${
+                    event.isRecruitingTf ? 'translate-x-[14px]' : 'translate-x-[2px]'
+                  }`}
+                />
+              </span>
+            </button>
+          ) : (
+            event.isRecruitingTf && (
+              <RolePill label="모집중" colorToken="blue" size="xs" />
+            )
           )}
         </div>
 
