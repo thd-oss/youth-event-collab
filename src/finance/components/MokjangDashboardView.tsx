@@ -205,14 +205,16 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
         title="목장 사역비"
         action={
           <div className="flex items-center gap-t2">
-            <button
-              type="button"
-              onClick={() => handleCopyShareText(selectedStat)}
-              className="h-9 px-3 rounded-xl bg-brand-soft hover:bg-brand-border text-brand-primary text-[12.5px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
-            >
-              <Copy className="w-3.5 h-3.5 shrink-0" />
-              <span>공유 복사</span>
-            </button>
+            {mokjangs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsImportModalOpen(true)}
+                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-white text-[12.5px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>일괄 배분</span>
+              </button>
+            )}
             <ActionOverflowMenu
               label="목장 추가 작업"
               items={[
@@ -222,16 +224,12 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
                   icon: <Settings2 className="h-3.5 w-3.5" />,
                   onClick: () => setIsEditingSetup((v) => !v),
                 },
-                ...(mokjangs.length > 0
-                  ? [
-                      {
-                        id: 'bulk-allocate',
-                        label: '일괄 배분',
-                        icon: <Layers className="h-3.5 w-3.5" />,
-                        onClick: () => setIsImportModalOpen(true),
-                      },
-                    ]
-                  : []),
+                {
+                  id: 'copy-share',
+                  label: '공유 복사',
+                  icon: <Copy className="h-3.5 w-3.5" />,
+                  onClick: () => handleCopyShareText(selectedStat),
+                },
                 {
                   id: 'print',
                   label: '인쇄',
@@ -298,18 +296,6 @@ export const MokjangDashboardView: React.FC<MokjangDashboardViewProps> = ({
               </div>
             }
           />
-          {mokjangs.length > 0 && (
-            <div className="flex items-center justify-end">
-              <button
-                type="button"
-                onClick={() => setIsImportModalOpen(true)}
-                className="min-h-[32px] px-3 py-1 rounded-xl bg-white ring-1 ring-inset ring-brand-border hover:bg-brand-soft text-brand-primary text-[12px] font-bold inline-flex items-center gap-t1 whitespace-nowrap active:scale-[0.97] transition"
-              >
-                <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>일괄 배분</span>
-              </button>
-            </div>
-          )}
 
           {/* 모바일(< md): 목장별 카드 편집 리스트 */}
           <div className="md:hidden space-y-t3">
