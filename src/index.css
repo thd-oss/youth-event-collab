@@ -185,6 +185,14 @@
   }
 }
 
+@utility safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility safe-area-bottom {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
+}
+
 @layer utilities {
   .no-scrollbar {
     scrollbar-width: none;
@@ -192,12 +200,6 @@
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
-  }
-  .safe-area-top {
-    padding-top: env(safe-area-inset-top, 0px);
-  }
-  .safe-area-bottom {
-    padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
   }
   .text-ko-wrap {
     word-break: keep-all;

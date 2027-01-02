@@ -862,7 +862,7 @@ export const CategoryBudgetPeriodSheet: React.FC<
       </div>
 
       {/* 하단 고정 액션 바 */}
-      <div className="shrink-0 border-t border-surface-recessed bg-white px-4 sm:px-6 py-3 safe-area-bottom flex items-center justify-between gap-t2">
+      <div className="shrink-0 border-t border-surface-recessed bg-white px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] flex items-center justify-between gap-t2">
         {hasAnyNonAnnual ? (
           <button
             type="button"

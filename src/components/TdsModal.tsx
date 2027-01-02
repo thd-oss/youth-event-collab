@@ -331,7 +331,7 @@ export const TdsModal: React.FC<TdsModalProps> = ({
         </div>
 
         {footer && (
-          <footer className="@container sticky bottom-0 z-10 shrink-0 border-t border-surface-canvas bg-white px-4 py-2.5 safe-area-bottom sm:px-6 sm:py-3.5">
+          <footer className="@container sticky bottom-0 z-10 shrink-0 border-t border-surface-canvas bg-white px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] sm:px-6 sm:pt-3.5 sm:pb-[max(0.875rem,env(safe-area-inset-bottom,0px))]">
             {footer}
           </footer>
         )}

@@ -1303,7 +1303,9 @@ export const MeetingNoteEditorWorkspace: React.FC<
       {/* 상단 고정 헤더 바 (데스크톱 전역 헤더 아래 정렬 + 모바일 safe-area-top 적용) */}
       <header
         className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-t2 border-b border-line bg-white/95 px-4 py-3 backdrop-blur-md md:rounded-t-3xl md:px-5 ${
-          isPopout ? '' : 'safe-area-top md:top-[var(--app-sticky-top)] md:pt-3'
+          isPopout
+            ? ''
+            : 'pt-[calc(0.75rem+env(safe-area-inset-top,0px))] md:top-[var(--app-sticky-top)] md:pt-3'
         }`}
       >
         <div className="flex min-w-0 items-center gap-t2">
@@ -1345,7 +1347,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
             <button
               type="button"
               onClick={handleOpenPopoutWindow}
-              className="hidden h-9 items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-3 text-[12.5px] font-bold text-ink-secondary transition hover:bg-surface-canvas md:inline-flex"
+              className="hidden min-h-[36px] items-center gap-t1 whitespace-nowrap rounded-xl border border-line bg-white px-3 py-1.5 text-[12.5px] font-bold text-ink-secondary transition hover:bg-surface-canvas md:inline-flex"
             >
               <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />
               <span>새 창으로 열기</span>
@@ -1353,7 +1355,7 @@ export const MeetingNoteEditorWorkspace: React.FC<
           )}
           <button
             type="submit"
-            className="inline-flex h-9 items-center whitespace-nowrap rounded-xl bg-brand-primary px-4 text-[13px] font-bold text-white transition hover:bg-brand-primary-hover"
+            className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-xl bg-brand-primary px-4 py-1.5 text-[13px] font-bold text-white transition hover:bg-brand-primary-hover"
           >
             회의록 저장
           </button>
