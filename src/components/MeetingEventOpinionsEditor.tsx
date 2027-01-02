@@ -16,7 +16,20 @@ import {
   isValidIsoDate,
   todayPlainDateIso,
 } from '../utils/temporalBridge';
-import { resolveMeetingEventOpinionDateLabel } from '../utils/meetingMergeUtils';
+import {
+  appendCarriedOverText,
+  formatCarriedOverEtcSnippet,
+  formatCarriedOverOpinionSnippet,
+  getPreviousMonthlyEtcAgendas,
+  getPreviousMonthlyEventOpinions,
+  PreviousMonthlyEtcAgendaRecord,
+  PreviousMonthlyEventOpinionRecord,
+  resolveMeetingEventOpinionDateLabel,
+} from '../utils/meetingMergeUtils';
+import {
+  EventOpinionHistoryStrip,
+  PriorEtcAgendasTray,
+} from './MonthlyMeetingContinuityBar';
 
 export const OPINION_KIND_META: Record<
   MeetingEventOpinionKind,
@@ -180,6 +193,9 @@ interface MeetingEventOpinionsEditorProps {
   activeTerm: FiscalTerm;
   opinions: MeetingEventOpinion[];
   etcAgendas: MeetingEtcAgendaItem[];
+  currentNoteId?: string;
+  currentMonthKey?: string;
+  currentMeetingDate?: string;
   onChangeOpinions: (next: MeetingEventOpinion[]) => void;
   onChangeEtcAgendas: (next: MeetingEtcAgendaItem[]) => void;
 }
@@ -194,6 +210,9 @@ export const MeetingEventOpinionsEditor: React.FC<
   activeTerm,
   opinions,
   etcAgendas,
+  currentNoteId,
+  currentMonthKey,
+  currentMeetingDate,
   onChangeOpinions,
   onChangeEtcAgendas,
 }) => {
@@ -201,6 +220,9 @@ export const MeetingEventOpinionsEditor: React.FC<
   const [addEventId, setAddEventId] = useState('');
   const [addKind, setAddKind] = useState<MeetingEventOpinionKind>('BRIEFING');
   const [newEtcTitle, setNewEtcTitle] = useState('');
+  const [expandedOpinionHistoryIds, setExpandedOpinionHistoryIds] = useState<
+    Record<string, boolean>
+  >({});
 
   const termEvents = useMemo(
     () =>
@@ -214,6 +236,120 @@ export const MeetingEventOpinionsEditor: React.FC<
     () => new Map(snapshot.events.map((e) => [e.id, e])),
     [snapshot.events]
   );
+
+  const priorOpinionsByItemId = useMemo(() => {
+    const map = new Map<string, PreviousMonthlyEventOpinionRecord[]>();
+    for (const item of opinions) {
+      map.set(
+        item.id,
+        getPreviousMonthlyEventOpinions({
+          meetingNotes: snapshot.meetingNotes,
+          termId: activeTerm.id,
+          eventId: item.eventId,
+          eventTitle: item.eventTitle,
+          currentNoteId,
+          beforeMonthKey: currentMonthKey,
+          beforeMeetingDate: currentMeetingDate,
+        })
+      );
+    }
+    return map;
+  }, [
+    opinions,
+    snapshot.meetingNotes,
+    activeTerm.id,
+    currentNoteId,
+    currentMonthKey,
+    currentMeetingDate,
+  ]);
+
+  const itemsWithPriorIds = useMemo(
+    () =>
+      opinions
+        .filter((item) => (priorOpinionsByItemId.get(item.id)?.length || 0) > 0)
+        .map((item) => item.id),
+    [opinions, priorOpinionsByItemId]
+  );
+
+  const allPriorExpanded =
+    itemsWithPriorIds.length > 0 &&
+    itemsWithPriorIds.every((id) => Boolean(expandedOpinionHistoryIds[id]));
+
+  const priorEtcAgendas = useMemo(
+    () =>
+      getPreviousMonthlyEtcAgendas({
+        meetingNotes: snapshot.meetingNotes,
+        termId: activeTerm.id,
+        currentNoteId,
+        beforeMonthKey: currentMonthKey,
+        beforeMeetingDate: currentMeetingDate,
+      }),
+    [
+      snapshot.meetingNotes,
+      activeTerm.id,
+      currentNoteId,
+      currentMonthKey,
+      currentMeetingDate,
+    ]
+  );
+
+  const handleToggleAllPriorHistory = () => {
+    if (allPriorExpanded) {
+      setExpandedOpinionHistoryIds({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    itemsWithPriorIds.forEach((id) => {
+      next[id] = true;
+    });
+    setExpandedOpinionHistoryIds(next);
+  };
+
+  const handleImportEventOpinions = (
+    opinionId: string,
+    records: PreviousMonthlyEventOpinionRecord[]
+  ) => {
+    const target = opinions.find((o) => o.id === opinionId);
+    if (!target || records.length === 0) return;
+    let nextText = target.opinion;
+    let changed = false;
+    for (const rec of records) {
+      const snippet = formatCarriedOverOpinionSnippet(rec);
+      const res = appendCarriedOverText(nextText, snippet);
+      nextText = res.text;
+      if (res.added) changed = true;
+    }
+    if (changed) {
+      handleUpdateOpinion(opinionId, nextText);
+    }
+  };
+
+  const handleImportEtcAgenda = (record: PreviousMonthlyEtcAgendaRecord) => {
+    const snippet = formatCarriedOverEtcSnippet(record);
+    const normTitle = record.title.trim().toLowerCase();
+    const existingIdx = etcAgendas.findIndex(
+      (item) => item.title.trim().toLowerCase() === normTitle
+    );
+    if (existingIdx >= 0) {
+      const existing = etcAgendas[existingIdx];
+      const res = appendCarriedOverText(existing.content, snippet);
+      if (!res.added) return;
+      onChangeEtcAgendas(
+        etcAgendas.map((item, idx) =>
+          idx === existingIdx ? { ...item, content: res.text } : item
+        )
+      );
+      return;
+    }
+    onChangeEtcAgendas([
+      ...etcAgendas,
+      {
+        id: createId('etca'),
+        title: record.title,
+        content: snippet,
+      },
+    ]);
+  };
 
   const handleUpdateOpinion = (id: string, text: string) => {
     onChangeOpinions(
@@ -291,6 +427,15 @@ export const MeetingEventOpinionsEditor: React.FC<
               행사별 의견 ({opinions.length})
             </span>
           </div>
+          {itemsWithPriorIds.length > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleAllPriorHistory}
+              className="inline-flex min-h-[28px] shrink-0 items-center whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-ink-secondary ring-1 ring-line transition hover:bg-brand-soft hover:text-brand-primary"
+            >
+              {allPriorExpanded ? '이전 기록 접기' : '이전 기록 펼치기'}
+            </button>
+          )}
         </div>
 
         {opinions.length === 0 ? (
@@ -353,6 +498,22 @@ export const MeetingEventOpinionsEditor: React.FC<
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
+
+                  <EventOpinionHistoryStrip
+                    records={priorOpinionsByItemId.get(item.id) || []}
+                    currentOpinion={item.opinion}
+                    expanded={Boolean(expandedOpinionHistoryIds[item.id])}
+                    onToggleExpand={() =>
+                      setExpandedOpinionHistoryIds((prev) => ({
+                        ...prev,
+                        [item.id]: !prev[item.id],
+                      }))
+                    }
+                    onImportRecords={(recs) =>
+                      handleImportEventOpinions(item.id, recs)
+                    }
+                    kindMeta={OPINION_KIND_META}
+                  />
 
                   <textarea
                     id={inputId}
@@ -435,6 +596,12 @@ export const MeetingEventOpinionsEditor: React.FC<
             <span>안건 추가</span>
           </button>
         </div>
+
+        <PriorEtcAgendasTray
+          records={priorEtcAgendas}
+          existingAgendas={etcAgendas}
+          onImportAgenda={handleImportEtcAgenda}
+        />
 
         {etcAgendas.length === 0 ? (
           <p className="rounded-xl border border-dashed border-line-strong bg-white px-3 py-3 text-center text-[12px] text-ink-subtle">

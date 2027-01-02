@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ChevronUp,
   FilePlus2,
+  History,
   Users,
 } from 'lucide-react';
 import { AppSnapshot, COLOR_PALETTE, EventItem, FiscalTerm } from '../types/domain';
@@ -23,9 +24,15 @@ import { MeetingDraftPrefill } from './MeetingNotesPanel';
 import {
   buildDefaultMonthlyEventOpinions,
   formatYearMonthKey,
+  OPINION_KIND_META,
   partitionMonthlyMeetingEvents,
   resolveDefaultMonthlyMeetingYearMonth,
 } from './MeetingEventOpinionsEditor';
+import {
+  getPreviousMonthlyEventOpinions,
+  PreviousMonthlyEventOpinionRecord,
+} from '../utils/meetingMergeUtils';
+import { BriefingPriorOpinionsList } from './MonthlyMeetingContinuityBar';
 import { ContentZone, SubGroupHeader } from './UiPrimitives';
 
 interface MonthlyMeetingBriefingCardProps {
@@ -72,11 +79,18 @@ export const MonthlyMeetingBriefingCard: React.FC<
     defaultYm
   );
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [expandedPriorEventIds, setExpandedPriorEventIds] = useState<
+    Record<string, boolean>
+  >({});
 
   // 회기가 바뀌면 해당 회기 기간에 맞는 기본 연·월로 브리핑 커서를 자동 재동기화
   useEffect(() => {
     setCursor(defaultYm);
   }, [activeTerm.id, defaultYm.year, defaultYm.month]);
+
+  useEffect(() => {
+    setExpandedPriorEventIds({});
+  }, [activeTerm.id, cursor.year, cursor.month]);
 
   const {
     prevYm,
@@ -102,13 +116,40 @@ export const MonthlyMeetingBriefingCard: React.FC<
     return map;
   }, [snapshot.tfAssignments]);
 
+  const baseYm = formatYearMonthKey(cursor.year, cursor.month);
+
+  const priorRecordsByEventId = useMemo(() => {
+    const map = new Map<string, PreviousMonthlyEventOpinionRecord[]>();
+    const displayedEvents = [...prevMonthEvents, ...upcomingTwoMonthsEvents];
+    for (const evt of displayedEvents) {
+      map.set(
+        evt.id,
+        getPreviousMonthlyEventOpinions({
+          meetingNotes: snapshot.meetingNotes,
+          termId: activeTerm.id,
+          eventId: evt.id,
+          eventTitle: evt.title,
+          beforeMonthKey: baseYm,
+        })
+      );
+    }
+    return map;
+  }, [
+    prevMonthEvents,
+    upcomingTwoMonthsEvents,
+    snapshot.meetingNotes,
+    activeTerm.id,
+    baseYm,
+  ]);
+
   const handleCreateDraft = () => {
-    const baseYm = formatYearMonthKey(cursor.year, cursor.month);
     const eventOpinions = buildDefaultMonthlyEventOpinions(
       snapshot,
       activeTerm,
       baseYm
     );
+    const draftMeetingDate =
+      baseYm === today.slice(0, 7) ? today : `${baseYm}-01`;
     const feedbackAgendas = prevMonthEvents.map((e) => {
       const dateSpan = formatKoreanDateRange(e.startDate, e.endDate);
       return `[${prevYm.month}월 피드백] ${e.title}${dateSpan ? ` (${dateSpan})` : ''}`;
@@ -121,7 +162,7 @@ export const MonthlyMeetingBriefingCard: React.FC<
     onDraftMonthlyNote({
       title: `${cursor.year}년 ${cursor.month}월 정기 월례회 회의록`,
       monthKey: baseYm,
-      meetingDate: today,
+      meetingDate: draftMeetingDate,
       summary: `${prevYm.month}월 행사 ${prevMonthEvents.length}건 피드백 및 ${cursor.month}~${nextYm.month}월 행사 ${upcomingTwoMonthsEvents.length}건 브리핑`,
       agendaItems: [...feedbackAgendas, ...briefingAgendas],
       eventOpinions,
@@ -136,49 +177,90 @@ export const MonthlyMeetingBriefingCard: React.FC<
     const tfCnt = tfCountByEventId.get(evt.id) || 0;
     const palette =
       COLOR_PALETTE[getEventColorToken(evt)] || COLOR_PALETTE.blue;
+    const priorRecords = priorRecordsByEventId.get(evt.id) || [];
+    const isPriorExpanded = Boolean(expandedPriorEventIds[evt.id]);
 
     return (
-      <button
+      <div
         key={evt.id}
-        type="button"
-        onClick={() => onSelectEvent(evt.id)}
-        className="group flex w-full min-w-0 items-center justify-between gap-t2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-tile transition hover:shadow-card"
+        className="min-w-0 rounded-2xl bg-white shadow-tile transition hover:shadow-card"
       >
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold text-ink-primary group-hover:text-brand-primary">
-            {evt.title}
-          </p>
-          <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-t2 text-[11px]">
-            <span>
-              {formatKoreanDateRange(evt.startDate, evt.endDate) ||
-                formatKoreanShortDate(evt.startDate)}
-            </span>
-            {kind === 'briefing' && (
-              <span className="inline-flex items-center gap-0.5">
-                <Users className="h-3 w-3 shrink-0" />
-                TF {tfCnt}명
+        <div className="flex w-full min-w-0 items-center justify-between gap-t2 px-3.5 py-2.5">
+          <button
+            type="button"
+            onClick={() => onSelectEvent(evt.id)}
+            className="group min-w-0 flex-1 text-left"
+          >
+            <p className="truncate text-[13px] font-semibold text-ink-primary group-hover:text-brand-primary">
+              {evt.title}
+            </p>
+            <div className="type-meta mt-0.5 flex flex-wrap items-center gap-x-t2 text-[11px]">
+              <span>
+                {formatKoreanDateRange(evt.startDate, evt.endDate) ||
+                  formatKoreanShortDate(evt.startDate)}
               </span>
+              {kind === 'briefing' && (
+                <span className="inline-flex items-center gap-0.5">
+                  <Users className="h-3 w-3 shrink-0" />
+                  TF {tfCnt}명
+                </span>
+              )}
+              <span className="font-semibold text-ink-secondary">
+                {prog.percent}%
+              </span>
+            </div>
+          </button>
+
+          <div className="flex shrink-0 items-center gap-t2">
+            {priorRecords.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={isPriorExpanded}
+                onClick={() =>
+                  setExpandedPriorEventIds((prev) => ({
+                    ...prev,
+                    [evt.id]: !prev[evt.id],
+                  }))
+                }
+                className="inline-flex min-h-[24px] shrink-0 items-center gap-t1 whitespace-nowrap rounded-md bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-bold text-ink-secondary ring-1 ring-line transition hover:bg-brand-soft hover:text-brand-primary"
+              >
+                <History className="h-3 w-3 shrink-0" />
+                <span className="tabular-nums">이전 {priorRecords.length}</span>
+                {isPriorExpanded ? (
+                  <ChevronUp className="h-3 w-3 shrink-0" />
+                ) : (
+                  <ChevronDown className="h-3 w-3 shrink-0" />
+                )}
+              </button>
             )}
-            <span className="font-semibold text-ink-secondary">
-              {prog.percent}%
-            </span>
+            {kind === 'briefing' ? (
+              <span
+                className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums"
+                style={{ backgroundColor: palette.softBg, color: palette.text }}
+              >
+                {formatDDayLabel(evt.startDate, today)}
+              </span>
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00875A]" />
+            )}
+            <button
+              type="button"
+              onClick={() => onSelectEvent(evt.id)}
+              aria-label={`${evt.title} 열기`}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-subtle transition hover:bg-surface-subtle hover:text-brand-primary"
+            >
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+            </button>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-t2">
-          {kind === 'briefing' ? (
-            <span
-              className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums"
-              style={{ backgroundColor: palette.softBg, color: palette.text }}
-            >
-              {formatDDayLabel(evt.startDate, today)}
-            </span>
-          ) : (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00875A]" />
-          )}
-          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle group-hover:text-brand-primary" />
-        </div>
-      </button>
+        {isPriorExpanded && (
+          <BriefingPriorOpinionsList
+            records={priorRecords}
+            kindMeta={OPINION_KIND_META}
+          />
+        )}
+      </div>
     );
   };
 

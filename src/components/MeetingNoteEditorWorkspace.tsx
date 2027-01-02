@@ -685,7 +685,9 @@ export const MeetingNoteEditorWorkspace: React.FC<
       title: noteRef.current.title.trim() || `${noteRef.current.meetingDate} 회의록`,
       location: noteRef.current.location?.trim() || undefined,
       monthKey:
-        scope === 'MONTHLY' ? noteRef.current.meetingDate.slice(0, 7) : undefined,
+        scope === 'MONTHLY'
+          ? noteRef.current.monthKey || noteRef.current.meetingDate.slice(0, 7)
+          : undefined,
       agendaItems: agendaText
         .split('\n')
         .map((s) => s.trim())
@@ -1388,6 +1390,12 @@ export const MeetingNoteEditorWorkspace: React.FC<
               updateNoteAndBroadcast((prev) => ({
                 ...prev,
                 meetingDate: e.target.value,
+                monthKey:
+                  scope === 'MONTHLY'
+                    ? e.target.value
+                      ? e.target.value.slice(0, 7)
+                      : prev.monthKey
+                    : prev.monthKey,
               }))
             }
             className="min-w-0 rounded-xl border border-line bg-surface-subtle px-2.5 py-2 text-[16px] font-semibold text-ink-secondary tabular-nums outline-none focus:border-brand-primary focus:bg-white sm:text-[13px]"
@@ -1468,6 +1476,12 @@ export const MeetingNoteEditorWorkspace: React.FC<
             activeTerm={activeTerm}
             opinions={note.eventOpinions || []}
             etcAgendas={note.etcAgendas || []}
+            currentNoteId={note.id}
+            currentMonthKey={(note.monthKey || note.meetingDate || today).slice(
+              0,
+              7
+            )}
+            currentMeetingDate={note.meetingDate}
             onChangeOpinions={(nextOpinions) =>
               updateNoteAndBroadcast((prev) => ({
                 ...prev,

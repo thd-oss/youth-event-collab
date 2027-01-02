@@ -5,6 +5,7 @@ import {
   MeetingAudioAttachment,
   MeetingEtcAgendaItem,
   MeetingEventOpinion,
+  MeetingEventOpinionKind,
   MeetingNote,
   MeetingRoleChecklistItem,
   MeetingRoleNote,
@@ -733,4 +734,264 @@ export function hasSubstantiveMeetingDraft(draft: {
   }
   if (draft.actionItems?.some((a) => a.text.trim())) return true;
   return false;
+}
+
+export interface PreviousMonthlyEventOpinionRecord {
+  noteId: string;
+  noteTitle: string;
+  monthKey: string;
+  monthLabel: string;
+  meetingDate: string;
+  kind: MeetingEventOpinionKind;
+  opinion: string;
+}
+
+export interface PreviousMonthlyEtcAgendaRecord {
+  noteId: string;
+  noteTitle: string;
+  monthKey: string;
+  monthLabel: string;
+  meetingDate: string;
+  agendaId: string;
+  title: string;
+  content: string;
+}
+
+const OPINION_KIND_LABEL: Record<MeetingEventOpinionKind, string> = {
+  FEEDBACK: '피드백',
+  BRIEFING: '브리핑',
+  GENERAL: '안건',
+};
+
+function resolveMonthlyNoteMonthKey(
+  note: Pick<MeetingNote, 'monthKey' | 'meetingDate'>
+): string {
+  return (note.monthKey || note.meetingDate || '').slice(0, 7);
+}
+
+function formatMonthlyShortLabel(
+  monthKey: string,
+  referenceMonthKey?: string
+): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!match) return monthKey || '이전';
+  const [, year, monthStr] = match;
+  const monthNum = Number(monthStr);
+  const refYear =
+    referenceMonthKey && /^\d{4}-\d{2}$/.test(referenceMonthKey)
+      ? referenceMonthKey.slice(0, 4)
+      : undefined;
+  if (refYear && refYear !== year) {
+    return `${year.slice(2)}년 ${monthNum}월`;
+  }
+  return `${monthNum}월`;
+}
+
+function normalizeTitleKey(raw?: string): string {
+  return (raw || '').replace(/\s+/g, '').toLowerCase();
+}
+
+function isPriorMonthlyNote(
+  candidate: MeetingNote,
+  params: {
+    currentNoteId?: string;
+    beforeMonthKey?: string;
+    beforeMeetingDate?: string;
+  }
+): boolean {
+  if (candidate.scope !== 'MONTHLY') return false;
+  if (params.currentNoteId && candidate.id === params.currentNoteId) return false;
+  const candYm = resolveMonthlyNoteMonthKey(candidate);
+  if (!params.beforeMonthKey) return true;
+  if (!candYm) return false;
+  if (candYm < params.beforeMonthKey) return true;
+  if (candYm > params.beforeMonthKey) return false;
+  // 동일 월인 경우: 더 이른 meetingDate인 기록만 포함
+  if (
+    params.beforeMeetingDate &&
+    candidate.meetingDate &&
+    candidate.meetingDate < params.beforeMeetingDate
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 특정 행사에 대해 이전 월례회들에서 기록된 의견(브리핑·피드백·안건)을 시간순으로 조회한다.
+ * - 1순위: eventId 일치 (회기 경계 전년도 12월 논의 등 포함)
+ * - 2순위(폴백): 동일 회기 내 정규화 행사명(eventTitle) 일치
+ */
+export function getPreviousMonthlyEventOpinions(params: {
+  meetingNotes?: MeetingNote[];
+  termId: string;
+  eventId?: string;
+  eventTitle?: string;
+  currentNoteId?: string;
+  beforeMonthKey?: string;
+  beforeMeetingDate?: string;
+}): PreviousMonthlyEventOpinionRecord[] {
+  const notes = params.meetingNotes || [];
+  if (notes.length === 0) return [];
+  const targetEventId = params.eventId?.trim();
+  const targetTitleKey = normalizeTitleKey(params.eventTitle);
+  if (!targetEventId && !targetTitleKey) return [];
+
+  const priorNotes = notes
+    .filter((n) =>
+      isPriorMonthlyNote(n, {
+        currentNoteId: params.currentNoteId,
+        beforeMonthKey: params.beforeMonthKey,
+        beforeMeetingDate: params.beforeMeetingDate,
+      })
+    )
+    .sort((a, b) => {
+      const ymCmp = resolveMonthlyNoteMonthKey(a).localeCompare(
+        resolveMonthlyNoteMonthKey(b)
+      );
+      if (ymCmp !== 0) return ymCmp;
+      const dateCmp = (a.meetingDate || '').localeCompare(b.meetingDate || '');
+      if (dateCmp !== 0) return dateCmp;
+      return (a.createdAt || '').localeCompare(b.createdAt || '');
+    });
+
+  const out: PreviousMonthlyEventOpinionRecord[] = [];
+  for (const note of priorNotes) {
+    const opinions = note.eventOpinions || [];
+    if (opinions.length === 0) continue;
+    const monthKey = resolveMonthlyNoteMonthKey(note);
+    const monthLabel = formatMonthlyShortLabel(monthKey, params.beforeMonthKey);
+
+    for (const op of opinions) {
+      const text = op.opinion.trim();
+      if (!text) continue;
+      const idMatched = Boolean(targetEventId && op.eventId === targetEventId);
+      const titleFallbackMatched =
+        !idMatched &&
+        note.termId === params.termId &&
+        Boolean(
+          targetTitleKey &&
+            normalizeTitleKey(op.eventTitle) === targetTitleKey
+        );
+      if (!idMatched && !titleFallbackMatched) continue;
+      out.push({
+        noteId: note.id,
+        noteTitle: note.title,
+        monthKey,
+        monthLabel,
+        meetingDate: note.meetingDate,
+        kind: op.kind,
+        opinion: text,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * 동일 회기 내 최근 이전 월례회의 기타 안건 목록을 최신순으로 조회한다.
+ * - 구조화 `etcAgendas`와 레거시 `etcNotes`를 모두 포함하며, 비어 있지 않은 안건이 있는 최근 `maxMonths`개 월례회만 반환한다.
+ */
+export function getPreviousMonthlyEtcAgendas(params: {
+  meetingNotes?: MeetingNote[];
+  termId: string;
+  currentNoteId?: string;
+  beforeMonthKey?: string;
+  beforeMeetingDate?: string;
+  maxMonths?: number;
+}): PreviousMonthlyEtcAgendaRecord[] {
+  const notes = params.meetingNotes || [];
+  if (notes.length === 0) return [];
+  const limit = Math.max(1, params.maxMonths ?? 3);
+
+  const priorNotes = notes
+    .filter(
+      (n) =>
+        n.termId === params.termId &&
+        isPriorMonthlyNote(n, {
+          currentNoteId: params.currentNoteId,
+          beforeMonthKey: params.beforeMonthKey,
+          beforeMeetingDate: params.beforeMeetingDate,
+        })
+    )
+    .sort((a, b) => {
+      const ymCmp = resolveMonthlyNoteMonthKey(b).localeCompare(
+        resolveMonthlyNoteMonthKey(a)
+      );
+      if (ymCmp !== 0) return ymCmp;
+      const dateCmp = (b.meetingDate || '').localeCompare(a.meetingDate || '');
+      if (dateCmp !== 0) return dateCmp;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+
+  const out: PreviousMonthlyEtcAgendaRecord[] = [];
+  let collectedMonths = 0;
+
+  for (const note of priorNotes) {
+    const agendas = resolveMeetingEtcAgendas(note).filter(
+      (a) => a.title.trim() || a.content.trim()
+    );
+    if (agendas.length === 0) continue;
+    collectedMonths += 1;
+    const monthKey = resolveMonthlyNoteMonthKey(note);
+    const monthLabel = formatMonthlyShortLabel(monthKey, params.beforeMonthKey);
+    for (const agenda of agendas) {
+      out.push({
+        noteId: note.id,
+        noteTitle: note.title,
+        monthKey,
+        monthLabel,
+        meetingDate: note.meetingDate,
+        agendaId: agenda.id,
+        title: agenda.title.trim(),
+        content: agenda.content.trim(),
+      });
+    }
+    if (collectedMonths >= limit) break;
+  }
+
+  return out;
+}
+
+export function formatCarriedOverOpinionSnippet(
+  record: Pick<PreviousMonthlyEventOpinionRecord, 'monthLabel' | 'kind' | 'opinion'>
+): string {
+  const body = record.opinion.trim();
+  if (!body) return '';
+  const tag = `[${record.monthLabel} ${OPINION_KIND_LABEL[record.kind] || '안건'}]`;
+  return body.includes('\n') ? `${tag}\n${body}` : `${tag} ${body}`;
+}
+
+export function formatCarriedOverEtcSnippet(
+  record: Pick<PreviousMonthlyEtcAgendaRecord, 'monthLabel' | 'content'>
+): string {
+  const body = record.content.trim();
+  if (!body) return '';
+  const tag = `[${record.monthLabel} 논의]`;
+  return body.includes('\n') ? `${tag}\n${body}` : `${tag} ${body}`;
+}
+
+export function isSnippetAlreadyIncluded(
+  existingText: string,
+  snippet: string
+): boolean {
+  const cleanSnippet = snippet.trim();
+  if (!cleanSnippet) return true;
+  return existingText.trim().includes(cleanSnippet);
+}
+
+export function appendCarriedOverText(
+  existingText: string,
+  snippet: string
+): { text: string; added: boolean } {
+  const cleanSnippet = snippet.trim();
+  if (!cleanSnippet) return { text: existingText, added: false };
+  const cleanExisting = existingText.trim();
+  if (cleanExisting.includes(cleanSnippet)) {
+    return { text: existingText, added: false };
+  }
+  if (!cleanExisting) {
+    return { text: cleanSnippet, added: true };
+  }
+  return { text: `${cleanExisting}\n${cleanSnippet}`, added: true };
 }
